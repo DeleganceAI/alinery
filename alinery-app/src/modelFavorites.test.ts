@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveModelRows, favoriteAlive, modelMatches } from "./modelFavorites";
+import { deriveModelRows, favoriteAlive, favoriteElsewhere, modelMatches } from "./modelFavorites";
 
 describe("modelMatches", () => {
   it("matches every whitespace-separated token in any order", () => {
@@ -82,5 +82,38 @@ describe("favoriteAlive", () => {
     expect(favoriteAlive("gone/model", null)).toBe(true);
     expect(favoriteAlive("bare", catalog)).toBe(true);
     expect(favoriteAlive("", catalog)).toBe(true);
+  });
+});
+
+describe("favoriteElsewhere", () => {
+  const signedIn = {
+    providers: [
+      { id: "xai", authenticated: true },
+      { id: "openai", authenticated: false },
+    ],
+    custom: [{ id: "ph-infra" }],
+    models: [
+      { provider: "xai", id: "grok-4.6" },
+      { provider: "ph-infra", id: "GLM-5.3" },
+    ],
+  };
+
+  it("runs a star the daemon offers", () => {
+    expect(favoriteElsewhere("xai/grok-4.6", signedIn)).toBe(null);
+    expect(favoriteElsewhere("ph-infra/GLM-5.3", signedIn)).toBe(null);
+  });
+
+  it("says not-offered, not signed-out, when the daemon runs the provider but lacks the model id", () => {
+    expect(favoriteElsewhere("xai/grok-5", signedIn)).toBe("not-offered");
+    expect(favoriteElsewhere("ph-infra/GLM-6", signedIn)).toBe("not-offered");
+  });
+
+  it("says signed-out only when the daemon cannot run the provider at all", () => {
+    expect(favoriteElsewhere("openai/gpt-6.1-sol", signedIn)).toBe("signed-out");
+    expect(favoriteElsewhere("phdeepinfra/DeepSeek-V4.1-Flash-1017", signedIn)).toBe("signed-out");
+  });
+
+  it("never blocks a pick when the catalog did not answer", () => {
+    expect(favoriteElsewhere("openai/gpt-6.1-sol", null)).toBe(null);
   });
 });

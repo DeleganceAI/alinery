@@ -1,9 +1,9 @@
 import { Brain, Check, ChevronUp, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatContextUsage, formatTokenCount } from "../chat/format";
-import { formatHostedModel, type HostedPot } from "../chat/providers";
+import { formatHostedModel, type HostedPot, type ProviderCatalog } from "../chat/providers";
 import * as ipc from "../ipc";
-import { favoriteAlive } from "../modelFavorites";
+import { favoriteAlive, favoriteElsewhere } from "../modelFavorites";
 import { providerCatalog } from "../sync/providers";
 
 /**
@@ -42,8 +42,8 @@ export function ChatModelBar({
   const [open, setOpen] = useState<"model" | "thinking" | null>(null);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [pots, setPots] = useState<HostedPot[]>([]);
-  /** `provider/id` this machine can run; null while unknown, and unknown never blocks a pick. */
-  const [runnable, setRunnable] = useState<Set<string> | null>(null);
+  /** The daemon's provider catalog, or null while unknown — and unknown never blocks a pick. */
+  const [catalog, setCatalog] = useState<ProviderCatalog | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const label = formatHostedModel(model, pots);
 
@@ -64,7 +64,7 @@ export function ChatModelBar({
       void Promise.all([ipc.readModelFavorites("vinculum"), providerCatalog(repoPath).catch(() => null)]).then(
         ([favorites, catalog]) => {
           setFavorites(favorites.filter((favorite) => favoriteAlive(favorite, catalog)));
-          setRunnable(catalog ? new Set(catalog.models.map((row) => `${row.provider}/${row.id}`)) : null);
+          setCatalog(catalog);
         },
         () => undefined,
       );
@@ -131,8 +131,10 @@ export function ChatModelBar({
           </button>
           {favorites.length === 0 ? <p className="chat-dropup-empty">Star a model under Providers to list it here.</p> : null}
           {favorites.map((row) => {
-            // A star from another machine cannot run here: say so, and leave the pick that would fail 35ms into a turn undone.
-            const elsewhere = runnable !== null && !runnable.has(row);
+            // A star that cannot run here says why: a provider this daemon cannot run at all is a
+            // sign-in problem, but a provider it runs that lacks this model id is not. Either way
+            // the pick that would fail 35ms into a turn stays undone.
+            const reason = favoriteElsewhere(row, catalog);
             return (
               <button
                 key={row}
@@ -140,12 +142,15 @@ export function ChatModelBar({
                 role="menuitemradio"
                 aria-checked={row === model}
                 className="account-chip-action chat-dropup-model"
-                disabled={elsewhere}
-                title={elsewhere ? `${row} is not signed in on this machine` : undefined}
+                disabled={reason !== null}
+                title={
+                  reason === "signed-out" ? `${row} is not signed in on this machine` : reason === "not-offered" ? `${row} is not offered by this repository's daemon` : undefined
+                }
                 onClick={pick(() => onPickModel(row))}
               >
                 <span className="chat-model-label">{formatHostedModel(row, pots)}</span>
-                {elsewhere ? <span className="chat-dropup-note">not signed in here</span> : null}
+                {reason === "signed-out" ? <span className="chat-dropup-note">not signed in here</span> : null}
+                {reason === "not-offered" ? <span className="chat-dropup-note">not offered here</span> : null}
                 {row === model ? <Check size={14} aria-hidden="true" /> : null}
               </button>
             );
