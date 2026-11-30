@@ -82,6 +82,26 @@ describe("ChatModelBar", () => {
     await waitFor(() => expect(onPickModel).toHaveBeenCalledWith("alinerey/GLM-5.3"));
   });
 
+  it("says a missing model is not offered, not a sign-in problem, when its provider is authenticated here", async () => {
+    mocks.readModelFavorites.mockResolvedValue(["xai/grok-5"]);
+    // The daemon runs xai and is signed into it; it simply does not offer this model id. That is
+    // not a sign-in problem, so the note and title say so without impugning the sign-in.
+    mocks.providerCatalog.mockResolvedValue({
+      providers: [{ id: "xai", name: "xAI", authenticated: true, stored: true, apiKey: false, oauth: true, apiKeyName: "", oauthName: "" }],
+      models: [{ provider: "xai", id: "grok-4.6" }],
+      custom: [],
+    });
+    const onPickModel = vi.fn();
+    render(bar(onPickModel));
+    fireEvent.click(screen.getByRole("button", { name: /xai\/grok-4\.6/ }));
+
+    const row = await screen.findByRole("menuitemradio", { name: /xai\/grok-5.*not offered here/ });
+    expect((row as HTMLButtonElement).disabled).toBe(true);
+    expect((row as HTMLButtonElement).title).toBe("xai/grok-5 is not offered by this repository's daemon");
+    fireEvent.click(row);
+    expect(onPickModel).not.toHaveBeenCalled();
+  });
+
   it("lists every star when the daemon cannot say which models it runs", async () => {
     mocks.readModelFavorites.mockResolvedValue(["openai/gpt-6.1-sol"]);
     mocks.providerCatalog.mockRejectedValue(new Error("the daemon is not reachable"));

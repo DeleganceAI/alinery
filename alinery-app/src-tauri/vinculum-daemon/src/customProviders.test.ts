@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createModels } from "@earendil-works/pi-ai/models";
 import { OpenAICompletionsCompatSchema, OpenAIResponsesCompatSchema } from "@earendil-works/pi-ai/providers/compat-schema";
 import { CUSTOM_ENDPOINT_AGENT_INSTRUCTIONS, CUSTOM_ENDPOINT_REFERENCE, CUSTOM_ENDPOINT_STARTER } from "../../../src/customEndpointExample.ts";
 import { checkCustom, openCustomProviders, testCustom } from "./customProviders.ts";
@@ -111,6 +112,63 @@ test("<saved> keeps the stored key, renaming drops the old id, and two daemons s
   first.save(first.publicList().find((row) => row.id === "c")!.config, new Set(), noop);
   expect(openCustomProviders(path).list().map((row) => [row.id, row.apiKey]).sort()).toEqual([["b", undefined], ["c", "k-c"]]);
   expect(() => first.save("d:\n  baseUrl: http://x/v1\n  apiKey: <saved>\n  models: [m]\n", new Set(), noop)).toThrow("no key is saved for d");
+});
+
+test("a reader instance that never saved reconciles another writer's save, edit and remove from the shared file", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "alinery-custom-")), "custom-providers.json");
+  const writer = openCustomProviders(path);
+  const reader = openCustomProviders(path); // neither saves nor removes; before the fix it served its startup snapshot forever
+  const registry = createModels();
+  reader.register(registry);
+
+  writer.save("a:\n  baseUrl: http://127.0.0.1:1/v1\n  apiKey: k-a\n  models: [m1, m2]\n", new Set(), noop);
+  reader.refresh(registry);
+  expect(registry.getModels("a").map((m) => m.id)).toEqual(["m1", "m2"]);
+  expect((await registry.getAvailable()).some((m) => m.provider === "a")).toBe(true);
+
+  // An edit replaces the registration: a changed model set never accumulates.
+  writer.save("a:\n  baseUrl: http://127.0.0.1:1/v1\n  apiKey: k-a\n  models: [m2, m3]\n", new Set(), noop);
+  reader.refresh(registry);
+  expect(registry.getModels("a").map((m) => m.id)).toEqual(["m2", "m3"]);
+  expect(registry.getProviders().map((p) => p.id)).toEqual(["a"]);
+
+  // A second provider, then its removal by the writer, leaves the reader's registry too.
+  writer.save("b:\n  baseUrl: http://127.0.0.1:2/v1\n  apiKey: k-b\n  models: [n]\n", new Set(), noop);
+  reader.refresh(registry);
+  expect(registry.getProviders().map((p) => p.id).sort()).toEqual(["a", "b"]);
+  writer.remove("b", noop);
+  reader.refresh(registry);
+  expect(registry.getProviders().map((p) => p.id)).toEqual(["a"]);
+  expect([...new Set((await registry.getAvailable()).map((m) => m.provider))]).toEqual(["a"]); // one entry per model
+
+  // The reader's served lists agree with its registry.
+  expect(reader.list().map((row) => row.id)).toEqual(["a"]);
+  expect(reader.publicList().map((row) => row.id)).toEqual(["a"]);
+});
+
+test("a refresh adopts only a parsed file: unreadable or missing keeps the last rows, a parsed empty array clears", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "alinery-custom-")), "custom-providers.json");
+  const store = openCustomProviders(path);
+  const calls: string[] = [];
+  const registry = {
+    setProvider(p: { id: string }) {
+      calls.push(`set:${p.id}`);
+    },
+    deleteProvider(id: string) {
+      calls.push(`delete:${id}`);
+    },
+  };
+  store.save("a:\n  baseUrl: http://127.0.0.1:1/v1\n  apiKey: k\n  models: [m]\n", new Set(), registry);
+  writeFileSync(path, "{not json");
+  store.refresh(registry);
+  expect(store.list().map((row) => row.id)).toEqual(["a"]);
+  rmSync(path);
+  store.refresh(registry);
+  expect(store.list().map((row) => row.id)).toEqual(["a"]);
+  writeFileSync(path, "[]");
+  store.refresh(registry);
+  expect(store.list()).toEqual([]);
+  expect(calls).toEqual(["set:a", "delete:a"]);
 });
 
 test("a file of older rows, model ids as plain strings, still loads", () => {

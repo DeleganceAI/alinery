@@ -557,6 +557,7 @@ async function openHarness(row: Live, path: string, exists: boolean, model: stri
     context,
   );
   row.harness = harness;
+  providers.refreshCustom(); // a custom provider another daemon saved is launchable now
   const resolved = resolveModel(appConfig, launchModel(model));
   if (!resolved) throw new Error("no model is configured");
   const root = await harness.root(context, exists ? undefined : { agent: { model: resolved } });
@@ -628,6 +629,7 @@ async function maybeTitleChat(row: Live) {
   if (!conversation) return;
   const bucket = chatTitleBucket(await userMessageCount(conversation));
   if (bucket === 0 || bucket === row.titledBucket) return;
+  providers.refreshCustom(); // the title flow resolves its model against the registry below
   if (sessionNameSource(row.taskSlug, row.id) === "user") {
     row.titledBucket = bucket;
     return;
@@ -656,6 +658,7 @@ async function conversationFor(row: Live): Promise<Conversation | null> {
 }
 
 async function sessionControls(conversation: Conversation) {
+  providers.refreshCustom(); // the model catalog read below reflects the file, not this daemon's startup snapshot
   const agent = await conversation.agent(context);
   const current = agent.model;
   const id = current ? `${current.provider}/${current.modelId}` : "";
@@ -947,6 +950,7 @@ const rawTurns: TurnControl = {
       }
       return meta;
     };
+    providers.refreshCustom(); // a model another daemon saved runs on the retried turn
     await retryFailedTurn(conversation, failedEntryId, (check, send, requestId) => submitSessionWork(
       row.taskSlug,
       id,
@@ -965,6 +969,7 @@ const rawTurns: TurnControl = {
   async prompt(id, text, images = []) {
     const { row, conversation } = await harnessSession(id);
     if (!text.trim()) throw new DomainError("invalid_argument", "empty-prompt");
+    providers.refreshCustom(); // a model another daemon saved runs on this turn, no picker call needed
     const resolved = resolveModel(appConfig, String(readMeta(row.taskSlug, row.id).model ?? ""));
     if (!resolved) throw new DomainError("failed_precondition", "no model is configured");
     // A team model is registered from the pot token, which the shell writes just before this call. Reconfigure so a
@@ -1012,6 +1017,7 @@ const rawTurns: TurnControl = {
     const refusal = setModelRefusal(live.has(id), requested);
     if (refusal) throw new DomainError(refusal === "unknown-session" ? "not_found" : "invalid_argument", refusal);
     const { row, conversation } = await harnessSession(id);
+    providers.refreshCustom();
     const resolved = resolveModel(appConfig, launchModel(requested));
     if (!resolved) throw new DomainError("failed_precondition", "no model is configured");
     await changeSessionModel(conversation, resolved, context, (patch) => writeMeta(row.taskSlug, row.id, patch));
@@ -1019,6 +1025,7 @@ const rawTurns: TurnControl = {
   },
   async setThinkingLevel(id, level) {
     const { conversation } = await harnessSession(id);
+    providers.refreshCustom();
     const agent = await conversation.agent(context);
     const current = agent.model;
     const catalog = current ? models.getModel(current.provider, current.modelId) : undefined;
@@ -1345,6 +1352,7 @@ void resumeInterrupted().then(() => startGraphs(repo, {
     const row = live.get(id);
     const conversation = row ? await conversationFor(row) : null;
     if (!row || !conversation) throw new Error(`unknown session ${id}`);
+    providers.refreshCustom(); // a model another daemon saved runs on this turn, no picker call needed
     const resolved = resolveModel(appConfig, String(readMeta(row.taskSlug, row.id).model ?? ""));
     if (!resolved) throw new Error("no model is configured");
     await ensureModel(conversation, resolved, context);

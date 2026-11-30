@@ -160,6 +160,64 @@ test("a custom provider is saved from its config, listed with has_key and never 
   expect((await c.deleteCustom({ meta: meta(), id: "yours" })).catalog?.custom).toEqual([]);
 });
 
+test("two daemons share one custom-providers file: a save on one is the other's next catalog, model list and turn-time lookup", async () => {
+  const dir = mkdtempSync("/tmp/rpc-prov-");
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const repo = join(dir, "repo");
+  mkdirSync(join(repo, ".alinery"), { recursive: true });
+  const appConfig = join(dir, "config", "app.toml");
+  mkdirSync(join(dir, "config"), { recursive: true });
+  writeFileSync(appConfig, "");
+  const a = openProviderRuntime(appConfig);
+  const b = openProviderRuntime(appConfig); // did not save; before the fix it served its startup snapshot forever
+  const config = `mine:\n  baseUrl: https://llm.example.com/v1\n  apiKey: k-1\n  models:\n    - id: org/m1\n`;
+  await a.saveCustom(config);
+
+  // B's catalog and turn-time registry see the save with no restart and no picker call.
+  expect((await b.catalog()).custom.map((row) => row.id)).toEqual(["mine"]);
+  expect((await b.models.getAvailable()).some((m) => m.provider === "mine")).toBe(true);
+  // The editor in B resolves the key A stored, instead of a spurious "no key is saved".
+  const checked = await b.checkCustom("mine:\n  baseUrl: https://llm.example.com/v1\n  apiKey: <saved>\n  models: [m]\n", false);
+  expect(checked.problems.filter((p) => p.error)).toEqual([]);
+
+  // A delete on A leaves B's catalog and registry too.
+  await a.deleteCustom("mine");
+  expect((await b.catalog()).custom).toEqual([]);
+  expect((await b.models.getAvailable()).some((m) => m.provider === "mine")).toBe(false);
+
+  // An out-of-band rewrite of the file — no RPC involved — is reflected by both daemons' next catalog.
+  writeFileSync(join(dir, "config", "custom-providers.json"), JSON.stringify([{ id: "hand", baseUrl: "https://hand.example.com/v1", apiKey: "k", models: ["h1"] }]));
+  expect((await a.catalog()).custom.map((row) => row.id)).toEqual(["hand"]);
+  expect((await b.catalog()).custom.map((row) => row.id)).toEqual(["hand"]);
+  b.refreshCustom();
+  expect(b.models.getModel("hand", "h1")).toBeDefined();
+
+  // And the wire behaves the same: daemon B's ProviderService.ListModels offers the model.
+  const socketPath = join(dir, "b.sock");
+  const net = await serveRpc({
+    socketPath,
+    secret: Buffer.from(SECRET),
+    hostExecutable: process.execPath,
+    info: { protocol: 37, buildId: "b", repoRoot: repo, appConfigIdentity: "i" },
+    lifecycle: { stop: () => 0, exit: () => {} },
+    store: new Store({ coalesceMs: 1 }),
+    jobs: new JobRunner(new Store({ coalesceMs: 1 })),
+    storageScan: { mode: "error" } as never,
+    transcripts: async () => undefined,
+    providers: { providers: b, repo, appConfig },
+  });
+  cleanup.push(() => net.close());
+  const other = createClient(
+    ProviderService,
+    createGrpcTransport({
+      baseUrl: "http://daemon",
+      nodeOptions: { createConnection: () => connect(socketPath) } as never,
+      interceptors: [(next) => (req) => (req.header.set("authorization", `Bearer ${SECRET}`), next(req))],
+    }),
+  );
+  expect((await other.listModels({ harness: "vinculum" })).models).toContain("hand/h1");
+});
+
 test("every credential call is ADMIN: a peer that is not the shell (VIEW and ACT), and no token, are refused; VIEW reads still work", async () => {
   const { svc, meta } = await start("/bin/sh");
   const other = svc(SECRET);
