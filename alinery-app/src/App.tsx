@@ -1517,14 +1517,15 @@ export default function App() {
                       onAppearanceChange={onAppearanceChange}
                       onFocusedCwdChange={setChatThreadCwd}
                       taskActions={{
-                        openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: view }),
+                        // From the task list, not the chat: the top tab follows where a page came from.
+                        openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }),
                         openEditor: (offer) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }),
                       }}
                       renderTask={(task, { onClose }) => (
                         <Suspense fallback={<LoadingState label="Loading…" />}>
                           {taskDetailFor(task.repoPath, task.slug, view, {
                             onBack: onClose,
-                            pane: { onFullView: () => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: view }) },
+                            pane: { onFullView: () => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }) },
                           })}
                         </Suspense>
                       )}
