@@ -16,7 +16,9 @@ const shape = (entries: ChatEntry[], running = false) =>
         ? `work:${item.entries.map((e) => e.id).join(",")}`
         : item.kind === "task"
           ? `task:${item.task.slug}`
-          : `turn:${item.steps}:${item.durationMs}`,
+          : item.kind === "proposal"
+            ? `proposal:${item.proposal.name}`
+            : `turn:${item.steps}:${item.durationMs}`,
   );
 
 describe("journalItems", () => {

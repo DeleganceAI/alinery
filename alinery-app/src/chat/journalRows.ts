@@ -10,9 +10,25 @@ export type JournalItem =
   | { kind: "entry"; key: string; entry: ChatEntry; role: JournalRole }
   | { kind: "work"; key: string; entries: ChatEntry[]; live: boolean }
   | { kind: "task"; key: string; task: ChatTaskRef }
+  | { kind: "proposal"; key: string; proposal: ChatTaskProposal }
   | { kind: "turn"; key: string; steps: number; durationMs?: number };
 
 export type ChatTaskRef = { repoPath: string; slug: string; name: string };
+
+/** A task the agent offers to make: the user's Create task makes and starts it. */
+export type ChatTaskProposal = { name: string; description: string; playbook: { scope: string; key: string } };
+
+/** The offer an `alinery_propose_task` call carries. */
+export function proposedTask(call: ChatEntry): ChatTaskProposal | null {
+  if (call.type !== "tool_call" || !call.tool.endsWith("alinery_propose_task")) return null;
+  try {
+    const a = JSON.parse(call.args ?? "") as Partial<ChatTaskProposal>;
+    if (typeof a.name !== "string" || typeof a.playbook?.scope !== "string" || typeof a.playbook?.key !== "string") return null;
+    return { name: a.name, description: typeof a.description === "string" ? a.description : "", playbook: { scope: a.playbook.scope, key: a.playbook.key } };
+  } catch {
+    return null;
+  }
+}
 
 /** A string field of JSON text that may be cut short, so it is not parsed whole. */
 function field(text: string, key: string): string | undefined {
@@ -117,12 +133,16 @@ export function journalItems(entries: ChatEntry[], running: boolean, shown: (ent
   // Results arrive in call order and may only be named "tool", so each answers the earliest call still waiting.
   const calls: ChatEntry[] = [];
   let answeredCalls = 0;
-  // A task the agent made gets its own row, so it shows where the reader hides tool calls.
+  // A task the agent made or offers gets its own row, so it shows where the reader hides tool calls.
   const addTask = (entry: ChatEntry) => {
     if (entry.type === "tool_call") calls.push(entry);
     if (entry.type !== "tool_result" || answeredCalls >= calls.length) return;
-    const task = createdTask(calls[answeredCalls++], entry.text);
+    const call = calls[answeredCalls++];
+    const task = createdTask(call, entry.text);
+    const proposal = entry.status === "ok" ? proposedTask(call) : null;
     if (task) items.push({ kind: "task", key: `task:${entry.id}`, task });
+    // Keyed by the call, which is what the card remembers its created task under.
+    else if (proposal) items.push({ kind: "proposal", key: `proposal:${call.id}`, proposal });
   };
 
   for (const entry of entries) {

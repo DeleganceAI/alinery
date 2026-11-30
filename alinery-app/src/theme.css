@@ -11412,6 +11412,34 @@ button.chat-prompt-image:focus-visible {
   color: var(--accent);
   font-size: calc(12px * var(--ui-scale));
 }
+.chat-task-proposal {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  max-width: 640px;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.chat-task-proposal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: calc(12px * var(--ui-scale));
+}
+.chat-task-proposal-ticket {
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  color: var(--text-muted);
+}
+.chat-task-proposal-error {
+  color: var(--danger);
+  font-size: calc(12px * var(--ui-scale));
+}
 .chat-canvas {
   flex: 1 1 auto;
   min-width: 0;

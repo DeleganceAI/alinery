@@ -482,8 +482,10 @@ function ChatViewBody({
     });
   }
 
+  const taskContext = useMemo(() => (renderTask ? { repoPath: threadRepo, open: openTask } : null), [renderTask, threadRepo, openTask]);
+
   return (
-    <OpenChatTaskContext.Provider value={renderTask ? openTask : null}>
+    <OpenChatTaskContext.Provider value={taskContext}>
       <div
         className="chat-view"
         data-testid="chat-view"
