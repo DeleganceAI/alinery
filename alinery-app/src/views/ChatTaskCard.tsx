@@ -176,20 +176,18 @@ export function ChatTaskCard({ id, offer, task }: { id: string; offer: ChatTaskO
               Open in editor
             </button>
             {model ? (
-              <span className="chat-task-model" title="The model this task's sessions start on">
-                <Bot size={15} aria-label="Model" />
-                <ChatModelBar
-                  model={model}
-                  repoPath={repoPath}
-                  title="The model this task's sessions start on"
-                  thinking={undefined}
-                  thinkingLevels={undefined}
-                  disabledReason={null}
-                  onPickModel={setPickedModel}
-                  onPickThinking={() => {}}
-                  onProviders={pane.openProviders}
-                />
-              </span>
+              <ChatModelBar
+                icon={<Bot size={14} aria-hidden="true" />}
+                model={model}
+                repoPath={repoPath}
+                title="The model this task's sessions start on"
+                thinking={undefined}
+                thinkingLevels={undefined}
+                disabledReason={null}
+                onPickModel={setPickedModel}
+                onPickThinking={() => {}}
+                onProviders={pane.openProviders}
+              />
             ) : null}
           </>
         )}

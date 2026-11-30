@@ -11461,12 +11461,8 @@ button.chat-prompt-image:focus-visible {
   align-items: center;
   gap: 8px;
 }
-.chat-task-model {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.chat-task-actions .chat-model-bar {
   margin-left: auto;
-  color: var(--text-muted);
 }
 .chat-task-error {
   color: var(--danger);
