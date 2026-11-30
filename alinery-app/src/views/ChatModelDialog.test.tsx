@@ -41,6 +41,8 @@ describe("ChatModelDialog", () => {
       />,
     );
     expect(html).toContain("Set up your providers");
+    expect(html).toContain("Done");
+    expect(html).not.toContain("Save and Close");
     expect(html).toContain("Anthropic");
     expect(html).toContain("Advanced");
     expect(html).not.toContain("openrouter");
@@ -100,7 +102,7 @@ describe("ChatModelDialog", () => {
     expect(screen.getByText("No providers match “zzz”")).toBeTruthy();
 
     // Escape clears the filter even after focus leaves the search field.
-    const close = screen.getByTitle("Cancel");
+    const close = screen.getByTitle("Close");
     close.focus();
     expect(fireEvent.keyDown(close, { key: "Escape" })).toBe(false);
     expect(search.value).toBe("");
@@ -109,6 +111,26 @@ describe("ChatModelDialog", () => {
     expect(screen.getByRole("button", { name: "Advanced" })).toBeTruthy();
     // Empty: Esc is left alone, so the dialog's cancel closes it as before.
     expect(fireEvent.keyDown(search, { key: "Escape" })).toBe(true);
+  });
+
+  it("dismisses from Close, Escape, Cancel, or Save and Close, and ignores a mouse-up on the scrim", () => {
+    const onClose = vi.fn();
+    render(<ChatModelDialog {...base} tab="accounts" onClose={onClose} />);
+    const dialog = screen.getByRole("dialog", { name: "Providers" });
+    const search = screen.getByRole("textbox", { name: "Search providers" });
+
+    // A press that starts in the dialog and ends on the scrim is delivered as a
+    // click on the dialog element, outside its box. That must not dismiss it.
+    fireEvent.mouseDown(search, { clientX: 40, clientY: 40 });
+    fireEvent.mouseUp(dialog, { clientX: -10, clientY: -10 });
+    fireEvent.click(dialog, { clientX: -10, clientY: -10 });
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and Close" }));
+    fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
+    expect(onClose).toHaveBeenCalledTimes(4);
   });
 
   it("starts Accounts filtered to a preselected provider needle", () => {

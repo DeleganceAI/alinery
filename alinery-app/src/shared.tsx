@@ -593,12 +593,17 @@ export function Dialog({
   className,
   role,
   ariaLabel,
+  dismissOnBackdrop = true,
   children,
 }: {
   onClose: () => void;
   className?: string;
   role?: "dialog" | "alertdialog";
   ariaLabel?: string;
+  /** A press that ends on the scrim closes the dialog. Off for dialogs that
+   *  only dismiss from their own controls — a mouse-up outside the box is
+   *  still delivered here as a click. */
+  dismissOnBackdrop?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement | null>(null);
@@ -637,6 +642,9 @@ export function Dialog({
       onClick={(e) => {
         // A click outside the dialog box lands on the element itself (backdrop
         // clicks are dispatched to it); geometry separates that from content.
+        // A mouse-up on the scrim after a press that started inside is that
+        // same click, so dialogs that opt out never dismiss from it.
+        if (!dismissOnBackdrop) return;
         const el = ref.current;
         if (!el || e.target !== el) return;
         const r = el.getBoundingClientRect();

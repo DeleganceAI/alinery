@@ -275,10 +275,10 @@ export function ChatModelDialog({
   };
 
   return (
-    <Dialog onClose={onClose} ariaLabel={title} className="chat-model-dialog">
+    <Dialog onClose={onClose} ariaLabel={title} className="chat-model-dialog" dismissOnBackdrop={false}>
       <div className="mh">
         <span className="mt">{title}</span>
-        <button type="button" className="x" aria-label="Cancel" title="Cancel" onClick={onClose}>
+        <button type="button" className="x" aria-label="Close" title="Close" onClick={onClose}>
           <X size={14} strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
@@ -489,9 +489,20 @@ export function ChatModelDialog({
         ) : (
           <span />
         )}
-        <button type="button" className="btn ghost small" onClick={onClose}>
-          {setup ? "Done" : "Cancel"}
-        </button>
+        {setup ? (
+          <button type="button" className="btn ghost small" onClick={onClose}>
+            Done
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn ghost small" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="button" className="btn small" onClick={onClose}>
+              Save and Close
+            </button>
+          </>
+        )}
       </div>
     </Dialog>
   );
