@@ -3,10 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createdTask, journalItems } from "../chat/journalRows";
 import type { ChatEntry } from "../chat/types";
 import { ACTOR } from "../chat/types";
-import { ChatTaskCard, OpenChatTaskContext, ticketSummary } from "./ChatTaskCard";
+import { ChatTaskCard, OpenChatTaskContext } from "./ChatTaskCard";
 
 vi.mock("../WindowChrome", () => ({ WindowControls: () => null }));
-vi.mock("../sync/board", () => ({ useBoardTask: () => ({ name: "Dashboard", playbook_title: "Superdevelop", current_step_title: "Clarify" }) }));
+vi.mock("../sync/board", () => ({
+  useBoardTask: () => ({ name: "Dashboard", playbook_title: "Superdevelop", current_step_title: "Clarify" }),
+  useTaskActivityMap: () => ({ "/r:dash-board": { status: "waiting_for_input", active_session: null } }),
+}));
+vi.mock("./ChatModelBar", () => ({
+  ChatModelBar: ({ model, onPickModel }: { model: string; onPickModel: (m: string) => void }) => (
+    <button type="button" onClick={() => onPickModel("other/model")}>
+      {model}
+    </button>
+  ),
+}));
 
 const createTaskForRepo = vi.hoisted(() => vi.fn(async (_a: unknown) => ({ task: { slug: "dash-board" }, errors: [] })));
 vi.mock("../sync/tasks", () => ({ createTaskForRepo }));
@@ -28,7 +38,7 @@ const call = (tool: string, args: string): Extract<ChatEntry, { type: "tool_call
 const reply = (text: string): ChatEntry => ({ id: "r1", actor: ACTOR.agent, ts: 0, type: "tool_result", tool: "tool", text, status: "ok" }) as never;
 const made = call("mcp__alinery__alinery_create_task", '{"repo":"/r","name":"Dash \\"board\\"","start":true}');
 
-const context = (open = vi.fn(), openPage = vi.fn()) => ({ repoPath: "/r", threadId: "t1", open, openPage });
+const context = (open = vi.fn(), openPage = vi.fn(), openEditor = vi.fn()) => ({ repoPath: "/r", threadId: "t1", open, openPage, openEditor, openProviders: vi.fn() });
 const task = { repoPath: "/r", slug: "dash-board", name: 'Dash "board"' };
 
 describe("a task in the conversation", () => {
@@ -44,11 +54,6 @@ describe("a task in the conversation", () => {
     expect(journalItems(entries, false, () => false)).toEqual([{ kind: "task", key: "task:c1", offer: { name: 'Dash "board"', description: "", playbook: undefined }, task }]);
   });
 
-  it("says what the task is about in one sentence while closed", () => {
-    expect(ticketSummary("# Title\n\n## Goal\nBuild a page. It has charts.\n")).toBe("Build a page.");
-    expect(ticketSummary("no stop")).toBe("no stop");
-  });
-
   it("shows a made task closed, with both ways to open it, only where a task can open beside the chat", () => {
     const open = vi.fn();
     const openPage = vi.fn();
@@ -56,7 +61,8 @@ describe("a task in the conversation", () => {
     const { rerender } = render(card);
     expect(screen.queryByRole("button")).toBeNull();
     rerender(<OpenChatTaskContext.Provider value={context(open, openPage)}>{card}</OpenChatTaskContext.Provider>);
-    expect(screen.getByRole("button", { name: /Superdevelop · Clarify.*Dashboard.*Build it\./ }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: /Superdevelop · Clarify.*Waiting on you.*Dashboard/ }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(/Build it/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "View here" }));
     expect(open).toHaveBeenCalledWith({ ...task, name: "Dash" });
     fireEvent.click(screen.getByRole("button", { name: "Open in Tasks" }));
@@ -76,14 +82,23 @@ describe("a task in the conversation", () => {
         <ChatTaskCard id={item.key} offer={item.offer} />
       </OpenChatTaskContext.Provider>,
     );
-    expect(await screen.findByText(/SuperDevelop · Proposed task/)).toBeTruthy();
-    expect(screen.getByText("the/model")).toBeTruthy();
+    expect(await screen.findByText("SuperDevelop")).toBeTruthy();
+    expect(screen.getByText("Proposed task")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Revise with Ava" }));
+    expect(promptChatThread).toHaveBeenCalledWith("/r", "t1", expect.stringContaining('revise the proposed task "Dash"'));
+    fireEvent.click(screen.getByRole("button", { name: "the/model" }));
     fireEvent.click(screen.getByRole("button", { name: "Create task" }));
     const created = { repoPath: "/r", slug: "dash-board", name: "Dash" };
     await waitFor(() => expect(open).toHaveBeenCalledWith(created));
     expect(createTaskForRepo).toHaveBeenCalledWith({
       repoPath: "/r",
-      request: { name: "Dash", description: "Build **it**.", playbook: { reference: { scope: "bundled", key: "superdevelop" }, source: "SOURCE" }, start: true },
+      request: {
+        name: "Dash",
+        description: "Build **it**.",
+        playbook: { reference: { scope: "bundled", key: "superdevelop" }, source: "SOURCE" },
+        launch_defaults: { harness: "vinculum", model: "other/model" },
+        start: true,
+      },
     });
     expect(promptChatThread).toHaveBeenCalledWith("/r", "t1", expect.stringContaining('"Dash" now exists as task dash-board and is running'));
     // The offer is now the task: no second Create task, here or after a reload.

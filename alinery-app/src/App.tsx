@@ -34,15 +34,7 @@ import { ORB_SPEED } from "./Indicators";
 import * as ipc from "./ipc";
 import { LaunchSourceBar } from "./LaunchSourceBar";
 import { BrandMark } from "./Logo";
-import {
-  isHostOnboarded,
-  markHostOnboarded,
-  migrateLegacyOnboarding,
-  type OnboardingStepId,
-  readSavedOnboardingStep,
-  type StarterTaskPreset,
-  withHostOnboarded,
-} from "./onboarding";
+import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, type OnboardingStepId, readSavedOnboardingStep, withHostOnboarded } from "./onboarding";
 import { RemoteModal, type RemoteModalEntry } from "./RemoteModal";
 import { isRemoteRepo, machineOf, parseRemoteRepo, quitLossCount, quitRows } from "./remoteRepo";
 import { setRevealRepo } from "./revealPath";
@@ -1193,7 +1185,7 @@ export default function App() {
     setOnboardingOpen(true);
   };
 
-  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: StarterTaskPreset) => {
+  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"]) => {
     setSearchOpen(false);
     if (taskMutationGuard.refuseIfBusy()) return;
     // Every task-creation entrypoint lands here. Paint the opening toast, then the
@@ -1524,7 +1516,10 @@ export default function App() {
                       appearance={appearance}
                       onAppearanceChange={onAppearanceChange}
                       onFocusedCwdChange={setChatThreadCwd}
-                      openTaskPage={(task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: view })}
+                      taskActions={{
+                        openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: view }),
+                        openEditor: (offer) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }),
+                      }}
                       renderTask={(task, { onClose }) => (
                         <Suspense fallback={<LoadingState label="Loading…" />}>
                           {taskDetailFor(task.repoPath, task.slug, view, {

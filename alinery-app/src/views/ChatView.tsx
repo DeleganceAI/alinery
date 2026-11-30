@@ -20,7 +20,7 @@ import { flushSync } from "react-dom";
 import { ChatComposer } from "../ChatComposer";
 import { DROP_WITHOUT_FILE } from "../chat/attachments";
 import { withLocalBuiltins } from "../chat/commands";
-import type { ChatTaskRef } from "../chat/journalRows";
+import type { ChatTaskOffer, ChatTaskRef } from "../chat/journalRows";
 import type { ChatPrefs } from "../chat/visibility";
 import { emptyTranscript, NEXT_TURN_MODEL_TITLE, NEXT_TURN_THINKING_TITLE } from "../chatTranscript";
 import { askConfirm, confirmDanger } from "../confirm";
@@ -144,12 +144,12 @@ function ChatViewBody({
   onAppearanceChange,
   onFocusedCwdChange,
   renderTask,
-  openTaskPage,
+  taskActions,
 }: {
   /** The task view, for a task opened beside the conversation. Without it the conversation offers no task cards. */
   renderTask?: (task: ChatTaskRef, actions: { onClose: () => void }) => ReactNode;
-  /** Opens a task as its own page, leaving the chat. */
-  openTaskPage?: (task: ChatTaskRef) => void;
+  /** Leaving the chat: a task as its own page, and the new-task form filled with an offer. */
+  taskActions?: { openPage: (task: ChatTaskRef) => void; openEditor: (offer: ChatTaskOffer) => void };
   active?: boolean;
   terminalFontSize: number;
   visibility: ChatPrefs;
@@ -485,9 +485,11 @@ function ChatViewBody({
     });
   }
 
+  const openProviders = chat.setProvidersDialog;
   const taskContext = useMemo(
-    () => (renderTask && openTaskPage ? { repoPath: threadRepo, threadId, open: openTask, openPage: openTaskPage } : null),
-    [renderTask, openTaskPage, threadRepo, threadId, openTask],
+    () =>
+      renderTask && taskActions ? { repoPath: threadRepo, threadId, open: openTask, ...taskActions, openProviders: () => openProviders({ tab: "models", preselect: "" }) } : null,
+    [renderTask, taskActions, threadRepo, threadId, openTask, openProviders],
   );
 
   return (
