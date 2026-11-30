@@ -113,6 +113,18 @@ export function CommentsPanelToggle({ open, count, onToggle }: { open: boolean; 
   );
 }
 
+/** On a file's row: how many of its comments are not sent yet. */
+export function ArtifactCommentCount({ count }: { count: number }) {
+  if (count === 0) return null;
+  const label = `${count} unsent ${count === 1 ? "comment" : "comments"}`;
+  return (
+    <span className="artifact-comment-count" title={label} aria-label={label}>
+      <MessageSquare size={12} strokeWidth={2} aria-hidden="true" />
+      <span>{count}</span>
+    </span>
+  );
+}
+
 export type CommentsPanelDraft = ArtifactCommentAnchor & { body: string; stale?: boolean };
 
 type Thread = { anchor: ArtifactCommentAnchor; comments: ArtifactComment[]; draft?: CommentsPanelDraft };
@@ -154,6 +166,9 @@ type Props = {
   onDiscardDraft?: (anchorId: string) => void;
   /** Removes a comment not sent yet. Offered on the user's own comments only. */
   onDelete?: (comment: ArtifactComment) => void;
+  /** The review sent last, while the artifact has not changed since. */
+  pendingReview?: string;
+  onClearPending?: () => void;
   /** Absent while the panel cannot be put away (a comment that is not autosaved is being written). */
   onClose?: () => void;
 };
@@ -179,6 +194,8 @@ export function ArtifactCommentsPanel({
   onOpen,
   onDiscardDraft,
   onDelete,
+  pendingReview,
+  onClearPending,
   onClose,
 }: Props) {
   const panelRef = useRef<HTMLElement>(null);
@@ -318,6 +335,14 @@ export function ArtifactCommentsPanel({
           );
         })}
       </div>
+      {pendingReview && (
+        <div className="comments-panel-sent">
+          <span title={`${pendingReview} sent. The artifact has not changed yet.`}>Sent, not revised yet</span>
+          <button type="button" className="comment-reply-btn" onClick={onClearPending}>
+            Clear
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

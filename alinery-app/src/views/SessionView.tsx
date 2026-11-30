@@ -2,13 +2,13 @@ import { ArrowLeft, ArrowUp, ChevronRight, MessageSquare, Pencil } from "lucide-
 import type { KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { ArtifactCommentsPanel, CommentsPanelToggle, focusCommentOpener, useCommentsPanel } from "../ArtifactCommentsPanel";
+import { ArtifactCommentCount, ArtifactCommentsPanel, CommentsPanelToggle, focusCommentOpener, useCommentsPanel } from "../ArtifactCommentsPanel";
 import type { ArtifactCommentAnchor } from "../ArtifactMarkdown";
 import { ArtifactMarkdown } from "../ArtifactMarkdown";
 import { ArtifactTree, artifactTabPath, isDirectOwnedArtifactNode, treeArtifactImages } from "../ArtifactTree";
 import { AttachmentPreview } from "../AttachmentPreview";
 import type { ArtifactPaneTab } from "../artifactClassification";
-import { artifactPaneItems, artifactPaneTreeNodes } from "../artifactClassification";
+import { artifactPaneItems, artifactPaneTreeNodes, commentCountByArtifact } from "../artifactClassification";
 import { ChatComposer } from "../ChatComposer";
 import { CodeView } from "../CodeView";
 import {
@@ -260,11 +260,7 @@ export function SessionView({
   const setArtifactMode = fileTabs.setMode;
   const [artifactErr, setArtifactErr] = useState("");
   const [artifactTab, setArtifactTab] = useState<ArtifactPaneTab | "info">("playbook");
-  const artifactCommentCountByArtifact = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const comment of liveArtifacts.comments) counts[comment.artifact] = (counts[comment.artifact] ?? 0) + 1;
-    return counts;
-  }, [liveArtifacts.comments]);
+  const artifactCommentCountByArtifact = useMemo(() => commentCountByArtifact(liveArtifacts.comments), [liveArtifacts.comments]);
   const [commentAnchor, setCommentAnchor] = useState<ArtifactCommentAnchor | null>(null);
   const [commentDraft, setCommentDraft] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
@@ -706,12 +702,10 @@ export function SessionView({
     // 03-review-findings.md would otherwise win this modified_at_ms-descending sort.
     .filter((item) => !item.attachment && (item.playbook_step === "review-findings" || /^03-review-findings(?:-\d+)?\.md$/.test(item.name)))
     .sort((a, b) => (b.modified_at_ms ?? 0) - (a.modified_at_ms ?? 0))[0];
-  const playbookArtifactItems = artifactPaneItems(artifactItems, "playbook");
-  const attachmentItems = artifactPaneItems(artifactItems, "attachments");
   // Info lists the playbook execution, so it is only a tab while the session has one.
   const infoAvailable = Boolean(execution && executionView);
   const showInfo = artifactTab === "info" && infoAvailable;
-  const listTab: ArtifactPaneTab = artifactTab === "attachments" ? "attachments" : "playbook";
+  const listTab: ArtifactPaneTab = artifactTab === "info" ? "playbook" : artifactTab;
   const displayedArtifactItems = artifactPaneItems(artifactItems, listTab);
   const contextualArtifactTree = artifactPaneTreeNodes(
     artifactTree.filter((node) => node.source !== "owned"),
@@ -727,21 +721,36 @@ export function SessionView({
     latestReviewFindings?.modified_at_ms && reviewFindingsComments.some((comment) => comment.created_at_ms > (latestReviewFindings.modified_at_ms ?? 0)),
   );
 
+  const saveCommentAt = useCallback(
+    (anchor: ArtifactCommentAnchor, body: string) =>
+      addComment({
+        repoPath,
+        taskSlug,
+        artifact: selectedArtifact,
+        anchorId: anchor.anchor_id,
+        anchorKind: anchor.anchor_kind,
+        anchorLabel: anchor.anchor_label,
+        anchorExcerpt: anchor.anchor_excerpt,
+        lineStart: anchor.line_start,
+        lineEnd: anchor.line_end,
+        body,
+      }),
+    [repoPath, taskSlug, selectedArtifact],
+  );
+  // With the comments panel hidden, a comment on selected text is typed where the selection is and the panel stays away.
+  const saveQuickComment = useCallback(
+    (anchor: ArtifactCommentAnchor, body: string) =>
+      saveCommentAt(anchor, body).catch((e) => {
+        setArtifactErr(String(e));
+        throw e;
+      }),
+    [saveCommentAt],
+  );
+
   const saveArtifactComment = () => {
     if (!canSaveArtifactComment || !commentAnchor || !selectedArtifact) return;
     setCommentBusy(true);
-    addComment({
-      repoPath,
-      taskSlug,
-      artifact: selectedArtifact,
-      anchorId: commentAnchor.anchor_id,
-      anchorKind: commentAnchor.anchor_kind,
-      anchorLabel: commentAnchor.anchor_label,
-      anchorExcerpt: commentAnchor.anchor_excerpt,
-      lineStart: commentAnchor.line_start,
-      lineEnd: commentAnchor.line_end,
-      body: trimmedCommentDraft,
-    })
+    saveCommentAt(commentAnchor, trimmedCommentDraft)
       .then(() => {
         void discardCommentDraft(selectedArtifact, commentAnchor.anchor_id).catch(() => {});
         setCommentAnchor(null);
@@ -1544,6 +1553,14 @@ export function SessionView({
                     >
                       Attachments
                     </button>
+                    <button
+                      type="button"
+                      aria-pressed={artifactTab === "comments"}
+                      className={`artifacttab${artifactTab === "comments" ? " on" : ""}`}
+                      onClick={() => setArtifactTab("comments")}
+                    >
+                      Comments
+                    </button>
                     {infoAvailable && (
                       <button type="button" aria-pressed={showInfo} className={`artifacttab${showInfo ? " on" : ""}`} onClick={() => setArtifactTab("info")}>
                         Info
@@ -1554,7 +1571,7 @@ export function SessionView({
                     <>
                       <PullCommentsButton onPull={() => pullTeamComments(repoPath)} />
                       <span className="pill">
-                        {artifactTab === "attachments" ? attachmentItems.length : playbookArtifactItems.length}/{artifactNames.length}
+                        {displayedArtifactItems.length}/{artifactNames.length}
                       </span>
                     </>
                   )}
@@ -1599,7 +1616,9 @@ export function SessionView({
                 ) : (
                   <div className="artifactlist">
                     {displayedArtifactItems.length === 0 && contextualArtifactTree.length === 0 && (
-                      <div className="dim">{artifactTab === "attachments" ? "No attachments." : "No playbook artifacts yet."}</div>
+                      <div className="dim">
+                        {artifactTab === "attachments" ? "No attachments." : artifactTab === "comments" ? "No comments sent yet." : "No playbook artifacts yet."}
+                      </div>
                     )}
                     {displayedArtifactItems.map((item) => {
                       if (item.attachment && classifyAttachment(item) === "image") {
@@ -1609,7 +1628,6 @@ export function SessionView({
                           </AttachmentPreview>
                         );
                       }
-                      const commentCount = artifactCommentCountByArtifact[item.name] ?? 0;
                       const node = findOwnedArtifactNode(artifactTree, item.name);
                       const available = Boolean(item.attachment || node);
                       return (
@@ -1637,16 +1655,7 @@ export function SessionView({
                           <span className="artifactitem-name">{item.name}</span>
                           {item.attachment && <CopyTextButton text={attachmentFilePath(repoPath, taskSlug, item.name)} label="path" />}
                           {!available && <span className="pill">Not yet readable</span>}
-                          {commentCount > 0 && (
-                            <span
-                              className="artifact-comment-count"
-                              title={`${commentCount} active comment${commentCount === 1 ? "" : "s"}`}
-                              aria-label={`${commentCount} active comment${commentCount === 1 ? "" : "s"}`}
-                            >
-                              <MessageSquare size={12} strokeWidth={2} aria-hidden="true" />
-                              <span>{commentCount}</span>
-                            </span>
-                          )}
+                          <ArtifactCommentCount count={artifactCommentCountByArtifact[item.name] ?? 0} />
                           <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
                         </div>
                       );
@@ -1721,18 +1730,6 @@ export function SessionView({
                       Saving the comment draft failed.
                     </InlineStatus>
                   )}
-                  {reviewPending && (
-                    <InlineStatus
-                      tone="info"
-                      action={
-                        <button type="button" className="btn ghost small" onClick={clearPendingReview}>
-                          Clear waiting
-                        </button>
-                      }
-                    >
-                      {reviewPending.review} sent. {selectedArtifact} has not changed yet.
-                    </InlineStatus>
-                  )}
                   <div className="artifact-review">
                     <div className="artifactviewer">
                       {richRef ? (
@@ -1752,6 +1749,7 @@ export function SessionView({
                             comments={artifactComments}
                             draftAnchorIds={recoverableArtifactDraftAnchorIds}
                             onAddComment={commentsEnabled ? openArtifactComment : undefined}
+                            onQuickComment={commentsEnabled && !commentsPanelShown ? saveQuickComment : undefined}
                             onOpenThread={commentsPanel.openThread}
                             onDiagramZoomOpenChange={onDiagramZoomOpenChange}
                           />
@@ -1775,6 +1773,8 @@ export function SessionView({
                         onOpen={openArtifactComment}
                         onDiscardDraft={(anchorId) => void discardCommentDraft(selectedArtifact, anchorId).catch(() => {})}
                         onDelete={(comment) => void deleteComment(repoPath, taskSlug, selectedArtifact, comment.id).catch((e) => setArtifactErr(String(e)))}
+                        pendingReview={reviewPending?.review}
+                        onClearPending={clearPendingReview}
                         onClose={toggleCommentsPanel}
                       />
                     )}
@@ -1882,13 +1882,12 @@ export function SessionView({
                                           </button>
                                           <span className="hover-tip" role="tooltip">
                                             <b>{commentSendLabel}</b>
-                                            {/* More than one file: say which, since only the open one's comments are on screen. */}
-                                            {commentSendTargets.length > 1 &&
-                                              commentSendTargets.map((artifact) => (
-                                                <span key={artifact}>
-                                                  {artifact.replace(/^repo:/, "")} <b>{artifactCommentCountByArtifact[artifact]}</b>
-                                                </span>
-                                              ))}
+                                            {/* Which files: only the open one's comments are on screen. */}
+                                            {commentSendTargets.map((artifact) => (
+                                              <span key={artifact}>
+                                                {artifact.replace(/^repo:/, "")} <b>{artifactCommentCountByArtifact[artifact]}</b>
+                                              </span>
+                                            ))}
                                           </span>
                                         </span>
                                       )}

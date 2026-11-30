@@ -2454,15 +2454,15 @@ describe("main pane file tabs", () => {
     fireEvent.click(await files.findByRole("button", { name: /^a\.md/ }), { detail: 2 });
     expect(await screen.findByRole("heading", { name: "Heading a.md" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Raw" }));
-    expect(screen.queryByText(/has not changed yet/)).toBeNull();
+    expect(screen.queryByText("Sent, not revised yet")).toBeNull();
 
     fireEvent.click(files.getByRole("button", { name: /^b\.md/ }));
     expect(await screen.findByRole("heading", { name: "Heading b.md" })).toBeDefined();
-    expect(screen.getByText(/01-review\.md sent\. b\.md has not changed yet\./)).toBeDefined();
+    expect(screen.getByTitle("01-review.md sent. The artifact has not changed yet.").textContent).toBe("Sent, not revised yet");
 
     fireEvent.click(tabs.getByRole("button", { name: "a.md" }));
     expect(await screen.findByText("# Heading a.md")).toBeDefined();
-    expect(screen.queryByText(/has not changed yet/)).toBeNull();
+    expect(screen.queryByText("Sent, not revised yet")).toBeNull();
 
     // Closing the active first tab falls back to Sessions; the sessions pane shows again.
     fireEvent.click(tabs.getByRole("button", { name: "Close a.md" }));
@@ -2619,11 +2619,13 @@ describe("repository files", () => {
     const repo = within(await screen.findByRole("region", { name: "Repository files" }));
     fireEvent.click(await repo.findByText("docs/"));
     fireEvent.click(await repo.findByRole("button", { name: "plan.md" }));
-    expect(await screen.findByText(/plan\.review-001\.md sent\. docs\/plan\.md has not changed yet\./)).toBeDefined();
+    expect(await screen.findByTitle("repo:docs/plan.review-001.md sent. The artifact has not changed yet.")).toBeDefined();
     fireEvent.click(await screen.findByText("Ship it."));
     fireEvent.change(await screen.findByPlaceholderText("Add a comment for the next phase..."), { target: { value: "Which release?" } });
     fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
     await waitFor(() => expect(fakeArtifacts.addComment).toHaveBeenCalledWith(expect.objectContaining({ artifact: "repo:docs/plan.md", body: "Which release?" })));
+    // The tree row says the file has a comment not sent yet.
+    expect(await repo.findByLabelText("1 unsent comment")).toBeDefined();
 
     fireEvent.click(repo.getByRole("button", { name: "main.ts" }));
     fireEvent.click(await screen.findByText("export"));

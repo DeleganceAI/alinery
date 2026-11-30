@@ -803,16 +803,20 @@ function CommentGestures({
   rendered,
   body,
   onAddComment,
+  onQuickComment,
 }: {
   comments: ArtifactComment[];
   /** The `components` map and the text: when either changes, the document's text nodes may have been replaced. */
   rendered: unknown;
   body: string;
   onAddComment?: (anchor: ArtifactCommentAnchor) => void;
+  onQuickComment?: (anchor: ArtifactCommentAnchor, body: string) => Promise<unknown>;
 }) {
   const markerRef = useRef<HTMLSpanElement>(null);
   const openThread = useContext(OpenThreadContext);
   const [pick, setPick] = useState<{ anchor: ArtifactCommentAnchor; left: number; top: number } | null>(null);
+  // The Comment button turned into a one-line box, where it was. Its own state: typing in it ends the selection that made `pick`.
+  const [quick, setQuick] = useState<{ anchor: ArtifactCommentAnchor; left: number; top: number; body: string; busy?: boolean } | null>(null);
   const [marquee, setMarquee] = useState<Box | null>(null);
   const textRanges = useRef<Array<{ id: string; range: Range }>>([]);
 
@@ -951,12 +955,42 @@ function CommentGestures({
             // Keeps the selection (and its highlight) until the click lands.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
-              onAddComment(pick.anchor);
+              if (onQuickComment) setQuick({ ...pick, left: Math.min(pick.left, window.innerWidth - 328), body: "" });
+              else onAddComment(pick.anchor);
               setPick(null);
             }}
           >
             <MessageSquarePlus size={16} strokeWidth={1.5} aria-hidden="true" /> Comment
           </button>,
+          document.body,
+        )}
+      {quick &&
+        onQuickComment &&
+        createPortal(
+          <input
+            // biome-ignore lint/a11y/noAutofocus: it replaces the button the user just clicked
+            autoFocus
+            className="field-input comment-quick-input"
+            style={{ left: quick.left, top: quick.top }}
+            value={quick.body}
+            disabled={quick.busy}
+            placeholder="Comment, then Enter"
+            aria-label={`Comment on "${quick.anchor.anchor_label}"`}
+            onChange={(event) => setQuick({ ...quick, body: event.target.value })}
+            // Clicking away from an empty box puts it away; one with text in it stays until Enter or Escape.
+            onBlur={() => !quick.body.trim() && !quick.busy && setQuick(null)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setQuick(null);
+              if (event.key !== "Enter" || !quick.body.trim()) return;
+              event.preventDefault();
+              setQuick({ ...quick, busy: true });
+              // A failed save keeps the text; the view says what went wrong.
+              onQuickComment(quick.anchor, quick.body.trim()).then(
+                () => setQuick(null),
+                () => setQuick({ ...quick, busy: false }),
+              );
+            }}
+          />,
           document.body,
         )}
       {marquee && createPortal(<div className="comment-marquee" style={marquee} aria-hidden="true" />, document.body)}
@@ -975,6 +1009,8 @@ type ArtifactMarkdownProps = {
   comments?: ArtifactComment[];
   draftAnchorIds?: string[];
   onAddComment?: (anchor: ArtifactCommentAnchor) => void;
+  /** Saves a comment on selected text at once, typed where the selection is: for when the comments panel is hidden. */
+  onQuickComment?: (anchor: ArtifactCommentAnchor, body: string) => Promise<unknown>;
   /** A click on a block's comment marker, or on commented text: show that thread in the comments panel. */
   onOpenThread?: (anchorId: string) => void;
   onDiagramZoomOpenChange?: (open: boolean) => void;
@@ -1008,6 +1044,7 @@ function sameArtifactMarkdownProps(previous: ArtifactMarkdownProps, next: Artifa
     previous.comments === next.comments &&
     sameDraftAnchorIds(previous.draftAnchorIds, next.draftAnchorIds) &&
     previous.onAddComment === next.onAddComment &&
+    previous.onQuickComment === next.onQuickComment &&
     previous.onOpenThread === next.onOpenThread &&
     previous.onDiagramZoomOpenChange === next.onDiagramZoomOpenChange
   );
@@ -1022,6 +1059,7 @@ export const ArtifactMarkdown = memo(function ArtifactMarkdown({
   comments = [],
   draftAnchorIds = [],
   onAddComment,
+  onQuickComment,
   onOpenThread,
   onDiagramZoomOpenChange,
 }: ArtifactMarkdownProps) {
@@ -1153,7 +1191,7 @@ export const ArtifactMarkdown = memo(function ArtifactMarkdown({
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {body}
       </ReactMarkdown>
-      <CommentGestures comments={comments} rendered={components} body={body} onAddComment={onAddComment} />
+      <CommentGestures comments={comments} rendered={components} body={body} onAddComment={onAddComment} onQuickComment={onQuickComment} />
       {zoomSvgHtml != null && <DiagramZoomOverlay svgHtml={zoomSvgHtml} onClose={closeDiagramZoom} />}
     </OpenThreadContext.Provider>
   );

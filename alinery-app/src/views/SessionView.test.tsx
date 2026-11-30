@@ -325,7 +325,7 @@ describe("SessionView artifact pane", () => {
       }),
     );
 
-    expect(screen.getByLabelText("1 active comment")).toBeDefined();
+    expect(screen.getByLabelText("1 unsent comment")).toBeDefined();
   });
 
   it("sends the task's unsent comments from a button inside the rollout's composer, where the session has no file open", async () => {

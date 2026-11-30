@@ -1355,25 +1355,6 @@ main {
 .takeover-details[open] summary {
   margin-bottom: 8px;
 }
-.artifact-review-pending {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 0 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--warning);
-  border-radius: var(--radius-sm);
-  color: var(--warning);
-  background: var(--warning-subtle);
-  font-size: calc(13px * var(--ui-scale));
-}
-.artifact-review-pending span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* ---- loading (Thinking Orbs is the only loader language) ---- */
 .loading-state {
@@ -9204,6 +9185,9 @@ button.chat-prompt-image:focus-visible {
   font-size: calc(12px * var(--ui-scale));
   line-height: 1.2;
 }
+:is(.repo-tree-file, .repo-tree-dir > summary) > .artifact-comment-count {
+  margin-left: 8px;
+}
 .artifact-comment-count svg {
   width: 11px;
   height: 11px;
@@ -9479,6 +9463,13 @@ button.chat-prompt-image:focus-visible {
   z-index: 200;
   box-shadow: var(--shadow-menu);
 }
+.comment-quick-input {
+  position: fixed;
+  z-index: 200;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  box-shadow: var(--shadow-menu);
+}
 /* The area being dragged out with Option held. */
 .comment-marquee {
   position: fixed;
@@ -9553,6 +9544,21 @@ button.chat-prompt-image:focus-visible {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+}
+/* The last comments were sent and the artifact has not changed since: quiet, under the threads. */
+.comments-panel-sent {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-scale));
+}
+.comments-panel-sent .comment-reply-btn {
+  margin-top: 0;
 }
 .comments-panel-empty {
   padding: 24px 16px;

@@ -157,6 +157,34 @@ describe("ArtifactMarkdown draft updates", () => {
     expect(onAddComment).not.toHaveBeenCalled();
     window.getSelection()?.removeAllRanges();
   });
+
+  it("takes the comment in a box where the selection is, when the view saves it at once", async () => {
+    const onAddComment = vi.fn();
+    const onQuickComment = vi.fn(async (_anchor: ArtifactCommentAnchor, _body: string) => {});
+    render(
+      <article>
+        <ArtifactMarkdown text={"# Title\n\nFirst line here.\n"} comments={[]} draftAnchorIds={[]} onAddComment={onAddComment} onQuickComment={onQuickComment} />
+      </article>,
+    );
+    const paragraph = screen.getByText("First line here.");
+    const range = document.createRange();
+    range.setStart(paragraph.firstChild as Text, 6);
+    range.setEnd(paragraph.firstChild as Text, 10);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    fireEvent.mouseUp(paragraph);
+    fireEvent.click(await screen.findByRole("button", { name: "Comment" }));
+
+    const box = screen.getByRole("textbox", { name: 'Comment on "line"' });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onQuickComment).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: " Which line? " } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onQuickComment).toHaveBeenCalledWith(expect.objectContaining({ anchor_kind: "text", anchor_excerpt: "line" }), "Which line?");
+    expect(onAddComment).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    window.getSelection()?.removeAllRanges();
+  });
 });
 
 describe("ArtifactMarkdown mermaid leftovers", () => {
