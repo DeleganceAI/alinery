@@ -3432,7 +3432,9 @@ textarea.field-input {
   color: var(--text-faint);
   user-select: text;
 }
-.footer-status-tooltip {
+/* The app's hover popover: the footer's status, and `.hover-tip` on any control inside a `.hover-tip-host`. */
+.footer-status-tooltip,
+.hover-tip {
   position: absolute;
   left: 0;
   bottom: calc(100% + 10px);
@@ -3455,19 +3457,34 @@ textarea.field-input {
   transform: translateY(4px);
   transition: opacity 120ms ease, transform 120ms ease;
 }
-.footer-status-tooltip span {
+.footer-status-tooltip span,
+.hover-tip span {
   display: flex;
   justify-content: space-between;
   gap: 16px;
 }
-.footer-status-tooltip b {
+.footer-status-tooltip b,
+.hover-tip b {
   color: var(--text-strong);
   font-weight: 600;
 }
-.fstat:hover .footer-status-tooltip {
+.fstat:hover .footer-status-tooltip,
+.hover-tip-host:hover > .hover-tip,
+.hover-tip-host:focus-within > .hover-tip {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
+}
+.hover-tip-host {
+  position: relative;
+  display: inline-flex;
+}
+/* Opens from its control's right edge, as wide as what it says. */
+.hover-tip {
+  left: auto;
+  right: 0;
+  min-width: 0;
+  white-space: nowrap;
 }
 /* Bridges the gap above the footer, so the pointer can reach the popover's buttons without closing it. */
 .footer-status-tooltip::after {

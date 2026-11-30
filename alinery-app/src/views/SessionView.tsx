@@ -835,11 +835,7 @@ export function SessionView({
 
   const canSendCommentsToSession = commentSendTargets.length > 0;
   const commentSendBadge = commentSendTargets.reduce((count, artifact) => count + (artifactCommentCountByArtifact[artifact] ?? 0), 0);
-  const commentSendHover = [
-    `Send ${commentSendBadge} ${commentSendBadge === 1 ? "comment" : "comments"}`,
-    // More than one file: say which, since only the open one's comments are on screen.
-    ...(commentSendTargets.length > 1 ? commentSendTargets.map((artifact) => `${artifactCommentCountByArtifact[artifact]} on ${artifact.replace(/^repo:/, "")}`) : []),
-  ].join("\n");
+  const commentSendLabel = `Send ${commentSendBadge} ${commentSendBadge === 1 ? "comment" : "comments"}`;
   // Comments sent and then written again are a new batch: the pill offers them, not "Comments added".
   // biome-ignore lint/correctness/useExhaustiveDependencies: the count is the trigger
   useEffect(() => setCommentSendStatus(""), [commentSendBadge]);
@@ -1868,22 +1864,33 @@ export function SessionView({
                                   besideSend={
                                     <>
                                       {bare && canSendCommentsToSession && (
-                                        <button
-                                          type="button"
-                                          className="btn ghost small"
-                                          title={commentSendHover}
-                                          aria-label={commentSendHover}
-                                          disabled={messageSending || commentSendBusy}
-                                          onClick={() =>
-                                            void addCommentsToDraft().then((added) => {
-                                              if (added) void sendCurrentMessage();
-                                            })
-                                          }
-                                        >
-                                          <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />
-                                          <MessageSquare size={12} strokeWidth={2} aria-hidden="true" />
-                                          {commentSendBadge}
-                                        </button>
+                                        <span className="hover-tip-host">
+                                          <button
+                                            type="button"
+                                            className="btn ghost small"
+                                            aria-label={commentSendLabel}
+                                            disabled={messageSending || commentSendBusy}
+                                            onClick={() =>
+                                              void addCommentsToDraft().then((added) => {
+                                                if (added) void sendCurrentMessage();
+                                              })
+                                            }
+                                          >
+                                            <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />
+                                            <MessageSquare size={12} strokeWidth={2} aria-hidden="true" />
+                                            {commentSendBadge}
+                                          </button>
+                                          <span className="hover-tip" role="tooltip">
+                                            <b>{commentSendLabel}</b>
+                                            {/* More than one file: say which, since only the open one's comments are on screen. */}
+                                            {commentSendTargets.length > 1 &&
+                                              commentSendTargets.map((artifact) => (
+                                                <span key={artifact}>
+                                                  {artifact.replace(/^repo:/, "")} <b>{artifactCommentCountByArtifact[artifact]}</b>
+                                                </span>
+                                              ))}
+                                          </span>
+                                        </span>
                                       )}
                                       {showNudge ? (
                                         <button

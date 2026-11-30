@@ -345,9 +345,8 @@ describe("SessionView artifact pane", () => {
       }),
     );
 
-    const send = within(composerSlot).getByRole("button", { name: /^Send 2 comments/ });
-    expect(send.textContent).toBe("2");
-    expect(send.title).toBe("Send 2 comments\n1 on 00-ticket.md\n1 on 07-notes.md");
+    expect(within(composerSlot).getByRole("button", { name: "Send 2 comments" }).textContent).toBe("2");
+    expect(within(composerSlot).getByRole("tooltip").textContent).toBe("Send 2 comments00-ticket.md 107-notes.md 1");
     composerSlot.remove();
   });
 
