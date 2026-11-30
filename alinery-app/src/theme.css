@@ -11367,55 +11367,9 @@ button.chat-prompt-image:focus-visible {
   border-left: 1px solid var(--border);
 }
 /* A task the agent made, under the work that made it. */
-.chat-task-card {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  max-width: 520px;
-  margin-top: 6px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.chat-task-card:hover,
-.chat-task-card:focus-visible {
-  border-color: var(--accent);
-}
-.chat-task-card-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-strong);
-  font-weight: 500;
-}
-.chat-task-card-step {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-muted);
-  font-size: calc(12px * var(--ui-scale));
-}
-.chat-task-card-open {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--accent);
-  font-size: calc(12px * var(--ui-scale));
-}
-.chat-task-proposal {
+.chat-task {
   display: grid;
-  gap: 8px;
-  justify-items: start;
+  gap: 10px;
   max-width: 640px;
   margin-top: 6px;
   padding: 12px;
@@ -11423,20 +11377,89 @@ button.chat-prompt-image:focus-visible {
   border-radius: var(--radius-md);
   background: var(--surface);
 }
-.chat-task-proposal-head {
+.chat-task-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-task-head .playbook-ring-mark,
+.chat-task-ring-gap {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+}
+.chat-task-titles {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.chat-task-kicker {
+  color: var(--text-muted);
+  font-size: calc(11px * var(--ui-scale));
+}
+.chat-task-name {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.chat-task-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
 }
-.chat-task-proposal-ticket {
-  width: 100%;
-  max-height: 220px;
+.chat-task-chev {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--text-muted);
+  transition: transform 120ms;
+}
+.chat-task-head[aria-expanded="true"] .chat-task-chev {
+  transform: rotate(90deg);
+}
+.chat-task-body {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.chat-task-ticket {
+  max-height: 260px;
   overflow-y: auto;
+  font-size: calc(12px * var(--ui-scale));
+}
+.chat-task-ticket :is(h1, h2, h3) {
+  margin: 8px 0 4px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.chat-task-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: calc(12px * var(--ui-scale));
+}
+.chat-task-facts dt {
   color: var(--text-muted);
 }
-.chat-task-proposal-error {
+.chat-task-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+.chat-task-actions {
+  display: flex;
+  gap: 8px;
+}
+.chat-task-error {
   color: var(--danger);
   font-size: calc(12px * var(--ui-scale));
 }

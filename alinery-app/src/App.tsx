@@ -1524,6 +1524,7 @@ export default function App() {
                       appearance={appearance}
                       onAppearanceChange={onAppearanceChange}
                       onFocusedCwdChange={setChatThreadCwd}
+                      openTaskPage={(task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: view })}
                       renderTask={(task, { onClose }) => (
                         <Suspense fallback={<LoadingState label="Loading…" />}>
                           {taskDetailFor(task.repoPath, task.slug, view, {

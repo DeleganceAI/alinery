@@ -144,9 +144,12 @@ function ChatViewBody({
   onAppearanceChange,
   onFocusedCwdChange,
   renderTask,
+  openTaskPage,
 }: {
   /** The task view, for a task opened beside the conversation. Without it the conversation offers no task cards. */
   renderTask?: (task: ChatTaskRef, actions: { onClose: () => void }) => ReactNode;
+  /** Opens a task as its own page, leaving the chat. */
+  openTaskPage?: (task: ChatTaskRef) => void;
   active?: boolean;
   terminalFontSize: number;
   visibility: ChatPrefs;
@@ -482,7 +485,10 @@ function ChatViewBody({
     });
   }
 
-  const taskContext = useMemo(() => (renderTask ? { repoPath: threadRepo, open: openTask } : null), [renderTask, threadRepo, openTask]);
+  const taskContext = useMemo(
+    () => (renderTask && openTaskPage ? { repoPath: threadRepo, threadId, open: openTask, openPage: openTaskPage } : null),
+    [renderTask, openTaskPage, threadRepo, threadId, openTask],
+  );
 
   return (
     <OpenChatTaskContext.Provider value={taskContext}>

@@ -9,25 +9,30 @@ export type JournalRole = "you" | "answer" | "narration" | "wait" | "error" | "m
 export type JournalItem =
   | { kind: "entry"; key: string; entry: ChatEntry; role: JournalRole }
   | { kind: "work"; key: string; entries: ChatEntry[]; live: boolean }
-  | { kind: "task"; key: string; task: ChatTaskRef }
-  | { kind: "proposal"; key: string; proposal: ChatTaskProposal }
+  | { kind: "task"; key: string; offer: ChatTaskOffer; task?: ChatTaskRef }
   | { kind: "turn"; key: string; steps: number; durationMs?: number };
 
 export type ChatTaskRef = { repoPath: string; slug: string; name: string };
 
-/** A task the agent offers to make: the user's Create task makes and starts it. */
-export type ChatTaskProposal = { name: string; description: string; playbook: { scope: string; key: string } };
+/** What a task card says: an offer the user's Create task makes and starts, or the request behind a task the agent made. */
+export type ChatTaskOffer = { name: string; description: string; playbook?: { scope: string; key: string } };
 
-/** The offer an `alinery_propose_task` call carries. */
-export function proposedTask(call: ChatEntry): ChatTaskProposal | null {
-  if (call.type !== "tool_call" || !call.tool.endsWith("alinery_propose_task")) return null;
+/** The task a call asks for, from its arguments. */
+function offerOf(call: ChatEntry): ChatTaskOffer | null {
+  if (call.type !== "tool_call") return null;
   try {
-    const a = JSON.parse(call.args ?? "") as Partial<ChatTaskProposal>;
-    if (typeof a.name !== "string" || typeof a.playbook?.scope !== "string" || typeof a.playbook?.key !== "string") return null;
-    return { name: a.name, description: typeof a.description === "string" ? a.description : "", playbook: { scope: a.playbook.scope, key: a.playbook.key } };
+    const a = JSON.parse(call.args ?? "") as Partial<ChatTaskOffer>;
+    if (typeof a.name !== "string") return null;
+    const playbook = typeof a.playbook?.scope === "string" && typeof a.playbook?.key === "string" ? { scope: a.playbook.scope, key: a.playbook.key } : undefined;
+    return { name: a.name, description: typeof a.description === "string" ? a.description : "", playbook };
   } catch {
     return null;
   }
+}
+
+/** The offer an `alinery_propose_task` call carries. */
+export function proposedTask(call: ChatEntry): ChatTaskOffer | null {
+  return call.type === "tool_call" && call.tool.endsWith("alinery_propose_task") ? offerOf(call) : null;
 }
 
 /** A string field of JSON text that may be cut short, so it is not parsed whole. */
@@ -139,10 +144,9 @@ export function journalItems(entries: ChatEntry[], running: boolean, shown: (ent
     if (entry.type !== "tool_result" || answeredCalls >= calls.length) return;
     const call = calls[answeredCalls++];
     const task = createdTask(call, entry.text);
-    const proposal = entry.status === "ok" ? proposedTask(call) : null;
-    if (task) items.push({ kind: "task", key: `task:${entry.id}`, task });
-    // Keyed by the call, which is what the card remembers its created task under.
-    else if (proposal) items.push({ kind: "proposal", key: `proposal:${call.id}`, proposal });
+    const offer = task ? (offerOf(call) ?? { name: task.name, description: "" }) : entry.status === "ok" ? proposedTask(call) : null;
+    // Keyed by the call, which is what the card remembers an offer's task under.
+    if (offer) items.push({ kind: "task", key: `task:${call.id}`, offer, task: task ?? undefined });
   };
 
   for (const entry of entries) {

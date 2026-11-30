@@ -10,7 +10,7 @@ import { IdleDot, RunningIndicator } from "../Indicators";
 import type { SessionCompactionLive } from "../types";
 import type { TurnRetryControl } from "../useTurnRetry";
 import { ChatEntryRow } from "./ChatEntryRow";
-import { ChatTaskCard, ChatTaskProposalCard } from "./ChatTaskCard";
+import { ChatTaskCard } from "./ChatTaskCard";
 import { ChatWorkStrip } from "./ChatWorkStrip";
 import { SubagentDrawer } from "./SubagentDrawer";
 
@@ -173,9 +173,7 @@ function ChatPaneImpl({
                     stepOpen={stepOpen}
                   />
                 ) : item.kind === "task" ? (
-                  <ChatTaskCard task={item.task} />
-                ) : item.kind === "proposal" ? (
-                  <ChatTaskProposalCard id={item.key} proposal={item.proposal} />
+                  <ChatTaskCard id={item.key} offer={item.offer} task={item.task} />
                 ) : item.kind === "turn" ? (
                   <div className="chat-turn-end">
                     <span className="chat-turn-rule" />
@@ -234,7 +232,6 @@ function ChatPaneImpl({
 /** The marker the row puts on the journal's spine (see `.chat-journal-item` in theme.css). */
 function nodeOf(item: JournalItem): string {
   if (item.kind === "work") return item.live ? "live" : "work";
-  if (item.kind === "proposal") return "task";
   if (item.kind === "turn" || item.kind === "task") return item.kind;
   return item.role;
 }
