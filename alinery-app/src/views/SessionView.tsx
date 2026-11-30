@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, MessageSquare, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowUp, ChevronRight, MessageSquare, Pencil } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -791,17 +791,29 @@ export function SessionView({
     setMessageError("");
   };
 
+  // In the rollout the task owns the open file, so its one composer takes every comment not yet sent (sending clears them).
+  const commentSendTargets = bare
+    ? Object.keys(artifactCommentCountByArtifact)
+    : selectedArtifact && !selectedArtifact.endsWith(".comments.md") && artifactComments.length > 0
+      ? [selectedArtifact]
+      : [];
   const addCommentsToDraft = () => {
-    const targets = selectedArtifact && !selectedArtifact.endsWith(".comments.md") && artifactComments.length > 0 ? [selectedArtifact] : [];
-    if (targets.length === 0 || messageSending) return;
+    const targets = commentSendTargets;
+    if (targets.length === 0 || messageSending) return Promise.resolve(false);
     setCommentSendBusy(true);
     setCommentSendStatus("");
-    prepareCommentsPrompt(repoPath, taskSlug, targets)
+    return prepareCommentsPrompt(repoPath, taskSlug, targets)
       .then((prepared) => {
         appendPreparedAction(prepared.text, prepared.provenance);
         setCommentSendStatus(targets.length === 1 ? "Added review comments to draft." : `Added ${targets.length} review files to draft.`);
+        return true;
       })
-      .catch((error) => setArtifactErr(String(error)))
+      .catch((error) => {
+        // The rollout shows no artifact pane, so its failure goes where the composer's do.
+        if (bare) setMessageError(String(error));
+        else setArtifactErr(String(error));
+        return false;
+      })
       .finally(() => setCommentSendBusy(false));
   };
 
@@ -810,8 +822,11 @@ export function SessionView({
     clearReviewPending(repoPath, taskSlug, selectedArtifact).catch((error) => setArtifactErr(String(error)));
   };
 
-  const canSendCommentsToSession = selectedArtifact !== "" && !selectedArtifact.endsWith(".comments.md") && artifactComments.length > 0;
-  const commentSendBadge = artifactComments.length;
+  const canSendCommentsToSession = commentSendTargets.length > 0;
+  const commentSendBadge = commentSendTargets.reduce((count, artifact) => count + (artifactCommentCountByArtifact[artifact] ?? 0), 0);
+  // Comments sent and then written again are a new batch: the pill offers them, not "Comments added".
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the count is the trigger
+  useEffect(() => setCommentSendStatus(""), [commentSendBadge]);
   const commentSendTitle = commentSendStatus || "Add human comments to the message draft";
 
   const addApprovalPrompt = () => {
@@ -959,7 +974,8 @@ export function SessionView({
   };
 
   const contextActions: ContextAction[] = [
-    ...(canSendCommentsToSession
+    // The rollout sends them from a button inside its composer.
+    ...(canSendCommentsToSession && !bare
       ? [
           {
             key: "add-comments",
@@ -969,7 +985,7 @@ export function SessionView({
             busy: commentSendBusy,
             tone: commentSendStatus ? ("ok" as const) : ("normal" as const),
             badge: commentSendBadge,
-            onClick: addCommentsToDraft,
+            onClick: () => void addCommentsToDraft(),
           },
         ]
       : []),
@@ -1846,25 +1862,45 @@ export function SessionView({
                                 <ChatComposer
                                   beforePrompt={bare?.composerMark}
                                   besideSend={
-                                    showNudge ? (
-                                      <button
-                                        type="button"
-                                        className="btn ghost small"
-                                        title="Ask the agent to finish this step during the current turn"
-                                        disabled={!sessionActionAvailable || nudge.pending || nudge.sent || nudge.unconfirmed}
-                                        onClick={nudge.send}
-                                      >
-                                        {nudge.sent ? "Nudge sent" : nudge.pending ? "Sending nudge…" : "Nudge to wrap up"}
-                                      </button>
-                                    ) : canShowReview && review && !review.endpoint && execution && executionView ? (
-                                      <ReviewedCompletion
-                                        repo={repoPath}
-                                        slug={taskSlug}
-                                        execution={execution}
-                                        steps={executionView.definition.step}
-                                        disabled={!executionAvailable || !rpcProcessLive || completionBusy || Boolean(messageDraft.body || messageDraft.attachments?.length)}
-                                      />
-                                    ) : undefined
+                                    <>
+                                      {bare && canSendCommentsToSession && (
+                                        <button
+                                          type="button"
+                                          className="btn ghost small"
+                                          title={`Send ${commentSendBadge} ${commentSendBadge === 1 ? "comment" : "comments"}`}
+                                          aria-label={`Send ${commentSendBadge} ${commentSendBadge === 1 ? "comment" : "comments"}`}
+                                          disabled={messageSending || commentSendBusy}
+                                          onClick={() =>
+                                            void addCommentsToDraft().then((added) => {
+                                              if (added) void sendCurrentMessage();
+                                            })
+                                          }
+                                        >
+                                          <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />
+                                          <MessageSquare size={12} strokeWidth={2} aria-hidden="true" />
+                                          {commentSendBadge}
+                                        </button>
+                                      )}
+                                      {showNudge ? (
+                                        <button
+                                          type="button"
+                                          className="btn ghost small"
+                                          title="Ask the agent to finish this step during the current turn"
+                                          disabled={!sessionActionAvailable || nudge.pending || nudge.sent || nudge.unconfirmed}
+                                          onClick={nudge.send}
+                                        >
+                                          {nudge.sent ? "Nudge sent" : nudge.pending ? "Sending nudge…" : "Nudge to wrap up"}
+                                        </button>
+                                      ) : canShowReview && review && !review.endpoint && execution && executionView ? (
+                                        <ReviewedCompletion
+                                          repo={repoPath}
+                                          slug={taskSlug}
+                                          execution={execution}
+                                          steps={executionView.definition.step}
+                                          disabled={!executionAvailable || !rpcProcessLive || completionBusy || Boolean(messageDraft.body || messageDraft.attachments?.length)}
+                                        />
+                                      ) : undefined}
+                                    </>
                                   }
                                   actions={chatVisibility.showMeta ? sessionStats : undefined}
                                   center={chatVisibility.showMeta ? modelBar : undefined}

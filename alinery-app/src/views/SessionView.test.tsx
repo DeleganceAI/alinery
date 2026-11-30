@@ -328,6 +328,27 @@ describe("SessionView artifact pane", () => {
     expect(screen.getByLabelText("1 active comment")).toBeDefined();
   });
 
+  it("sends the task's unsent comments from a button inside the rollout's composer, where the session has no file open", async () => {
+    const composerSlot = document.body.appendChild(document.createElement("div"));
+    sessionStatus.mockResolvedValue(liveObservation("rpc"));
+    renderSession({ embedded: true, onOpenPath: () => {}, bare: { composerSlot, preview: true, onExpand: () => {} } });
+    await flushPromises();
+    expect(within(composerSlot).queryByRole("button", { name: /^Send \d+ comment/ })).toBeNull();
+
+    const comment = { anchor_id: "a1", anchor_kind: "line", anchor_label: "Line 1", anchor_excerpt: "x", line_start: 1, line_end: 1, body: "b", created_at_ms: 5 };
+    act(() =>
+      fakeArtifacts.set("task", {
+        comments: [
+          { ...comment, id: "c1", artifact: "00-ticket.md" },
+          { ...comment, id: "c2", artifact: "07-notes.md" },
+        ],
+      }),
+    );
+
+    expect(within(composerSlot).getByRole("button", { name: "Send 2 comments" }).textContent).toBe("2");
+    composerSlot.remove();
+  });
+
   it.each(["merged", "finished", "killed"] as const)("warns that a live %s child session may be stale", async (outcome) => {
     fakeBoard.set({
       anyRepoTasks: [
