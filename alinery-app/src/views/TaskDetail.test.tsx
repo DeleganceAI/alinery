@@ -434,6 +434,39 @@ async function renderDetail(slug = "parent", sessionView: "controls" | "graph" =
   return { onOpenSession, onOpenRelatedTask, onNewSession };
 }
 
+describe("beside a chat", () => {
+  it("opens as the rollout with Full view and Close, and does not change the task page's remembered layout", async () => {
+    syncBoard();
+    const onFullView = vi.fn();
+    const onBack = vi.fn();
+    render(
+      <TaskDetail
+        slug="parent"
+        repoPath="/repo"
+        pane={{ onFullView }}
+        onBack={onBack}
+        renderSession={sessionTabSpy().renderSession}
+        onOpenRelatedTask={() => {}}
+        onNewSession={() => {}}
+        onDuplicate={() => {}}
+        duplicating={false}
+        registerNav={() => {}}
+        appearance={DEFAULT_APPEARANCE}
+        onAppearanceChange={() => {}}
+      />,
+    );
+    await screen.findByRole("heading", { name: scenario.task.name });
+    expect(screen.getByRole("button", { name: "Show rollout view" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: /Back/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show list view" }));
+    expect(localStorage.getItem("alinery.taskSessionView")).not.toBe("list");
+    fireEvent.click(screen.getByRole("button", { name: /Full view/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Close/ }));
+    expect(onFullView).toHaveBeenCalledOnce();
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+});
+
 describe("task run graph", () => {
   it("centers the open artifact between its producing and consuming sessions from either direction", async () => {
     const source = { ...session({ id: "define", phase: "define", harness: "vinculum" }), name: "Define" };

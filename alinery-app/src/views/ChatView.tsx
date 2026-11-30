@@ -1,9 +1,26 @@
-import { Archive, ChevronDown, ChevronRight, FolderGit2, GitBranch, LayoutGrid, MessageSquare, PanelLeftClose, Pencil, Pin, PinOff, Plus, Trash2, X } from "lucide-react";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Archive,
+  ChevronDown,
+  ChevronRight,
+  FolderGit2,
+  GitBranch,
+  LayoutGrid,
+  MessageSquare,
+  Minimize2,
+  PanelLeftClose,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChatComposer } from "../ChatComposer";
 import { DROP_WITHOUT_FILE } from "../chat/attachments";
 import { withLocalBuiltins } from "../chat/commands";
+import type { ChatTaskRef } from "../chat/journalRows";
 import type { ChatPrefs } from "../chat/visibility";
 import { emptyTranscript, NEXT_TURN_MODEL_TITLE, NEXT_TURN_THINKING_TITLE } from "../chatTranscript";
 import { askConfirm, confirmDanger } from "../confirm";
@@ -35,9 +52,11 @@ import { renameSession } from "../sync/sessions";
 import { toast } from "../toast";
 import type { AppearancePrefs, ChatThread, SessionObservation } from "../types";
 import { useArtifactPaneWidth } from "../useArtifactPaneWidth";
+import { usePointerDrag } from "../usePointerDrag";
 import { ChatCanvas } from "./ChatCanvas";
 import { ChatModelBar, ComposerStats } from "./ChatModelBar";
 import { ChatPane } from "./ChatPane";
+import { OpenChatTaskContext } from "./ChatTaskCard";
 import { ChatSessionContext, ChatSessionProvider, chatActivity, errorMessage, threadKey, threadLabel, useChatRegistry, useChatThread } from "./chatThreadSession";
 
 /** The shortest path tail that tells this repo apart from every other one shown: `alinery`, or `work/alinery` beside `oss/alinery`. */
@@ -102,6 +121,18 @@ function mayBeRunning(thread: ChatThread, observation: SessionObservation | unde
 
 const RESUME_IN_CHECKOUT = "The conversation is kept. Continuing it later opens in the repository checkout, on whatever branch is checked out then, not on this worktree's branch.";
 
+const CHAT_WIDTH_KEY = "alinery.chatBesideTaskWidth";
+const CHAT_WIDTH_MIN = 320;
+const CHAT_WIDTH_MAX = 900;
+const clampChatWidth = (width: number) => Math.round(Math.max(CHAT_WIDTH_MIN, Math.min(CHAT_WIDTH_MAX, width)));
+function readChatWidth(): string | null {
+  try {
+    return localStorage.getItem(CHAT_WIDTH_KEY);
+  } catch {
+    return null;
+  }
+}
+
 function ChatViewBody({
   active = true,
   terminalFontSize,
@@ -112,7 +143,10 @@ function ChatViewBody({
   appearance,
   onAppearanceChange,
   onFocusedCwdChange,
+  renderTask,
 }: {
+  /** The task view, for a task opened beside the conversation. Without it the conversation offers no task cards. */
+  renderTask?: (task: ChatTaskRef, actions: { onClose: () => void }) => ReactNode;
   active?: boolean;
   terminalFontSize: number;
   visibility: ChatPrefs;
@@ -132,6 +166,44 @@ function ChatViewBody({
   const [railWidth, railResizerProps, railCollapse] = useArtifactPaneWidth(appearance, onAppearanceChange, "left", window.innerWidth <= 900);
   const collapsed = railCollapse.collapsed;
   const setCollapsed = railCollapse.setCollapsed;
+  // A task opened beside the conversation: the thread list steps aside, the conversation keeps a dragged width on the
+  // left and can be put away, and the task takes the rest.
+  const [taskPane, setTaskPane] = useState<ChatTaskRef | null>(null);
+  const [chatHidden, setChatHidden] = useState(false);
+  const [chatWidth, setChatWidth] = useState(() => clampChatWidth(Number(readChatWidth()) || 420));
+  const openTask = useCallback((task: ChatTaskRef) => {
+    setTaskPane(task);
+    setChatHidden(false);
+  }, []);
+  const showTask = Boolean(taskPane && renderTask);
+  const chatDrag = usePointerDrag();
+  const saveChatWidth = (width: number) => {
+    setChatWidth(width);
+    try {
+      localStorage.setItem(CHAT_WIDTH_KEY, String(width));
+    } catch {
+      // Storage can be blocked; the width still holds for this view.
+    }
+  };
+  const chatResizerProps = {
+    role: "separator" as const,
+    "aria-orientation": "vertical" as const,
+    "aria-label": "Resize the conversation",
+    "aria-valuemin": CHAT_WIDTH_MIN,
+    "aria-valuemax": CHAT_WIDTH_MAX,
+    "aria-valuenow": chatWidth,
+    tabIndex: 0 as const,
+    onPointerDown: (ev: PointerEvent<HTMLElement>) => {
+      const at = (clientX: number) => clampChatWidth(chatWidth + clientX - ev.clientX);
+      chatDrag.start(ev, { onMove: (move) => setChatWidth(at(move.clientX)), onComplete: (done) => saveChatWidth(at(done.clientX)) });
+    },
+    onKeyDown: (ev: KeyboardEvent<HTMLElement>) => {
+      const step = ev.key === "ArrowLeft" ? -20 : ev.key === "ArrowRight" ? 20 : 0;
+      if (!step) return;
+      ev.preventDefault();
+      saveChatWidth(clampChatWidth(chatWidth + step));
+    },
+  };
   // The threads open as tabs, in the order they were opened; the selected thread is the active tab.
   const [openKeys, setOpenKeys] = useState<string[]>([]);
   useEffect(() => {
@@ -411,355 +483,375 @@ function ChatViewBody({
   }
 
   return (
-    <div
-      className="chat-view"
-      data-testid="chat-view"
-      data-rail={collapsed ? "closed" : "open"}
-      data-link={selected ? connection.state : undefined}
-      data-canvas={showCanvas ? "on" : undefined}
-      style={{ ["--chat-col-max" as string]: visibility.maxWidth === "none" ? "100%" : `${visibility.maxWidth}px`, ["--artifact-width" as string]: `${railWidth}px` }}
-    >
-      {collapsed ? null : (
-        <aside className="chat-rail" data-testid="chat-rail" aria-label="Threads">
-          <div className="chat-rail-head">
-            <span className="chat-rail-title">Threads</span>
-            <div className="chat-rail-head-actions">
-              <button type="button" className="btn small chat-new-btn" onClick={() => setCreating(true)}>
-                <Plus size={14} aria-hidden="true" />
-                New thread
-              </button>
-              <button type="button" className="chat-icon-btn" aria-label="Collapse threads" title="Collapse threads" onClick={() => setCollapsed(true)}>
-                <PanelLeftClose size={16} aria-hidden="true" />
+    <OpenChatTaskContext.Provider value={renderTask ? openTask : null}>
+      <div
+        className="chat-view"
+        data-testid="chat-view"
+        data-rail={collapsed || showTask ? "closed" : "open"}
+        data-link={selected ? connection.state : undefined}
+        data-canvas={showCanvas ? "on" : undefined}
+        data-task={showTask ? "on" : undefined}
+        style={{
+          ["--chat-col-max" as string]: visibility.maxWidth === "none" ? "100%" : `${visibility.maxWidth}px`,
+          ["--artifact-width" as string]: `${railWidth}px`,
+          ["--chat-beside-task-width" as string]: `${chatWidth}px`,
+        }}
+      >
+        {collapsed || showTask ? null : (
+          <aside className="chat-rail" data-testid="chat-rail" aria-label="Threads">
+            <div className="chat-rail-head">
+              <span className="chat-rail-title">Threads</span>
+              <div className="chat-rail-head-actions">
+                <button type="button" className="btn small chat-new-btn" onClick={() => setCreating(true)}>
+                  <Plus size={14} aria-hidden="true" />
+                  New thread
+                </button>
+                <button type="button" className="chat-icon-btn" aria-label="Collapse threads" title="Collapse threads" onClick={() => setCollapsed(true)}>
+                  <PanelLeftClose size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <div className="chat-rail-scroll">
+              {/* Shown paths, not the open set: a closed repo's group stays until its threads reload, and "none available" must not sit above it. */}
+              <OpenReposNotice repos={openRepos === null ? null : repoPaths} error={reposError} className="chat-rail-empty" />
+              {groups.map(({ path, rows }) => {
+                const open = !collapsedRepos.has(path);
+                return (
+                  <section key={path} className="chat-repo">
+                    <div className="chat-repo-head">
+                      <button type="button" className="chat-repo-toggle" aria-expanded={open} onClick={() => toggleRepo(path)} title={path}>
+                        <ChevronRight size={14} aria-hidden="true" className="chat-repo-chevron" />
+                        <FolderGit2 size={14} aria-hidden="true" />
+                        <span className="chat-repo-name">{repoName(path)}</span>
+                        <span className="chat-repo-count">{rows.length}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-icon-btn chat-repo-add"
+                        aria-label={`New thread in ${repoName(path)}`}
+                        title="New thread here"
+                        onClick={() => startThreadIn(path)}
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                    {open ? (
+                      <ul className="chat-thread-list">
+                        {rows.length === 0 ? <li className="chat-thread-none">No threads</li> : null}
+                        {rows.map((thread) => {
+                          const key = threadKey(thread);
+                          const archived = Boolean(thread.session.archived);
+                          const kind = key === selectionKey ? statusKind : railKind(thread, railObservations[railKey(thread)]);
+                          return (
+                            <li key={key} className="chat-thread">
+                              <button
+                                type="button"
+                                className="chat-thread-btn"
+                                aria-current={key === selectedKey ? "true" : undefined}
+                                data-open={openKeys.includes(key) ? "true" : undefined}
+                                data-archived={archived ? "true" : undefined}
+                                aria-label={archived ? threadLabel(thread) : `${threadLabel(thread)}, ${obsLabel(kind)}`}
+                                onClick={() => setSelectedKey(key)}
+                              >
+                                <span className="chat-thread-name">{threadLabel(thread)}</span>
+                                <span className="chat-thread-trail">
+                                  {thread.session.pinned ? <Pin size={12} aria-hidden="true" className="chat-thread-pin" /> : null}
+                                  {archived ? null : <StatusMarker kind={kind} />}
+                                </span>
+                              </button>
+                              {showArchived && archived ? (
+                                <button type="button" className="btn ghost small chat-thread-resume" onClick={() => resume(thread)}>
+                                  Resume
+                                </button>
+                              ) : (
+                                <span className="chat-thread-actions">
+                                  <button
+                                    type="button"
+                                    className={`chat-icon-btn${thread.session.pinned ? " on" : ""}`}
+                                    aria-label={`${thread.session.pinned ? "Unpin" : "Pin"} ${threadLabel(thread)}`}
+                                    title={thread.session.pinned ? "Unpin" : "Pin"}
+                                    onClick={() => togglePin(thread)}
+                                  >
+                                    {thread.session.pinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="chat-icon-btn"
+                                    aria-label={`Archive ${threadLabel(thread)}`}
+                                    title="Archive"
+                                    onClick={() => void archiveThread(thread)}
+                                  >
+                                    <Archive size={13} aria-hidden="true" />
+                                  </button>
+                                </span>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                  </section>
+                );
+              })}
+            </div>
+            <div className="chat-rail-foot">
+              <button
+                type="button"
+                className={`btn ghost small${showArchived ? " on" : ""}`}
+                aria-pressed={showArchived}
+                onClick={() => {
+                  setShowArchived(!showArchived);
+                }}
+              >
+                {showArchived ? "Hide archived" : "Show archived"}
               </button>
             </div>
-          </div>
-          <div className="chat-rail-scroll">
-            {/* Shown paths, not the open set: a closed repo's group stays until its threads reload, and "none available" must not sit above it. */}
-            <OpenReposNotice repos={openRepos === null ? null : repoPaths} error={reposError} className="chat-rail-empty" />
-            {groups.map(({ path, rows }) => {
-              const open = !collapsedRepos.has(path);
-              return (
-                <section key={path} className="chat-repo">
-                  <div className="chat-repo-head">
-                    <button type="button" className="chat-repo-toggle" aria-expanded={open} onClick={() => toggleRepo(path)} title={path}>
-                      <ChevronRight size={14} aria-hidden="true" className="chat-repo-chevron" />
-                      <FolderGit2 size={14} aria-hidden="true" />
-                      <span className="chat-repo-name">{repoName(path)}</span>
-                      <span className="chat-repo-count">{rows.length}</span>
+          </aside>
+        )}
+        {showTask ? null : <PaneResizer props={railResizerProps} collapse={railCollapse} />}
+        {showCanvas && !showTask && selected && canvas ? <ChatCanvas repo={selected.repo_path} threadId={selected.session.id} canvas={canvas} /> : null}
+        <section className="chat-main" hidden={showTask && chatHidden}>
+          {threadTabs.length > 0 && <MainTabs tabs={threadTabs} active={selectedKey ?? ""} onSelect={setSelectedKey} onClose={closeThreadTab} />}
+          <header className="chat-titlebar">
+            <div className="chat-titlebar-identity">
+              {selected && renaming ? (
+                <NameEditor
+                  value={selected.name ?? ""}
+                  label="Thread name"
+                  onCancel={() => setRenaming(false)}
+                  onSave={async (name) => {
+                    await renameSession({ repoPath: selected.repo_path, taskSlug: "", sessionId: selected.session.id, name });
+                    setRenaming(false);
+                  }}
+                />
+              ) : (
+                <div className="chat-titlebar-name">
+                  <h1>{selected ? threadLabel(selected) : "Ava"}</h1>
+                  {selected ? (
+                    <button type="button" className="chat-icon-btn" aria-label="Rename thread" title="Rename" onClick={() => setRenaming(true)}>
+                      <Pencil size={14} aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      className="chat-icon-btn chat-repo-add"
-                      aria-label={`New thread in ${repoName(path)}`}
-                      title="New thread here"
-                      onClick={() => startThreadIn(path)}
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                  {open ? (
-                    <ul className="chat-thread-list">
-                      {rows.length === 0 ? <li className="chat-thread-none">No threads</li> : null}
-                      {rows.map((thread) => {
-                        const key = threadKey(thread);
-                        const archived = Boolean(thread.session.archived);
-                        const kind = key === selectionKey ? statusKind : railKind(thread, railObservations[railKey(thread)]);
-                        return (
-                          <li key={key} className="chat-thread">
-                            <button
-                              type="button"
-                              className="chat-thread-btn"
-                              aria-current={key === selectedKey ? "true" : undefined}
-                              data-open={openKeys.includes(key) ? "true" : undefined}
-                              data-archived={archived ? "true" : undefined}
-                              aria-label={archived ? threadLabel(thread) : `${threadLabel(thread)}, ${obsLabel(kind)}`}
-                              onClick={() => setSelectedKey(key)}
-                            >
-                              <span className="chat-thread-name">{threadLabel(thread)}</span>
-                              <span className="chat-thread-trail">
-                                {thread.session.pinned ? <Pin size={12} aria-hidden="true" className="chat-thread-pin" /> : null}
-                                {archived ? null : <StatusMarker kind={kind} />}
-                              </span>
-                            </button>
-                            {showArchived && archived ? (
-                              <button type="button" className="btn ghost small chat-thread-resume" onClick={() => resume(thread)}>
-                                Resume
-                              </button>
-                            ) : (
-                              <span className="chat-thread-actions">
-                                <button
-                                  type="button"
-                                  className={`chat-icon-btn${thread.session.pinned ? " on" : ""}`}
-                                  aria-label={`${thread.session.pinned ? "Unpin" : "Pin"} ${threadLabel(thread)}`}
-                                  title={thread.session.pinned ? "Unpin" : "Pin"}
-                                  onClick={() => togglePin(thread)}
-                                >
-                                  {thread.session.pinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="chat-icon-btn"
-                                  aria-label={`Archive ${threadLabel(thread)}`}
-                                  title="Archive"
-                                  onClick={() => void archiveThread(thread)}
-                                >
-                                  <Archive size={13} aria-hidden="true" />
-                                </button>
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
                   ) : null}
-                </section>
-              );
-            })}
-          </div>
-          <div className="chat-rail-foot">
-            <button
-              type="button"
-              className={`btn ghost small${showArchived ? " on" : ""}`}
-              aria-pressed={showArchived}
-              onClick={() => {
-                setShowArchived(!showArchived);
-              }}
-            >
-              {showArchived ? "Hide archived" : "Show archived"}
-            </button>
-          </div>
-        </aside>
-      )}
-      <PaneResizer props={railResizerProps} collapse={railCollapse} />
-      {showCanvas && selected && canvas ? <ChatCanvas repo={selected.repo_path} threadId={selected.session.id} canvas={canvas} /> : null}
-      <section className="chat-main">
-        {threadTabs.length > 0 && <MainTabs tabs={threadTabs} active={selectedKey ?? ""} onSelect={setSelectedKey} onClose={closeThreadTab} />}
-        <header className="chat-titlebar">
-          <div className="chat-titlebar-identity">
-            {selected && renaming ? (
-              <NameEditor
-                value={selected.name ?? ""}
-                label="Thread name"
-                onCancel={() => setRenaming(false)}
-                onSave={async (name) => {
-                  await renameSession({ repoPath: selected.repo_path, taskSlug: "", sessionId: selected.session.id, name });
-                  setRenaming(false);
-                }}
-              />
-            ) : (
-              <div className="chat-titlebar-name">
-                <h1>{selected ? threadLabel(selected) : "Ava"}</h1>
-                {selected ? (
-                  <button type="button" className="chat-icon-btn" aria-label="Rename thread" title="Rename" onClick={() => setRenaming(true)}>
-                    <Pencil size={14} aria-hidden="true" />
-                  </button>
-                ) : null}
-              </div>
-            )}
-            {selected && !visibility.showMeta ? null : selected ? (
-              <div className="chat-titlebar-meta">
-                <span className="chat-meta-item" title={selected.repo_path}>
-                  <FolderGit2 size={13} aria-hidden="true" />
-                  {repoName(selected.repo_path)}
-                </span>
-                <span className="chat-meta-item">
-                  <GitBranch size={13} aria-hidden="true" />
-                  {selected.branch_label}
-                  {selected.checkout ? <span className="chat-meta-tag">checkout</span> : <span className="chat-meta-tag">worktree</span>}
-                </span>
-                {disconnected !== null ? <StatusMarker kind="failed" label="Disconnected" title={disconnected} /> : <StatusMarker kind={statusKind} />}
-              </div>
-            ) : (
-              <div className="chat-titlebar-meta">Pick a thread or start a new one.</div>
-            )}
-          </div>
-          <div className="chat-titlebar-actions">
-            {selected ? (
-              <>
-                <button
-                  type="button"
-                  className={`chat-icon-btn${selected.session.pinned ? " on" : ""}`}
-                  aria-label={selected.session.pinned ? "Unpin" : "Pin"}
-                  title={selected.session.pinned ? "Unpin" : "Pin"}
-                  onClick={() => togglePin(selected)}
-                >
-                  {selected.session.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
-                </button>
-                {selected.checkout ? null : (
+                </div>
+              )}
+              {selected && !visibility.showMeta ? null : selected ? (
+                <div className="chat-titlebar-meta">
+                  <span className="chat-meta-item" title={selected.repo_path}>
+                    <FolderGit2 size={13} aria-hidden="true" />
+                    {repoName(selected.repo_path)}
+                  </span>
+                  <span className="chat-meta-item">
+                    <GitBranch size={13} aria-hidden="true" />
+                    {selected.branch_label}
+                    {selected.checkout ? <span className="chat-meta-tag">checkout</span> : <span className="chat-meta-tag">worktree</span>}
+                  </span>
+                  {disconnected !== null ? <StatusMarker kind="failed" label="Disconnected" title={disconnected} /> : <StatusMarker kind={statusKind} />}
+                </div>
+              ) : (
+                <div className="chat-titlebar-meta">Pick a thread or start a new one.</div>
+              )}
+            </div>
+            <div className="chat-titlebar-actions">
+              {selected ? (
+                <>
                   <button
                     type="button"
-                    className="chat-icon-btn"
-                    aria-label="Remove worktree"
-                    title={processLive ? "Ava is running in this worktree. Archive the thread to remove it." : "Remove worktree"}
-                    disabled={processLive}
-                    onClick={() => void removeWorktree()}
+                    className={`chat-icon-btn${selected.session.pinned ? " on" : ""}`}
+                    aria-label={selected.session.pinned ? "Unpin" : "Pin"}
+                    title={selected.session.pinned ? "Unpin" : "Pin"}
+                    onClick={() => togglePin(selected)}
                   >
-                    <Trash2 size={16} aria-hidden="true" />
+                    {selected.session.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />}
                   </button>
-                )}
-                {canvasAllowed && !canvas && !inTerminal ? (
-                  <button type="button" className="chat-icon-btn" aria-label="Turn on the canvas" title="Turn on the canvas" onClick={() => void turnOnCanvas(selected)}>
-                    <LayoutGrid size={16} aria-hidden="true" />
-                  </button>
-                ) : null}
-                <button type="button" className="chat-icon-btn" aria-label="Archive" title="Archive" onClick={() => void archiveThread(selected)}>
-                  <Archive size={16} aria-hidden="true" />
-                </button>
-              </>
-            ) : null}
-          </div>
-        </header>
-        {selected && inTerminal ? (
-          <div className="terminal-frame chat-terminal">
-            <SessionTerminal
-              key={selected.session.id}
-              sessionId={selected.session.id}
-              cwd={selected.session.worktree}
-              taskSlug=""
-              phase=""
-              harness="vinculum"
-              model=""
-              intent="attach"
-              terminalFontSize={terminalFontSize}
-              io={terminalIo}
-            />
-          </div>
-        ) : selected ? (
-          <ChatPane
-            entries={transcript.entries}
-            status={activity.status}
-            visibility={visibility}
-            atStart={transcript.fileStart === 0}
-            compactionState={compactionState}
-            turnRetry={chat.turnRetry}
-            readImage={readThreadImages}
-          />
-        ) : (
-          <div className="chat-blank">
-            <MessageSquare size={28} aria-hidden="true" />
-            <p className="chat-blank-title">No thread selected</p>
-            <p className="chat-blank-hint">Choose a thread on the left, or start a new one.</p>
-            <button type="button" className="btn small chat-new-btn" onClick={() => startThreadIn("")}>
-              <Plus size={14} aria-hidden="true" />
-              Start a new chat
-            </button>
-          </div>
-        )}
-        {disconnected !== null ? (
-          <div className="chat-banner" role="alert">
-            <span>
-              Lost the connection to Ava in this thread. Replies and approvals will not show until it reconnects. <span className="chat-banner-detail">{disconnected}</span>
-            </span>
-            <button type="button" className="btn small" onClick={() => chat.reconnect()}>
-              Reconnect
-            </button>
-          </div>
-        ) : null}
-        {error ? (
-          <div className="chat-banner" role="alert">
-            <span>{error}</span>
-            {blocked ? (
-              <button type="button" className="btn small" onClick={() => setCreating(true)}>
-                New thread
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {/* No composer without a thread: drafts are per thread, so the box would swallow every keystroke. */}
-        {inTerminal || !selected ? null : (
-          <ChatModelBar
-            model={modelLabel}
-            repoPath={selected.repo_path}
-            title={activity.turnActive ? NEXT_TURN_MODEL_TITLE : undefined}
-            thinkingTitle={activity.turnActive ? NEXT_TURN_THINKING_TITLE : undefined}
-            thinking={transcript.sessionMeta.thinking}
-            thinkingLevels={transcript.sessionMeta.thinkingLevels}
-            disabledReason={connection.state === "ready" && processLive ? null : "Ava is not running in this thread. Send a message to start it, then change this."}
-            onPickModel={pickModel}
-            onPickThinking={pickThinking}
-            onProviders={() => chat.setProvidersDialog({ tab: "models", preselect: "" })}
-          />
-        )}
-        {inTerminal || !selected ? null : (
-          <ChatComposer
-            actions={<ComposerStats usage={transcript.sessionMeta.contextUsage} events={transcript.entries.length} />}
-            body={body}
-            status={activity.status}
-            catalog={withLocalBuiltins(transcript.commands)}
-            sending={sending}
-            showHints={false}
-            attachments={chat.attachments}
-            dropping={dropping}
-            onAttach={() => {
-              void ipc
-                .pickAttachmentFilesDialog()
-                .then((paths) => chat.stagePaths(paths))
-                .catch((error: unknown) => toast.error(String(error)));
-            }}
-            onRemoveAttachment={(id) => chat.removeAttachment(id)}
-            onClear={() => chat.clearComposer()}
-            onPasteFiles={chat.stageBlobs}
-            onBodyChange={(next) => {
-              if (selectionKey) chat.setDraft(next);
-            }}
-            onSend={() => {
-              send();
-            }}
-            onAbort={abort}
-            onSendNow={sendNowEnabled ? () => void sendNow() : undefined}
-            sendNowEnabled={sendNowEnabled}
-            queued={transcript.queued}
-            onRemoveQueued={chat.removeQueued}
-          />
-        )}
-      </section>
-      {creating ? (
-        <Dialog onClose={() => setCreating(false)} ariaLabel="New thread" className="chat-new-dialog">
-          <div className="mh">
-            <span className="mt">New thread</span>
-            <button type="button" className="x" aria-label="Close" title="Close" onClick={() => setCreating(false)}>
-              <X size={14} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="mb chat-new-body">
-            <OpenReposNotice repos={openRepos} error={reposError} className="dsc" />
-            <label className="chat-dialog-field">
-              <span>Repository</span>
-              <span className="field-select">
-                <select value={repoPath} onChange={(event) => setRepoPath(event.target.value)}>
-                  {pickClosed ? (
-                    <option value={pickedRepo} disabled>
-                      {repoLabel(pickedRepo, dirs)} (not open)
-                    </option>
+                  {selected.checkout ? null : (
+                    <button
+                      type="button"
+                      className="chat-icon-btn"
+                      aria-label="Remove worktree"
+                      title={processLive ? "Ava is running in this worktree. Archive the thread to remove it." : "Remove worktree"}
+                      disabled={processLive}
+                      onClick={() => void removeWorktree()}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                  {showTask ? (
+                    <button type="button" className="chat-icon-btn" aria-label="Hide the conversation" title="Hide the conversation" onClick={() => setChatHidden(true)}>
+                      <Minimize2 size={16} aria-hidden="true" />
+                    </button>
                   ) : null}
-                  {dirs.map((path) => (
-                    <option key={path} value={path}>
-                      {repoLabel(path, dirs)}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={14} aria-hidden="true" />
+                  {canvasAllowed && !canvas && !inTerminal ? (
+                    <button type="button" className="chat-icon-btn" aria-label="Turn on the canvas" title="Turn on the canvas" onClick={() => void turnOnCanvas(selected)}>
+                      <LayoutGrid size={16} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  <button type="button" className="chat-icon-btn" aria-label="Archive" title="Archive" onClick={() => void archiveThread(selected)}>
+                    <Archive size={16} aria-hidden="true" />
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </header>
+          {selected && inTerminal ? (
+            <div className="terminal-frame chat-terminal">
+              <SessionTerminal
+                key={selected.session.id}
+                sessionId={selected.session.id}
+                cwd={selected.session.worktree}
+                taskSlug=""
+                phase=""
+                harness="vinculum"
+                model=""
+                intent="attach"
+                terminalFontSize={terminalFontSize}
+                io={terminalIo}
+              />
+            </div>
+          ) : selected ? (
+            <ChatPane
+              entries={transcript.entries}
+              status={activity.status}
+              visibility={visibility}
+              atStart={transcript.fileStart === 0}
+              compactionState={compactionState}
+              turnRetry={chat.turnRetry}
+              readImage={readThreadImages}
+            />
+          ) : (
+            <div className="chat-blank">
+              <MessageSquare size={28} aria-hidden="true" />
+              <p className="chat-blank-title">No thread selected</p>
+              <p className="chat-blank-hint">Choose a thread on the left, or start a new one.</p>
+              <button type="button" className="btn small chat-new-btn" onClick={() => startThreadIn("")}>
+                <Plus size={14} aria-hidden="true" />
+                Start a new chat
+              </button>
+            </div>
+          )}
+          {disconnected !== null ? (
+            <div className="chat-banner" role="alert">
+              <span>
+                Lost the connection to Ava in this thread. Replies and approvals will not show until it reconnects. <span className="chat-banner-detail">{disconnected}</span>
               </span>
-            </label>
-            {repoPath ? <p className="dsc chat-dialog-path">{repoDisplayPath(repoPath)}</p> : null}
-            {pickClosed ? (
-              <p className="dsc field-error" role="alert">
-                {repoLabel(pickedRepo, dirs)} is not open in this window. Open it again{dirs.length > 0 ? ", or choose another repository" : ""}.
-              </p>
-            ) : null}
-            <Checkbox checked={createWorktree} onChange={setCreateWorktree} label="New worktree and branch" />
-          </div>
-          <div className="mfoot chat-new-foot">
-            <button type="button" className="btn ghost" onClick={() => setCreating(false)}>
-              Cancel
-            </button>
-            <button type="button" className="btn" onClick={() => void createThread()} disabled={!repoPath || pickClosed} data-autofocus>
-              Create
-            </button>
-          </div>
-        </Dialog>
-      ) : null}
-    </div>
+              <button type="button" className="btn small" onClick={() => chat.reconnect()}>
+                Reconnect
+              </button>
+            </div>
+          ) : null}
+          {error ? (
+            <div className="chat-banner" role="alert">
+              <span>{error}</span>
+              {blocked ? (
+                <button type="button" className="btn small" onClick={() => setCreating(true)}>
+                  New thread
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {/* No composer without a thread: drafts are per thread, so the box would swallow every keystroke. */}
+          {inTerminal || !selected ? null : (
+            <ChatModelBar
+              model={modelLabel}
+              repoPath={selected.repo_path}
+              title={activity.turnActive ? NEXT_TURN_MODEL_TITLE : undefined}
+              thinkingTitle={activity.turnActive ? NEXT_TURN_THINKING_TITLE : undefined}
+              thinking={transcript.sessionMeta.thinking}
+              thinkingLevels={transcript.sessionMeta.thinkingLevels}
+              disabledReason={connection.state === "ready" && processLive ? null : "Ava is not running in this thread. Send a message to start it, then change this."}
+              onPickModel={pickModel}
+              onPickThinking={pickThinking}
+              onProviders={() => chat.setProvidersDialog({ tab: "models", preselect: "" })}
+            />
+          )}
+          {inTerminal || !selected ? null : (
+            <ChatComposer
+              actions={<ComposerStats usage={transcript.sessionMeta.contextUsage} events={transcript.entries.length} />}
+              body={body}
+              status={activity.status}
+              catalog={withLocalBuiltins(transcript.commands)}
+              sending={sending}
+              showHints={false}
+              attachments={chat.attachments}
+              dropping={dropping}
+              onAttach={() => {
+                void ipc
+                  .pickAttachmentFilesDialog()
+                  .then((paths) => chat.stagePaths(paths))
+                  .catch((error: unknown) => toast.error(String(error)));
+              }}
+              onRemoveAttachment={(id) => chat.removeAttachment(id)}
+              onClear={() => chat.clearComposer()}
+              onPasteFiles={chat.stageBlobs}
+              onBodyChange={(next) => {
+                if (selectionKey) chat.setDraft(next);
+              }}
+              onSend={() => {
+                send();
+              }}
+              onAbort={abort}
+              onSendNow={sendNowEnabled ? () => void sendNow() : undefined}
+              sendNowEnabled={sendNowEnabled}
+              queued={transcript.queued}
+              onRemoveQueued={chat.removeQueued}
+            />
+          )}
+        </section>
+        {showTask && taskPane && renderTask ? (
+          <>
+            <PaneResizer props={chatResizerProps} collapse={{ collapsed: chatHidden, setCollapsed: setChatHidden }} />
+            <section className="chat-task-pane" aria-label="Task">
+              {renderTask(taskPane, { onClose: () => setTaskPane(null) })}
+            </section>
+          </>
+        ) : null}
+        {creating ? (
+          <Dialog onClose={() => setCreating(false)} ariaLabel="New thread" className="chat-new-dialog">
+            <div className="mh">
+              <span className="mt">New thread</span>
+              <button type="button" className="x" aria-label="Close" title="Close" onClick={() => setCreating(false)}>
+                <X size={14} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="mb chat-new-body">
+              <OpenReposNotice repos={openRepos} error={reposError} className="dsc" />
+              <label className="chat-dialog-field">
+                <span>Repository</span>
+                <span className="field-select">
+                  <select value={repoPath} onChange={(event) => setRepoPath(event.target.value)}>
+                    {pickClosed ? (
+                      <option value={pickedRepo} disabled>
+                        {repoLabel(pickedRepo, dirs)} (not open)
+                      </option>
+                    ) : null}
+                    {dirs.map((path) => (
+                      <option key={path} value={path}>
+                        {repoLabel(path, dirs)}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </span>
+              </label>
+              {repoPath ? <p className="dsc chat-dialog-path">{repoDisplayPath(repoPath)}</p> : null}
+              {pickClosed ? (
+                <p className="dsc field-error" role="alert">
+                  {repoLabel(pickedRepo, dirs)} is not open in this window. Open it again{dirs.length > 0 ? ", or choose another repository" : ""}.
+                </p>
+              ) : null}
+              <Checkbox checked={createWorktree} onChange={setCreateWorktree} label="New worktree and branch" />
+            </div>
+            <div className="mfoot chat-new-foot">
+              <button type="button" className="btn ghost" onClick={() => setCreating(false)}>
+                Cancel
+              </button>
+              <button type="button" className="btn" onClick={() => void createThread()} disabled={!repoPath || pickClosed} data-autofocus>
+                Create
+              </button>
+            </div>
+          </Dialog>
+        ) : null}
+      </div>
+    </OpenChatTaskContext.Provider>
   );
 }
 

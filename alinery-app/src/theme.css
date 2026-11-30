@@ -11350,6 +11350,68 @@ button.chat-prompt-image:focus-visible {
   flex: 0 0 clamp(320px, 30%, 440px);
   border-left: 1px solid var(--border);
 }
+/* A task opened beside the conversation: the conversation keeps a dragged width on the left, the task takes the rest. */
+.chat-view[data-task="on"] .chat-main {
+  flex: 0 0 min(var(--chat-beside-task-width), 60%);
+  --chat-col-min: 0px;
+}
+.chat-view[data-task="on"] .chat-main[hidden] {
+  display: none;
+}
+.chat-task-pane {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+}
+/* A task the agent made, under the work that made it. */
+.chat-task-card {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  max-width: 520px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-task-card:hover,
+.chat-task-card:focus-visible {
+  border-color: var(--accent);
+}
+.chat-task-card-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.chat-task-card-step {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+}
+.chat-task-card-open {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-size: calc(12px * var(--ui-scale));
+}
 .chat-canvas {
   flex: 1 1 auto;
   min-width: 0;

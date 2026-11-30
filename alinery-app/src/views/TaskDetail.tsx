@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowLeftRight, ChevronDown, ChevronUp, Columns2, List, ListTree, Network, Pencil, Square } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ChevronDown, ChevronUp, Columns2, List, ListTree, Maximize2, Network, Pencil, Square, X } from "lucide-react";
 import type { KeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -240,7 +240,10 @@ export function TaskDetail({
   sessionSort: controlledSessionSort,
   onNameCommitted,
   onSessionSortChange,
+  pane,
 }: {
+  /** Shown beside a chat: it opens as the rollout with the file list and details put away, and leaves the task page's own remembered layout alone. */
+  pane?: { onFullView: () => void };
   slug: string;
   repoPath: string;
   initialTask?: Task;
@@ -337,11 +340,11 @@ export function TaskDetail({
       : (subtaskState?.active_subtask?.playbook ?? "")
     : "";
   const [showArchived, setShowArchived] = useState(false);
-  const [sessionView, setSessionView] = useState(readStoredTaskSessionView);
+  const [sessionView, setSessionView] = useState<TaskSessionView>(() => (pane ? "rollout" : readStoredTaskSessionView()));
   const rollout = sessionView === "rollout";
   // One pane or two. With two, Sessions keeps one side and every opened file or session tab shows in the other,
   // so a file opened from the sessions pane lands beside it. Sessions exists once: it holds the live session views.
-  const [twoPane, setTwoPane] = useState(() => readStored(TASK_TWO_PANE_KEY) === "1");
+  const [twoPane, setTwoPane] = useState(() => Boolean(pane) || readStored(TASK_TWO_PANE_KEY) === "1");
   const [sessionsRight, setSessionsRight] = useState(() => readStored(TASK_SESSIONS_SIDE_KEY) === "right");
   const [sessionsWidth, setSessionsWidth] = useState(() => Number(readStored(TASK_SESSIONS_WIDTH_KEY)) || 560);
   const paneDrag = usePointerDrag();
@@ -479,9 +482,10 @@ export function TaskDetail({
   const selectedArtifactItem = artifactItems.find((item) => item.name === selectedArtifact);
   const [artifactText, setArtifactText] = useState("");
   const [artifactErr, setArtifactErr] = useState<ErrState>(null);
-  const [headerOpen, setHeaderOpen] = useState(readHeaderOpen);
+  const [headerOpen, setHeaderOpen] = useState(() => !pane && readHeaderOpen());
   const toggleHeader = (open: boolean) => {
     setHeaderOpen(open);
+    if (pane) return;
     try {
       localStorage.setItem(HEADER_OPEN_KEY, open ? "1" : "0");
     } catch {
@@ -505,7 +509,7 @@ export function TaskDetail({
   const [commentAnchor, setCommentAnchor] = useState<ArtifactCommentAnchor | null>(null);
   const [commentDraft, setCommentDraft] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
-  const [artifactWidth, artifactResizerProps, artifactCollapse] = useArtifactPaneWidth(appearance, onAppearanceChange, "left");
+  const [artifactWidth, artifactResizerProps, artifactCollapse] = useArtifactPaneWidth(appearance, onAppearanceChange, "left", Boolean(pane));
   const [worktreeMissing, setWorktreeMissing] = useState(false);
   const [pendingArchive, setPendingArchive] = useState<Task | null>(null);
   const taskRef = useRef<Task | null>(null);
@@ -1135,9 +1139,20 @@ export function TaskDetail({
             >
               {headerOpen ? <ChevronUp size={16} strokeWidth={1.5} aria-hidden="true" /> : <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />} Details
             </button>
-            <button type="button" className="btn ghost small" onClick={onBack}>
-              <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" /> Back
-            </button>
+            {pane ? (
+              <>
+                <button type="button" className="btn ghost small" onClick={pane.onFullView}>
+                  <Maximize2 size={16} strokeWidth={1.5} aria-hidden="true" /> Full view
+                </button>
+                <button type="button" className="btn ghost small" onClick={onBack}>
+                  <X size={16} strokeWidth={1.5} aria-hidden="true" /> Close
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn ghost small" onClick={onBack}>
+                <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" /> Back
+              </button>
+            )}
           </div>
         </div>
 
@@ -1557,7 +1572,7 @@ export function TaskDetail({
                 title="Move Sessions to the other side"
                 onClick={() => {
                   setSessionsRight(!sessionsRight);
-                  writeStored(TASK_SESSIONS_SIDE_KEY, sessionsRight ? "left" : "right");
+                  if (!pane) writeStored(TASK_SESSIONS_SIDE_KEY, sessionsRight ? "left" : "right");
                 }}
               >
                 <ArrowLeftRight size={14} aria-hidden="true" />
@@ -1580,7 +1595,7 @@ export function TaskDetail({
               title={twoPane ? "Show one pane" : "Show Sessions and an open file side by side"}
               onClick={() => {
                 setTwoPane(!twoPane);
-                writeStored(TASK_TWO_PANE_KEY, twoPane ? "0" : "1");
+                if (!pane) writeStored(TASK_TWO_PANE_KEY, twoPane ? "0" : "1");
               }}
             >
               <Columns2 size={14} aria-hidden="true" />
@@ -1739,7 +1754,7 @@ export function TaskDetail({
                         title={title}
                         onClick={() => {
                           setSessionView(key);
-                          writeStored(TASK_SESSION_VIEW_KEY, key);
+                          if (!pane) writeStored(TASK_SESSION_VIEW_KEY, key);
                         }}
                       >
                         <Icon size={14} aria-hidden="true" />

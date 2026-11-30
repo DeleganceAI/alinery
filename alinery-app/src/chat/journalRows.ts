@@ -9,7 +9,29 @@ export type JournalRole = "you" | "answer" | "narration" | "wait" | "error" | "m
 export type JournalItem =
   | { kind: "entry"; key: string; entry: ChatEntry; role: JournalRole }
   | { kind: "work"; key: string; entries: ChatEntry[]; live: boolean }
+  | { kind: "task"; key: string; task: ChatTaskRef }
   | { kind: "turn"; key: string; steps: number; durationMs?: number };
+
+export type ChatTaskRef = { repoPath: string; slug: string; name: string };
+
+/** A string field of JSON text that may be cut short, so it is not parsed whole. */
+function field(text: string, key: string): string | undefined {
+  const raw = new RegExp(`"${key}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(text)?.[1];
+  try {
+    return raw ? (JSON.parse(raw) as string) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The task an `alinery_create_task` call made, read from the call's arguments and its reply. */
+export function createdTask(call: ChatEntry, reply: string): ChatTaskRef | null {
+  // The tool's name carries its server's prefix (`mcp__alinery__`).
+  if (call.type !== "tool_call" || !call.tool.endsWith("alinery_create_task")) return null;
+  const slug = field(reply, "slug");
+  const repoPath = field(call.args ?? "", "repo");
+  return slug && repoPath ? { repoPath, slug, name: field(call.args ?? "", "name") ?? slug } : null;
+}
 
 export function isWorkEntry(entry: ChatEntry): boolean {
   if (entry.type === "thinking" || entry.type === "redacted_thinking" || entry.type === "tool_call" || entry.type === "tool_result" || entry.type === "subagent_status") {
@@ -92,10 +114,22 @@ export function journalItems(entries: ChatEntry[], running: boolean, shown: (ent
     items.push({ kind: "turn", key: `turn:${first.entry.id}`, steps, durationMs: start != null && Number.isFinite(end) && end > start ? end - start : undefined });
   };
 
+  // Results arrive in call order and may only be named "tool", so each answers the earliest call still waiting.
+  const calls: ChatEntry[] = [];
+  let answeredCalls = 0;
+  // A task the agent made gets its own row, so it shows where the reader hides tool calls.
+  const addTask = (entry: ChatEntry) => {
+    if (entry.type === "tool_call") calls.push(entry);
+    if (entry.type !== "tool_result" || answeredCalls >= calls.length) return;
+    const task = createdTask(calls[answeredCalls++], entry.text);
+    if (task) items.push({ kind: "task", key: `task:${entry.id}`, task });
+  };
+
   for (const entry of entries) {
     if (!shown(entry)) {
       if (isWorkEntry(entry) && countsAsStep(entry)) hiddenSteps += 1;
       if (entry.at != null && entry.at > hiddenEnd) hiddenEnd = entry.at;
+      addTask(entry);
       continue;
     }
     if (isWorkEntry(entry)) {
@@ -106,6 +140,7 @@ export function journalItems(entries: ChatEntry[], running: boolean, shown: (ent
       } else {
         items.push({ kind: "work", key: entry.id, entries: [entry], live: isLiveWork(entry) });
       }
+      addTask(entry);
       continue;
     }
     if (startsTurn(entry)) {
