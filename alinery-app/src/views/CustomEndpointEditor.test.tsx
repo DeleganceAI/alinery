@@ -30,6 +30,27 @@ it("starts from the starter, lists each problem by field, and holds Save while o
   expect(source.value).toBe(CUSTOM_ENDPOINT_REFERENCE);
 });
 
+it("keeps the configuration when the mouse comes up outside, and when Escape is pressed", async () => {
+  const onClose = vi.fn();
+  const check = vi.fn(async () => clean);
+  render(<CustomEndpointEditor editing={null} check={check} save={vi.fn()} onClose={onClose} />);
+  const source = screen.getByLabelText("Endpoint configuration") as HTMLTextAreaElement;
+  const written = CUSTOM_ENDPOINT_STARTER.replace("<your key>", "sk-kept");
+  fireEvent.change(source, { target: { value: written } });
+  const dialog = screen.getByRole("dialog", { name: "OpenAI-compatible endpoint" });
+
+  fireEvent.mouseDown(source, { clientX: 40, clientY: 40 });
+  fireEvent.mouseUp(dialog, { clientX: -10, clientY: -10 });
+  fireEvent.click(dialog, { clientX: -10, clientY: -10 });
+  fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
+
+  expect(onClose).not.toHaveBeenCalled();
+  expect(source.value).toBe(written);
+
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
 it("tests the models before saving, and offers Save anyway when one fails", async () => {
   const failing: CustomCheck = { problems: [], tests: [{ provider: "p", model: "org/m", ok: false, detail: "model not found" }] };
   const check = vi.fn(async (_config: string, live: boolean) => (live ? failing : { problems: [], tests: [] }));

@@ -576,8 +576,9 @@ function EmptyStateArt({ src }: { src: string | true }) {
 
 /**
  * The shared alinery dialog: native <dialog> + showModal() for real modality —
- * inert background, native Esc (forwarded to onClose via the cancel event) and
- * top-layer stacking — plus explicit focus restoration to the opener on close.
+ * inert background, native Esc (forwarded to onClose via the cancel event, unless
+ * the dialog opts out) and top-layer stacking — plus explicit focus restoration
+ * to the opener on close.
  * Mount it conditionally ({open && <Dialog …>}). Initial focus goes to the
  * element marked data-autofocus (React's autoFocus fires while the dialog is
  * still display:none, so it cannot be used here); confirm.tsx keeps its tested
@@ -594,6 +595,7 @@ export function Dialog({
   role,
   ariaLabel,
   dismissOnBackdrop = true,
+  dismissOnEscape = true,
   children,
 }: {
   onClose: () => void;
@@ -604,6 +606,8 @@ export function Dialog({
    *  only dismiss from their own controls — a mouse-up outside the box is
    *  still delivered here as a click. */
   dismissOnBackdrop?: boolean;
+  /** Escape closes the dialog. Off when discarding the contents has to be a button. */
+  dismissOnEscape?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement | null>(null);
@@ -637,7 +641,7 @@ export function Dialog({
       }}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (dismissOnEscape) onClose();
       }}
       onClick={(e) => {
         // A click outside the dialog box lands on the element itself (backdrop
