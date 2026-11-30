@@ -1690,9 +1690,6 @@ export function SessionView({
                     <div className="btn-group">
                       <CopyTextButton text={openFilePath(repoPath, taskSlug, selectedArtifact, selectedArtifactNode, selectedIsRepo ? cwd : undefined)} label="path" />
                       {!richRef && <CopyArtifactButton text={artifactText} />}
-                      {commentsEnabled && selectedPreviewable && !richRef && (
-                        <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
-                      )}
                       {selectedPreviewable && (
                         <>
                           <button
@@ -1712,6 +1709,9 @@ export function SessionView({
                             Raw
                           </button>
                         </>
+                      )}
+                      {commentsEnabled && selectedPreviewable && !richRef && (
+                        <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
                       )}
                     </div>
                   </div>

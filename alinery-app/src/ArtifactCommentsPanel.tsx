@@ -1,5 +1,5 @@
 import { MessageSquare, PanelRightClose, X } from "lucide-react";
-import { type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type ArtifactComment, type ArtifactCommentAnchor, locateCommentAnchor } from "./ArtifactMarkdown";
 import { formatAbsolute, formatAge } from "./shared";
 import { usePointerDrag } from "./usePointerDrag";
@@ -52,6 +52,16 @@ function usePanelWidth(panelRef: RefObject<HTMLElement | null>) {
       save(current() + step);
     },
   };
+  // The width is a variable on the pane, not a style on the panel: controls floating over the document's corner (the
+  // task view's) stand clear of the panel by the same number.
+  useLayoutEffect(() => {
+    const pane = panelRef.current?.closest<HTMLElement>(".artifact-review")?.parentElement;
+    if (!pane || width == null) return;
+    pane.style.setProperty("--comments-panel-width", `${width}px`);
+    return () => {
+      pane.style.removeProperty("--comments-panel-width");
+    };
+  }, [panelRef, width]);
   return { width, resizer };
 }
 
@@ -172,7 +182,7 @@ export function ArtifactCommentsPanel({
   onClose,
 }: Props) {
   const panelRef = useRef<HTMLElement>(null);
-  const { width, resizer } = usePanelWidth(panelRef);
+  const { resizer } = usePanelWidth(panelRef);
   const threads = useMemo(() => threadsOf(comments, drafts, active), [comments, drafts, active]);
   // Anchors a click could not find: the artifact changed under the comment.
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
@@ -201,7 +211,7 @@ export function ArtifactCommentsPanel({
   };
 
   return (
-    <aside className="comments-panel" aria-label="Comments" ref={panelRef} style={width ? { flexBasis: width } : undefined}>
+    <aside className="comments-panel" aria-label="Comments" ref={panelRef}>
       <div className="comments-panel-resizer" {...resizer} />
       <div className="comments-panel-head">
         <span className="comments-panel-title">Comments</span>

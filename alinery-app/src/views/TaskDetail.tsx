@@ -1594,9 +1594,6 @@ export function TaskDetail({
                   <div className="btn-group">
                     <CopyTextButton text={openFilePath(repoPath, slug, selectedArtifact, selectedArtifactNode, selectedIsRepo ? (task?.worktree ?? "") : undefined)} label="path" />
                     {!richRef && <CopyArtifactButton text={artifactText} />}
-                    {commentsEnabled && selectedPreviewable && !richRef && (
-                      <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
-                    )}
                     {selectedPreviewable && (
                       <>
                         <button
@@ -1616,6 +1613,9 @@ export function TaskDetail({
                           Raw
                         </button>
                       </>
+                    )}
+                    {commentsEnabled && selectedPreviewable && !richRef && (
+                      <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
                     )}
                   </div>
                 </div>

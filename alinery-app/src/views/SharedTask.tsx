@@ -293,12 +293,6 @@ export function SharedTaskView({
                   </div>
                   <div className="btn-group">
                     <CopyArtifactButton text={text} />
-                    <CommentsPanelToggle
-                      open={commentsPanel.open || Boolean(anchor)}
-                      count={comments.length}
-                      // A comment here is not autosaved, so the panel stays while one is being written.
-                      onToggle={anchor ? undefined : () => commentsPanel.setOpen(!commentsPanel.open)}
-                    />
                     <button
                       type="button"
                       className={`btn ghost small${current.mode === "preview" ? " on" : ""}`}
@@ -315,6 +309,12 @@ export function SharedTaskView({
                     >
                       Raw
                     </button>
+                    <CommentsPanelToggle
+                      open={commentsPanel.open || Boolean(anchor)}
+                      count={comments.length}
+                      // A comment here is not autosaved, so the panel stays while one is being written.
+                      onToggle={anchor ? undefined : () => commentsPanel.setOpen(!commentsPanel.open)}
+                    />
                   </div>
                 </div>
                 {error && (
