@@ -70,6 +70,7 @@ import {
   addComment,
   attachmentFilePath,
   clearReviewPending,
+  deleteComment,
   FileNotShown,
   openFilePath,
   readArtifactText,
@@ -1679,6 +1680,9 @@ export function TaskDetail({
                       onDiscard={discardOpenCommentDraft}
                       onOpen={openArtifactComment}
                       onDiscardDraft={(anchorId) => void discardCommentDraft(commentTarget, anchorId).catch(() => {})}
+                      onDelete={(comment) =>
+                        void deleteComment(repoPath, slug, commentTarget, comment.id).catch((e) => setArtifactErr({ msg: "Couldn't remove the comment.", detail: String(e) }))
+                      }
                       onClose={toggleCommentsPanel}
                     />
                   )}

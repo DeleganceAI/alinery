@@ -71,6 +71,16 @@ describe("ArtifactCommentsPanel", () => {
     expect(within(threads[1]).getByText("Later block.")).toBeDefined();
   });
 
+  it("offers to remove the user's own comments, not a teammate's", () => {
+    const onDelete = vi.fn();
+    const mine = comment("c1", anchor, "Mine.", 1000);
+    render(panel({ comments: [mine, comment("c2", anchor, "Theirs.", 2000, "ada@example.com")], onDelete }));
+    const remove = screen.getAllByRole("button", { name: "Remove comment" });
+    expect(remove).toHaveLength(1);
+    fireEvent.click(remove[0]);
+    expect(onDelete).toHaveBeenCalledWith(mine);
+  });
+
   it("lists a draft left on another anchor, to resume or discard", () => {
     const onOpen = vi.fn();
     const onDiscardDraft = vi.fn();

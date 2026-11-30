@@ -92,6 +92,9 @@ export const fakeArtifacts = {
       ],
     });
   }),
+  deleteComment: vi.fn(async (_repo: string, slug: string, _artifact: string, id: string) => {
+    update(slug, { comments: rowsOf(slug).comments.filter((c) => c.id !== id) });
+  }),
   deleteDraft: vi.fn(async (_repo: string, slug: string, artifact: string, anchorId: string) => {
     update(slug, { drafts: rowsOf(slug).drafts.filter((d) => !(d.artifact === artifact && d.anchor_id === anchorId)) });
   }),
@@ -127,6 +130,7 @@ export const fakeArtifacts = {
       fakeArtifacts.readBytes,
       fakeArtifacts.addComment,
       fakeArtifacts.saveDraft,
+      fakeArtifacts.deleteComment,
       fakeArtifacts.deleteDraft,
       fakeArtifacts.sendReview,
       fakeArtifacts.clearPending,
@@ -160,6 +164,7 @@ export function artifactHooks(actual: typeof Artifacts): typeof Artifacts {
     readWorktreeText: (repo, slug, path) => fakeArtifacts.readWorktree(repo, slug, path),
     readNodeBytes: (repo, slug, id) => fakeArtifacts.readBytes(repo, slug, id),
     addComment: (a) => fakeArtifacts.addComment(a),
+    deleteComment: (repo, slug, artifact, id) => fakeArtifacts.deleteComment(repo, slug, artifact, id),
     saveCommentDraft: (a) => fakeArtifacts.saveDraft(a),
     deleteCommentDraft: (repo, slug, artifact, anchorId) => fakeArtifacts.deleteDraft(repo, slug, artifact, anchorId),
     sendReview: (repo, slug, artifact) => fakeArtifacts.sendReview(repo, slug, artifact),

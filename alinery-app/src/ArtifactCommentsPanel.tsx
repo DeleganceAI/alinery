@@ -1,4 +1,4 @@
-import { MessageSquare, PanelRightClose } from "lucide-react";
+import { MessageSquare, PanelRightClose, X } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ArtifactComment, type ArtifactCommentAnchor, locateCommentAnchor } from "./ArtifactMarkdown";
 import { formatAbsolute, formatAge } from "./shared";
@@ -142,6 +142,8 @@ type Props = {
   /** Starts a reply or resumes a draft at an anchor. Absent on an artifact that takes no comments. */
   onOpen?: (anchor: ArtifactCommentAnchor) => void;
   onDiscardDraft?: (anchorId: string) => void;
+  /** Removes a comment not sent yet. Offered on the user's own comments only. */
+  onDelete?: (comment: ArtifactComment) => void;
   /** Absent while the panel cannot be put away (a comment that is not autosaved is being written). */
   onClose?: () => void;
 };
@@ -166,6 +168,7 @@ export function ArtifactCommentsPanel({
   onDiscard,
   onOpen,
   onDiscardDraft,
+  onDelete,
   onClose,
 }: Props) {
   const panelRef = useRef<HTMLElement>(null);
@@ -243,6 +246,11 @@ export function ArtifactCommentsPanel({
                         <time className="comment-time" dateTime={new Date(comment.created_at_ms).toISOString()} title={formatAbsolute(seconds)}>
                           {formatAge(seconds)}
                         </time>
+                      )}
+                      {onDelete && !comment.author && (
+                        <button type="button" className="btn ghost small comment-delete" aria-label="Remove comment" title="Remove comment" onClick={() => onDelete(comment)}>
+                          <X size={12} strokeWidth={2} aria-hidden="true" />
+                        </button>
                       )}
                     </div>
                     <div className="comment-body">{comment.body}</div>

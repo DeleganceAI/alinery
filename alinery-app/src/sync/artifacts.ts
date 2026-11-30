@@ -272,6 +272,11 @@ export async function addComment(a: { repoPath: string; taskSlug: string; artifa
   return reply.commentId;
 }
 
+/** Removes a comment that was not sent yet. */
+export async function deleteComment(repo: string, taskSlug: string, artifact: string, commentId: string): Promise<void> {
+  await written(repo, taskSlug, () => artifactApi.artifacts(repo).deleteComment({ meta: newMutationMeta(), taskSlug, artifact, commentId }));
+}
+
 export async function saveCommentDraft(a: { repoPath: string; taskSlug: string; artifact: string } & CommentAnchorInput, expectedRevision?: bigint): Promise<void> {
   const { repoPath, taskSlug, artifact, ...comment } = a;
   await written(repoPath, taskSlug, () =>

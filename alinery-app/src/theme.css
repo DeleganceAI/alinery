@@ -9638,6 +9638,9 @@ button.chat-prompt-image:focus-visible {
   font-size: calc(12px * var(--ui-scale));
   font-variant-numeric: tabular-nums;
 }
+.comment-delete {
+  margin-left: auto;
+}
 .comment-body {
   margin-top: 4px;
   color: var(--text);
