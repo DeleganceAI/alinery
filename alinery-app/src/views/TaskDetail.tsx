@@ -344,7 +344,8 @@ export function TaskDetail({
   const rollout = sessionView === "rollout";
   // One pane or two. With two, Sessions keeps one side and every opened file or session tab shows in the other,
   // so a file opened from the sessions pane lands beside it. Sessions exists once: it holds the live session views.
-  const [twoPane, setTwoPane] = useState(() => Boolean(pane) || readStored(TASK_TWO_PANE_KEY) === "1");
+  // Two until the reader picks one, so a first artifact opens beside the rollout.
+  const [twoPane, setTwoPane] = useState(() => Boolean(pane) || readStored(TASK_TWO_PANE_KEY) !== "0");
   const [sessionsRight, setSessionsRight] = useState(() => readStored(TASK_SESSIONS_SIDE_KEY) === "right");
   const [sessionsWidth, setSessionsWidth] = useState(() => Number(readStored(TASK_SESSIONS_WIDTH_KEY)) || 560);
   const paneDrag = usePointerDrag();

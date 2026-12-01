@@ -316,8 +316,9 @@ beforeEach(() => {
   scenario.managerObservation = null;
   explicitStatuses.clear();
   vi.stubGlobal("localStorage", {
-    // Most cases assert on the expanded header; the compact header has its own case.
-    getItem: vi.fn((key: string) => (key === "alinery.taskHeaderOpen" ? "1" : null)),
+    // Most cases assert on the expanded header and on one pane; the compact header and the two-pane default have
+    // their own cases.
+    getItem: vi.fn((key: string) => (key === "alinery.taskHeaderOpen" ? "1" : key === "alinery.taskTwoPane" ? "0" : null)),
     setItem: vi.fn(),
   });
   // Starting and recovering are one call; `recover` binds the new manager to the active child.
@@ -502,7 +503,7 @@ describe("task run graph", () => {
       ],
     });
     fakeArtifacts.readArtifact.mockImplementation(async (_repo, _slug, name) => `# Contents of ${name}`);
-    const stored = new Map<string, string>();
+    const stored = new Map([["alinery.taskTwoPane", "0"]]);
     vi.mocked(localStorage.getItem).mockImplementation((key) => stored.get(key) ?? null);
     vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
       stored.set(key, value);
@@ -656,7 +657,7 @@ describe("task run graph", () => {
     scenario.sessions = [producer, consumer];
     mocks.getTaskExecution.mockResolvedValue(retained);
     fakeArtifacts.readArtifact.mockResolvedValue("# Accepted finding\n\nRead the recorded occurrence, not the assigned output path.");
-    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === "alinery.sessionNavigatorExpanded" ? "true" : null));
+    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === "alinery.sessionNavigatorExpanded" ? "true" : key === "alinery.taskTwoPane" ? "0" : null));
 
     const { onOpenSession } = await renderDetail("parent", "graph");
     const graph = within(screen.getByRole("region", { name: "Task run graph" }));
@@ -704,7 +705,10 @@ describe("task run graph", () => {
   });
 
   it("remembers the chosen view across different task mounts", async () => {
-    const stored = new Map([["alinery.taskSessionView", "invalid"]]);
+    const stored = new Map([
+      ["alinery.taskSessionView", "invalid"],
+      ["alinery.taskTwoPane", "0"],
+    ]);
     vi.mocked(localStorage.getItem).mockImplementation((key) => stored.get(key) ?? null);
     vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
       stored.set(key, value);
@@ -2505,6 +2509,20 @@ describe("main pane file tabs", () => {
     fireEvent.click(tabs.getByRole("button", { name: "Close b.md" }));
     expect(tabs.queryByRole("button", { name: "b.md" })).toBeNull();
   });
+  it("opens a first file beside Sessions when the reader has not chosen one pane", async () => {
+    vi.mocked(localStorage.getItem).mockImplementation(() => null);
+    fakeArtifacts.set("parent", {
+      items: [{ name: "a.md", modified_at_ms: null, playbook_step: "research", session_id: "s1", handoffs: [], attachment: false }] as never,
+      tree: [{ id: "node-a.md", kind: "owned", label: "a.md", owner_task_slug: "parent", source: "owned", children: [] }],
+    });
+    fakeArtifacts.readArtifact.mockImplementation(async (_repo: string, _slug: string, name: string) => `# Heading ${name}`);
+    await renderDetail();
+    fireEvent.click(await within(document.querySelector("aside.artifactpane") as HTMLElement).findByRole("button", { name: /^a\.md/ }), { detail: 2 });
+    expect(await screen.findByRole("heading", { name: "Heading a.md" })).toBeDefined();
+    expect((document.querySelector(".task-sessions-tab") as HTMLElement).hidden).toBe(false);
+    expect(document.querySelector(".detailmain.two-pane")).not.toBeNull();
+  });
+
   it("with two panes, shows Sessions beside the open file, on either side, in any sessions view", async () => {
     const owned = (label: string): ArtifactTreeNode => ({ id: `node-${label}`, kind: "owned", label, owner_task_slug: "parent", source: "owned", children: [] });
     fakeArtifacts.set("parent", {
@@ -2604,7 +2622,7 @@ describe("repository files", () => {
     mocks.getTaskExecution.mockResolvedValue(run);
     mocks.listWorktreeFiles.mockResolvedValueOnce({ paths: ["README.md", "src/main.ts"], truncated: false });
     fakeArtifacts.worktreeTexts = { "README.md": "# Read me", "src/main.ts": "export const x = 1;" };
-    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === "alinery.sessionNavigatorExpanded" ? "true" : null));
+    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === "alinery.sessionNavigatorExpanded" ? "true" : key === "alinery.taskTwoPane" ? "0" : null));
     await renderDetail();
     const repo = within(await screen.findByRole("region", { name: "Repository files" }));
     expect(mocks.listWorktreeFiles).toHaveBeenCalledWith("/repo", "parent");
