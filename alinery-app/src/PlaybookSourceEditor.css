@@ -97,10 +97,13 @@
   outline: none;
 }
 
+/* A tint, with the textarea's own text left unpainted: the highlighted layer shows
+   through in its own colours. WebKit dims an opaque selection background, which left
+   --on-accent text unreadable on it in the dark theme. */
 .playbook-source-editor textarea::selection {
-  background: var(--accent);
-  color: var(--on-accent);
-  -webkit-text-fill-color: var(--on-accent);
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
 
 .playbook-source-editor[data-disabled] {
@@ -138,5 +141,11 @@
   .playbook-source-editor textarea {
     color: CanvasText;
     caret-color: CanvasText;
+  }
+
+  .playbook-source-editor textarea::selection {
+    background: Highlight;
+    color: HighlightText;
+    -webkit-text-fill-color: HighlightText;
   }
 }
