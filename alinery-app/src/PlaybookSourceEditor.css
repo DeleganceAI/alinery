@@ -50,7 +50,11 @@
   font-family: var(--font-mono);
   font-size: calc(13px * var(--ui-scale));
   font-weight: 400;
+  /* A whole number of pixels. WebKit snaps a fractional line box down (20.8px
+     lays out as 20px) and Chromium does not, so anything else sized from the
+     line height drifts off the textarea a fraction of a pixel per line. */
   line-height: 1.6;
+  line-height: round(1.6em, 1px);
   letter-spacing: normal;
   font-variant-ligatures: none;
   tab-size: 4;
@@ -72,7 +76,6 @@
 
 .playbook-source-line {
   display: block;
-  min-height: 1.6em;
 }
 
 .playbook-source-editor textarea {
