@@ -2105,9 +2105,11 @@ main {
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
 }
-.playbook-community-card {
-  padding: 10px 10px 10px 14px;
-  border-style: dashed;
+.playbook-community-card .playbook-option {
+  cursor: default;
+}
+.playbook-community-download {
+  margin-right: 4px;
 }
 .pill.playbook-community-pill {
   color: var(--accent);

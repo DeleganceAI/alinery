@@ -715,6 +715,8 @@ describe("scoped playbook selection", () => {
     fireEvent.click(within(section).getByRole("button", { name: "Download Parallel Review from the community library" }));
     await waitFor(() => expect(communitySync.importCommunityPlaybook).toHaveBeenCalledWith({ id: "pub-new", repoPath: "/repo", overwrite: false, global: true }));
     await waitFor(() => expect(playbookReads.readPlaybook).toHaveBeenCalledWith(sources[1].source.reference, "/repo"));
+    // "parall" matches nothing local about it, but what was just downloaded stays listed until the search changes.
+    await waitFor(() => expect((screen.getByRole("radio", { name: /Global SuperDevelop/ }) as HTMLInputElement).checked).toBe(true));
     fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "" } });
     expect((screen.getByRole("radio", { name: /Global SuperDevelop/ }) as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByText("community")).toBeNull();

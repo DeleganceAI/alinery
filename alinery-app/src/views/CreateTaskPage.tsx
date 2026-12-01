@@ -6,7 +6,7 @@ import * as ipc from "../ipc";
 import { CollectionSearch } from "../ListToolbar";
 import { PlaybookGraph, selectorsOverlap } from "../PlaybookGraph";
 import { PlaybookLibraryLink } from "../PlaybookLibraryLink";
-import { PlaybookRingMark } from "../PlaybookRing";
+import { PlaybookRingMark, placeholderSteps } from "../PlaybookRing";
 import { type PastedImage, stagePastedImages } from "../pastedImages";
 import {
   Checkbox,
@@ -217,6 +217,9 @@ export function CreateTaskPage({
   const [communityMatches, setCommunityMatches] = useState<CommunitySummary[]>([]);
   const [communityBusy, setCommunityBusy] = useState<string | null>(null);
   const [communityError, setCommunityError] = useState("");
+  // The library's search also matches what the local filter cannot see (the publisher's name), so a playbook downloaded
+  // from a search stays listed until the search changes instead of vanishing the moment it is installed.
+  const [downloadedKeys, setDownloadedKeys] = useState<string[]>([]);
   const resetAutoAdvance = useRef(!initialDraft);
   const [autoAdvance, setAutoAdvance] = useState<string[]>(initialDraft?.auto_advance ?? []);
   // One playbook card shows its description and steps at a time; the rest stay one row tall.
@@ -922,6 +925,7 @@ export function CreateTaskPage({
     setCommunityBusy(null);
     if (result.kind === "saved") {
       selectPlaybook(result.reference);
+      setDownloadedKeys((keys) => [...keys, playbookRefKey(result.reference)]);
       setCatalogRevision((revision) => revision + 1);
     } else if (result.kind === "already_downloaded") setCatalogRevision((revision) => revision + 1);
     else if (result.kind === "needs_account") setCommunityError("Sign in to download community playbooks. The Playbook Library can sign you in.");
@@ -1051,8 +1055,10 @@ export function CreateTaskPage({
 
   const starredKeys = starredPlaybookKeys(pickerPreferences);
   const pageError = err ?? catalogError;
-  const visiblePlaybooks = orderPlaybookCandidates(playbooks, pickerPreferences).filter((item) =>
-    `${item.title ?? ""} ${item.description ?? ""} ${playbookRefKey(item.source.reference)}`.toLowerCase().includes(playbookQuery.trim().toLowerCase()),
+  const visiblePlaybooks = orderPlaybookCandidates(playbooks, pickerPreferences).filter(
+    (item) =>
+      downloadedKeys.includes(playbookRefKey(item.source.reference)) ||
+      `${item.title ?? ""} ${item.description ?? ""} ${playbookRefKey(item.source.reference)}`.toLowerCase().includes(playbookQuery.trim().toLowerCase()),
   );
 
   return (
@@ -1558,7 +1564,15 @@ export function CreateTaskPage({
             <PlaybookLibraryLink className="small playbook-browse-action" />
           </div>
           <div className="playbook-panel-controls">
-            <CollectionSearch label="playbooks" query={playbookQuery} onQueryChange={setPlaybookQuery} className="playbook-search" />
+            <CollectionSearch
+              label="playbooks"
+              query={playbookQuery}
+              onQueryChange={(query) => {
+                setPlaybookQuery(query);
+                setDownloadedKeys([]);
+              }}
+              className="playbook-search"
+            />
             {starError && <InlineStatus tone="error">{starError}</InlineStatus>}
             <div className="playbook-picker" role="radiogroup" aria-label="Choose playbook" ref={pickerRef}>
               {visiblePlaybooks.length > 0 ? (
@@ -1663,30 +1677,52 @@ export function CreateTaskPage({
             {communityMatches.length > 0 && (
               <section className="playbook-picker" aria-label="Community playbooks you have not downloaded">
                 <div className="playbook-community-heading">Community · not downloaded</div>
-                {communityMatches.map((item) => (
-                  <div className="playbook-picker-card playbook-community-card" key={item.id}>
-                    <span className="playbook-option-content">
-                      <span className="playbook-option-title">{item.title}</span>
-                      <span className="playbook-option-meta">
-                        <span className="pill playbook-community-pill">community</span>
-                        <span>
-                          {item.label} · {item.stepCount} {item.stepCount === 1 ? "step" : "steps"}
+                {communityMatches.map((item) => {
+                  const identity = `community:${item.id}`;
+                  return (
+                    <div className="playbook-picker-card playbook-community-card" key={item.id}>
+                      <div className="playbook-option">
+                        <PlaybookRingMark steps={placeholderSteps(item.stepCount)} />
+                        <span className="playbook-option-content">
+                          <span className="playbook-option-title">{item.title}</span>
+                          <span className="playbook-option-meta">
+                            <span className="pill playbook-community-pill">community</span>
+                            <span>by {item.label}</span>
+                          </span>
                         </span>
-                      </span>
-                      {item.description && <span className="playbook-option-description">{item.description}</span>}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn small"
-                      aria-label={`Download ${item.title} from the community library`}
-                      disabled={communityBusy !== null || creating || catalogLoading}
-                      onClick={() => void downloadCommunityPlaybook(item)}
-                    >
-                      <Download size={14} strokeWidth={1.75} aria-hidden="true" />
-                      {communityBusy === item.id ? "Downloading…" : "Download"}
-                    </button>
-                  </div>
-                ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn ghost small playbook-community-download"
+                        aria-label={`Download ${item.title} from the community library`}
+                        disabled={communityBusy !== null || creating || catalogLoading}
+                        onClick={() => void downloadCommunityPlaybook(item)}
+                      >
+                        <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+                        {communityBusy === item.id ? "Downloading…" : "Download"}
+                      </button>
+                      <button
+                        type="button"
+                        className="playbook-details-toggle"
+                        aria-label={`${item.title} details`}
+                        title="Details"
+                        aria-expanded={expandedPlaybook === identity}
+                        aria-controls={`create-playbook-details-${identity}`}
+                        onClick={() => setExpandedPlaybook((current) => (current === identity ? null : identity))}
+                      >
+                        <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                      <div className="playbook-card-details" id={`create-playbook-details-${identity}`} data-open={expandedPlaybook === identity || undefined}>
+                        <p className="playbook-option-description">{item.description}</p>
+                        <div className="playbook-card-process">
+                          <span>
+                            {item.stepCount} {item.stepCount === 1 ? "step" : "steps"} · Download to see the workflow
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </section>
             )}
             {communityError && <InlineStatus tone="error">{communityError}</InlineStatus>}
