@@ -32,6 +32,7 @@ import * as taskMutationGuard from "../taskMutationGuard";
 import { toast } from "../toast";
 import type {
   BoardTask,
+  CommunityPlaybookPage,
   CommunitySummary,
   DraftOrigin,
   LinearImage,
@@ -134,6 +135,9 @@ function persistedStepModels(source: ScopedPlaybook | null, stepModels: Record<s
   }
   return next;
 }
+/** How much of the community listing a search on this page fetches, newest first, at the listing's 24 a page. */
+const COMMUNITY_PAGES = 10;
+
 export function CreateTaskPage({
   onCancel,
   onCreated,
@@ -214,11 +218,11 @@ export function CreateTaskPage({
   const [sourceLoading, setSourceLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogRevision, setCatalogRevision] = useState(0);
-  const [communityMatches, setCommunityMatches] = useState<CommunitySummary[]>([]);
+  const [communityCatalog, setCommunityCatalog] = useState<{ playbooks: CommunitySummary[]; more: boolean } | null>(null);
+  const [communityRegistry, setCommunityRegistry] = useState<Awaited<ReturnType<typeof listCommunityImports>>>({ imports: [], published: [] });
   const [communityBusy, setCommunityBusy] = useState<string | null>(null);
   const [communityError, setCommunityError] = useState("");
-  // The library's search also matches what the local filter cannot see (the publisher's name), so a playbook downloaded
-  // from a search stays listed until the search changes instead of vanishing the moment it is installed.
+  // A playbook downloaded from a search stays listed until the search changes, whatever the reloaded catalog says about it.
   const [downloadedKeys, setDownloadedKeys] = useState<string[]>([]);
   const resetAutoAdvance = useRef(!initialDraft);
   const [autoAdvance, setAutoAdvance] = useState<string[]>(initialDraft?.auto_advance ?? []);
@@ -891,32 +895,43 @@ export function CreateTaskPage({
     setModelNeedsReselection(false);
   };
 
-  // A search also asks the community library, and offers what this repository has not downloaded. The library being
-  // unreachable is not an error here: the installed playbooks are still the whole picker.
+  // Searching offers community playbooks too, without sending what is typed: the first keystroke fetches the library's
+  // listing (no query), and the filter runs here. The library being unreachable is not an error: the installed playbooks
+  // are still the whole picker, and the next search (after the box is cleared) tries again.
+  // ponytail: the newest COMMUNITY_PAGES pages only; a library larger than that needs a local index or a consented server search.
+  const searching = playbookQuery.trim() !== "";
   useEffect(() => {
-    const q = playbookQuery.trim();
-    setCommunityError("");
-    if (!q || q.length > 80 || !repoPath) {
-      setCommunityMatches([]);
-      return;
-    }
+    if (!searching || communityCatalog) return;
     let live = true;
-    const timer = setTimeout(() => {
-      void Promise.all([Promise.resolve(ipc.listCommunityPlaybooks({ q })), listCommunityImports({ repoPath }).catch(() => ({ imports: [], published: [] }))])
-        .then(([page, registry]) => {
-          if (!live) return;
-          const have = new Set([...registry.imports.filter((item) => !item.localMissing).map((item) => item.id), ...registry.published.map((item) => item.id)]);
-          setCommunityMatches((page?.playbooks ?? []).filter((item) => !have.has(item.id)));
-        })
-        .catch(() => {
-          if (live) setCommunityMatches([]);
-        });
-    }, 300);
+    void (async () => {
+      const found: CommunitySummary[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < COMMUNITY_PAGES; page += 1) {
+        const reply: CommunityPlaybookPage | undefined = await ipc.listCommunityPlaybooks(cursor ? { cursor } : {});
+        found.push(...(reply?.playbooks ?? []));
+        cursor = reply?.nextCursor ?? null;
+        if (!cursor) break;
+      }
+      if (live) setCommunityCatalog({ playbooks: found, more: cursor !== null });
+    })().catch(() => {});
     return () => {
       live = false;
-      clearTimeout(timer);
     };
-  }, [playbookQuery, repoPath, catalogRevision]);
+  }, [searching, communityCatalog]);
+
+  // What this repository already has from the library, read from its daemon (no network).
+  useEffect(() => {
+    if (!repoPath) return;
+    let live = true;
+    listCommunityImports({ repoPath })
+      .then((registry) => {
+        if (live) setCommunityRegistry(registry);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [repoPath, catalogRevision]);
 
   const downloadCommunityPlaybook = async (item: CommunitySummary) => {
     setCommunityBusy(item.id);
@@ -1055,11 +1070,19 @@ export function CreateTaskPage({
 
   const starredKeys = starredPlaybookKeys(pickerPreferences);
   const pageError = err ?? catalogError;
-  const visiblePlaybooks = orderPlaybookCandidates(playbooks, pickerPreferences).filter(
-    (item) =>
-      downloadedKeys.includes(playbookRefKey(item.source.reference)) ||
-      `${item.title ?? ""} ${item.description ?? ""} ${playbookRefKey(item.source.reference)}`.toLowerCase().includes(playbookQuery.trim().toLowerCase()),
-  );
+  // One matcher for installed and community playbooks, so a download moves between the two lists and never out of both.
+  const needle = playbookQuery.trim().toLowerCase();
+  const matches = (...fields: (string | null | undefined)[]) => fields.join(" ").toLowerCase().includes(needle);
+  const publishers = new Map(communityRegistry.imports.map((item) => [`${item.localScope}/${item.localKey}`, item.label]));
+  const visiblePlaybooks = orderPlaybookCandidates(playbooks, pickerPreferences).filter((item) => {
+    const identity = playbookRefKey(item.source.reference);
+    return downloadedKeys.includes(identity) || matches(item.title, item.description, identity, publishers.get(identity));
+  });
+  const communityHave = new Set([...communityRegistry.imports.filter((item) => !item.localMissing).map((item) => item.id), ...communityRegistry.published.map((item) => item.id)]);
+  const communityMatches =
+    searching && communityCatalog
+      ? communityCatalog.playbooks.filter((item) => !communityHave.has(item.id) && matches(item.title, item.description, item.playbookKey, item.label))
+      : [];
 
   return (
     <div className="createpage createpage-with-preview" onKeyDown={onKey}>
@@ -1570,6 +1593,7 @@ export function CreateTaskPage({
               onQueryChange={(query) => {
                 setPlaybookQuery(query);
                 setDownloadedKeys([]);
+                setCommunityError("");
               }}
               className="playbook-search"
             />
@@ -1724,6 +1748,9 @@ export function CreateTaskPage({
                   );
                 })}
               </section>
+            )}
+            {searching && communityCatalog?.more && (
+              <div className="playbook-community-heading">Only the newest community playbooks are searched here. The Playbook Library has the rest.</div>
             )}
             {communityError && <InlineStatus tone="error">{communityError}</InlineStatus>}
             {playbookNeedsReselection && <InlineStatus tone="error">The selected or configured playbook is unavailable or invalid. Choose a valid scoped playbook.</InlineStatus>}

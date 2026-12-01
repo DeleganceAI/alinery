@@ -695,7 +695,11 @@ describe("scoped playbook selection", () => {
   it("offers community playbooks the repository has not downloaded, marked as community, with a download button", async () => {
     const summary = { id: "pub-new", label: "ada", playbookKey: "parallel-review", title: "Parallel Review", description: "Fan out reviewers.", stepCount: 3 };
     vi.mocked(ipc.listCommunityPlaybooks).mockResolvedValue({
-      playbooks: [summary, { ...summary, id: "pub-have", title: "Already Here" }],
+      playbooks: [
+        summary,
+        { ...summary, id: "pub-have", title: "Parallel Already Here" },
+        { ...summary, id: "pub-other", title: "Unrelated", playbookKey: "unrelated", description: "" },
+      ],
       nextCursor: null,
     } as Awaited<ReturnType<typeof ipc.listCommunityPlaybooks>>);
     vi.mocked(communitySync.listCommunityImports).mockResolvedValue({
@@ -706,11 +710,17 @@ describe("scoped playbook selection", () => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
     expect(screen.queryByText("community")).toBeNull();
+    expect(ipc.listCommunityPlaybooks).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "parall" } });
     const section = await screen.findByRole("region", { name: "Community playbooks you have not downloaded" });
     expect(within(section).getByText("Parallel Review")).toBeTruthy();
     expect(within(section).getByText("community")).toBeTruthy();
-    expect(within(section).queryByText("Already Here")).toBeNull();
+    expect(within(section).queryByText("Parallel Already Here")).toBeNull();
+    expect(within(section).queryByText("Unrelated")).toBeNull();
+    // What is typed never leaves the machine: the listing is fetched once, without a query, and filtered here.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "parallel" } });
+    await screen.findByRole("region", { name: "Community playbooks you have not downloaded" });
+    expect(vi.mocked(ipc.listCommunityPlaybooks).mock.calls).toEqual([[{}]]);
     expect(within(section).queryByRole("radio")).toBeNull();
     fireEvent.click(within(section).getByRole("button", { name: "Download Parallel Review from the community library" }));
     await waitFor(() => expect(communitySync.importCommunityPlaybook).toHaveBeenCalledWith({ id: "pub-new", repoPath: "/repo", overwrite: false, global: true }));
