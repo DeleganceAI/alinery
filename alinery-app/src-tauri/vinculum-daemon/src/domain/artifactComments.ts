@@ -348,6 +348,21 @@ export function addComment(repo: string, slug: string, artifact: string, input: 
   return comments;
 }
 
+/** Removes one comment not yet sent. The last one takes both files with it, as sending does. An unknown id is a no-op: a retry, or a send, got there first. */
+export function deleteComment(repo: string, slug: string, artifact: string, id: string): void {
+  const comments = loadComments(repo, slug, artifact);
+  const kept = comments.filter((c) => c.id !== id);
+  if (kept.length === comments.length) return;
+  const jsonPath = sidecarPath(repo, slug, commentsJsonName(repo, slug, artifact));
+  if (kept.length === 0) {
+    removeIfExists(jsonPath);
+    removeIfExists(sidecarPath(repo, slug, commentsMarkdownName(repo, slug, artifact)));
+    return;
+  }
+  writeFile(jsonPath, JSON.stringify({ version: 1, artifact, comments: kept }, null, 2));
+  writeCommentsMarkdown(repo, slug, artifact, kept);
+}
+
 // ---- review pending ----------------------------------------------------------------------------------------
 
 function nextReviewName(repo: string, slug: string, artifact: string): string {

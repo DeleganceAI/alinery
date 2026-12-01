@@ -1,5 +1,6 @@
 import { ChevronsDownUp } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { ArtifactCommentCount } from "./ArtifactCommentsPanel";
 import { listWorktreeFilesForRepo } from "./sync/git";
 
 type Dir = { dirs: Map<string, Dir>; files: string[] };
@@ -23,21 +24,26 @@ export function buildRepoTree(paths: string[]): Dir {
   return root;
 }
 
+/** Unsent comments per comment target; a worktree file's is `repo:<path>`. */
+const CommentCounts = createContext<Record<string, number>>({});
+
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 function FileRow({ path, label, selected, onOpen }: { path: string; label: string; selected: boolean; onOpen: (path: string, keep: boolean) => void }) {
+  const counts = useContext(CommentCounts);
   return (
     <button type="button" className={`repo-tree-file${selected ? " selected" : ""}`} title={path} onClick={(event) => onOpen(path, event.detail >= 2)}>
       {label}
+      <ArtifactCommentCount count={counts[`repo:${path}`] ?? 0} />
     </button>
   );
 }
 
-function DirRows({ dir, selected, onOpen }: { dir: Dir; selected: string; onOpen: (path: string, keep: boolean) => void }) {
+function DirRows({ dir, path = "", selected, onOpen }: { dir: Dir; path?: string; selected: string; onOpen: (path: string, keep: boolean) => void }) {
   return (
     <>
       {[...dir.dirs.keys()].sort().map((name) => (
-        <DirRow key={name} name={name} dir={dir.dirs.get(name) as Dir} selected={selected} onOpen={onOpen} />
+        <DirRow key={name} name={name} path={`${path}${name}/`} dir={dir.dirs.get(name) as Dir} selected={selected} onOpen={onOpen} />
       ))}
       {dir.files.map((path) => (
         <FileRow key={path} path={path} label={baseName(path)} selected={path === selected} onOpen={onOpen} />
@@ -46,15 +52,21 @@ function DirRows({ dir, selected, onOpen }: { dir: Dir; selected: string; onOpen
   );
 }
 
-function DirRow({ name, dir, selected, onOpen }: { name: string; dir: Dir; selected: string; onOpen: (path: string, keep: boolean) => void }) {
+function DirRow({ name, path, dir, selected, onOpen }: { name: string; path: string; dir: Dir; selected: string; onOpen: (path: string, keep: boolean) => void }) {
   // ponytail: children render only while open, so a large repo costs one row per visible folder.
   const [open, setOpen] = useState(false);
+  const counts = useContext(CommentCounts);
+  // A closed folder says how many unsent comments are inside it.
+  const inside = open ? 0 : Object.entries(counts).reduce((sum, [target, count]) => (target.startsWith(`repo:${path}`) ? sum + count : sum), 0);
   return (
     <details className="repo-tree-dir" open={open} onToggle={(ev) => setOpen(ev.currentTarget.open)}>
-      <summary>{name}/</summary>
+      <summary>
+        {name}/
+        <ArtifactCommentCount count={inside} />
+      </summary>
       {open && (
         <div className="repo-tree-children">
-          <DirRows dir={dir} selected={selected} onOpen={onOpen} />
+          <DirRows dir={dir} path={path} selected={selected} onOpen={onOpen} />
         </div>
       )}
     </details>
@@ -62,7 +74,19 @@ function DirRow({ name, dir, selected, onOpen }: { name: string; dir: Dir; selec
 }
 
 /** The Files panel's Repository section: the task's worktree as a folder tree, with a name filter. Loads on mount. */
-export function RepoFileTree({ repoPath, taskSlug, selected, onOpen }: { repoPath: string; taskSlug: string; selected: string; onOpen: (path: string, keep: boolean) => void }) {
+export function RepoFileTree({
+  repoPath,
+  taskSlug,
+  selected,
+  commentCounts,
+  onOpen,
+}: {
+  repoPath: string;
+  taskSlug: string;
+  selected: string;
+  commentCounts: Record<string, number>;
+  onOpen: (path: string, keep: boolean) => void;
+}) {
   const [listing, setListing] = useState<{ paths: string[]; truncated: boolean } | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
@@ -110,16 +134,18 @@ export function RepoFileTree({ repoPath, taskSlug, selected, onOpen }: { repoPat
       {!error && !listing && <div className="dim">Loading…</div>}
       {listing?.truncated && <div className="dim">Showing the first {listing.paths.length} files.</div>}
       {listing && listing.paths.length === 0 && <div className="dim">No files.</div>}
-      {needle ? (
-        <div className="repo-tree-children">
-          {matches.map((path) => (
-            <FileRow key={path} path={path} label={path} selected={path === selected} onOpen={onOpen} />
-          ))}
-          {matches.length === 0 && <div className="dim">No matching files.</div>}
-        </div>
-      ) : (
-        listing && <DirRows key={collapsed} dir={tree} selected={selected} onOpen={onOpen} />
-      )}
+      <CommentCounts.Provider value={commentCounts}>
+        {needle ? (
+          <div className="repo-tree-children">
+            {matches.map((path) => (
+              <FileRow key={path} path={path} label={path} selected={path === selected} onOpen={onOpen} />
+            ))}
+            {matches.length === 0 && <div className="dim">No matching files.</div>}
+          </div>
+        ) : (
+          listing && <DirRows key={collapsed} dir={tree} selected={selected} onOpen={onOpen} />
+        )}
+      </CommentCounts.Provider>
     </section>
   );
 }

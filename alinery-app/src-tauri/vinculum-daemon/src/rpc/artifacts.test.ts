@@ -153,6 +153,25 @@ test("a retried mutation id adds one comment; an empty body and a link are refus
   expect(await code(c.artifacts.addComment({ meta: meta(), taskSlug: slug, artifact: "../task.md", comment: input() }))).toBe(Code.InvalidArgument);
 });
 
+test("a comment not yet sent can be removed; the last one takes the comments files with it", async () => {
+  const c = await start();
+  const slug = await makeTask(c);
+  writeFileSync(artifactsOf(c, slug, "03-plan.md"), "# plan\n");
+  const first = await c.artifacts.addComment({ meta: meta(), taskSlug: slug, artifact: "03-plan.md", comment: input("first") });
+  const second = await c.artifacts.addComment({ meta: meta(), taskSlug: slug, artifact: "03-plan.md", comment: input("second") });
+  const removed = await c.artifacts.deleteComment({ meta: meta(), taskSlug: slug, artifact: "03-plan.md", commentId: first.commentId });
+  expect(removed.applied?.cursor?.seq).toBe(c.store.cursor().seq);
+  expect(c.store.get(`comment/${slug}/03-plan.md/${first.commentId}`)).toBeUndefined();
+  expect(c.store.get(`comment/${slug}/03-plan.md/${second.commentId}`)?.value.case).toBe("comment");
+  expect(readFileSync(artifactsOf(c, slug, "03-plan.comments.md"), "utf8")).not.toContain("first");
+  // An id that is gone is not an error.
+  await c.artifacts.deleteComment({ meta: meta(), taskSlug: slug, artifact: "03-plan.md", commentId: first.commentId });
+  await c.artifacts.deleteComment({ meta: meta(), taskSlug: slug, artifact: "03-plan.md", commentId: second.commentId });
+  expect(existsSync(artifactsOf(c, slug, "03-plan.comments.json"))).toBe(false);
+  expect(existsSync(artifactsOf(c, slug, "03-plan.comments.md"))).toBe(false);
+  expect(await code(c.artifacts.deleteComment({ meta: meta(), taskSlug: slug, artifact: "../task.md", commentId: "c1" }))).toBe(Code.InvalidArgument);
+});
+
 test("a draft write names the revision it saw; a stale revision is ABORTED and an empty body deletes", async () => {
   const c = await start();
   const slug = await makeTask(c);

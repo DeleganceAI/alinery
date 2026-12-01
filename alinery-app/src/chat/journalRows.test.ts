@@ -10,7 +10,13 @@ const think = (id: string, at: number): ChatEntry => ({ id, at, actor: ACTOR.age
 
 const shape = (entries: ChatEntry[], running = false) =>
   journalItems(entries, running).map((item) =>
-    item.kind === "entry" ? `${item.role}:${item.key}` : item.kind === "work" ? `work:${item.entries.map((e) => e.id).join(",")}` : `turn:${item.steps}:${item.durationMs}`,
+    item.kind === "entry"
+      ? `${item.role}:${item.key}`
+      : item.kind === "work"
+        ? `work:${item.entries.map((e) => e.id).join(",")}`
+        : item.kind === "task"
+          ? `task:${item.offer.name}`
+          : `turn:${item.steps}:${item.durationMs}`,
   );
 
 describe("journalItems", () => {

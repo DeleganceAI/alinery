@@ -34,15 +34,7 @@ import { ORB_SPEED } from "./Indicators";
 import * as ipc from "./ipc";
 import { LaunchSourceBar } from "./LaunchSourceBar";
 import { BrandMark } from "./Logo";
-import {
-  isHostOnboarded,
-  markHostOnboarded,
-  migrateLegacyOnboarding,
-  type OnboardingStepId,
-  readSavedOnboardingStep,
-  type StarterTaskPreset,
-  withHostOnboarded,
-} from "./onboarding";
+import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, type OnboardingStepId, readSavedOnboardingStep, withHostOnboarded } from "./onboarding";
 import { RemoteModal, type RemoteModalEntry } from "./RemoteModal";
 import { isRemoteRepo, machineOf, parseRemoteRepo, quitLossCount, quitRows } from "./remoteRepo";
 import { setRevealRepo } from "./revealPath";
@@ -142,6 +134,7 @@ const DEV_LAUNCH_ROOT = import.meta.env.VITE_ALINERY_DEV_LAUNCH_ROOT ?? "";
 
 // Deferred: mermaid (via ArtifactMarkdown) is only needed once a task/session is opened,
 // so keep it out of the eagerly-evaluated boot chunk.
+const noNav = () => {};
 const TaskDetail = lazy(() => import("./views/TaskDetail").then((m) => ({ default: m.TaskDetail })));
 const SessionView = lazy(() => import("./views/SessionView").then((m) => ({ default: m.SessionView })));
 const ReviewHandoffPage = lazy(() => import("./views/ReviewHandoffPage").then((m) => ({ default: m.ReviewHandoffPage })));
@@ -1096,6 +1089,54 @@ export default function App() {
     );
   };
 
+  /** The task view: the task page, or (with `pane`) a task opened beside a chat. */
+  const taskDetailFor = (
+    repoPath: string,
+    slug: string,
+    from: View,
+    opts: { initialTask?: Extract<View, { kind: "task" }>["initialTask"]; onBack: () => void; pane?: { onFullView: () => void } },
+  ) => (
+    <TaskDetail
+      key={`task:${repoPath}:${slug}`}
+      slug={slug}
+      initialTask={opts.initialTask}
+      repoPath={repoPath}
+      knownRepos={appConfig?.known_repos}
+      sessionSort={taskSessionSort}
+      onSessionSortChange={onTaskSessionSortChange}
+      onNameCommitted={onNameCommitted}
+      onBack={opts.onBack}
+      pane={opts.pane}
+      renderSession={(target, { onClose, onOpenPath, active, onOpenSession, bare }) => (
+        <Suspense fallback={<LoadingState label="Opening session…" />}>
+          {sessionViewFor(repoPath, target, from, {
+            onBack: onClose,
+            embedded: true,
+            bare,
+            active,
+            onOpenPath: target.taskSlug === slug ? onOpenPath : undefined,
+            onOpenSession,
+          })}
+        </Suspense>
+      )}
+      onNewSession={() =>
+        setView({
+          kind: "createSession",
+          from,
+          initialTask: { repo_path: repoPath, slug },
+        })
+      }
+      onOpenRelatedTask={openRelatedTask}
+      onDuplicate={(task) => duplicateTask({ repoPath: appConfig?.active_repo ?? repoPath, sourceSlug: task.slug })}
+      duplicating={busy === "duplicate"}
+      // A task beside a chat leaves the board keys to the chat.
+      registerNav={opts.pane ? noNav : registerNav}
+      appearance={appearance}
+      onAppearanceChange={onAppearanceChange}
+      onDiagramZoomOpenChange={setDiagramZoomOpen}
+    />
+  );
+
   const goBack = () => {
     if (searchOpen) {
       setSearchOpen(false);
@@ -1144,7 +1185,7 @@ export default function App() {
     setOnboardingOpen(true);
   };
 
-  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: StarterTaskPreset) => {
+  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"]) => {
     setSearchOpen(false);
     if (taskMutationGuard.refuseIfBusy()) return;
     // Every task-creation entrypoint lands here. Paint the opening toast, then the
@@ -1475,6 +1516,19 @@ export default function App() {
                       appearance={appearance}
                       onAppearanceChange={onAppearanceChange}
                       onFocusedCwdChange={setChatThreadCwd}
+                      taskActions={{
+                        // From the task list, not the chat: the top tab follows where a page came from.
+                        openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }),
+                        openEditor: (offer) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }),
+                      }}
+                      renderTask={(task, { onClose }) => (
+                        <Suspense fallback={<LoadingState label="Loading…" />}>
+                          {taskDetailFor(task.repoPath, task.slug, view, {
+                            onBack: onClose,
+                            pane: { onFullView: () => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }) },
+                          })}
+                        </Suspense>
+                      )}
                     />
                   </div>
                 )}
@@ -1725,43 +1779,7 @@ export default function App() {
                   </div>
                 }
               >
-                <TaskDetail
-                  key={`task:${view.repoPath || appConfig.active_repo}:${view.slug}`}
-                  slug={view.slug}
-                  initialTask={view.initialTask}
-                  repoPath={view.repoPath || appConfig.active_repo}
-                  knownRepos={appConfig.known_repos}
-                  sessionSort={taskSessionSort}
-                  onSessionSortChange={onTaskSessionSortChange}
-                  onNameCommitted={onNameCommitted}
-                  onBack={goBack}
-                  renderSession={(target, { onClose, onOpenPath, active, onOpenSession, bare }) => (
-                    <Suspense fallback={<LoadingState label="Opening session…" />}>
-                      {sessionViewFor(view.repoPath || appConfig.active_repo, target, view, {
-                        onBack: onClose,
-                        embedded: true,
-                        bare,
-                        active,
-                        onOpenPath: target.taskSlug === view.slug ? onOpenPath : undefined,
-                        onOpenSession,
-                      })}
-                    </Suspense>
-                  )}
-                  onNewSession={() =>
-                    setView({
-                      kind: "createSession",
-                      from: view,
-                      initialTask: { repo_path: view.repoPath || appConfig.active_repo, slug: view.slug },
-                    })
-                  }
-                  onOpenRelatedTask={openRelatedTask}
-                  onDuplicate={(task) => duplicateTask({ repoPath: appConfig.active_repo, sourceSlug: task.slug })}
-                  duplicating={busy === "duplicate"}
-                  registerNav={registerNav}
-                  appearance={appearance}
-                  onAppearanceChange={onAppearanceChange}
-                  onDiagramZoomOpenChange={setDiagramZoomOpen}
-                />
+                {taskDetailFor(view.repoPath || appConfig.active_repo, view.slug, view, { initialTask: view.initialTask, onBack: goBack })}
               </Suspense>
             </div>
           )}

@@ -1,5 +1,5 @@
 import { Brain, Check, ChevronUp, Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { formatContextUsage, formatTokenCount } from "../chat/format";
 import { formatHostedModel, type HostedPot, type ProviderCatalog } from "../chat/providers";
 import * as ipc from "../ipc";
@@ -12,6 +12,7 @@ import { providerCatalog } from "../sync/providers";
  */
 export function ChatModelBar({
   model,
+  icon,
   repoPath,
   title,
   thinkingTitle,
@@ -23,6 +24,8 @@ export function ChatModelBar({
   onProviders,
 }: {
   model: string;
+  /** Shown inside the model button, where nothing else says the button picks a model. */
+  icon?: ReactNode;
   /**
    * The session's repository. Stars are stored per app, not per machine, so a model starred while signed in on another
    * machine is listed here but cannot run; its daemon says which ones can.
@@ -103,6 +106,7 @@ export function ChatModelBar({
           disabled={disabledReason !== null}
           onClick={() => toggle("model")}
         >
+          {icon}
           <span className="chat-model-label">{label}</span>
           <ChevronUp size={14} aria-hidden="true" />
         </button>

@@ -1,14 +1,15 @@
-import { ArrowLeft, ArrowLeftRight, ChevronDown, ChevronUp, Columns2, List, ListTree, Network, Pencil, Square } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ChevronDown, ChevronUp, Columns2, List, ListTree, Maximize2, Network, Pencil, Square, X } from "lucide-react";
 import type { KeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { ArtifactCommentCount, ArtifactCommentsPanel, CommentsPanelToggle, useCommentsPanel } from "../ArtifactCommentsPanel";
 import type { ArtifactCommentAnchor } from "../ArtifactMarkdown";
-import { ArtifactMarkdown, formatArtifactCommentTarget } from "../ArtifactMarkdown";
+import { ArtifactMarkdown } from "../ArtifactMarkdown";
 import { ArtifactTree, artifactTabPath, isDirectOwnedArtifactNode, treeArtifactImages } from "../ArtifactTree";
 import { AttachmentPreview } from "../AttachmentPreview";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
 import type { ArtifactPaneTab } from "../artifactClassification";
-import { artifactPaneItems, artifactPaneTreeNodes } from "../artifactClassification";
+import { artifactPaneItems, artifactPaneTreeNodes, commentCountByArtifact } from "../artifactClassification";
 import { CodeView } from "../CodeView";
 import { classifyAttachment } from "../chat/attachments";
 import { CopyArtifactButton, CopyTextButton, copyTextToClipboard } from "../chat/CopyMessage";
@@ -69,6 +70,7 @@ import {
   addComment,
   attachmentFilePath,
   clearReviewPending,
+  deleteComment,
   FileNotShown,
   openFilePath,
   readArtifactText,
@@ -238,7 +240,10 @@ export function TaskDetail({
   sessionSort: controlledSessionSort,
   onNameCommitted,
   onSessionSortChange,
+  pane,
 }: {
+  /** Shown beside a chat: it opens as the rollout with the file list and details put away, and leaves the task page's own remembered layout alone. */
+  pane?: { onFullView: () => void };
   slug: string;
   repoPath: string;
   initialTask?: Task;
@@ -335,11 +340,11 @@ export function TaskDetail({
       : (subtaskState?.active_subtask?.playbook ?? "")
     : "";
   const [showArchived, setShowArchived] = useState(false);
-  const [sessionView, setSessionView] = useState(readStoredTaskSessionView);
+  const [sessionView, setSessionView] = useState<TaskSessionView>(() => (pane ? "rollout" : readStoredTaskSessionView()));
   const rollout = sessionView === "rollout";
   // One pane or two. With two, Sessions keeps one side and every opened file or session tab shows in the other,
   // so a file opened from the sessions pane lands beside it. Sessions exists once: it holds the live session views.
-  const [twoPane, setTwoPane] = useState(() => readStored(TASK_TWO_PANE_KEY) === "1");
+  const [twoPane, setTwoPane] = useState(() => Boolean(pane) || readStored(TASK_TWO_PANE_KEY) === "1");
   const [sessionsRight, setSessionsRight] = useState(() => readStored(TASK_SESSIONS_SIDE_KEY) === "right");
   const [sessionsWidth, setSessionsWidth] = useState(() => Number(readStored(TASK_SESSIONS_WIDTH_KEY)) || 560);
   const paneDrag = usePointerDrag();
@@ -477,9 +482,10 @@ export function TaskDetail({
   const selectedArtifactItem = artifactItems.find((item) => item.name === selectedArtifact);
   const [artifactText, setArtifactText] = useState("");
   const [artifactErr, setArtifactErr] = useState<ErrState>(null);
-  const [headerOpen, setHeaderOpen] = useState(readHeaderOpen);
+  const [headerOpen, setHeaderOpen] = useState(() => !pane && readHeaderOpen());
   const toggleHeader = (open: boolean) => {
     setHeaderOpen(open);
+    if (pane) return;
     try {
       localStorage.setItem(HEADER_OPEN_KEY, open ? "1" : "0");
     } catch {
@@ -503,11 +509,20 @@ export function TaskDetail({
   const [commentAnchor, setCommentAnchor] = useState<ArtifactCommentAnchor | null>(null);
   const [commentDraft, setCommentDraft] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
-  const [artifactWidth, artifactResizerProps, artifactCollapse] = useArtifactPaneWidth(appearance, onAppearanceChange, "left");
+  const [artifactWidth, artifactResizerProps, artifactCollapse] = useArtifactPaneWidth(appearance, onAppearanceChange, "left", Boolean(pane));
   const [worktreeMissing, setWorktreeMissing] = useState(false);
   const [pendingArchive, setPendingArchive] = useState<Task | null>(null);
   const taskRef = useRef<Task | null>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
+  const commentsPanel = useCommentsPanel();
+  // Writing a comment shows the panel whatever its saved state; putting it away then parks the composer, and the
+  // autosaved draft waits in its thread.
+  const commentsPanelShown = commentsPanel.open || Boolean(commentAnchor);
+  const toggleCommentsPanel = () => {
+    setCommentAnchor(null);
+    setCommentDraft("");
+    commentsPanel.setOpen(!commentsPanelShown);
+  };
   const {
     drafts: artifactCommentDrafts,
     draftError: artifactCommentDraftError,
@@ -519,9 +534,8 @@ export function TaskDetail({
   const recoverableArtifactDrafts = selectedArtifactDrafts.filter((draft) => draft.anchor_id !== commentAnchor?.anchor_id);
   const recoverableArtifactDraftAnchorIds = recoverableArtifactDrafts.map((draft) => draft.anchor_id);
   taskRef.current = task;
-  const playbookArtifactItems = artifactPaneItems(artifactItems, "playbook");
-  const attachmentItems = artifactPaneItems(artifactItems, "attachments");
   const displayedArtifactItems = artifactPaneItems(artifactItems, artifactTab);
+  const unsentByArtifact = useMemo(() => commentCountByArtifact(liveArtifacts.comments), [liveArtifacts.comments]);
   const contextualArtifactTree = artifactPaneTreeNodes(
     artifactTree.filter((node) => node.source !== "owned"),
     artifactTab,
@@ -698,21 +712,36 @@ export function TaskDetail({
     if (commentAnchor && selectedArtifact) persistCommentDraft(commentTarget, commentAnchor, body);
   };
 
+  const saveCommentAt = useCallback(
+    (anchor: ArtifactCommentAnchor, body: string) =>
+      addComment({
+        repoPath,
+        taskSlug: slug,
+        artifact: commentTarget,
+        anchorId: anchor.anchor_id,
+        anchorKind: anchor.anchor_kind,
+        anchorLabel: anchor.anchor_label,
+        anchorExcerpt: anchor.anchor_excerpt,
+        lineStart: anchor.line_start,
+        lineEnd: anchor.line_end,
+        body,
+      }),
+    [repoPath, slug, commentTarget],
+  );
+  // With the comments panel hidden, a comment on selected text is typed where the selection is and the panel stays away.
+  const saveQuickComment = useCallback(
+    (anchor: ArtifactCommentAnchor, body: string) =>
+      saveCommentAt(anchor, body).catch((e) => {
+        setArtifactErr({ msg: "Couldn't save the comment.", detail: String(e) });
+        throw e;
+      }),
+    [saveCommentAt],
+  );
+
   const saveArtifactComment = () => {
     if (!canSaveArtifactComment || !commentAnchor || !selectedArtifact) return;
     setCommentBusy(true);
-    addComment({
-      repoPath,
-      taskSlug: slug,
-      artifact: commentTarget,
-      anchorId: commentAnchor.anchor_id,
-      anchorKind: commentAnchor.anchor_kind,
-      anchorLabel: commentAnchor.anchor_label,
-      anchorExcerpt: commentAnchor.anchor_excerpt,
-      lineStart: commentAnchor.line_start,
-      lineEnd: commentAnchor.line_end,
-      body: trimmedCommentDraft,
-    })
+    saveCommentAt(commentAnchor, trimmedCommentDraft)
       .then(() => {
         void discardCommentDraft(commentTarget, commentAnchor.anchor_id).catch(() => {});
         setCommentAnchor(null);
@@ -1110,9 +1139,20 @@ export function TaskDetail({
             >
               {headerOpen ? <ChevronUp size={16} strokeWidth={1.5} aria-hidden="true" /> : <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />} Details
             </button>
-            <button type="button" className="btn ghost small" onClick={onBack}>
-              <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" /> Back
-            </button>
+            {pane ? (
+              <>
+                <button type="button" className="btn ghost small" onClick={pane.onFullView}>
+                  <Maximize2 size={16} strokeWidth={1.5} aria-hidden="true" /> Full view
+                </button>
+                <button type="button" className="btn ghost small" onClick={onBack}>
+                  <X size={16} strokeWidth={1.5} aria-hidden="true" /> Close
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn ghost small" onClick={onBack}>
+                <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" /> Back
+              </button>
+            )}
           </div>
         </div>
 
@@ -1428,15 +1468,25 @@ export function TaskDetail({
                   >
                     Attachments
                   </button>
+                  <button
+                    type="button"
+                    aria-pressed={artifactTab === "comments"}
+                    className={`artifacttab${artifactTab === "comments" ? " on" : ""}`}
+                    onClick={() => setArtifactTab("comments")}
+                  >
+                    Comments
+                  </button>
                 </div>
                 <PullCommentsButton onPull={() => pullTeamComments(repoPath)} />
                 <span className="pill">
-                  {artifactTab === "attachments" ? attachmentItems.length : playbookArtifactItems.length}/{artifactNames.length}
+                  {displayedArtifactItems.length}/{artifactNames.length}
                 </span>
               </div>
               <div className="artifactlist">
                 {!artifactErr && displayedArtifactItems.length === 0 && contextualArtifactTree.length === 0 && (
-                  <div className="dim">{artifactTab === "attachments" ? "No attachments." : "No playbook artifacts yet."}</div>
+                  <div className="dim">
+                    {artifactTab === "attachments" ? "No attachments." : artifactTab === "comments" ? "No comments sent yet." : "No playbook artifacts yet."}
+                  </div>
                 )}
                 {displayedArtifactItems.map((item) => {
                   if (item.attachment && classifyAttachment(item) === "image") {
@@ -1475,6 +1525,7 @@ export function TaskDetail({
                       <span className="artifactitem-name">{item.name}</span>
                       {item.attachment && <CopyTextButton text={attachmentFilePath(repoPath, slug, item.name)} label="path" />}
                       {!available && <span className="pill">Not yet readable</span>}
+                      <ArtifactCommentCount count={unsentByArtifact[item.name] ?? 0} />
                       <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
                     </div>
                   );
@@ -1495,6 +1546,7 @@ export function TaskDetail({
                   repoPath={repoPath}
                   taskSlug={slug}
                   selected={selectedIsRepo ? selectedArtifact : ""}
+                  commentCounts={unsentByArtifact}
                   onOpen={(path, keep) => openArtifactTab(path, null, "repo", keep)}
                 />
               </div>
@@ -1520,7 +1572,7 @@ export function TaskDetail({
                 title="Move Sessions to the other side"
                 onClick={() => {
                   setSessionsRight(!sessionsRight);
-                  writeStored(TASK_SESSIONS_SIDE_KEY, sessionsRight ? "left" : "right");
+                  if (!pane) writeStored(TASK_SESSIONS_SIDE_KEY, sessionsRight ? "left" : "right");
                 }}
               >
                 <ArrowLeftRight size={14} aria-hidden="true" />
@@ -1543,7 +1595,7 @@ export function TaskDetail({
               title={twoPane ? "Show one pane" : "Show Sessions and an open file side by side"}
               onClick={() => {
                 setTwoPane(!twoPane);
-                writeStored(TASK_TWO_PANE_KEY, twoPane ? "0" : "1");
+                if (!pane) writeStored(TASK_TWO_PANE_KEY, twoPane ? "0" : "1");
               }}
             >
               <Columns2 size={14} aria-hidden="true" />
@@ -1603,6 +1655,9 @@ export function TaskDetail({
                         </button>
                       </>
                     )}
+                    {commentsEnabled && selectedPreviewable && !richRef && (
+                      <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
+                    )}
                   </div>
                 </div>
                 {artifactErr && (
@@ -1615,77 +1670,57 @@ export function TaskDetail({
                     Comment drafts aren't being saved.
                   </InlineStatus>
                 )}
-                {reviewPending && (
-                  <div className="artifact-review-pending">
-                    <span>
-                      {reviewPending.review} sent. {selectedArtifact} has not changed yet.
-                    </span>
-                    <button type="button" className="btn ghost small" onClick={clearPendingReview}>
-                      Clear waiting
-                    </button>
+                <div className="artifact-review">
+                  <div className="artifactviewer">
+                    {richRef ? (
+                      <FileView repo={repoPath} ref={richRef} name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)} />
+                    ) : !selectedPreviewable ? (
+                      <CodeView path={selectedArtifact} text={artifactText} />
+                    ) : artifactMode === "raw" ? (
+                      <pre className="artifactraw">{artifactText}</pre>
+                    ) : (
+                      <article className="md artifactmd">
+                        <ArtifactMarkdown
+                          text={artifactText}
+                          repoPath={repoPath}
+                          taskSlug={slug}
+                          artifactPath={selectedArtifactImages?.artifactPath ?? selectedArtifact}
+                          attachmentNodeIds={selectedArtifactImages?.attachmentNodeIds}
+                          comments={artifactComments}
+                          draftAnchorIds={recoverableArtifactDraftAnchorIds}
+                          onAddComment={canComment ? openArtifactComment : undefined}
+                          onQuickComment={canComment && !commentsPanelShown ? saveQuickComment : undefined}
+                          onOpenThread={commentsPanel.openThread}
+                          onDiagramZoomOpenChange={onDiagramZoomOpenChange}
+                        />
+                      </article>
+                    )}
                   </div>
-                )}
-                <div className="artifactviewer">
-                  {richRef ? (
-                    <FileView repo={repoPath} ref={richRef} name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)} />
-                  ) : !selectedPreviewable ? (
-                    <CodeView path={selectedArtifact} text={artifactText} />
-                  ) : artifactMode === "raw" ? (
-                    <pre className="artifactraw">{artifactText}</pre>
-                  ) : (
-                    <article className="md artifactmd">
-                      <ArtifactMarkdown
-                        text={artifactText}
-                        repoPath={repoPath}
-                        taskSlug={slug}
-                        artifactPath={selectedArtifactImages?.artifactPath ?? selectedArtifact}
-                        attachmentNodeIds={selectedArtifactImages?.attachmentNodeIds}
-                        comments={artifactComments}
-                        draftAnchorIds={recoverableArtifactDraftAnchorIds}
-                        onAddComment={canComment ? openArtifactComment : undefined}
-                        onDiagramZoomOpenChange={onDiagramZoomOpenChange}
-                      />
-                    </article>
+                  {commentsEnabled && selectedPreviewable && !richRef && commentsPanelShown && (
+                    <ArtifactCommentsPanel
+                      comments={artifactComments}
+                      drafts={recoverableArtifactDrafts}
+                      active={commentAnchor}
+                      body={commentDraft}
+                      canSave={canSaveArtifactComment}
+                      placeholder="Add a comment for the next phase..."
+                      inputRef={commentInputRef}
+                      focused={commentsPanel.focused}
+                      onBodyChange={handleCommentDraftChange}
+                      onKeyDown={handleCommentKeyDown}
+                      onSave={saveArtifactComment}
+                      onDiscard={discardOpenCommentDraft}
+                      onOpen={openArtifactComment}
+                      onDiscardDraft={(anchorId) => void discardCommentDraft(commentTarget, anchorId).catch(() => {})}
+                      onDelete={(comment) =>
+                        void deleteComment(repoPath, slug, commentTarget, comment.id).catch((e) => setArtifactErr({ msg: "Couldn't remove the comment.", detail: String(e) }))
+                      }
+                      pendingReview={reviewPending?.review}
+                      onClearPending={clearPendingReview}
+                      onClose={toggleCommentsPanel}
+                    />
                   )}
                 </div>
-                {recoverableArtifactDrafts.length > 0 && (
-                  <div className="artifact-comment-drafts">
-                    <div className="artifact-comment-drafts-title">Unsaved drafts</div>
-                    {recoverableArtifactDrafts.map((draft) => (
-                      <div className="artifact-comment-draft-row" key={draft.anchor_id}>
-                        <button type="button" className="artifact-comment-draft-resume" title={draft.body} onClick={() => openArtifactComment(draft)}>
-                          <span>{formatArtifactCommentTarget(draft)}</span>
-                          {draft.stale && <span className="artifact-comment-draft-stale">Artifact changed</span>}
-                        </button>
-                        <button type="button" className="btn ghost small" onClick={() => void discardCommentDraft(commentTarget, draft.anchor_id).catch(() => {})}>
-                          Discard
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {commentAnchor && (
-                  <div className="artifact-comment-composer">
-                    <div className="artifact-comment-title">{formatArtifactCommentTarget(commentAnchor)}</div>
-                    <textarea
-                      ref={commentInputRef}
-                      className="field-input artifact-comment-input"
-                      value={commentDraft}
-                      rows={2}
-                      placeholder="Add a comment for the next phase..."
-                      onChange={(ev) => handleCommentDraftChange(ev.target.value)}
-                      onKeyDown={handleCommentKeyDown}
-                    />
-                    <div className="artifact-comment-actions">
-                      <button type="button" className="btn small" disabled={!canSaveArtifactComment} onClick={saveArtifactComment}>
-                        Save comment
-                      </button>
-                      <button type="button" className="btn ghost small" onClick={discardOpenCommentDraft}>
-                        Discard draft
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
             )
           )}
@@ -1719,7 +1754,7 @@ export function TaskDetail({
                         title={title}
                         onClick={() => {
                           setSessionView(key);
-                          writeStored(TASK_SESSION_VIEW_KEY, key);
+                          if (!pane) writeStored(TASK_SESSION_VIEW_KEY, key);
                         }}
                       >
                         <Icon size={14} aria-hidden="true" />

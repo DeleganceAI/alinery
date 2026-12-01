@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file alinery/v1/artifacts.proto.
  */
 export const file_alinery_v1_artifacts: GenFile = /*@__PURE__*/
-  fileDesc("ChphbGluZXJ5L3YxL2FydGlmYWN0cy5wcm90bxIKYWxpbmVyeS52MSKYAQoMQ29tbWVudElucHV0EhEKCWFuY2hvcl9pZBgBIAEoCRITCgthbmNob3Jfa2luZBgCIAEoCRIUCgxhbmNob3JfbGFiZWwYAyABKAkSFgoOYW5jaG9yX2V4Y2VycHQYBCABKAkSEgoKbGluZV9zdGFydBgFIAEoDRIQCghsaW5lX2VuZBgGIAEoDRIMCgRib2R5GAcgASgJIosBChFBZGRDb21tZW50UmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESEQoJdGFza19zbHVnGAIgASgJEhAKCGFydGlmYWN0GAMgASgJEikKB2NvbW1lbnQYBCABKAsyGC5hbGluZXJ5LnYxLkNvbW1lbnRJbnB1dCJOChJBZGRDb21tZW50UmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZBISCgpjb21tZW50X2lkGAIgASgJIqwBChdTYXZlQ29tbWVudERyYWZ0UmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESEQoJdGFza19zbHVnGAIgASgJEhAKCGFydGlmYWN0GAMgASgJEikKB2NvbW1lbnQYBCABKAsyGC5hbGluZXJ5LnYxLkNvbW1lbnRJbnB1dBIZChFleHBlY3RlZF9yZXZpc2lvbhgFIAEoBCJAChhTYXZlQ29tbWVudERyYWZ0UmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCKWAQoZRGVsZXRlQ29tbWVudERyYWZ0UmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESEQoJdGFza19zbHVnGAIgASgJEhAKCGFydGlmYWN0GAMgASgJEhEKCWFuY2hvcl9pZBgEIAEoCRIZChFleHBlY3RlZF9yZXZpc2lvbhgFIAEoBCJCChpEZWxldGVDb21tZW50RHJhZnRSZXNwb25zZRIkCgdhcHBsaWVkGAEgASgLMhMuYWxpbmVyeS52MS5BcHBsaWVkImAKEVNlbmRSZXZpZXdSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIRCgl0YXNrX3NsdWcYAiABKAkSEAoIYXJ0aWZhY3QYAyABKAkiSgoSU2VuZFJldmlld1Jlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQSDgoGcmV2aWV3GAIgASgJImgKGUNsZWFyUmV2aWV3UGVuZGluZ1JlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEhEKCXRhc2tfc2x1ZxgCIAEoCRIQCghhcnRpZmFjdBgDIAEoCSJCChpDbGVhclJldmlld1BlbmRpbmdSZXNwb25zZRIkCgdhcHBsaWVkGAEgASgLMhMuYWxpbmVyeS52MS5BcHBsaWVkIksKEFByZXBhcmVkU25hcHNob3QSEAoIYXJ0aWZhY3QYASABKAkSDgoGcmV2aWV3GAIgASgJEhUKDWNvbW1lbnRzX2hhc2gYAyABKAkiSQoaQXJ0aWZhY3RDb21tZW50c1Byb3ZlbmFuY2USKwoFaXRlbXMYASADKAsyHC5hbGluZXJ5LnYxLlByZXBhcmVkU25hcHNob3QiMwoYUmV2aWV3QXBwcm92YWxQcm92ZW5hbmNlEhcKD3Jldmlld19hcnRpZmFjdBgBIAEoCSKaAQoKUHJvdmVuYW5jZRJDChFhcnRpZmFjdF9jb21tZW50cxgBIAEoCzImLmFsaW5lcnkudjEuQXJ0aWZhY3RDb21tZW50c1Byb3ZlbmFuY2VIABI/Cg9yZXZpZXdfYXBwcm92YWwYAiABKAsyJC5hbGluZXJ5LnYxLlJldmlld0FwcHJvdmFsUHJvdmVuYW5jZUgAQgYKBGtpbmQiSgoOUHJlcGFyZWRBY3Rpb24SDAoEdGV4dBgBIAEoCRIqCgpwcm92ZW5hbmNlGAIgASgLMhYuYWxpbmVyeS52MS5Qcm92ZW5hbmNlImwKHFByZXBhcmVDb21tZW50c1Byb21wdFJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEhEKCXRhc2tfc2x1ZxgCIAEoCRIRCglhcnRpZmFjdHMYAyADKAkicgocUHJlcGFyZVJldmlld0FwcHJvdmFsUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESEQoJdGFza19zbHVnGAIgASgJEhcKD3Jldmlld19hcnRpZmFjdBgDIAEoCSJxCh1QcmVwYXJlQ29tbWVudHNQcm9tcHRSZXNwb25zZRIkCgdhcHBsaWVkGAEgASgLMhMuYWxpbmVyeS52MS5BcHBsaWVkEioKBmFjdGlvbhgCIAEoCzIaLmFsaW5lcnkudjEuUHJlcGFyZWRBY3Rpb24icQodUHJlcGFyZVJldmlld0FwcHJvdmFsUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZBIqCgZhY3Rpb24YAiABKAsyGi5hbGluZXJ5LnYxLlByZXBhcmVkQWN0aW9uIpcBCh1GaW5hbGl6ZU1lc3NhZ2VBY3Rpb25zUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESEgoKc2Vzc2lvbl9pZBgCIAEoCRIRCgl0YXNrX3NsdWcYAyABKAkSJwoHYWN0aW9ucxgEIAMoCzIWLmFsaW5lcnkudjEuUHJvdmVuYW5jZSJGCh5GaW5hbGl6ZU1lc3NhZ2VBY3Rpb25zUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCLEAgobSW5zdGFsbFJldmlld0hhbmRvZmZSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIYChBzb3VyY2VfcmVwb19wYXRoGAIgASgJEhMKC3NvdXJjZV9zbHVnGAMgASgJEhYKDnNvdXJjZV9zZXNzaW9uGAQgASgJEhcKD3NvdXJjZV9hcnRpZmFjdBgFIAEoCRITCgtzb3VyY2VfdGV4dBgGIAEoCRIYChB0YXJnZXRfcmVwb19wYXRoGAcgASgJEhMKC3RhcmdldF9zbHVnGAggASgJEhQKDHRhcmdldF9waGFzZRgJIAEoCRIPCgdoYXJuZXNzGAogASgJEg0KBW1vZGVsGAsgASgJEhQKDHByb21wdF9leHRyYRgMIAEoCRINCgVzdGFydBgNIAEoCCLgAQocSW5zdGFsbFJldmlld0hhbmRvZmZSZXNwb25zZRIkCgdhcHBsaWVkGAEgASgLMhMuYWxpbmVyeS52MS5BcHBsaWVkEhcKD3RhcmdldF9hcnRpZmFjdBgCIAEoCRIrCgdzdGFydGVkGAMgASgLMhouYWxpbmVyeS52MS5TZXNzaW9uU3RhcnRlZBIpCgZyZWNvcmQYBCABKAsyGS5hbGluZXJ5LnYxLkhhbmRvZmZSZWNvcmQSKQoGZXJyb3JzGAUgAygLMhkuYWxpbmVyeS52MS5DcmVhdGlvbkVycm9yIoYBChxSZWNvcmRPdXRib3VuZEhhbmRvZmZSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRITCgtzb3VyY2Vfc2x1ZxgCIAEoCRIpCgZyZWNvcmQYAyABKAsyGS5hbGluZXJ5LnYxLkhhbmRvZmZSZWNvcmQiRQodUmVjb3JkT3V0Ym91bmRIYW5kb2ZmUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZDL6BwoPQXJ0aWZhY3RTZXJ2aWNlEksKCkFkZENvbW1lbnQSHS5hbGluZXJ5LnYxLkFkZENvbW1lbnRSZXF1ZXN0Gh4uYWxpbmVyeS52MS5BZGRDb21tZW50UmVzcG9uc2USXQoQU2F2ZUNvbW1lbnREcmFmdBIjLmFsaW5lcnkudjEuU2F2ZUNvbW1lbnREcmFmdFJlcXVlc3QaJC5hbGluZXJ5LnYxLlNhdmVDb21tZW50RHJhZnRSZXNwb25zZRJjChJEZWxldGVDb21tZW50RHJhZnQSJS5hbGluZXJ5LnYxLkRlbGV0ZUNvbW1lbnREcmFmdFJlcXVlc3QaJi5hbGluZXJ5LnYxLkRlbGV0ZUNvbW1lbnREcmFmdFJlc3BvbnNlEksKClNlbmRSZXZpZXcSHS5hbGluZXJ5LnYxLlNlbmRSZXZpZXdSZXF1ZXN0Gh4uYWxpbmVyeS52MS5TZW5kUmV2aWV3UmVzcG9uc2USYwoSQ2xlYXJSZXZpZXdQZW5kaW5nEiUuYWxpbmVyeS52MS5DbGVhclJldmlld1BlbmRpbmdSZXF1ZXN0GiYuYWxpbmVyeS52MS5DbGVhclJldmlld1BlbmRpbmdSZXNwb25zZRJsChVQcmVwYXJlQ29tbWVudHNQcm9tcHQSKC5hbGluZXJ5LnYxLlByZXBhcmVDb21tZW50c1Byb21wdFJlcXVlc3QaKS5hbGluZXJ5LnYxLlByZXBhcmVDb21tZW50c1Byb21wdFJlc3BvbnNlEmwKFVByZXBhcmVSZXZpZXdBcHByb3ZhbBIoLmFsaW5lcnkudjEuUHJlcGFyZVJldmlld0FwcHJvdmFsUmVxdWVzdBopLmFsaW5lcnkudjEuUHJlcGFyZVJldmlld0FwcHJvdmFsUmVzcG9uc2USbwoWRmluYWxpemVNZXNzYWdlQWN0aW9ucxIpLmFsaW5lcnkudjEuRmluYWxpemVNZXNzYWdlQWN0aW9uc1JlcXVlc3QaKi5hbGluZXJ5LnYxLkZpbmFsaXplTWVzc2FnZUFjdGlvbnNSZXNwb25zZRJpChRJbnN0YWxsUmV2aWV3SGFuZG9mZhInLmFsaW5lcnkudjEuSW5zdGFsbFJldmlld0hhbmRvZmZSZXF1ZXN0GiguYWxpbmVyeS52MS5JbnN0YWxsUmV2aWV3SGFuZG9mZlJlc3BvbnNlEmwKFVJlY29yZE91dGJvdW5kSGFuZG9mZhIoLmFsaW5lcnkudjEuUmVjb3JkT3V0Ym91bmRIYW5kb2ZmUmVxdWVzdBopLmFsaW5lcnkudjEuUmVjb3JkT3V0Ym91bmRIYW5kb2ZmUmVzcG9uc2ViBnByb3RvMw", [file_alinery_v1_common, file_alinery_v1_entities, file_alinery_v1_sessions, file_alinery_v1_tasks]);
+  fileDesc("ChphbGluZXJ5L3YxL2FydGlmYWN0cy5wcm90bxIKYWxpbmVyeS52MSKYAQoMQ29tbWVudElucHV0EhEKCWFuY2hvcl9pZBgBIAEoCRITCgthbmNob3Jfa2luZBgCIAEoCRIUCgxhbmNob3JfbGFiZWwYAyABKAkSFgoOYW5jaG9yX2V4Y2VycHQYBCABKAkSEgoKbGluZV9zdGFydBgFIAEoDRIQCghsaW5lX2VuZBgGIAEoDRIMCgRib2R5GAcgASgJIosBChFBZGRDb21tZW50UmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESEQoJdGFza19zbHVnGAIgASgJEhAKCGFydGlmYWN0GAMgASgJEikKB2NvbW1lbnQYBCABKAsyGC5hbGluZXJ5LnYxLkNvbW1lbnRJbnB1dCJOChJBZGRDb21tZW50UmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZBISCgpjb21tZW50X2lkGAIgASgJIncKFERlbGV0ZUNvbW1lbnRSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIRCgl0YXNrX3NsdWcYAiABKAkSEAoIYXJ0aWZhY3QYAyABKAkSEgoKY29tbWVudF9pZBgEIAEoCSI9ChVEZWxldGVDb21tZW50UmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCKsAQoXU2F2ZUNvbW1lbnREcmFmdFJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEhEKCXRhc2tfc2x1ZxgCIAEoCRIQCghhcnRpZmFjdBgDIAEoCRIpCgdjb21tZW50GAQgASgLMhguYWxpbmVyeS52MS5Db21tZW50SW5wdXQSGQoRZXhwZWN0ZWRfcmV2aXNpb24YBSABKAQiQAoYU2F2ZUNvbW1lbnREcmFmdFJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQilgEKGURlbGV0ZUNvbW1lbnREcmFmdFJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEhEKCXRhc2tfc2x1ZxgCIAEoCRIQCghhcnRpZmFjdBgDIAEoCRIRCglhbmNob3JfaWQYBCABKAkSGQoRZXhwZWN0ZWRfcmV2aXNpb24YBSABKAQiQgoaRGVsZXRlQ29tbWVudERyYWZ0UmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCJgChFTZW5kUmV2aWV3UmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESEQoJdGFza19zbHVnGAIgASgJEhAKCGFydGlmYWN0GAMgASgJIkoKElNlbmRSZXZpZXdSZXNwb25zZRIkCgdhcHBsaWVkGAEgASgLMhMuYWxpbmVyeS52MS5BcHBsaWVkEg4KBnJldmlldxgCIAEoCSJoChlDbGVhclJldmlld1BlbmRpbmdSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIRCgl0YXNrX3NsdWcYAiABKAkSEAoIYXJ0aWZhY3QYAyABKAkiQgoaQ2xlYXJSZXZpZXdQZW5kaW5nUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCJLChBQcmVwYXJlZFNuYXBzaG90EhAKCGFydGlmYWN0GAEgASgJEg4KBnJldmlldxgCIAEoCRIVCg1jb21tZW50c19oYXNoGAMgASgJIkkKGkFydGlmYWN0Q29tbWVudHNQcm92ZW5hbmNlEisKBWl0ZW1zGAEgAygLMhwuYWxpbmVyeS52MS5QcmVwYXJlZFNuYXBzaG90IjMKGFJldmlld0FwcHJvdmFsUHJvdmVuYW5jZRIXCg9yZXZpZXdfYXJ0aWZhY3QYASABKAkimgEKClByb3ZlbmFuY2USQwoRYXJ0aWZhY3RfY29tbWVudHMYASABKAsyJi5hbGluZXJ5LnYxLkFydGlmYWN0Q29tbWVudHNQcm92ZW5hbmNlSAASPwoPcmV2aWV3X2FwcHJvdmFsGAIgASgLMiQuYWxpbmVyeS52MS5SZXZpZXdBcHByb3ZhbFByb3ZlbmFuY2VIAEIGCgRraW5kIkoKDlByZXBhcmVkQWN0aW9uEgwKBHRleHQYASABKAkSKgoKcHJvdmVuYW5jZRgCIAEoCzIWLmFsaW5lcnkudjEuUHJvdmVuYW5jZSJsChxQcmVwYXJlQ29tbWVudHNQcm9tcHRSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIRCgl0YXNrX3NsdWcYAiABKAkSEQoJYXJ0aWZhY3RzGAMgAygJInIKHFByZXBhcmVSZXZpZXdBcHByb3ZhbFJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEhEKCXRhc2tfc2x1ZxgCIAEoCRIXCg9yZXZpZXdfYXJ0aWZhY3QYAyABKAkicQodUHJlcGFyZUNvbW1lbnRzUHJvbXB0UmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZBIqCgZhY3Rpb24YAiABKAsyGi5hbGluZXJ5LnYxLlByZXBhcmVkQWN0aW9uInEKHVByZXBhcmVSZXZpZXdBcHByb3ZhbFJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQSKgoGYWN0aW9uGAIgASgLMhouYWxpbmVyeS52MS5QcmVwYXJlZEFjdGlvbiKXAQodRmluYWxpemVNZXNzYWdlQWN0aW9uc1JlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEhIKCnNlc3Npb25faWQYAiABKAkSEQoJdGFza19zbHVnGAMgASgJEicKB2FjdGlvbnMYBCADKAsyFi5hbGluZXJ5LnYxLlByb3ZlbmFuY2UiRgoeRmluYWxpemVNZXNzYWdlQWN0aW9uc1Jlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQixAIKG0luc3RhbGxSZXZpZXdIYW5kb2ZmUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESGAoQc291cmNlX3JlcG9fcGF0aBgCIAEoCRITCgtzb3VyY2Vfc2x1ZxgDIAEoCRIWCg5zb3VyY2Vfc2Vzc2lvbhgEIAEoCRIXCg9zb3VyY2VfYXJ0aWZhY3QYBSABKAkSEwoLc291cmNlX3RleHQYBiABKAkSGAoQdGFyZ2V0X3JlcG9fcGF0aBgHIAEoCRITCgt0YXJnZXRfc2x1ZxgIIAEoCRIUCgx0YXJnZXRfcGhhc2UYCSABKAkSDwoHaGFybmVzcxgKIAEoCRINCgVtb2RlbBgLIAEoCRIUCgxwcm9tcHRfZXh0cmEYDCABKAkSDQoFc3RhcnQYDSABKAgi4AEKHEluc3RhbGxSZXZpZXdIYW5kb2ZmUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZBIXCg90YXJnZXRfYXJ0aWZhY3QYAiABKAkSKwoHc3RhcnRlZBgDIAEoCzIaLmFsaW5lcnkudjEuU2Vzc2lvblN0YXJ0ZWQSKQoGcmVjb3JkGAQgASgLMhkuYWxpbmVyeS52MS5IYW5kb2ZmUmVjb3JkEikKBmVycm9ycxgFIAMoCzIZLmFsaW5lcnkudjEuQ3JlYXRpb25FcnJvciKGAQocUmVjb3JkT3V0Ym91bmRIYW5kb2ZmUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESEwoLc291cmNlX3NsdWcYAiABKAkSKQoGcmVjb3JkGAMgASgLMhkuYWxpbmVyeS52MS5IYW5kb2ZmUmVjb3JkIkUKHVJlY29yZE91dGJvdW5kSGFuZG9mZlJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQy0AgKD0FydGlmYWN0U2VydmljZRJLCgpBZGRDb21tZW50Eh0uYWxpbmVyeS52MS5BZGRDb21tZW50UmVxdWVzdBoeLmFsaW5lcnkudjEuQWRkQ29tbWVudFJlc3BvbnNlElQKDURlbGV0ZUNvbW1lbnQSIC5hbGluZXJ5LnYxLkRlbGV0ZUNvbW1lbnRSZXF1ZXN0GiEuYWxpbmVyeS52MS5EZWxldGVDb21tZW50UmVzcG9uc2USXQoQU2F2ZUNvbW1lbnREcmFmdBIjLmFsaW5lcnkudjEuU2F2ZUNvbW1lbnREcmFmdFJlcXVlc3QaJC5hbGluZXJ5LnYxLlNhdmVDb21tZW50RHJhZnRSZXNwb25zZRJjChJEZWxldGVDb21tZW50RHJhZnQSJS5hbGluZXJ5LnYxLkRlbGV0ZUNvbW1lbnREcmFmdFJlcXVlc3QaJi5hbGluZXJ5LnYxLkRlbGV0ZUNvbW1lbnREcmFmdFJlc3BvbnNlEksKClNlbmRSZXZpZXcSHS5hbGluZXJ5LnYxLlNlbmRSZXZpZXdSZXF1ZXN0Gh4uYWxpbmVyeS52MS5TZW5kUmV2aWV3UmVzcG9uc2USYwoSQ2xlYXJSZXZpZXdQZW5kaW5nEiUuYWxpbmVyeS52MS5DbGVhclJldmlld1BlbmRpbmdSZXF1ZXN0GiYuYWxpbmVyeS52MS5DbGVhclJldmlld1BlbmRpbmdSZXNwb25zZRJsChVQcmVwYXJlQ29tbWVudHNQcm9tcHQSKC5hbGluZXJ5LnYxLlByZXBhcmVDb21tZW50c1Byb21wdFJlcXVlc3QaKS5hbGluZXJ5LnYxLlByZXBhcmVDb21tZW50c1Byb21wdFJlc3BvbnNlEmwKFVByZXBhcmVSZXZpZXdBcHByb3ZhbBIoLmFsaW5lcnkudjEuUHJlcGFyZVJldmlld0FwcHJvdmFsUmVxdWVzdBopLmFsaW5lcnkudjEuUHJlcGFyZVJldmlld0FwcHJvdmFsUmVzcG9uc2USbwoWRmluYWxpemVNZXNzYWdlQWN0aW9ucxIpLmFsaW5lcnkudjEuRmluYWxpemVNZXNzYWdlQWN0aW9uc1JlcXVlc3QaKi5hbGluZXJ5LnYxLkZpbmFsaXplTWVzc2FnZUFjdGlvbnNSZXNwb25zZRJpChRJbnN0YWxsUmV2aWV3SGFuZG9mZhInLmFsaW5lcnkudjEuSW5zdGFsbFJldmlld0hhbmRvZmZSZXF1ZXN0GiguYWxpbmVyeS52MS5JbnN0YWxsUmV2aWV3SGFuZG9mZlJlc3BvbnNlEmwKFVJlY29yZE91dGJvdW5kSGFuZG9mZhIoLmFsaW5lcnkudjEuUmVjb3JkT3V0Ym91bmRIYW5kb2ZmUmVxdWVzdBopLmFsaW5lcnkudjEuUmVjb3JkT3V0Ym91bmRIYW5kb2ZmUmVzcG9uc2ViBnByb3RvMw", [file_alinery_v1_common, file_alinery_v1_entities, file_alinery_v1_sessions, file_alinery_v1_tasks]);
 
 /**
  * @generated from message alinery.v1.CommentInput
@@ -124,6 +124,55 @@ export const AddCommentResponseSchema: GenMessage<AddCommentResponse> = /*@__PUR
   messageDesc(file_alinery_v1_artifacts, 2);
 
 /**
+ * @generated from message alinery.v1.DeleteCommentRequest
+ */
+export type DeleteCommentRequest = Message<"alinery.v1.DeleteCommentRequest"> & {
+  /**
+   * @generated from field: alinery.v1.MutationMeta meta = 1;
+   */
+  meta?: MutationMeta | undefined;
+
+  /**
+   * @generated from field: string task_slug = 2;
+   */
+  taskSlug: string;
+
+  /**
+   * @generated from field: string artifact = 3;
+   */
+  artifact: string;
+
+  /**
+   * @generated from field: string comment_id = 4;
+   */
+  commentId: string;
+};
+
+/**
+ * Describes the message alinery.v1.DeleteCommentRequest.
+ * Use `create(DeleteCommentRequestSchema)` to create a new message.
+ */
+export const DeleteCommentRequestSchema: GenMessage<DeleteCommentRequest> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_artifacts, 3);
+
+/**
+ * @generated from message alinery.v1.DeleteCommentResponse
+ */
+export type DeleteCommentResponse = Message<"alinery.v1.DeleteCommentResponse"> & {
+  /**
+   * @generated from field: alinery.v1.Applied applied = 1;
+   */
+  applied?: Applied | undefined;
+};
+
+/**
+ * Describes the message alinery.v1.DeleteCommentResponse.
+ * Use `create(DeleteCommentResponseSchema)` to create a new message.
+ */
+export const DeleteCommentResponseSchema: GenMessage<DeleteCommentResponse> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_artifacts, 4);
+
+/**
  * An empty body deletes the draft. `expected_revision` is the draft row's revision as the client last saw it (0: no check).
  *
  * @generated from message alinery.v1.SaveCommentDraftRequest
@@ -160,7 +209,7 @@ export type SaveCommentDraftRequest = Message<"alinery.v1.SaveCommentDraftReques
  * Use `create(SaveCommentDraftRequestSchema)` to create a new message.
  */
 export const SaveCommentDraftRequestSchema: GenMessage<SaveCommentDraftRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 3);
+  messageDesc(file_alinery_v1_artifacts, 5);
 
 /**
  * @generated from message alinery.v1.SaveCommentDraftResponse
@@ -177,7 +226,7 @@ export type SaveCommentDraftResponse = Message<"alinery.v1.SaveCommentDraftRespo
  * Use `create(SaveCommentDraftResponseSchema)` to create a new message.
  */
 export const SaveCommentDraftResponseSchema: GenMessage<SaveCommentDraftResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 4);
+  messageDesc(file_alinery_v1_artifacts, 6);
 
 /**
  * @generated from message alinery.v1.DeleteCommentDraftRequest
@@ -214,7 +263,7 @@ export type DeleteCommentDraftRequest = Message<"alinery.v1.DeleteCommentDraftRe
  * Use `create(DeleteCommentDraftRequestSchema)` to create a new message.
  */
 export const DeleteCommentDraftRequestSchema: GenMessage<DeleteCommentDraftRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 5);
+  messageDesc(file_alinery_v1_artifacts, 7);
 
 /**
  * @generated from message alinery.v1.DeleteCommentDraftResponse
@@ -231,7 +280,7 @@ export type DeleteCommentDraftResponse = Message<"alinery.v1.DeleteCommentDraftR
  * Use `create(DeleteCommentDraftResponseSchema)` to create a new message.
  */
 export const DeleteCommentDraftResponseSchema: GenMessage<DeleteCommentDraftResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 6);
+  messageDesc(file_alinery_v1_artifacts, 8);
 
 /**
  * @generated from message alinery.v1.SendReviewRequest
@@ -258,7 +307,7 @@ export type SendReviewRequest = Message<"alinery.v1.SendReviewRequest"> & {
  * Use `create(SendReviewRequestSchema)` to create a new message.
  */
 export const SendReviewRequestSchema: GenMessage<SendReviewRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 7);
+  messageDesc(file_alinery_v1_artifacts, 9);
 
 /**
  * @generated from message alinery.v1.SendReviewResponse
@@ -282,7 +331,7 @@ export type SendReviewResponse = Message<"alinery.v1.SendReviewResponse"> & {
  * Use `create(SendReviewResponseSchema)` to create a new message.
  */
 export const SendReviewResponseSchema: GenMessage<SendReviewResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 8);
+  messageDesc(file_alinery_v1_artifacts, 10);
 
 /**
  * @generated from message alinery.v1.ClearReviewPendingRequest
@@ -309,7 +358,7 @@ export type ClearReviewPendingRequest = Message<"alinery.v1.ClearReviewPendingRe
  * Use `create(ClearReviewPendingRequestSchema)` to create a new message.
  */
 export const ClearReviewPendingRequestSchema: GenMessage<ClearReviewPendingRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 9);
+  messageDesc(file_alinery_v1_artifacts, 11);
 
 /**
  * @generated from message alinery.v1.ClearReviewPendingResponse
@@ -326,7 +375,7 @@ export type ClearReviewPendingResponse = Message<"alinery.v1.ClearReviewPendingR
  * Use `create(ClearReviewPendingResponseSchema)` to create a new message.
  */
 export const ClearReviewPendingResponseSchema: GenMessage<ClearReviewPendingResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 10);
+  messageDesc(file_alinery_v1_artifacts, 12);
 
 /**
  * @generated from message alinery.v1.PreparedSnapshot
@@ -353,7 +402,7 @@ export type PreparedSnapshot = Message<"alinery.v1.PreparedSnapshot"> & {
  * Use `create(PreparedSnapshotSchema)` to create a new message.
  */
 export const PreparedSnapshotSchema: GenMessage<PreparedSnapshot> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 11);
+  messageDesc(file_alinery_v1_artifacts, 13);
 
 /**
  * @generated from message alinery.v1.ArtifactCommentsProvenance
@@ -370,7 +419,7 @@ export type ArtifactCommentsProvenance = Message<"alinery.v1.ArtifactCommentsPro
  * Use `create(ArtifactCommentsProvenanceSchema)` to create a new message.
  */
 export const ArtifactCommentsProvenanceSchema: GenMessage<ArtifactCommentsProvenance> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 12);
+  messageDesc(file_alinery_v1_artifacts, 14);
 
 /**
  * @generated from message alinery.v1.ReviewApprovalProvenance
@@ -387,7 +436,7 @@ export type ReviewApprovalProvenance = Message<"alinery.v1.ReviewApprovalProvena
  * Use `create(ReviewApprovalProvenanceSchema)` to create a new message.
  */
 export const ReviewApprovalProvenanceSchema: GenMessage<ReviewApprovalProvenance> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 13);
+  messageDesc(file_alinery_v1_artifacts, 15);
 
 /**
  * What a prepared prompt promises, handed back to `FinalizeMessageActions` once the message went out.
@@ -418,7 +467,7 @@ export type Provenance = Message<"alinery.v1.Provenance"> & {
  * Use `create(ProvenanceSchema)` to create a new message.
  */
 export const ProvenanceSchema: GenMessage<Provenance> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 14);
+  messageDesc(file_alinery_v1_artifacts, 16);
 
 /**
  * @generated from message alinery.v1.PreparedAction
@@ -440,7 +489,7 @@ export type PreparedAction = Message<"alinery.v1.PreparedAction"> & {
  * Use `create(PreparedActionSchema)` to create a new message.
  */
 export const PreparedActionSchema: GenMessage<PreparedAction> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 15);
+  messageDesc(file_alinery_v1_artifacts, 17);
 
 /**
  * @generated from message alinery.v1.PrepareCommentsPromptRequest
@@ -467,7 +516,7 @@ export type PrepareCommentsPromptRequest = Message<"alinery.v1.PrepareCommentsPr
  * Use `create(PrepareCommentsPromptRequestSchema)` to create a new message.
  */
 export const PrepareCommentsPromptRequestSchema: GenMessage<PrepareCommentsPromptRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 16);
+  messageDesc(file_alinery_v1_artifacts, 18);
 
 /**
  * @generated from message alinery.v1.PrepareReviewApprovalRequest
@@ -494,7 +543,7 @@ export type PrepareReviewApprovalRequest = Message<"alinery.v1.PrepareReviewAppr
  * Use `create(PrepareReviewApprovalRequestSchema)` to create a new message.
  */
 export const PrepareReviewApprovalRequestSchema: GenMessage<PrepareReviewApprovalRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 17);
+  messageDesc(file_alinery_v1_artifacts, 19);
 
 /**
  * @generated from message alinery.v1.PrepareCommentsPromptResponse
@@ -516,7 +565,7 @@ export type PrepareCommentsPromptResponse = Message<"alinery.v1.PrepareCommentsP
  * Use `create(PrepareCommentsPromptResponseSchema)` to create a new message.
  */
 export const PrepareCommentsPromptResponseSchema: GenMessage<PrepareCommentsPromptResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 18);
+  messageDesc(file_alinery_v1_artifacts, 20);
 
 /**
  * @generated from message alinery.v1.PrepareReviewApprovalResponse
@@ -538,7 +587,7 @@ export type PrepareReviewApprovalResponse = Message<"alinery.v1.PrepareReviewApp
  * Use `create(PrepareReviewApprovalResponseSchema)` to create a new message.
  */
 export const PrepareReviewApprovalResponseSchema: GenMessage<PrepareReviewApprovalResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 19);
+  messageDesc(file_alinery_v1_artifacts, 21);
 
 /**
  * @generated from message alinery.v1.FinalizeMessageActionsRequest
@@ -570,7 +619,7 @@ export type FinalizeMessageActionsRequest = Message<"alinery.v1.FinalizeMessageA
  * Use `create(FinalizeMessageActionsRequestSchema)` to create a new message.
  */
 export const FinalizeMessageActionsRequestSchema: GenMessage<FinalizeMessageActionsRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 20);
+  messageDesc(file_alinery_v1_artifacts, 22);
 
 /**
  * @generated from message alinery.v1.FinalizeMessageActionsResponse
@@ -587,7 +636,7 @@ export type FinalizeMessageActionsResponse = Message<"alinery.v1.FinalizeMessage
  * Use `create(FinalizeMessageActionsResponseSchema)` to create a new message.
  */
 export const FinalizeMessageActionsResponseSchema: GenMessage<FinalizeMessageActionsResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 21);
+  messageDesc(file_alinery_v1_artifacts, 23);
 
 /**
  * Installed on the target task's daemon: the evidence artifact (`review-handoff-NNN.md`, the source's text under a header),
@@ -667,7 +716,7 @@ export type InstallReviewHandoffRequest = Message<"alinery.v1.InstallReviewHando
  * Use `create(InstallReviewHandoffRequestSchema)` to create a new message.
  */
 export const InstallReviewHandoffRequestSchema: GenMessage<InstallReviewHandoffRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 22);
+  messageDesc(file_alinery_v1_artifacts, 24);
 
 /**
  * @generated from message alinery.v1.InstallReviewHandoffResponse
@@ -708,7 +757,7 @@ export type InstallReviewHandoffResponse = Message<"alinery.v1.InstallReviewHand
  * Use `create(InstallReviewHandoffResponseSchema)` to create a new message.
  */
 export const InstallReviewHandoffResponseSchema: GenMessage<InstallReviewHandoffResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 23);
+  messageDesc(file_alinery_v1_artifacts, 25);
 
 /**
  * @generated from message alinery.v1.RecordOutboundHandoffRequest
@@ -735,7 +784,7 @@ export type RecordOutboundHandoffRequest = Message<"alinery.v1.RecordOutboundHan
  * Use `create(RecordOutboundHandoffRequestSchema)` to create a new message.
  */
 export const RecordOutboundHandoffRequestSchema: GenMessage<RecordOutboundHandoffRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 24);
+  messageDesc(file_alinery_v1_artifacts, 26);
 
 /**
  * @generated from message alinery.v1.RecordOutboundHandoffResponse
@@ -752,7 +801,7 @@ export type RecordOutboundHandoffResponse = Message<"alinery.v1.RecordOutboundHa
  * Use `create(RecordOutboundHandoffResponseSchema)` to create a new message.
  */
 export const RecordOutboundHandoffResponseSchema: GenMessage<RecordOutboundHandoffResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_artifacts, 25);
+  messageDesc(file_alinery_v1_artifacts, 27);
 
 /**
  * Review comments on a task's artifacts. The read side is the task scope: `artifact/`, `attachment/`, `comment/`,
@@ -771,6 +820,18 @@ export const ArtifactService: GenService<{
     methodKind: "unary";
     input: typeof AddCommentRequestSchema;
     output: typeof AddCommentResponseSchema;
+  },
+  /**
+   * Removes one comment that was not sent yet. An id that is not there is not an error.
+   *
+   * ACT
+   *
+   * @generated from rpc alinery.v1.ArtifactService.DeleteComment
+   */
+  deleteComment: {
+    methodKind: "unary";
+    input: typeof DeleteCommentRequestSchema;
+    output: typeof DeleteCommentResponseSchema;
   },
   /**
    * ACT
