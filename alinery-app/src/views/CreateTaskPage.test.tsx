@@ -142,6 +142,12 @@ vi.mock("../ipc", () =>
   }),
 );
 
+const communitySync = vi.hoisted(() => ({
+  listCommunityImports: vi.fn<typeof import("../sync/community").listCommunityImports>(async () => ({ imports: [], published: [] })),
+  importCommunityPlaybook: vi.fn<typeof import("../sync/community").importCommunityPlaybook>(),
+}));
+vi.mock("../sync/community", () => communitySync);
+
 const listModels = vi.hoisted(() => vi.fn(async () => [] as string[]));
 // The model list is the daemon's ProviderService (sync/providers), not ipc.
 vi.mock("../sync/providers", () => ({ listModels }));
@@ -684,6 +690,34 @@ describe("scoped playbook selection", () => {
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByPlaceholderText("New task name…"), { key: "Enter", [modifier]: true });
     await waitFor(() => expect(taskWrites.createTaskForRepo).toHaveBeenCalledTimes(1));
+  });
+
+  it("offers community playbooks the repository has not downloaded, marked as community, with a download button", async () => {
+    const summary = { id: "pub-new", label: "ada", playbookKey: "parallel-review", title: "Parallel Review", description: "Fan out reviewers.", stepCount: 3 };
+    vi.mocked(ipc.listCommunityPlaybooks).mockResolvedValue({
+      playbooks: [summary, { ...summary, id: "pub-have", title: "Already Here" }],
+      nextCursor: null,
+    } as Awaited<ReturnType<typeof ipc.listCommunityPlaybooks>>);
+    vi.mocked(communitySync.listCommunityImports).mockResolvedValue({
+      imports: [{ id: "pub-have", label: "ada", playbookKey: "x", localKey: "x", importedVersion: 1, locallyEdited: false, localMissing: false, localScope: "global" }],
+      published: [],
+    });
+    vi.mocked(communitySync.importCommunityPlaybook).mockResolvedValue({ kind: "saved", reference: sources[1].source.reference, importedVersion: 1, localSha256: "" });
+    render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
+    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    expect(screen.queryByText("community")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "parall" } });
+    const section = await screen.findByRole("region", { name: "Community playbooks you have not downloaded" });
+    expect(within(section).getByText("Parallel Review")).toBeTruthy();
+    expect(within(section).getByText("community")).toBeTruthy();
+    expect(within(section).queryByText("Already Here")).toBeNull();
+    expect(within(section).queryByRole("radio")).toBeNull();
+    fireEvent.click(within(section).getByRole("button", { name: "Download Parallel Review from the community library" }));
+    await waitFor(() => expect(communitySync.importCommunityPlaybook).toHaveBeenCalledWith({ id: "pub-new", repoPath: "/repo", overwrite: false, global: true }));
+    await waitFor(() => expect(playbookReads.readPlaybook).toHaveBeenCalledWith(sources[1].source.reference, "/repo"));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "" } });
+    expect((screen.getByRole("radio", { name: /Global SuperDevelop/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText("community")).toBeNull();
   });
 
   it("opens an unconfigured repository in the searchable library including legacy-hidden choices", async () => {

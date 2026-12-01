@@ -1,4 +1,4 @@
-import { ChevronDown, Star } from "lucide-react";
+import { ChevronDown, Download, Star } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { afterPaint } from "../afterPaint";
@@ -22,6 +22,7 @@ import {
   withPlaybookStar,
 } from "../shared";
 import { readArtifactText } from "../sync/artifacts";
+import { importCommunityPlaybook, listCommunityImports } from "../sync/community";
 import { taskSourceBranchesForRepo } from "../sync/git";
 import { importGithubIssue } from "../sync/imports";
 import { listPlaybookCatalog, readPlaybook, savePlaybookPickerPreferences } from "../sync/playbooks";
@@ -31,6 +32,7 @@ import * as taskMutationGuard from "../taskMutationGuard";
 import { toast } from "../toast";
 import type {
   BoardTask,
+  CommunitySummary,
   DraftOrigin,
   LinearImage,
   PickerPreferences,
@@ -212,6 +214,9 @@ export function CreateTaskPage({
   const [sourceLoading, setSourceLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogRevision, setCatalogRevision] = useState(0);
+  const [communityMatches, setCommunityMatches] = useState<CommunitySummary[]>([]);
+  const [communityBusy, setCommunityBusy] = useState<string | null>(null);
+  const [communityError, setCommunityError] = useState("");
   const resetAutoAdvance = useRef(!initialDraft);
   const [autoAdvance, setAutoAdvance] = useState<string[]>(initialDraft?.auto_advance ?? []);
   // One playbook card shows its description and steps at a time; the rest stay one row tall.
@@ -881,6 +886,48 @@ export function CreateTaskPage({
     setAutoAdvance([]);
     setModel(defaultModel);
     setModelNeedsReselection(false);
+  };
+
+  // A search also asks the community library, and offers what this repository has not downloaded. The library being
+  // unreachable is not an error here: the installed playbooks are still the whole picker.
+  useEffect(() => {
+    const q = playbookQuery.trim();
+    setCommunityError("");
+    if (!q || q.length > 80 || !repoPath) {
+      setCommunityMatches([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      void Promise.all([Promise.resolve(ipc.listCommunityPlaybooks({ q })), listCommunityImports({ repoPath }).catch(() => ({ imports: [], published: [] }))])
+        .then(([page, registry]) => {
+          if (!live) return;
+          const have = new Set([...registry.imports.filter((item) => !item.localMissing).map((item) => item.id), ...registry.published.map((item) => item.id)]);
+          setCommunityMatches((page?.playbooks ?? []).filter((item) => !have.has(item.id)));
+        })
+        .catch(() => {
+          if (live) setCommunityMatches([]);
+        });
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [playbookQuery, repoPath, catalogRevision]);
+
+  const downloadCommunityPlaybook = async (item: CommunitySummary) => {
+    setCommunityBusy(item.id);
+    setCommunityError("");
+    const result = await importCommunityPlaybook({ id: item.id, repoPath, overwrite: false, global: true });
+    setCommunityBusy(null);
+    if (result.kind === "saved") {
+      selectPlaybook(result.reference);
+      setCatalogRevision((revision) => revision + 1);
+    } else if (result.kind === "already_downloaded") setCatalogRevision((revision) => revision + 1);
+    else if (result.kind === "needs_account") setCommunityError("Sign in to download community playbooks. The Playbook Library can sign you in.");
+    else if (result.kind === "conflict") setCommunityError(`You already have a playbook named ${result.localKey}. Download ${item.title} from the Playbook Library to replace it.`);
+    else if (result.kind === "invalid") setCommunityError(`${item.title} did not validate: ${result.diagnostics.map((diagnostic) => diagnostic.message).join(" ")}`);
+    else setCommunityError(result.message);
   };
 
   const togglePlaybookStar = async (reference: PlaybookRef) => {
@@ -1604,9 +1651,45 @@ export function CreateTaskPage({
                   );
                 })
               ) : (
-                <div className="playbook-empty">{playbookQuery ? "No matching playbooks." : "No installed playbooks. Browse the Playbook Library to find one."}</div>
+                <div className="playbook-empty">
+                  {playbookQuery
+                    ? communityMatches.length
+                      ? "No installed playbooks match."
+                      : "No matching playbooks."
+                    : "No installed playbooks. Browse the Playbook Library to find one."}
+                </div>
               )}
             </div>
+            {communityMatches.length > 0 && (
+              <section className="playbook-picker" aria-label="Community playbooks you have not downloaded">
+                <div className="playbook-community-heading">Community · not downloaded</div>
+                {communityMatches.map((item) => (
+                  <div className="playbook-picker-card playbook-community-card" key={item.id}>
+                    <span className="playbook-option-content">
+                      <span className="playbook-option-title">{item.title}</span>
+                      <span className="playbook-option-meta">
+                        <span className="pill playbook-community-pill">community</span>
+                        <span>
+                          {item.label} · {item.stepCount} {item.stepCount === 1 ? "step" : "steps"}
+                        </span>
+                      </span>
+                      {item.description && <span className="playbook-option-description">{item.description}</span>}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn small"
+                      aria-label={`Download ${item.title} from the community library`}
+                      disabled={communityBusy !== null || creating || catalogLoading}
+                      onClick={() => void downloadCommunityPlaybook(item)}
+                    >
+                      <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+                      {communityBusy === item.id ? "Downloading…" : "Download"}
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+            {communityError && <InlineStatus tone="error">{communityError}</InlineStatus>}
             {playbookNeedsReselection && <InlineStatus tone="error">The selected or configured playbook is unavailable or invalid. Choose a valid scoped playbook.</InlineStatus>}
             {sourceError && <InlineStatus tone="error">{sourceError}</InlineStatus>}
           </div>
