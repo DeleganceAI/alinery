@@ -8760,21 +8760,50 @@ button.chat-prompt-image:focus-visible {
   overflow-wrap: anywhere;
   user-select: text;
 }
+/* The same fields as Settings (.field-select, .field-input); the selectors carry the
+   extra class only to outrank the page-wide input and select rule above. */
 .playbooks-destination {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);
+  gap: 6px 12px;
+  min-width: 0;
   margin: 0 0 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 0;
+  border: 0;
+}
+.playbooks-destination legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--text-strong);
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 600;
 }
 .playbooks-destination label {
-  margin: 8px 0;
-  flex: 1 1 160px;
+  margin: 0;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.playbooks-destination .field-select select {
+  height: var(--control-h-lg);
+  padding: 0 34px 0 12px;
+  color: var(--text-strong);
+  font-size: calc(13px * var(--ui-scale));
+}
+.playbooks-destination input.field-input {
+  height: var(--control-h-lg);
+  padding: 0 12px;
+  border-color: var(--border);
+  background: var(--surface-subtle);
+  font-size: calc(13px * var(--ui-scale));
+}
+.playbooks-destination input.field-input.mono {
+  font-family: var(--font-mono);
 }
 .playbooks-destination p {
-  flex-basis: 100%;
-  margin: 0 0 8px;
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
   overflow-wrap: anywhere;
 }
 .playbooks-key-choice p {
