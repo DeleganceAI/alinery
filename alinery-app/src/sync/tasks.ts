@@ -282,6 +282,18 @@ export async function setAutoApproveAllForRepo(repo: string, slug: string, enabl
   return taskOf(reply.task, repo);
 }
 
+/** How many sessions the run may hold at once (at least 1). The engine reads it before each launch; running sessions keep running. */
+export async function setMaxLiveSessionsForRepo(repo: string, slug: string, maxLiveSessions: number): Promise<Task> {
+  const reply = await call(() => taskApi.tasks(repo).setMaxLiveSessions({ meta: newMutationMeta(), slug, maxLiveSessions, expectedRevision: 0n }));
+  return taskOf(reply.task, repo);
+}
+
+/** A step's model for sessions that start after the change; an empty model clears the override. */
+export async function setStepModelForRepo(repo: string, slug: string, stepKey: string, model: string): Promise<Task> {
+  const reply = await call(() => taskApi.tasks(repo).setStepModel({ meta: newMutationMeta(), slug, stepKey, model, expectedRevision: 0n }));
+  return taskOf(reply.task, repo);
+}
+
 export async function setRelatedTasksForRepo(repo: string, slug: string, related: RelatedTaskRef[]): Promise<Task> {
   const reply = await call(() =>
     taskApi

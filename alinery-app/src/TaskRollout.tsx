@@ -110,7 +110,7 @@ export function TaskRollout({
     const fraction = total ? Math.max(MIN_PROGRESS, done / total) : entries.every((item) => item.end != null) ? 1 : MIN_PROGRESS;
     return (
       <span
-        className="rollout-rule"
+        className={`rollout-rule${entries.some((item) => stateOf(item) === "running") ? " working" : ""}`}
         role="progressbar"
         aria-label={`${label} artifacts`}
         aria-valuemin={0}

@@ -45,7 +45,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 2px 0 2px 30px;
+  /* Room for the selected bubble's ring: 2px of outline, 2px out. */
+  padding: 5px 0 5px 30px;
   color: var(--text-muted);
   font-size: 12px;
 }
@@ -172,6 +173,30 @@
   height: 100%;
   background: var(--accent);
   transition: width 400ms ease;
+}
+/* While a session of the step works, a faint band crosses the line, so a bar that has not grown still reads as alive. */
+.rollout-rule.working {
+  position: relative;
+}
+.rollout-rule.working::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 30% 100% no-repeat;
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rollout-rule.working::after {
+    animation: rollout-sweep 2.4s linear infinite;
+  }
+}
+@keyframes rollout-sweep {
+  from {
+    background-position: -50% 0;
+  }
+  to {
+    background-position: 150% 0;
+  }
 }
 .rollout-toggle {
   display: flex;

@@ -16,6 +16,8 @@ service TaskService {
   rpc ArchiveTask(ArchiveTaskRequest) returns (ArchiveTaskResponse);                 // ACT
   rpc RestoreTask(RestoreTaskRequest) returns (RestoreTaskResponse);                 // ACT
   rpc SetAutoApproveAll(SetAutoApproveAllRequest) returns (SetAutoApproveAllResponse);            // APPROVE
+  rpc SetMaxLiveSessions(SetMaxLiveSessionsRequest) returns (SetMaxLiveSessionsResponse);         // APPROVE
+  rpc SetStepModel(SetStepModelRequest) returns (SetStepModelResponse);                           // APPROVE
   rpc SetRelatedTasks(SetRelatedTasksRequest) returns (SetRelatedTasksResponse);                // ACT
   rpc WorktreeExists(WorktreeExistsRequest) returns (WorktreeExistsResponse);                  // VIEW
 }
@@ -131,6 +133,31 @@ message SetAutoApproveAllRequest {
   uint64 expected_revision = 4;
 }
 message SetAutoApproveAllResponse {
+  Applied applied = 1;
+  Task task = 2;
+}
+
+// The cap the engine reads before each launch (at least 1). Running sessions keep running when it drops.
+message SetMaxLiveSessionsRequest {
+  MutationMeta meta = 1;
+  string slug = 2;
+  uint32 max_live_sessions = 3;
+  uint64 expected_revision = 4;
+}
+message SetMaxLiveSessionsResponse {
+  Applied applied = 1;
+  Task task = 2;
+}
+
+// A step's model for sessions launched after the change; an empty model clears the override. An unknown step is NOT_FOUND.
+message SetStepModelRequest {
+  MutationMeta meta = 1;
+  string slug = 2;
+  string step_key = 3;
+  string model = 4;
+  uint64 expected_revision = 5;
+}
+message SetStepModelResponse {
   Applied applied = 1;
   Task task = 2;
 }

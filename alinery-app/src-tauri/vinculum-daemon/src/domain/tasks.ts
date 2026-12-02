@@ -4,6 +4,7 @@
 // it (git can be slow, and an uncertain outcome is never retried), and the result is committed under it again.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { parsePlaybookMd } from "playbook-engine/src/playbook-md.ts";
 import type { Playbook } from "playbook-engine/src/playbook.ts";
 import { writeDurable } from "../platform/fs.ts";
@@ -466,8 +467,13 @@ export async function restoreTask(repo: string, slug: string, guard?: Guard): Pr
   }, guard);
 }
 
-export async function setAutoApproveAll(repo: string, slug: string, enabled: boolean, guard?: Guard): Promise<TaskRecord> {
-  return withTaskMutation(repo, "set auto approve all", async () => {
+/**
+ * A run setting task.md shows and execution.json holds for the engine, which re-reads it while the run goes on: both files
+ * under one lock. `next` returns the new value (`undefined` removes the key) and may refuse. `stored` is what the engine
+ * reads after a failed write, so the task display matches it.
+ */
+async function setRunSetting(repo: string, slug: string, op: string, key: string, next: (state: Json) => unknown, stored: () => unknown, guard?: Guard): Promise<TaskRecord> {
+  return withTaskMutation(repo, op, async () => {
     await guard?.();
     const task = readTaskChecked(repo, slug);
     if (task.archived === true) throw new DomainError("failed_precondition", "task is archived — read-only");
@@ -479,21 +485,69 @@ export async function setAutoApproveAll(repo: string, slug: string, enabled: boo
     } catch (e) {
       throw new DomainError("failed_precondition", `task execution state unavailable (pre-v2 tasks cannot launch): ${(e as Error).message}`);
     }
+    const value = next(state);
+    const put = (into: Json, v: unknown) => {
+      if (v === undefined) delete into[key];
+      else into[key] = v;
+    };
     try {
-      task.auto_approve_all = enabled;
+      put(task, value);
       await writeTaskUnlocked(repo, task);
-      if (state.auto_approve_all !== enabled) {
-        state.auto_approve_all = enabled;
+      if (!isDeepStrictEqual(state[key], value)) {
+        put(state, value);
         await writeExecutionState(repo, slug, state);
       }
     } catch (error) {
-      // A durable write can fail before or after rename. Match the task display to what completion now reads.
-      task.auto_approve_all = taskAutoApproveAll(repo, slug);
+      // A durable write can fail before or after rename. Match the task display to what the engine now reads.
+      put(task, stored());
       await writeTaskUnlocked(repo, task);
       throw error;
     }
     return task;
   });
+}
+
+/** The key as execution.json holds it now; `undefined` when the file or the key is missing. */
+function storedExecutionKey(repo: string, slug: string, key: string): unknown {
+  try {
+    return (JSON.parse(readFileSync(executionPath(repo, slug), "utf8")) as Json)[key];
+  } catch {
+    return undefined;
+  }
+}
+
+export async function setAutoApproveAll(repo: string, slug: string, enabled: boolean, guard?: Guard): Promise<TaskRecord> {
+  return setRunSetting(repo, slug, "set auto approve all", "auto_approve_all", () => enabled, () => taskAutoApproveAll(repo, slug), guard);
+}
+
+/** The cap the engine reads before each launch; a running session keeps running when it drops. Stored `0` is refused
+ * because the ownership checks (`ownership.ts`, Rust `execution.rs`) read it as an invalid execution state. */
+export async function setMaxLiveSessions(repo: string, slug: string, maxLiveSessions: number, guard?: Guard): Promise<TaskRecord> {
+  if (!Number.isInteger(maxLiveSessions) || maxLiveSessions < 1) throw new DomainError("invalid_argument", "maximum live sessions must be positive");
+  return setRunSetting(repo, slug, "set max live sessions", "max_live_sessions", () => maxLiveSessions, () => storedExecutionKey(repo, slug, "max_live_sessions"), guard);
+}
+
+/** A step's model override, read at each launch (graph.ts `readTaskModels` reads task.md); execution.json keeps the copy create
+ * wrote, which a sub-task inherits. An empty model clears the override. A session already running keeps its model. */
+export async function setStepModel(repo: string, slug: string, step: string, model: string, guard?: Guard): Promise<TaskRecord> {
+  return setRunSetting(
+    repo,
+    slug,
+    "set step model",
+    "step_models",
+    (state) => {
+      const definition = readFileSync(join(taskDir(repo, slug), "playbook.md"), "utf8");
+      if (definitionIdentity(definition) !== state.definition_identity) throw new DomainError("failed_precondition", "retained task definition integrity mismatch");
+      const { playbook } = parsePlaybookMd(definition);
+      if (!playbook?.steps.some((s) => s.key === step)) throw new DomainError("not_found", `no step '${step}' in this task's playbook`);
+      const models: Record<string, string> = { ...((state.step_models as Record<string, string> | undefined) ?? {}) };
+      if (model.trim()) models[step] = model.trim();
+      else delete models[step];
+      return Object.keys(models).length ? models : undefined;
+    },
+    () => storedExecutionKey(repo, slug, "step_models"),
+    guard,
+  );
 }
 
 /** `set_related_tasks_in`: tags other tasks on this machine; the links and the markdown follow. */

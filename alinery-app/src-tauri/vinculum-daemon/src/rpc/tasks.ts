@@ -16,7 +16,7 @@ import { deleteDraft, writeDraft } from "../domain/drafts.ts";
 import { parseCreateSubtaskInput, prepareSubtask } from "../domain/subtasks.ts";
 import { deleteExecutionRefs } from "../domain/gitActions.ts";
 import { alineryDir, readTaskChecked } from "../domain/taskFiles.ts";
-import { type AttachmentSource, archiveTask, ensureTaskCanArchive, type CreateReply, type CreateTaskParams, duplicatePackage, type Guard, type ProvisionHooks, provisionTask, renameTask, restoreTask, setAutoApproveAll, setRelatedTasks } from "../domain/tasks.ts";
+import { type AttachmentSource, archiveTask, ensureTaskCanArchive, type CreateReply, type CreateTaskParams, duplicatePackage, type Guard, type ProvisionHooks, provisionTask, renameTask, restoreTask, setAutoApproveAll, setMaxLiveSessions, setRelatedTasks, setStepModel } from "../domain/tasks.ts";
 import { writeAtomic } from "../platform/fs.ts";
 import { DomainError } from "../platform/lock.ts";
 import type { Sender } from "../platform/telemetry.ts";
@@ -195,6 +195,26 @@ export function taskService(d: TaskDeps, dedupe: Dedupe, store: Store): ServiceI
       return dedupe.once(metaOf(req.meta), () =>
         domain(async () => {
           await setAutoApproveAll(d.repo, req.slug, req.enabled, guardFor(req.slug, req.expectedRevision));
+          await settle(req.slug, `tasks/${req.slug}/execution.json`);
+          return { applied: applied(), task: taskRow(req.slug) };
+        }),
+      );
+    },
+    setMaxLiveSessions: (req, ctx) => {
+      requireCapability(ctx, Capability.APPROVE);
+      return dedupe.once(metaOf(req.meta), () =>
+        domain(async () => {
+          await setMaxLiveSessions(d.repo, req.slug, req.maxLiveSessions, guardFor(req.slug, req.expectedRevision));
+          await settle(req.slug, `tasks/${req.slug}/execution.json`);
+          return { applied: applied(), task: taskRow(req.slug) };
+        }),
+      );
+    },
+    setStepModel: (req, ctx) => {
+      requireCapability(ctx, Capability.APPROVE);
+      return dedupe.once(metaOf(req.meta), () =>
+        domain(async () => {
+          await setStepModel(d.repo, req.slug, req.stepKey, req.model, guardFor(req.slug, req.expectedRevision));
           await settle(req.slug, `tasks/${req.slug}/execution.json`);
           return { applied: applied(), task: taskRow(req.slug) };
         }),

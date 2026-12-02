@@ -1,0 +1,210 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockIpc } from "../test/mockIpc";
+import type { ExecutionRecord, NormalizedStep, SessionObservation, Task, TaskExecutionReply } from "../types";
+import { runControlsUnavailable, TaskRunPanel } from "./TaskRunPanel";
+
+const spies = vi.hoisted(() => ({
+  setStepContinuation: vi.fn(async () => undefined),
+  setAutoApproveAllForRepo: vi.fn(async () => ({})),
+  setMaxLiveSessionsForRepo: vi.fn(async () => ({})),
+  setStepModelForRepo: vi.fn(async () => ({})),
+  abortSession: vi.fn(async () => undefined),
+  promptSession: vi.fn(async () => ({ submissionId: "", status: "" })),
+}));
+vi.mock("../sync/sessions", () => ({ abortSession: spies.abortSession, promptSession: spies.promptSession }));
+vi.mock("../confirm", () => ({ confirmDanger: async () => true }));
+vi.mock("../sync/execution", () => ({ setStepContinuation: spies.setStepContinuation }));
+vi.mock("../sync/tasks", () => ({
+  setAutoApproveAllForRepo: spies.setAutoApproveAllForRepo,
+  setMaxLiveSessionsForRepo: spies.setMaxLiveSessionsForRepo,
+  setStepModelForRepo: spies.setStepModelForRepo,
+}));
+vi.mock("../ipc", () => mockIpc({}));
+vi.mock("./ProviderSetupDialog", () => ({ ProviderSetupDialog: () => null }));
+vi.mock("../shared", async (actual) => ({
+  ...(await actual<typeof import("../shared")>()),
+  ModelInput: ({ ariaLabel, value, onChange }: { ariaLabel: string; value: string; onChange: (v: string) => void }) => (
+    <input aria-label={ariaLabel} value={value} onChange={(event) => onChange(event.target.value)} />
+  ),
+}));
+
+const step = (key: string, title: string, inputs: string[], outputs: string[]): NormalizedStep => ({
+  key,
+  title,
+  short: key,
+  is_coding_step: false,
+  auto_advance_default: false,
+  inputs: inputs.map((path) => ({ path, mode: "single" })) as NormalizedStep["inputs"],
+  outputs: outputs.map((path) => ({ path })),
+  model: "",
+  harness: "",
+  prompt: "",
+});
+
+const execution = (id: string, stepKey: string, lifecycle: ExecutionRecord["lifecycle"], ready = false): ExecutionRecord =>
+  ({
+    id,
+    candidate: { step_key: stepKey },
+    owner_session_id: `s-${id}`,
+    lifecycle,
+    ready: ready ? { revision: 1, endpoint: false, destinations: [], roles: [] } : undefined,
+    receipt_id: null,
+    permission: { kind: "locked" },
+  }) as unknown as ExecutionRecord;
+
+function view(overrides: Partial<TaskExecutionReply["state"]> = {}): TaskExecutionReply {
+  return {
+    state: {
+      version: 1,
+      revision: 4,
+      creation: "ready",
+      creation_error: null,
+      owning_lane: "",
+      definition_identity: "x",
+      reference: { scope: "bundled", key: "p" },
+      max_live_sessions: 3,
+      enabled_steps: ["plan"],
+      auto_approve_all: false,
+      launch_defaults: { harness: "vinculum", model: "" },
+      executions: {
+        e1: execution("e1", "plan", "completed"),
+        e2: execution("e2", "plan", "completed"),
+        e3: execution("e3", "build", "running"),
+      },
+      ...overrides,
+    },
+    definition: {
+      version: 2,
+      key: "p",
+      title: "P",
+      description: "",
+      default_model: "",
+      default_harness: "vinculum",
+      preamble: "",
+      section_order: [],
+      step: [step("plan", "Plan", ["ticket.md"], ["plan.md"]), step("build", "Build", ["plan.md"], ["report.md"]), step("review", "Review", ["report.md"], ["notes.md"])],
+    },
+    live: { status: "available" },
+    revision: 7n,
+  };
+}
+
+const task = { archived: false, draft: false, step_models: {}, launch_defaults: { harness: "vinculum", model: "" } } as unknown as Task;
+
+beforeEach(() => {
+  for (const spy of Object.values(spies)) spy.mockClear();
+});
+afterEach(cleanup);
+
+describe("TaskRunPanel", () => {
+  it("shows one row per step with pass counts, and an endpoint step has no toggle", () => {
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    expect(screen.getByText("Running: Build")).toBeDefined();
+    expect(screen.getByText("×2")).toBeDefined();
+    expect(screen.getByText("×1")).toBeDefined();
+    expect(screen.getByRole("group", { name: "Plan continuation" })).toBeDefined();
+    expect(screen.getByRole("group", { name: "Build continuation" })).toBeDefined();
+    expect(screen.queryByRole("group", { name: "Review continuation" })).toBeNull();
+    expect(screen.getByText("Always waits for you")).toBeDefined();
+    expect(screen.getByText("1 working")).toBeDefined();
+  });
+
+  it("says where the run waits for the person first", () => {
+    render(
+      <TaskRunPanel repo="/repo" slug="t" task={task} view={view({ executions: { e1: execution("e1", "plan", "running", true), e2: execution("e2", "build", "running") } })} />,
+    );
+    expect(screen.getByText("Waiting for you at Plan")).toBeDefined();
+  });
+
+  it("sets one step to wait with its key", async () => {
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Plan continuation" })).getByRole("button", { name: "Wait for me" }));
+    await waitFor(() => expect(spies.setStepContinuation).toHaveBeenCalledWith("/repo", "t", "plan", false, 7n));
+  });
+
+  it("Wait at next step turns Auto Approval All off, then sets each automatic non-endpoint step to wait", async () => {
+    const order: string[] = [];
+    spies.setAutoApproveAllForRepo.mockImplementationOnce(async () => {
+      order.push("all-off");
+      return {};
+    });
+    spies.setStepContinuation.mockImplementation(async (...args: unknown[]) => {
+      order.push(`wait:${String(args[2])}`);
+    });
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ auto_approve_all: true, enabled_steps: ["plan", "build", "review"] })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Wait at next step" }));
+    await waitFor(() => expect(order).toEqual(["all-off", "wait:plan", "wait:build"]));
+    expect(spies.setAutoApproveAllForRepo).toHaveBeenCalledWith("/repo", "t", false);
+    expect(spies.setStepContinuation).toHaveBeenCalledWith("/repo", "t", "plan", false, 0n);
+  });
+
+  it("Wait at next step is off with a reason when every step already waits", () => {
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ enabled_steps: ["review"] })} />);
+    const button = screen.getByRole("button", { name: "Wait at next step" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute("title")).toBe("Every step already waits for you");
+  });
+
+  it("the stepper commits the cap through the wrapper", async () => {
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    fireEvent.click(screen.getByRole("button", { name: "More sessions at once" }));
+    await waitFor(() => expect(spies.setMaxLiveSessionsForRepo).toHaveBeenCalledWith("/repo", "t", 4));
+    const input = screen.getByRole("spinbutton", { name: "Sessions at once" });
+    fireEvent.change(input, { target: { value: "0" } });
+    fireEvent.blur(input);
+    expect(spies.setMaxLiveSessionsForRepo).toHaveBeenCalledTimes(1);
+  });
+
+  it("a second step counts from the cap just written, not the one the feed still shows", async () => {
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    const more = screen.getByRole("button", { name: "More sessions at once" });
+    fireEvent.click(more);
+    await waitFor(() => expect((more as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(more);
+    await waitFor(() => expect(spies.setMaxLiveSessionsForRepo).toHaveBeenLastCalledWith("/repo", "t", 5));
+  });
+
+  it("Wait at next step also clears a one-time grant on a step that already waits", async () => {
+    const granted = { ...execution("e9", "build", "running"), permission: { kind: "human_granted" } } as unknown as ExecutionRecord;
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ enabled_steps: [], executions: { e9: granted } })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Wait at next step" }));
+    await waitFor(() => expect(spies.setStepContinuation).toHaveBeenCalledWith("/repo", "t", "build", false, 0n));
+  });
+
+  it("an archived task shows why and turns every control off", () => {
+    const archived = { ...task, archived: true } as Task;
+    const reason = runControlsUnavailable(archived, view());
+    render(<TaskRunPanel repo="/repo" slug="t" task={archived} view={view()} unavailable={reason} />);
+    expect(screen.getByText("This task is archived, so its run cannot be changed.")).toBeDefined();
+    expect((screen.getByRole("button", { name: "Wait at next step" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "More sessions at once" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(screen.getByRole("group", { name: "Plan continuation" })).getByRole("button", { name: "Wait for me" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("textbox", { name: "Plan model" })).toBeNull();
+  });
+
+  it("a step model change goes through the wrapper", async () => {
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Build model" }), { target: { value: "provider/m" } });
+    await waitFor(() => expect(spies.setStepModelForRepo).toHaveBeenCalledWith("/repo", "t", "build", "provider/m"));
+  });
+
+  it("Stop all sessions interrupts each working session, and not one that waits for review", async () => {
+    render(
+      <TaskRunPanel repo="/repo" slug="t" task={task} view={view({ executions: { e1: execution("e1", "plan", "running", true), e2: execution("e2", "build", "running") } })} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Stop all sessions" }));
+    await waitFor(() => expect(spies.abortSession).toHaveBeenCalledWith("/repo", "s-e2"));
+    expect(spies.abortSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("a stopped session turns Stop all into Resume all, which prompts it to continue", async () => {
+    const idle = { lifecycle: { state: "live" }, state: { process: { state: "running" }, agent: { state: "idle" } } } as unknown as SessionObservation;
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} observations={{ "s-e3": idle }} />);
+    expect(screen.getByText("Stopped at Build")).toBeDefined();
+    expect(screen.getByText("1 stopped")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Stop all sessions" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resume all sessions" }));
+    await waitFor(() => expect(spies.promptSession).toHaveBeenCalledWith("/repo", "s-e3", "Continue where you left off.", undefined, undefined));
+  });
+});

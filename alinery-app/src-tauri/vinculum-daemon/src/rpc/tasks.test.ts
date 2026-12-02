@@ -239,6 +239,49 @@ test.each([[true, false], [false, false], [true, true], [false, true]])("SetAuto
   expect(readState()).toMatchObject({ auto_approve_all: enabled, revision: initialRevision + 1 });
 });
 
+test("SetMaxLiveSessions writes the cap to task.md and execution.json, and refuses 0, a stale revision and an archived task", async () => {
+  const c = await start();
+  const slug = (await c.tasks.createTask(createRequest("Cap"))).created!.task!.slug;
+  const dir = join(c.alinery, "tasks", slug);
+  const state = () => JSON.parse(readFileSync(join(dir, "execution.json"), "utf8"));
+  const res = await c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 2 });
+  expect(res.task?.maxLiveSessions).toBe(2);
+  expect(state().max_live_sessions).toBe(2);
+  expect(readFileSync(join(dir, "task.md"), "utf8")).toContain("max_live_sessions = 2");
+
+  expect(await code(c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 0 }))).toBe(Code.InvalidArgument);
+  const revision = c.store.get(taskKey(slug))!.revision;
+  expect(await code(c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 3, expectedRevision: revision + 1n }))).toBe(Code.Aborted);
+  expect((await c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 3, expectedRevision: revision })).task?.maxLiveSessions).toBe(3);
+
+  await c.tasks.archiveTask({ meta: meta(), slug });
+  expect(await code(c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 4 }))).toBe(Code.FailedPrecondition);
+  expect(state().max_live_sessions).toBe(3);
+});
+
+test("SetStepModel sets and clears a step's model in both files, and refuses an unknown step, a stale revision and an archived task", async () => {
+  const c = await start();
+  const slug = (await c.tasks.createTask(createRequest("Models"))).created!.task!.slug;
+  const dir = join(c.alinery, "tasks", slug);
+  const state = () => JSON.parse(readFileSync(join(dir, "execution.json"), "utf8"));
+  const res = await c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: " provider/model-a " });
+  expect(res.task?.stepModels).toEqual({ implementation: "provider/model-a" });
+  expect(state().step_models).toEqual({ implementation: "provider/model-a" });
+  expect(readFileSync(join(dir, "task.md"), "utf8")).toContain('implementation = "provider/model-a"');
+
+  expect(await code(c.tasks.setStepModel({ meta: meta(), slug, stepKey: "nope", model: "x" }))).toBe(Code.NotFound);
+  const revision = c.store.get(taskKey(slug))!.revision;
+  expect(await code(c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: "y", expectedRevision: revision + 1n }))).toBe(Code.Aborted);
+
+  const cleared = await c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: "", expectedRevision: revision });
+  expect(cleared.task?.stepModels).toEqual({});
+  expect(state().step_models).toBeUndefined();
+  expect(readFileSync(join(dir, "task.md"), "utf8")).not.toContain("step_models");
+
+  await c.tasks.archiveTask({ meta: meta(), slug });
+  expect(await code(c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: "z" }))).toBe(Code.FailedPrecondition);
+});
+
 test("DuplicateTask keeps the ticket, attachments and playbook, and counts its generation", async () => {
   const c = await start();
   const staged = await upload(c, { case: "staged", value: { name: "a.txt" } }, Buffer.from("hello"));
