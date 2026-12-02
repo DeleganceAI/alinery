@@ -2009,16 +2009,19 @@ export function Playbooks({ repoPath, repos, onCreateTask }: { repoPath?: string
                   <legend>Save destination</legend>
                   <label>
                     Save scope
-                    <select value={scope} onChange={(event) => setScope(event.target.value as "repo" | "global")}>
-                      <option value="global">Global</option>
-                      <option value="repo" disabled={!editorRepoPath}>
-                        Repository
-                      </option>
-                    </select>
+                    <span className="field-select">
+                      <select value={scope} onChange={(event) => setScope(event.target.value as "repo" | "global")}>
+                        <option value="global">Global</option>
+                        <option value="repo" disabled={!editorRepoPath}>
+                          Repository
+                        </option>
+                      </select>
+                      <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                    </span>
                   </label>
                   <label>
                     Save key
-                    <input value={key} onChange={(event) => setKey(event.target.value)} />
+                    <input className="field-input mono" value={key} onChange={(event) => setKey(event.target.value)} />
                   </label>
                   <p>{editorRepoPath || "Global library"}</p>
                 </fieldset>

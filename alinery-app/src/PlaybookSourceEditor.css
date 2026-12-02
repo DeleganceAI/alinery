@@ -50,7 +50,11 @@
   font-family: var(--font-mono);
   font-size: calc(13px * var(--ui-scale));
   font-weight: 400;
+  /* A whole number of pixels. WebKit snaps a fractional line box down (20.8px
+     lays out as 20px) and Chromium does not, so anything else sized from the
+     line height drifts off the textarea a fraction of a pixel per line. */
   line-height: 1.6;
+  line-height: round(1.6em, 1px);
   letter-spacing: normal;
   font-variant-ligatures: none;
   tab-size: 4;
@@ -72,7 +76,6 @@
 
 .playbook-source-line {
   display: block;
-  min-height: 1.6em;
 }
 
 .playbook-source-editor textarea {
@@ -94,10 +97,13 @@
   outline: none;
 }
 
+/* A tint, with the textarea's own text left unpainted: the highlighted layer shows
+   through in its own colours. WebKit dims an opaque selection background, which left
+   --on-accent text unreadable on it in the dark theme. */
 .playbook-source-editor textarea::selection {
-  background: var(--accent);
-  color: var(--on-accent);
-  -webkit-text-fill-color: var(--on-accent);
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
 
 .playbook-source-editor[data-disabled] {
@@ -135,5 +141,11 @@
   .playbook-source-editor textarea {
     color: CanvasText;
     caret-color: CanvasText;
+  }
+
+  .playbook-source-editor textarea::selection {
+    background: Highlight;
+    color: HighlightText;
+    -webkit-text-fill-color: HighlightText;
   }
 }
