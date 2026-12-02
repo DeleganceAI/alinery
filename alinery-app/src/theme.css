@@ -6932,6 +6932,24 @@ button.chat-prompt-image:focus-visible {
   flex-basis: 100%;
   font-size: calc(12px * var(--ui-scale));
 }
+/* One segment per step, as wide as its share; the working step's is the accent. */
+.task-run-usage-bar {
+  display: flex;
+  flex-basis: 100%;
+  gap: 2px;
+  height: 6px;
+  margin-top: 6px;
+}
+.task-run-usage-bar > span {
+  min-width: 2px;
+  border-radius: 2px;
+  background: var(--text-faint);
+  opacity: 0.55;
+}
+.task-run-usage-bar > span.working {
+  background: var(--accent);
+  opacity: 1;
+}
 .task-run-actions {
   padding-top: 0;
   border-bottom: 1px solid var(--border);

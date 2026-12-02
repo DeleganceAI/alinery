@@ -143,11 +143,13 @@ describe("TaskRunPanel", () => {
     expect(spies.setStepContinuation).toHaveBeenCalledWith("/repo", "t", "plan", false, 0n);
   });
 
-  it("Wait at next step is off with a reason when every step already waits", () => {
+  it("once every step waits, the button flips and sets each non-endpoint step to continue", async () => {
     render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ enabled_steps: ["review"] })} />);
-    const button = screen.getByRole("button", { name: "Wait at next step" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect(button.getAttribute("title")).toBe("Every step already waits for you");
+    expect(screen.queryByRole("button", { name: "Wait at next step" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continue at every step" }));
+    await waitFor(() => expect(spies.setStepContinuation).toHaveBeenCalledWith("/repo", "t", "build", true, 0n));
+    expect(spies.setStepContinuation).toHaveBeenCalledWith("/repo", "t", "plan", true, 0n);
+    expect(spies.setStepContinuation).not.toHaveBeenCalledWith("/repo", "t", "review", true, 0n);
   });
 
   it("the stepper commits the cap through the wrapper", async () => {
@@ -221,15 +223,16 @@ describe("TaskRunPanel", () => {
     expect(spies.promptSession).not.toHaveBeenCalled();
   });
 
-  it("shows the run's tokens, says when a model has no price, and puts each step's share beside its passes", async () => {
+  it("shows the run's tokens without what was re-read from cache, a bar of each step's share, and puts each step's share beside its passes", async () => {
     spies.readRunUsage.mockResolvedValueOnce([
       { sessionId: "s-e1", input: 1000, output: 200, cacheRead: 300, cacheWrite: 0, cost: 0, unpriced: 1500 },
       { sessionId: "s-e3", input: 2000, output: 500, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 2500 },
     ]);
     render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
-    expect(await screen.findByText("4K tokens")).toBeDefined();
-    expect(screen.getByText("no price for these models")).toBeDefined();
-    expect(screen.getByText("×2 · 1.5K")).toBeDefined();
+    expect(await screen.findByText("3.7K tokens")).toBeDefined();
+    expect(screen.getByText("3K sent · 700 received")).toBeDefined();
+    expect(screen.getByRole("img", { name: "Tokens by step" }).children.length).toBe(2);
+    expect(screen.getByText("×2 · 1.2K")).toBeDefined();
     expect(screen.getByText("×1 · 2.5K")).toBeDefined();
   });
 });

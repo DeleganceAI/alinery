@@ -1,4 +1,4 @@
-import { Hand, Minus, Play, Plus, Square } from "lucide-react";
+import { FastForward, Hand, Minus, Play, Plus, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { stepHasDestination } from "../PlaybookGraph";
@@ -52,32 +52,39 @@ function automaticSteps(view: TaskExecutionReply): NormalizedStep[] {
   return steps.filter((step) => stepHasDestination(steps, step) && (view.state.enabled_steps.includes(step.key) || granted.has(step.key)));
 }
 
-/** Makes the run stop for review at the next step: Auto Approval All off, then every automatic step set to wait. */
+/**
+ * Makes the run stop for review at the next step: Auto Approval All off, then every automatic step set to wait.
+ * Once every step waits it is the way back: each step set to continue on its own.
+ */
 export function WaitAtNextStepButton({ repo, slug, view, unavailable }: { repo: string; slug: string; view: TaskExecutionReply | null | undefined; unavailable?: string }) {
   const [saving, setSaving] = useState(false);
   const all = view?.state.auto_approve_all === true;
-  const targets = view ? automaticSteps(view) : [];
-  const done = !!view && !all && targets.length === 0;
-  const title = unavailable ?? (done ? "Every step already waits for you" : "Turn off Auto Approval All and make every step wait for your review when it finishes.");
+  const waits = view ? automaticSteps(view) : [];
+  const flipped = !!view && !all && waits.length === 0;
+  const steps = view?.definition.step ?? [];
+  const targets = flipped ? steps.filter((step) => stepHasDestination(steps, step) && !view?.state.enabled_steps.includes(step.key)) : waits;
+  const title =
+    unavailable ?? (flipped ? "Let every step continue on its own when it finishes." : "Turn off Auto Approval All and make every step wait for your review when it finishes.");
   const run = async () => {
-    if (!view || unavailable || done || saving) return;
+    if (!view || unavailable || saving) return;
     setSaving(true);
     try {
       // The engine refuses a wait while Auto Approval All is on, so that goes first; a step that becomes ready
       // between these calls can still continue once.
       if (all) await setAutoApproveAllForRepo(repo, slug, false);
       // Revision 0 skips the daemon's revision check, so each call stands alone after the one before it changed the row.
-      for (const step of targets) await setStepContinuation(repo, slug, step.key, false, 0n);
+      for (const step of targets) await setStepContinuation(repo, slug, step.key, flipped, 0n);
     } catch (error) {
-      toast.error(`Couldn't make every step wait: ${String(error)}`);
+      toast.error(`Couldn't make every step ${flipped ? "continue" : "wait"}: ${String(error)}`);
     } finally {
       setSaving(false);
     }
   };
+  const Icon = flipped ? FastForward : Hand;
   return (
-    <button type="button" className="btn ghost small" disabled={!!unavailable || done || saving} title={title} onClick={() => void run()}>
-      <Hand size={16} aria-hidden="true" />
-      {saving ? "Stopping at next step…" : "Wait at next step"}
+    <button type="button" className="btn ghost small" disabled={!!unavailable || saving || (flipped && !targets.length)} title={title} onClick={() => void run()}>
+      <Icon size={16} aria-hidden="true" />
+      {flipped ? "Continue at every step" : "Wait at next step"}
     </button>
   );
 }
@@ -179,22 +186,38 @@ function StopResumeButtons({
 }
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-const tokensOf = (usage: SessionUsage) => usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
+/** New text sent plus text received. What a call re-reads from the provider's cache is the same conversation sent again, so it is left out. */
+const tokensOf = (usage: SessionUsage) => usage.input + usage.cacheWrite + usage.output;
+type Share = { title: string; tokens: number; working: boolean };
 
-/** What the run has used so far. Dollars are only what providers priced; tokens with no price are named, not guessed. */
-function UsageMeter({ rows }: { rows: SessionUsage[] }) {
+/** What the run has used so far, and which steps used it. Dollars show only where a provider priced the call. */
+function UsageMeter({ rows, shares }: { rows: SessionUsage[]; shares: Share[] }) {
   if (!rows.length) return null;
   const sum = (pick: (usage: SessionUsage) => number) => rows.reduce((total, usage) => total + pick(usage), 0);
   const cost = sum((usage) => usage.cost);
-  const unpriced = sum((usage) => usage.unpriced);
-  const price = cost > 0 ? `$${cost.toFixed(2)}${unpriced ? ` + ${compact.format(unpriced)} tokens with no price` : ""}` : "no price for these models";
+  const total = sum(tokensOf);
+  const other = total - shares.reduce((used, share) => used + share.tokens, 0);
+  const segments = [...shares, { title: "Other sessions", tokens: other, working: false }].filter((share) => share.tokens > 0);
   return (
-    <div className="task-run-usage" title="Summed from what each model call reported. Calls that leave no record, such as a compaction’s summary, are not counted.">
-      <span className="task-run-usage-total">{compact.format(sum(tokensOf))} tokens</span>
-      <span className="task-run-meta">{price}</span>
+    <div
+      className="task-run-usage"
+      title={`Summed from what each model call reported. ${compact.format(sum((usage) => usage.cacheRead))} more were re-read from the provider’s cache and are not counted, nor is a compaction’s summary.`}
+    >
+      <span className="task-run-usage-total">{compact.format(total)} tokens</span>
+      {cost > 0 && <span className="task-run-meta">${cost.toFixed(2)}</span>}
       <span className="task-run-meta task-run-usage-split">
-        {compact.format(sum((usage) => usage.input))} in · {compact.format(sum((usage) => usage.output))} out · {compact.format(sum((usage) => usage.cacheRead))} cached
+        {compact.format(sum((usage) => usage.input + usage.cacheWrite))} sent · {compact.format(sum((usage) => usage.output))} received
       </span>
+      <div className="task-run-usage-bar" role="img" aria-label="Tokens by step">
+        {segments.map((share) => (
+          <span
+            key={share.title}
+            className={share.working ? "working" : undefined}
+            style={{ flexGrow: share.tokens }}
+            title={`${share.title}: ${compact.format(share.tokens)} (${Math.round((share.tokens / total) * 100)}%)`}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -336,16 +359,21 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavai
             .join(" · ")}
         </span>
       </div>
-      <UsageMeter rows={usage} />
+      <UsageMeter
+        rows={usage}
+        shares={steps.map((step) => ({
+          title: step.title,
+          tokens: stepTokens(step.key),
+          working: executions.some((execution) => execution.candidate.step_key === step.key && isWorking(execution, observations)),
+        }))}
+      />
       <div className="task-run-actions">
         <WaitAtNextStepButton repo={repo} slug={slug} view={view} unavailable={unavailable} />
         <StopResumeButtons repo={repo} slug={slug} view={view} observations={observations} unavailable={unavailable} />
       </div>
       {steps.length > 0 && (
         <section aria-label="Steps">
-          <h4 className="task-run-heading">
-            Steps <span>After each step · model for its next session</span>
-          </h4>
+          <h4 className="task-run-heading">Steps</h4>
           {steps.map((step) => {
             const passes = executions.filter((execution) => execution.candidate.step_key === step.key).length;
             const working = executions.some((execution) => execution.candidate.step_key === step.key && isWorking(execution, observations));
