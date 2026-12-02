@@ -527,6 +527,26 @@ export async function setMaxLiveSessions(repo: string, slug: string, maxLiveSess
   return setRunSetting(repo, slug, "set max live sessions", "max_live_sessions", () => maxLiveSessions, () => storedExecutionKey(repo, slug, "max_live_sessions"), guard);
 }
 
+/** Pauses or resumes launching: `paused` in execution.json, which the engine's cap reads before each launch (graph.ts
+ * `launchCap`). Running sessions are not touched. It lives in execution.json alone; task.md does not show it. */
+export async function setRunPaused(repo: string, slug: string, paused: boolean): Promise<void> {
+  await withTaskMutation(repo, "set run paused", async () => {
+    const task = readTaskChecked(repo, slug);
+    if (task.archived === true) throw new DomainError("failed_precondition", "task is archived — read-only");
+    if (task.draft === true) throw new DomainError("failed_precondition", "draft tasks have no run to pause");
+    let state: Json;
+    try {
+      state = JSON.parse(readFileSync(executionPath(repo, slug), "utf8")) as Json;
+    } catch (e) {
+      throw new DomainError("failed_precondition", `task execution state unavailable: ${(e as Error).message}`);
+    }
+    if ((state.paused === true) === paused) return;
+    if (paused) state.paused = true;
+    else delete state.paused;
+    await writeExecutionState(repo, slug, state);
+  });
+}
+
 /** A step's model override, read at each launch (graph.ts `readTaskModels` reads task.md); execution.json keeps the copy create
  * wrote, which a sub-task inherits. An empty model clears the override. A session already running keeps its model. */
 export async function setStepModel(repo: string, slug: string, step: string, model: string, guard?: Guard): Promise<TaskRecord> {

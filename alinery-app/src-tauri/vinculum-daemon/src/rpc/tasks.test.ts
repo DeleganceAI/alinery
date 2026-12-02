@@ -8,6 +8,7 @@ import { createGrpcTransport } from "@connectrpc/connect-node";
 import { BlobService } from "alinery-proto/alinery/v1/blobs_pb";
 import { DraftService, TaskService } from "alinery-proto/alinery/v1/tasks_pb";
 import { BlobStore } from "../domain/blobs.ts";
+import { launchCap } from "../graph.ts";
 import { JobRunner } from "../jobs/runner.ts";
 import * as storage from "../platform/fs.ts";
 import type { TelemetryEvent } from "../platform/telemetry.ts";
@@ -280,6 +281,20 @@ test("SetStepModel sets and clears a step's model in both files, and refuses an 
 
   await c.tasks.archiveTask({ meta: meta(), slug });
   expect(await code(c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: "z" }))).toBe(Code.FailedPrecondition);
+});
+
+test("SetRunPaused stores the flag the launch cap reads, clears it on resume, and refuses an archived task", async () => {
+  const c = await start();
+  const slug = (await c.tasks.createTask(createRequest("Pause"))).created!.task!.slug;
+  const state = () => JSON.parse(readFileSync(join(c.alinery, "tasks", slug, "execution.json"), "utf8"));
+  await c.tasks.setRunPaused({ meta: meta(), slug, paused: true });
+  expect(state().paused).toBe(true);
+  expect(launchCap(state())).toBe(0);
+  await c.tasks.setRunPaused({ meta: meta(), slug, paused: false });
+  expect(state().paused).toBeUndefined();
+  expect(launchCap(state())).toBe(state().max_live_sessions);
+  await c.tasks.archiveTask({ meta: meta(), slug });
+  expect(await code(c.tasks.setRunPaused({ meta: meta(), slug, paused: true }))).toBe(Code.FailedPrecondition);
 });
 
 test("DuplicateTask keeps the ticket, attachments and playbook, and counts its generation", async () => {

@@ -18,8 +18,10 @@ service TaskService {
   rpc SetAutoApproveAll(SetAutoApproveAllRequest) returns (SetAutoApproveAllResponse);            // APPROVE
   rpc SetMaxLiveSessions(SetMaxLiveSessionsRequest) returns (SetMaxLiveSessionsResponse);         // APPROVE
   rpc SetStepModel(SetStepModelRequest) returns (SetStepModelResponse);                           // APPROVE
+  rpc SetRunPaused(SetRunPausedRequest) returns (SetRunPausedResponse);                           // APPROVE
   rpc SetRelatedTasks(SetRelatedTasksRequest) returns (SetRelatedTasksResponse);                // ACT
   rpc WorktreeExists(WorktreeExistsRequest) returns (WorktreeExistsResponse);                  // VIEW
+  rpc ReadRunUsage(ReadRunUsageRequest) returns (ReadRunUsageResponse);                        // VIEW
 }
 
 // A task's drafts are the create form's autosave: a task with `draft = true`. The read side is the `draft/<slug>/<slug>`
@@ -149,6 +151,18 @@ message SetMaxLiveSessionsResponse {
   Task task = 2;
 }
 
+// While paused the engine starts no session: a step that becomes due is reserved and waits. Running sessions are not
+// touched. The flag is `paused` in the execution entity's state.
+message SetRunPausedRequest {
+  MutationMeta meta = 1;
+  string slug = 2;
+  bool paused = 3;
+}
+message SetRunPausedResponse {
+  Applied applied = 1;
+  Task task = 2;
+}
+
 // A step's model for sessions launched after the change; an empty model clears the override. An unknown step is NOT_FOUND.
 message SetStepModelRequest {
   MutationMeta meta = 1;
@@ -180,6 +194,24 @@ message WorktreeExistsRequest {
 }
 message WorktreeExistsResponse {
   bool exists = 1;
+}
+
+// What the task's sessions have used, summed from the usage each model call recorded. A floor: calls that leave no
+// entry in a session's conversation are not counted.
+message ReadRunUsageRequest {
+  string slug = 1;
+}
+message SessionUsage {
+  string session_id = 1;
+  uint64 input_tokens = 2;
+  uint64 output_tokens = 3;
+  uint64 cache_read_tokens = 4;
+  uint64 cache_write_tokens = 5;
+  double cost_usd = 6;         // only the calls whose provider carries a price
+  uint64 unpriced_tokens = 7;  // tokens of the calls `cost_usd` leaves out
+}
+message ReadRunUsageResponse {
+  repeated SessionUsage sessions = 1;
 }
 
 message DraftImage {

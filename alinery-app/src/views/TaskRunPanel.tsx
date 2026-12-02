@@ -6,7 +6,7 @@ import { isTurnActive } from "../sessionMessage";
 import { executionControlsAvailable, ModelInput } from "../shared";
 import { setStepContinuation } from "../sync/execution";
 import { abortSession, promptSession } from "../sync/sessions";
-import { setAutoApproveAllForRepo, setMaxLiveSessionsForRepo, setStepModelForRepo } from "../sync/tasks";
+import { readRunUsage, type SessionUsage, setAutoApproveAllForRepo, setMaxLiveSessionsForRepo, setRunPausedForRepo, setStepModelForRepo } from "../sync/tasks";
 import { toast } from "../toast";
 import type { ExecutionRecord, NormalizedStep, SessionObservation, Task, TaskExecutionReply } from "../types";
 import { stepModelDisplay } from "./CreateTaskPage";
@@ -86,74 +86,88 @@ function runState(view: TaskExecutionReply | null | undefined, observations: Obs
   const executions = Object.values(view?.state.executions ?? {});
   const title = (key: string) => view?.definition.step.find((step) => step.key === key)?.title ?? key;
   const titles = (list: ExecutionRecord[]) => [...new Set(list.map((execution) => title(execution.candidate.step_key)))].join(", ");
+  const paused = view?.state.paused === true;
   const waiting = executions.filter(isWaiting);
   if (waiting.length) return { tone: "waiting", text: `Waiting for you at ${titles(waiting)}` };
   const working = executions.filter((execution) => isWorking(execution, observations));
-  if (working.length) return { tone: "running", text: `Running: ${titles(working)}` };
+  if (working.length) return { tone: "running", text: `${paused ? "Paused, finishing" : "Running"}: ${titles(working)}` };
   const stopped = executions.filter((execution) => isStopped(execution, observations));
-  if (stopped.length) return { tone: "idle", text: `Stopped at ${titles(stopped)}` };
-  return { tone: "idle", text: "No sessions running" };
+  if (stopped.length) return { tone: "idle", text: `${paused ? "Paused" : "Stopped"} at ${titles(stopped)}` };
+  return { tone: "idle", text: paused ? "Paused" : "No sessions running" };
 }
 
 /** What Resume all sends each stopped session. */
 const RESUME_PROMPT = "Continue where you left off.";
 
 /**
- * Stop all interrupts the current turn of every working session; the sessions stay open and nothing is killed.
- * Resume all, shown once any session is stopped, sends each of those a short prompt to carry on.
+ * Stop all pauses the run, so the engine starts no new session, then interrupts the current turn of every working one;
+ * the sessions stay open and nothing is killed. Resume all, shown while the run is paused or a session is stopped,
+ * lets the engine launch again and sends each stopped session a short prompt to carry on.
  */
 function StopResumeButtons({
   repo,
+  slug,
   view,
   observations,
   unavailable,
 }: {
   repo: string;
+  slug: string;
   view: TaskExecutionReply | null | undefined;
   observations: Observations;
   unavailable?: string;
 }) {
   const [busy, setBusy] = useState("");
+  const paused = view?.state.paused === true;
   const executions = Object.values(view?.state.executions ?? {}).filter((execution) => execution.owner_session_id);
   const working = executions.filter((execution) => isWorking(execution, observations));
   const stopped = executions.filter((execution) => isStopped(execution, observations));
   const each = async (verb: "stop" | "resume", list: ExecutionRecord[], act: (execution: ExecutionRecord) => Promise<unknown>) => {
-    if (busy || !list.length) return;
+    if (busy) return;
     const count = `${list.length} ${list.length === 1 ? "session" : "sessions"}`;
     if (
       verb === "stop" &&
       !(await confirmDanger(
-        `Stop ${count}?`,
-        "Each session’s current turn is interrupted. The sessions stay open, and Resume all sessions sends each one a message to carry on.",
+        list.length ? `Stop ${count}?` : "Pause the run?",
+        "No new session starts until you resume. Each working session’s current turn is interrupted; the sessions stay open, and Resume all sessions sends each one a message to carry on.",
         "Stop all",
       ))
     )
       return;
     setBusy(verb);
-    const failed = (await Promise.allSettled(list.map(act))).filter((result) => result.status === "rejected").length;
-    if (failed) toast.error(`Couldn't ${verb} ${failed} of ${count}.`);
-    setBusy("");
+    try {
+      // The flag goes first on a stop, so a slot an interrupted session frees is not filled.
+      if (paused !== (verb === "stop")) await setRunPausedForRepo(repo, slug, verb === "stop");
+      const failed = (await Promise.allSettled(list.map(act))).filter((result) => result.status === "rejected").length;
+      if (failed) toast.error(`Couldn't ${verb} ${failed} of ${count}.`);
+    } catch (error) {
+      toast.error(`Couldn't ${verb === "stop" ? "pause" : "resume"} the run: ${String(error)}`);
+    } finally {
+      setBusy("");
+    }
   };
+  const resumable = paused || stopped.length > 0;
+  const stoppable = working.length > 0 || (!paused && executions.some(isLive));
   return (
     <>
-      {stopped.length > 0 && (
+      {resumable && (
         <button
           type="button"
           className="btn ghost small"
           disabled={!!unavailable || !!busy}
-          title={unavailable ?? `Send “${RESUME_PROMPT}” to each stopped session`}
+          title={unavailable ?? `Let new sessions start again and send “${RESUME_PROMPT}” to each stopped session`}
           onClick={() => void each("resume", stopped, (execution) => promptSession(repo, execution.owner_session_id, RESUME_PROMPT, undefined, execution.launch?.model))}
         >
           <Play size={16} aria-hidden="true" />
           {busy === "resume" ? "Resuming…" : "Resume all sessions"}
         </button>
       )}
-      {(working.length > 0 || !stopped.length) && (
+      {(stoppable || !resumable) && (
         <button
           type="button"
           className="btn ghost small"
-          disabled={!!unavailable || !!busy || !working.length}
-          title={unavailable ?? (working.length ? "Interrupt every working session’s current turn" : "No session is working")}
+          disabled={!!unavailable || !!busy || !stoppable}
+          title={unavailable ?? (stoppable ? "Start no new session and interrupt every working session’s current turn" : "No session is running")}
           onClick={() => void each("stop", working, (execution) => abortSession(repo, execution.owner_session_id))}
         >
           <Square size={16} aria-hidden="true" />
@@ -161,6 +175,27 @@ function StopResumeButtons({
         </button>
       )}
     </>
+  );
+}
+
+const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+const tokensOf = (usage: SessionUsage) => usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
+
+/** What the run has used so far. Dollars are only what providers priced; tokens with no price are named, not guessed. */
+function UsageMeter({ rows }: { rows: SessionUsage[] }) {
+  if (!rows.length) return null;
+  const sum = (pick: (usage: SessionUsage) => number) => rows.reduce((total, usage) => total + pick(usage), 0);
+  const cost = sum((usage) => usage.cost);
+  const unpriced = sum((usage) => usage.unpriced);
+  const price = cost > 0 ? `$${cost.toFixed(2)}${unpriced ? ` + ${compact.format(unpriced)} tokens with no price` : ""}` : "no price for these models";
+  return (
+    <div className="task-run-usage" title="Summed from what each model call reported. Calls that leave no record, such as a compaction’s summary, are not counted.">
+      <span className="task-run-usage-total">{compact.format(sum(tokensOf))} tokens</span>
+      <span className="task-run-meta">{price}</span>
+      <span className="task-run-meta task-run-usage-split">
+        {compact.format(sum((usage) => usage.input))} in · {compact.format(sum((usage) => usage.output))} out · {compact.format(sum((usage) => usage.cacheRead))} cached
+      </span>
+    </div>
   );
 }
 
@@ -263,6 +298,27 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavai
     }
   };
   const state = runState(view, observations);
+  // Read again when the run's state moves or a session's turn ends; there is no poll, so a long turn shows on its end.
+  const [usage, setUsage] = useState<SessionUsage[]>([]);
+  const usageKey = `${view?.revision ?? ""}:${executions.filter((execution) => isWorking(execution, observations)).length}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: usageKey is the trigger
+  useEffect(() => {
+    let current = true;
+    readRunUsage(repo, slug)
+      .then((rows) => current && setUsage(rows))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [repo, slug, usageKey]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another task's totals must not show while this one's load
+  useEffect(() => setUsage([]), [repo, slug]);
+  const usageBySession = new Map(usage.map((row) => [row.sessionId, row]));
+  const stepTokens = (key: string) =>
+    executions
+      .filter((execution) => execution.candidate.step_key === key)
+      .flatMap((execution) => [execution.owner_session_id, ...(execution.previous_session_ids ?? [])])
+      .reduce((total, id) => total + (usageBySession.has(id) ? tokensOf(usageBySession.get(id) as SessionUsage) : 0), 0);
   return (
     <div className="task-run-pane">
       {unavailable && <p className="task-run-note">{unavailable}</p>}
@@ -280,9 +336,10 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavai
             .join(" · ")}
         </span>
       </div>
+      <UsageMeter rows={usage} />
       <div className="task-run-actions">
         <WaitAtNextStepButton repo={repo} slug={slug} view={view} unavailable={unavailable} />
-        <StopResumeButtons repo={repo} view={view} observations={observations} unavailable={unavailable} />
+        <StopResumeButtons repo={repo} slug={slug} view={view} observations={observations} unavailable={unavailable} />
       </div>
       {steps.length > 0 && (
         <section aria-label="Steps">
@@ -306,7 +363,12 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavai
                   <span className={working ? "task-run-working" : undefined} title={working ? "Working" : undefined}>
                     {step.title}
                   </span>
-                  {passes > 0 && <span className="task-run-meta">×{passes}</span>}
+                  {passes > 0 && (
+                    <span className="task-run-meta">
+                      ×{passes}
+                      {stepTokens(step.key) > 0 && ` · ${compact.format(stepTokens(step.key))}`}
+                    </span>
+                  )}
                   {!gated && <span className="task-run-meta task-run-end">Always waits for you</span>}
                 </div>
                 {gated && (

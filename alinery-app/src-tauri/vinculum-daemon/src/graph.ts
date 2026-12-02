@@ -213,6 +213,11 @@ export function liveSessionCap(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0;
 }
 
+/** The cap the engine launches under: none while the run is paused, so a due step is reserved and waits. */
+export function launchCap(file: Record<string, unknown> | undefined): number {
+  return file?.paused === true ? 0 : liveSessionCap(file?.max_live_sessions);
+}
+
 /** Create-without-starting holds until the stored state shows the task was actually started. */
 export function taskShouldHold(initialStartRequested: boolean, hasStart: boolean): boolean {
   return !initialStartRequested && !hasStart;
@@ -413,7 +418,7 @@ function openTask(repo: string, slug: string, hooks: SessionHooks, release = fal
     },
     artifactsDir: join(taskDir, "artifacts"),
     cwd,
-    maxLiveSessions: () => liveSessionCap(readExecutionFile(taskDir)?.max_live_sessions),
+    maxLiveSessions: () => launchCap(readExecutionFile(taskDir)),
     enabledSteps: () => {
       const steps = readExecutionFile(taskDir)?.enabled_steps;
       return Array.isArray(steps) ? steps.filter((step): step is string => typeof step === "string") : [];

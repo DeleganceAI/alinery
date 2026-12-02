@@ -9,6 +9,8 @@ const spies = vi.hoisted(() => ({
   setAutoApproveAllForRepo: vi.fn(async () => ({})),
   setMaxLiveSessionsForRepo: vi.fn(async () => ({})),
   setStepModelForRepo: vi.fn(async () => ({})),
+  setRunPausedForRepo: vi.fn(async () => undefined),
+  readRunUsage: vi.fn(async (): Promise<unknown[]> => []),
   abortSession: vi.fn(async () => undefined),
   promptSession: vi.fn(async () => ({ submissionId: "", status: "" })),
 }));
@@ -19,6 +21,8 @@ vi.mock("../sync/tasks", () => ({
   setAutoApproveAllForRepo: spies.setAutoApproveAllForRepo,
   setMaxLiveSessionsForRepo: spies.setMaxLiveSessionsForRepo,
   setStepModelForRepo: spies.setStepModelForRepo,
+  setRunPausedForRepo: spies.setRunPausedForRepo,
+  readRunUsage: spies.readRunUsage,
 }));
 vi.mock("../ipc", () => mockIpc({}));
 vi.mock("./ProviderSetupDialog", () => ({ ProviderSetupDialog: () => null }));
@@ -195,16 +199,37 @@ describe("TaskRunPanel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Stop all sessions" }));
     await waitFor(() => expect(spies.abortSession).toHaveBeenCalledWith("/repo", "s-e2"));
+    expect(spies.setRunPausedForRepo).toHaveBeenCalledWith("/repo", "t", true);
     expect(spies.abortSession).toHaveBeenCalledTimes(1);
   });
 
-  it("a stopped session turns Stop all into Resume all, which prompts it to continue", async () => {
+  it("a stopped session brings up Resume all, which prompts it to continue and leaves an unpaused run alone", async () => {
     const idle = { lifecycle: { state: "live" }, state: { process: { state: "running" }, agent: { state: "idle" } } } as unknown as SessionObservation;
     render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} observations={{ "s-e3": idle }} />);
     expect(screen.getByText("Stopped at Build")).toBeDefined();
     expect(screen.getByText("1 stopped")).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Stop all sessions" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Resume all sessions" }));
     await waitFor(() => expect(spies.promptSession).toHaveBeenCalledWith("/repo", "s-e3", "Continue where you left off.", undefined, undefined));
+    expect(spies.setRunPausedForRepo).not.toHaveBeenCalled();
+  });
+
+  it("a paused run with nothing stopped still offers Resume all, which only lifts the pause", async () => {
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ paused: true, executions: {} })} />);
+    expect(screen.getByText("Paused")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Resume all sessions" }));
+    await waitFor(() => expect(spies.setRunPausedForRepo).toHaveBeenCalledWith("/repo", "t", false));
+    expect(spies.promptSession).not.toHaveBeenCalled();
+  });
+
+  it("shows the run's tokens, says when a model has no price, and puts each step's share beside its passes", async () => {
+    spies.readRunUsage.mockResolvedValueOnce([
+      { sessionId: "s-e1", input: 1000, output: 200, cacheRead: 300, cacheWrite: 0, cost: 0, unpriced: 1500 },
+      { sessionId: "s-e3", input: 2000, output: 500, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 2500 },
+    ]);
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    expect(await screen.findByText("4K tokens")).toBeDefined();
+    expect(screen.getByText("no price for these models")).toBeDefined();
+    expect(screen.getByText("×2 · 1.5K")).toBeDefined();
+    expect(screen.getByText("×1 · 2.5K")).toBeDefined();
   });
 });

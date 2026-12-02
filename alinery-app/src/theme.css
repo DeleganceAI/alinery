@@ -6915,6 +6915,23 @@ button.chat-prompt-image:focus-visible {
   gap: 8px;
   padding: 10px 12px;
 }
+.task-run-usage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 0 12px 10px;
+}
+.task-run-usage-total {
+  color: var(--text-strong);
+  font-size: calc(15px * var(--ui-scale));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.task-run-usage-split {
+  flex-basis: 100%;
+  font-size: calc(12px * var(--ui-scale));
+}
 .task-run-actions {
   padding-top: 0;
   border-bottom: 1px solid var(--border);

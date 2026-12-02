@@ -972,6 +972,8 @@ export type TaskExecutionState = {
   definition_identity: string;
   reference: PlaybookRef;
   max_live_sessions: number;
+  /** The engine starts no new session while this is set. */
+  paused?: boolean;
   enabled_steps: string[];
   auto_approve_all?: boolean;
   /** The records are the old runner's. They show as finished history, with no approve or resume. */

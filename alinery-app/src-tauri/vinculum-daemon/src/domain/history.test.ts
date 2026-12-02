@@ -8,7 +8,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { DomainError } from "../platform/lock.ts";
-import { HISTORY_WINDOW_MAX, newestVinculumJsonl, readHistory, readVinculumWindow, retainedTranscript, sessionArtifactReady } from "./history.ts";
+import { HISTORY_WINDOW_MAX, newestVinculumJsonl, readHistory, readVinculumWindow, retainedTranscript, sessionArtifactReady, sumUsage, taskUsage } from "./history.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -71,6 +71,9 @@ test("a previous task session's committed Pi conversation remains readable after
     controls: { model: "local" },
   });
   expect(retainedTranscript(repo, "draft", "checkpointed")?.items[0]?.id).toBe(itemId);
+  // The usage read goes through the same databases, live-WAL and checkpointed; a user message carries none.
+  const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 0 };
+  expect(taskUsage(repo, "draft")).toEqual({ first: none, checkpointed: none });
   expect(readFileSync(copy)).toEqual(original);
   expect(existsSync(copy + "-wal")).toBe(false);
   expect(existsSync(copy + "-shm")).toBe(false);
@@ -187,4 +190,16 @@ test("a phase artifact is ready when it is a non-empty file inside the task's ar
   meta("s2", "../task.md");
   expect(sessionArtifactReady(repo, "t", "s2")).toBe(false);
   expect(sessionArtifactReady(repo, "", "s1")).toBe(false);
+});
+
+test("sumUsage adds each assistant call and keeps the tokens of unpriced calls apart", () => {
+  const call = (input: number, output: number, total: number) => ({ role: "assistant", usage: { input, output, cacheRead: 10, cacheWrite: 0, cost: { total } } });
+  expect(sumUsage([{ model: [{ role: "user" }, call(100, 20, 0.5)] }, { model: [call(1000, 200, 0)] }, { kind: "note" }])).toEqual({
+    input: 1100,
+    output: 220,
+    cacheRead: 20,
+    cacheWrite: 0,
+    cost: 0.5,
+    unpriced: 1210,
+  });
 });
