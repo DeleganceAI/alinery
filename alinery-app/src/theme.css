@@ -2100,6 +2100,21 @@ main {
   border-radius: var(--radius-md);
   background: var(--surface-raised);
 }
+/* A community playbook that is not downloaded: offered by search on the new task page, never selectable until it is. */
+.playbook-community-heading {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+}
+.playbook-community-card .playbook-option {
+  cursor: default;
+}
+.playbook-community-download {
+  margin-right: 4px;
+}
+.pill.playbook-community-pill {
+  color: var(--accent);
+  border-color: var(--accent);
+}
 .playbook-star-button {
   display: grid;
   place-items: center;

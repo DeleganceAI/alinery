@@ -1,4 +1,4 @@
-import { ChevronDown, Star } from "lucide-react";
+import { ChevronDown, Download, Star } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { afterPaint } from "../afterPaint";
@@ -6,7 +6,7 @@ import * as ipc from "../ipc";
 import { CollectionSearch } from "../ListToolbar";
 import { PlaybookGraph, selectorsOverlap } from "../PlaybookGraph";
 import { PlaybookLibraryLink } from "../PlaybookLibraryLink";
-import { PlaybookRingMark } from "../PlaybookRing";
+import { PlaybookRingMark, placeholderSteps } from "../PlaybookRing";
 import { type PastedImage, stagePastedImages } from "../pastedImages";
 import {
   Checkbox,
@@ -22,6 +22,7 @@ import {
   withPlaybookStar,
 } from "../shared";
 import { readArtifactText } from "../sync/artifacts";
+import { importCommunityPlaybook, listCommunityImports } from "../sync/community";
 import { taskSourceBranchesForRepo } from "../sync/git";
 import { importGithubIssue } from "../sync/imports";
 import { listPlaybookCatalog, readPlaybook, savePlaybookPickerPreferences } from "../sync/playbooks";
@@ -31,6 +32,8 @@ import * as taskMutationGuard from "../taskMutationGuard";
 import { toast } from "../toast";
 import type {
   BoardTask,
+  CommunityPlaybookPage,
+  CommunitySummary,
   DraftOrigin,
   LinearImage,
   PickerPreferences,
@@ -132,6 +135,9 @@ function persistedStepModels(source: ScopedPlaybook | null, stepModels: Record<s
   }
   return next;
 }
+/** How much of the community listing a search on this page fetches, newest first, at the listing's 24 a page. */
+const COMMUNITY_PAGES = 10;
+
 export function CreateTaskPage({
   onCancel,
   onCreated,
@@ -212,6 +218,12 @@ export function CreateTaskPage({
   const [sourceLoading, setSourceLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogRevision, setCatalogRevision] = useState(0);
+  const [communityCatalog, setCommunityCatalog] = useState<{ playbooks: CommunitySummary[]; more: boolean } | null>(null);
+  const [communityRegistry, setCommunityRegistry] = useState<Awaited<ReturnType<typeof listCommunityImports>>>({ imports: [], published: [] });
+  const [communityBusy, setCommunityBusy] = useState<string | null>(null);
+  const [communityError, setCommunityError] = useState("");
+  // A playbook downloaded from a search stays listed until the search changes, whatever the reloaded catalog says about it.
+  const [downloadedKeys, setDownloadedKeys] = useState<string[]>([]);
   const resetAutoAdvance = useRef(!initialDraft);
   const [autoAdvance, setAutoAdvance] = useState<string[]>(initialDraft?.auto_advance ?? []);
   // One playbook card shows its description and steps at a time; the rest stay one row tall.
@@ -883,6 +895,60 @@ export function CreateTaskPage({
     setModelNeedsReselection(false);
   };
 
+  // Searching offers community playbooks too, without sending what is typed: the first keystroke fetches the library's
+  // listing (no query), and the filter runs here. The library being unreachable is not an error: the installed playbooks
+  // are still the whole picker, and the next search (after the box is cleared) tries again.
+  // ponytail: the newest COMMUNITY_PAGES pages only; a library larger than that needs a local index or a consented server search.
+  const searching = playbookQuery.trim() !== "";
+  useEffect(() => {
+    if (!searching || communityCatalog) return;
+    let live = true;
+    void (async () => {
+      const found: CommunitySummary[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < COMMUNITY_PAGES; page += 1) {
+        const reply: CommunityPlaybookPage | undefined = await ipc.listCommunityPlaybooks(cursor ? { cursor } : {});
+        found.push(...(reply?.playbooks ?? []));
+        cursor = reply?.nextCursor ?? null;
+        if (!cursor) break;
+      }
+      if (live) setCommunityCatalog({ playbooks: found, more: cursor !== null });
+    })().catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [searching, communityCatalog]);
+
+  // What this repository already has from the library, read from its daemon (no network).
+  useEffect(() => {
+    if (!repoPath) return;
+    let live = true;
+    listCommunityImports({ repoPath })
+      .then((registry) => {
+        if (live) setCommunityRegistry(registry);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [repoPath, catalogRevision]);
+
+  const downloadCommunityPlaybook = async (item: CommunitySummary) => {
+    setCommunityBusy(item.id);
+    setCommunityError("");
+    const result = await importCommunityPlaybook({ id: item.id, repoPath, overwrite: false, global: true });
+    setCommunityBusy(null);
+    if (result.kind === "saved") {
+      selectPlaybook(result.reference);
+      setDownloadedKeys((keys) => [...keys, playbookRefKey(result.reference)]);
+      setCatalogRevision((revision) => revision + 1);
+    } else if (result.kind === "already_downloaded") setCatalogRevision((revision) => revision + 1);
+    else if (result.kind === "needs_account") setCommunityError("Sign in to download community playbooks. The Playbook Library can sign you in.");
+    else if (result.kind === "conflict") setCommunityError(`You already have a playbook named ${result.localKey}. Download ${item.title} from the Playbook Library to replace it.`);
+    else if (result.kind === "invalid") setCommunityError(`${item.title} did not validate: ${result.diagnostics.map((diagnostic) => diagnostic.message).join(" ")}`);
+    else setCommunityError(result.message);
+  };
+
   const togglePlaybookStar = async (reference: PlaybookRef) => {
     if (!pickerPreferences || catalogLoading || starSavePending.current || creatingRef.current) return;
     const owner = repoPath;
@@ -1004,9 +1070,19 @@ export function CreateTaskPage({
 
   const starredKeys = starredPlaybookKeys(pickerPreferences);
   const pageError = err ?? catalogError;
-  const visiblePlaybooks = orderPlaybookCandidates(playbooks, pickerPreferences).filter((item) =>
-    `${item.title ?? ""} ${item.description ?? ""} ${playbookRefKey(item.source.reference)}`.toLowerCase().includes(playbookQuery.trim().toLowerCase()),
-  );
+  // One matcher for installed and community playbooks, so a download moves between the two lists and never out of both.
+  const needle = playbookQuery.trim().toLowerCase();
+  const matches = (...fields: (string | null | undefined)[]) => fields.join(" ").toLowerCase().includes(needle);
+  const publishers = new Map(communityRegistry.imports.map((item) => [`${item.localScope}/${item.localKey}`, item.label]));
+  const visiblePlaybooks = orderPlaybookCandidates(playbooks, pickerPreferences).filter((item) => {
+    const identity = playbookRefKey(item.source.reference);
+    return downloadedKeys.includes(identity) || matches(item.title, item.description, identity, publishers.get(identity));
+  });
+  const communityHave = new Set([...communityRegistry.imports.filter((item) => !item.localMissing).map((item) => item.id), ...communityRegistry.published.map((item) => item.id)]);
+  const communityMatches =
+    searching && communityCatalog
+      ? communityCatalog.playbooks.filter((item) => !communityHave.has(item.id) && matches(item.title, item.description, item.playbookKey, item.label))
+      : [];
 
   return (
     <div className="createpage createpage-with-preview" onKeyDown={onKey}>
@@ -1511,7 +1587,16 @@ export function CreateTaskPage({
             <PlaybookLibraryLink className="small playbook-browse-action" />
           </div>
           <div className="playbook-panel-controls">
-            <CollectionSearch label="playbooks" query={playbookQuery} onQueryChange={setPlaybookQuery} className="playbook-search" />
+            <CollectionSearch
+              label="playbooks"
+              query={playbookQuery}
+              onQueryChange={(query) => {
+                setPlaybookQuery(query);
+                setDownloadedKeys([]);
+                setCommunityError("");
+              }}
+              className="playbook-search"
+            />
             {starError && <InlineStatus tone="error">{starError}</InlineStatus>}
             <div className="playbook-picker" role="radiogroup" aria-label="Choose playbook" ref={pickerRef}>
               {visiblePlaybooks.length > 0 ? (
@@ -1604,9 +1689,70 @@ export function CreateTaskPage({
                   );
                 })
               ) : (
-                <div className="playbook-empty">{playbookQuery ? "No matching playbooks." : "No installed playbooks. Browse the Playbook Library to find one."}</div>
+                <div className="playbook-empty">
+                  {playbookQuery
+                    ? communityMatches.length
+                      ? "No installed playbooks match."
+                      : "No matching playbooks."
+                    : "No installed playbooks. Browse the Playbook Library to find one."}
+                </div>
               )}
             </div>
+            {communityMatches.length > 0 && (
+              <section className="playbook-picker" aria-label="Community playbooks you have not downloaded">
+                <div className="playbook-community-heading">Community · not downloaded</div>
+                {communityMatches.map((item) => {
+                  const identity = `community:${item.id}`;
+                  return (
+                    <div className="playbook-picker-card playbook-community-card" key={item.id}>
+                      <div className="playbook-option">
+                        <PlaybookRingMark steps={placeholderSteps(item.stepCount)} />
+                        <span className="playbook-option-content">
+                          <span className="playbook-option-title">{item.title}</span>
+                          <span className="playbook-option-meta">
+                            <span className="pill playbook-community-pill">community</span>
+                            <span>by {item.label}</span>
+                          </span>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn ghost small playbook-community-download"
+                        aria-label={`Download ${item.title} from the community library`}
+                        disabled={communityBusy !== null || creating || catalogLoading}
+                        onClick={() => void downloadCommunityPlaybook(item)}
+                      >
+                        <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+                        {communityBusy === item.id ? "Downloading…" : "Download"}
+                      </button>
+                      <button
+                        type="button"
+                        className="playbook-details-toggle"
+                        aria-label={`${item.title} details`}
+                        title="Details"
+                        aria-expanded={expandedPlaybook === identity}
+                        aria-controls={`create-playbook-details-${identity}`}
+                        onClick={() => setExpandedPlaybook((current) => (current === identity ? null : identity))}
+                      >
+                        <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                      <div className="playbook-card-details" id={`create-playbook-details-${identity}`} data-open={expandedPlaybook === identity || undefined}>
+                        <p className="playbook-option-description">{item.description}</p>
+                        <div className="playbook-card-process">
+                          <span>
+                            {item.stepCount} {item.stepCount === 1 ? "step" : "steps"} · Download to see the workflow
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+            {searching && communityCatalog?.more && (
+              <div className="playbook-community-heading">Only the newest community playbooks are searched here. The Playbook Library has the rest.</div>
+            )}
+            {communityError && <InlineStatus tone="error">{communityError}</InlineStatus>}
             {playbookNeedsReselection && <InlineStatus tone="error">The selected or configured playbook is unavailable or invalid. Choose a valid scoped playbook.</InlineStatus>}
             {sourceError && <InlineStatus tone="error">{sourceError}</InlineStatus>}
           </div>
