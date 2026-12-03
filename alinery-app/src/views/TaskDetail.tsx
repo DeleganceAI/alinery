@@ -162,6 +162,11 @@ function readStoredTaskSessionView(): TaskSessionView {
   }
 }
 
+type SideTab = "run" | "playbook" | "artifacts" | "history" | "git";
+/** The side tab each task was last on, so coming back to a task finds it as it was left.
+ * ponytail: in memory, forgotten on quit; localStorage if it should outlive the app. */
+export const lastSideTab = new Map<string, SideTab>();
+
 const TASK_TWO_PANE_KEY = "alinery.taskTwoPane";
 const TASK_SESSIONS_SIDE_KEY = "alinery.taskSessionsSide";
 const TASK_SESSIONS_WIDTH_KEY = "alinery.taskSessionsWidth";
@@ -227,6 +232,7 @@ export function TaskDetail({
   slug,
   repoPath,
   initialTask,
+  created,
   onBack,
   renderSession,
   onOpenRelatedTask,
@@ -248,6 +254,8 @@ export function TaskDetail({
   slug: string;
   repoPath: string;
   initialTask?: Task;
+  /** The task was just created, so the page opens on Run, where the run it started is steered. */
+  created?: boolean;
   onBack: () => void;
   /** The conversation of a session opened here, for its tab. `onClose` closes the tab (the session was archived); `onOpenPath`
    * opens a path from the conversation (`artifact:<name>` or `repo:<path>`) in this task's tabs. */
@@ -493,7 +501,11 @@ export function TaskDetail({
       // Storage can be blocked; the toggle still works for this view.
     }
   };
-  const [sideTab, setSideTab] = useState<"run" | "playbook" | "artifacts" | "history" | "git">("artifacts");
+  const sideTabKey = `${repoPath}:${slug}`;
+  const [sideTab, setSideTab] = useState<SideTab>(() => lastSideTab.get(sideTabKey) ?? (created ? "run" : "artifacts"));
+  useEffect(() => {
+    lastSideTab.set(sideTabKey, sideTab);
+  }, [sideTabKey, sideTab]);
   const [playbookView, setPlaybookView] = useState<"list" | "graph">("list");
   const [artifactTab, setArtifactTab] = useState<ArtifactPaneTab>("playbook");
   const selectedArtifactTreeId = selectedArtifactNode?.id;
