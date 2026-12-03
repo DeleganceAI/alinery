@@ -145,11 +145,17 @@ function ChatViewBody({
   onFocusedCwdChange,
   renderTask,
   taskActions,
+  chatActivation = 0,
 }: {
   /** The task view, for a task opened beside the conversation. Without it the conversation offers no task cards. */
   renderTask?: (task: ChatTaskRef, actions: { onClose: () => void }) => ReactNode;
   /** Leaving the chat: a task as its own page, and the new-task form filled with an offer. */
   taskActions?: { openPage: (task: ChatTaskRef) => void; openEditor: (offer: ChatTaskOffer) => void };
+  /**
+   * How many times Chat has been activated (the tab and ⌘1). A change closes a task opened beside the
+   * conversation and brings the thread list back. The same count changes nothing, including which thread is open.
+   */
+  chatActivation?: number;
   active?: boolean;
   terminalFontSize: number;
   visibility: ChatPrefs;
@@ -173,6 +179,14 @@ function ChatViewBody({
   // left and can be put away, and the task takes the rest.
   const [taskPane, setTaskPane] = useState<ChatTaskRef | null>(null);
   const [chatHidden, setChatHidden] = useState(false);
+  // Adjusted during render so the pane is gone before paint, including when Chat was already showing.
+  // A user's own thread-list collapse is left alone: the pane only forced the list off while it was open.
+  const [seenActivation, setSeenActivation] = useState(chatActivation);
+  if (seenActivation !== chatActivation) {
+    setSeenActivation(chatActivation);
+    setTaskPane(null);
+    setChatHidden(false);
+  }
   const [chatWidth, setChatWidth] = useState(() => clampChatWidth(Number(readChatWidth()) || 420));
   const openTask = useCallback((task: ChatTaskRef) => {
     setTaskPane(task);

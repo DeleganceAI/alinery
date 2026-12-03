@@ -1621,3 +1621,114 @@ describe("ChatView canvas", () => {
     await waitFor(() => expect(mocks.closeCanvasPanel).toHaveBeenCalledWith("/repo", "s-live", "p1"));
   });
 });
+
+const BESIDE_TASK = {
+  messages: [
+    { id: "u", role: "user", content: [{ type: "text", text: "keep this thread" }] },
+    {
+      id: "a1",
+      role: "assistant",
+      content: [{ type: "toolCall", id: "c1", name: "mcp__alinery__alinery_create_task", arguments: { repo: "/repo", name: "Beside pane" } }],
+    },
+    {
+      id: "r1",
+      role: "toolResult",
+      toolName: "mcp__alinery__alinery_create_task",
+      toolCallId: "c1",
+      content: [{ type: "text", text: '{"slug":"beside-pane"}' }],
+    },
+  ],
+};
+
+/** `chatActivation` is what App bumps from the Chat tab and from ⌘1. This host only moves that count. */
+function BesideHost({ activation }: { activation: number }) {
+  return (
+    <ChatView
+      appearance={DEFAULT_APPEARANCE}
+      onAppearanceChange={() => {}}
+      terminalFontSize={13}
+      visibility={DEFAULT_CHAT_VISIBILITY}
+      chatActivation={activation}
+      taskActions={{ openPage: () => {}, openEditor: () => {} }}
+      renderTask={(task) => <div data-testid="beside-task">{task.slug}</div>}
+    />
+  );
+}
+
+describe("a task opened beside chat", () => {
+  async function openThread() {
+    fakeChat.set([thread("s-beside"), thread("s-other")]);
+    daemon.setTranscript("s-beside", BESIDE_TASK);
+    const view = render(<BesideHost activation={0} />);
+    fireEvent.click(await screen.findByRole("button", { name: threadRow("s-beside") }));
+    await screen.findByRole("button", { name: "View here" });
+    return view;
+  }
+
+  it("hides Threads for the pane, and a Chat activation puts the list and the conversation back without changing the thread", async () => {
+    const view = await openThread();
+    fireEvent.click(screen.getByRole("button", { name: "View here" }));
+    const root = screen.getByTestId("chat-view");
+    expect(root.dataset.task).toBe("on");
+    expect(root.dataset.rail).toBe("closed");
+    expect(screen.queryByTestId("chat-rail")).toBeNull();
+    expect(screen.getByRole("region", { name: "Task" })).toBeTruthy();
+    expect(screen.getByTestId("beside-task").textContent).toBe("beside-pane");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide the conversation" }));
+    expect((document.querySelector(".chat-main") as HTMLElement).hidden).toBe(true);
+
+    view.rerender(<BesideHost activation={1} />);
+    expect(root.dataset.task).toBeUndefined();
+    expect(root.dataset.rail).toBe("open");
+    expect(screen.getByTestId("chat-rail")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Task" })).toBeNull();
+    expect((document.querySelector(".chat-main") as HTMLElement).hidden).toBe(false);
+    expect(screen.getByRole("heading", { name: "Chat s-beside" })).toBeTruthy();
+    expect(screen.getByText("keep this thread")).toBeTruthy();
+    expect(
+      within(rail())
+        .getByRole("button", { name: threadRow("s-beside") })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+    expect(
+      within(rail())
+        .getByRole("button", { name: threadRow("s-other") })
+        .getAttribute("aria-current"),
+    ).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New thread" })).toBeNull();
+  });
+
+  it("keeps a thread-list collapse the user made, and does not leave the list hidden only because the pane had forced it closed", async () => {
+    const view = await openThread();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse threads" }));
+    fireEvent.click(screen.getByRole("button", { name: "View here" }));
+    expect(screen.queryByRole("button", { name: "Show side panel" })).toBeNull();
+
+    view.rerender(<BesideHost activation={1} />);
+    expect(screen.queryByRole("region", { name: "Task" })).toBeNull();
+    expect(screen.queryByTestId("chat-rail")).toBeNull();
+    expect(screen.getByTestId("chat-view").dataset.rail).toBe("closed");
+    fireEvent.click(screen.getByRole("button", { name: "Show side panel" }));
+    expect(
+      within(rail())
+        .getByRole("button", { name: threadRow("s-beside") })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+  });
+
+  it("does not clear the selected thread when Chat is activated with no pane", async () => {
+    const view = await openThread();
+    const composer = screen.getByLabelText("Message or /command") as HTMLTextAreaElement;
+    fireEvent.change(composer, { target: { value: "half a thought" } });
+    view.rerender(<BesideHost activation={1} />);
+    expect(
+      within(rail())
+        .getByRole("button", { name: threadRow("s-beside") })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+    expect(screen.getByRole("heading", { name: "Chat s-beside" })).toBeTruthy();
+    expect((screen.getByLabelText("Message or /command") as HTMLTextAreaElement).value).toBe("half a thought");
+    expect(screen.queryByRole("dialog", { name: "New thread" })).toBeNull();
+  });
+});

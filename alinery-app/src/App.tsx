@@ -184,6 +184,9 @@ export default function App() {
   const [playbooksVisited, setPlaybooksVisited] = useState(false);
   const [teamVisited, setTeamVisited] = useState(false);
   const [chatVisited, setChatVisited] = useState(false);
+  // Chat stays mounted, so a task opened beside the thread survives a tab change unless Chat is activated again.
+  // The tab and ⌘1 both come through switchTop, including a press while Chat is already showing.
+  const [chatActivation, setChatActivation] = useState(0);
   // The Chat view's focused thread directory, for the terminal drawer's "cd here". Ephemeral, like the drawer:
   // the view reports it, the drawer reads it while Chat is the view on screen.
   const [chatThreadCwd, setChatThreadCwd] = useState("");
@@ -658,6 +661,7 @@ export default function App() {
       return;
     }
     // Changing views never changes the repo scope; the header shows the active repo while Settings is open.
+    if (kind === "chat") setChatActivation((n) => n + 1);
     setView({ kind });
   };
 
@@ -1516,6 +1520,7 @@ export default function App() {
                       appearance={appearance}
                       onAppearanceChange={onAppearanceChange}
                       onFocusedCwdChange={setChatThreadCwd}
+                      chatActivation={chatActivation}
                       taskActions={{
                         // From the task list, not the chat: the top tab follows where a page came from.
                         openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }),
