@@ -12,6 +12,8 @@ import "alinery/v1/tasks.proto";
 // A write answers after the rows it changed are in the store, so the caller's next read sees it.
 service ArtifactService {
   rpc AddComment(AddCommentRequest) returns (AddCommentResponse);                            // ACT
+  // Removes one comment that was not sent yet. An id that is not there is not an error.
+  rpc DeleteComment(DeleteCommentRequest) returns (DeleteCommentResponse);                   // ACT
   rpc SaveCommentDraft(SaveCommentDraftRequest) returns (SaveCommentDraftResponse);          // ACT
   rpc DeleteCommentDraft(DeleteCommentDraftRequest) returns (DeleteCommentDraftResponse);    // ACT
   // Sends the comments as a review file without a session: the next `<stem>.review-NNN.md`, marked pending.
@@ -47,6 +49,14 @@ message AddCommentResponse {
   Applied applied = 1;
   string comment_id = 2;
 }
+
+message DeleteCommentRequest {
+  MutationMeta meta = 1;
+  string task_slug = 2;
+  string artifact = 3;
+  string comment_id = 4;
+}
+message DeleteCommentResponse { Applied applied = 1; }
 
 // An empty body deletes the draft. `expected_revision` is the draft row's revision as the client last saw it (0: no check).
 message SaveCommentDraftRequest {

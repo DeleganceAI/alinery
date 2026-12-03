@@ -1,4 +1,4 @@
-import type { GridViewDefinition } from "./types";
+import type { GlobalSettings, GridViewDefinition } from "./types";
 
 export const MAX_GRID_VIEWS = 3;
 export const DEFAULT_GRID_VIEW_ID = "default-kanban-plus";
@@ -26,6 +26,11 @@ export function normalizeGridViews(views: readonly GridViewDefinition[] | null |
   }
 
   return normalized.length > 0 ? normalized : DEFAULT_GRID_VIEWS.map((view) => ({ ...view }));
+}
+
+/** The Grid views the top bar shows: none unless the Canvas experiment is on. */
+export function shownGridViews(global?: Pick<GlobalSettings, "experiments" | "grid_views">): GridViewDefinition[] {
+  return global?.experiments?.show_canvas ? normalizeGridViews(global.grid_views) : [];
 }
 
 /** Top-bar shortcut digits run left to right: Grid view 1 is ⌘1, view 2 is ⌘2, view 3 is ⌘3.

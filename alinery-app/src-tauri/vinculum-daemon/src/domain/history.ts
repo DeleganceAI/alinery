@@ -89,7 +89,7 @@ export function readMetaChecked(repo: string, slug: string, id: string): Json {
 }
 
 /** Read committed entries even after an interrupted owner. Opening Pi storage normally would run schema migrations. */
-export function retainedTranscript(repo: string, slug: string, id: string, controls?: SessionControls) {
+function withRetained<T>(repo: string, slug: string, id: string, read: (db: DatabaseSync) => T): T | undefined {
   if (!safeComponent(id) || (slug && !safeComponent(slug))) throw new DomainError("invalid_argument", "invalid session reference");
   const dir = dirOf(repo, slug);
   const path = join(dir, `${id}.pi.sqlite`);
@@ -99,7 +99,6 @@ export function retainedTranscript(repo: string, slug: string, id: string, contr
     const st = lstatSync(file, { throwIfNoEntry: false });
     if (st && (!st.isFile() || st.nlink !== 1)) throw new DomainError("failed_precondition", "session history requires regular files in its own directory");
   }
-  const meta = readMetaChecked(repo, slug, id);
   const url = pathToFileURL(path);
   // SQLite can read a checkpointed WAL database without creating new -wal/-shm files.
   // A retained WAL still holds committed entries, so use normal read-only locking while it exists.
@@ -108,6 +107,18 @@ export function retainedTranscript(repo: string, slug: string, id: string, contr
   try {
     db = new DatabaseSync(url.href, { readOnly: true });
     db.exec("PRAGMA trusted_schema = OFF");
+    return read(db);
+  } catch (error) {
+    if (error instanceof DomainError) throw error;
+    throw new DomainError("failed_precondition", `Cannot read the retained conversation for ${id}: ${(error as Error).message}`);
+  } finally {
+    db?.close();
+  }
+}
+
+export function retainedTranscript(repo: string, slug: string, id: string, controls?: SessionControls) {
+  return withRetained(repo, slug, id, (db) => {
+    const meta = readMetaChecked(repo, slug, id);
     const messages: TranscriptSource[] = [];
     const lastErrors = new Map<TaskId, TranscriptSource>();
     for (const { record } of db.prepare("SELECT record FROM entries WHERE conversation_id = ? ORDER BY id").iterate(ROOT_CONVERSATION_ID)) {
@@ -121,11 +132,76 @@ export function retainedTranscript(repo: string, slug: string, id: string, contr
       }
     }
     return { items: formatTranscript(messages), controls: controls ?? { model: String(meta.model ?? ""), thinking: "", thinking_levels: [] } };
-  } catch (error) {
-    throw new DomainError("failed_precondition", `Cannot read the retained conversation for ${id}: ${(error as Error).message}`);
-  } finally {
-    db?.close();
+  });
+}
+
+/** What a session's model calls reported. `unpriced` is the tokens of calls whose provider carried no price, so `cost` leaves them out. */
+export type SessionUsage = { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; unpriced: number };
+
+/** Sums the usage each assistant message recorded, in every conversation of the session (sub-agents included). Calls
+ * that leave no entry, such as a compaction's summary, are not counted, so this is a floor. */
+export function sumUsage(records: Iterable<unknown>): SessionUsage {
+  const sum: SessionUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 0 };
+  const n = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
+  for (const record of records) {
+    const model = (record as { model?: unknown } | null)?.model;
+    if (!Array.isArray(model)) continue;
+    for (const message of model) {
+      const usage = (message as { role?: unknown; usage?: Record<string, unknown> } | null)?.usage;
+      if ((message as { role?: unknown }).role !== "assistant" || !usage || typeof usage !== "object") continue;
+      const tokens = n(usage.input) + n(usage.output) + n(usage.cacheRead) + n(usage.cacheWrite);
+      const cost = n((usage.cost as { total?: unknown } | undefined)?.total);
+      sum.input += n(usage.input);
+      sum.output += n(usage.output);
+      sum.cacheRead += n(usage.cacheRead);
+      sum.cacheWrite += n(usage.cacheWrite);
+      sum.cost += cost;
+      if (!cost) sum.unpriced += tokens;
+    }
   }
+  return sum;
+}
+
+// ponytail: one process-wide map keyed by the database's size and mtime, so a run of a thousand sessions re-reads only
+// the ones that changed. It is never pruned; store totals in the session meta if that ever matters.
+const usageCache = new Map<string, { stamp: string; usage: SessionUsage }>();
+
+/** Usage per session of a task, by session id. A session whose database cannot be read is left out. */
+export function taskUsage(repo: string, slug: string): Record<string, SessionUsage> {
+  const dir = dirOf(repo, slug);
+  const out: Record<string, SessionUsage> = {};
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    if (!name.endsWith(".pi.sqlite")) continue;
+    const id = name.slice(0, -".pi.sqlite".length);
+    const path = join(dir, name);
+    const stamp = [path, `${path}-wal`].map((file) => {
+      const st = statSync(file, { throwIfNoEntry: false });
+      return st ? `${st.size}:${st.mtimeMs}` : "";
+    }).join("|");
+    const cached = usageCache.get(path);
+    if (cached?.stamp === stamp) {
+      out[id] = cached.usage;
+      continue;
+    }
+    try {
+      const usage = withRetained(repo, slug, id, (db) => sumUsage((function* () {
+        // Only the messages: a record also carries tool output, which a working session re-reads on every call here.
+        for (const { model } of db.prepare("SELECT json_extract(record, '$.model') AS model FROM entries WHERE json_type(record, '$.model') = 'array'").iterate()) yield { model: JSON.parse(String(model)) };
+      })()));
+      if (!usage) continue;
+      usageCache.set(path, { stamp, usage });
+      out[id] = usage;
+    } catch (error) {
+      console.error(`vinculum: usage of ${slug}/${id} unavailable: ${(error as Error).message}`);
+    }
+  }
+  return out;
 }
 
 /** The scrollback path of a session whose meta proves it exists, and which resolves inside `.alinery`. */

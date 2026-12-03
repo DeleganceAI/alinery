@@ -1355,25 +1355,6 @@ main {
 .takeover-details[open] summary {
   margin-bottom: 8px;
 }
-.artifact-review-pending {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 0 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--warning);
-  border-radius: var(--radius-sm);
-  color: var(--warning);
-  background: var(--warning-subtle);
-  font-size: calc(13px * var(--ui-scale));
-}
-.artifact-review-pending span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* ---- loading (Thinking Orbs is the only loader language) ---- */
 .loading-state {
@@ -3447,7 +3428,9 @@ textarea.field-input {
   color: var(--text-faint);
   user-select: text;
 }
-.footer-status-tooltip {
+/* The app's hover popover: the footer's status, and `.hover-tip` on any control inside a `.hover-tip-host`. */
+.footer-status-tooltip,
+.hover-tip {
   position: absolute;
   left: 0;
   bottom: calc(100% + 10px);
@@ -3470,19 +3453,34 @@ textarea.field-input {
   transform: translateY(4px);
   transition: opacity 120ms ease, transform 120ms ease;
 }
-.footer-status-tooltip span {
+.footer-status-tooltip span,
+.hover-tip span {
   display: flex;
   justify-content: space-between;
   gap: 16px;
 }
-.footer-status-tooltip b {
+.footer-status-tooltip b,
+.hover-tip b {
   color: var(--text-strong);
   font-weight: 600;
 }
-.fstat:hover .footer-status-tooltip {
+.fstat:hover .footer-status-tooltip,
+.hover-tip-host:hover > .hover-tip,
+.hover-tip-host:focus-within > .hover-tip {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
+}
+.hover-tip-host {
+  position: relative;
+  display: inline-flex;
+}
+/* Opens from its control's right edge, as wide as what it says. */
+.hover-tip {
+  left: auto;
+  right: 0;
+  min-width: 0;
+  white-space: nowrap;
 }
 /* Bridges the gap above the footer, so the pointer can reach the popover's buttons without closing it. */
 .footer-status-tooltip::after {
@@ -6917,6 +6915,313 @@ button.chat-prompt-image:focus-visible {
   width: var(--control-h);
   padding-inline: 0;
 }
+/* The task page's Run tab: status and the run-wide actions first, then one compact block per step, then limits. */
+.task-run-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 12px;
+}
+.task-run-status,
+.task-run-actions,
+.task-run-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+/* The cluster: one big number for speed, the sessions gauge beside it, and the trip's totals underneath. */
+.task-run-cluster,
+.task-run-trip {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: end;
+  padding: 2px 12px 12px;
+}
+.task-run-trip {
+  align-items: start;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.task-run-trip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.task-run-trip-label,
+.task-run-trip .task-run-meta,
+.task-run-gauge > .task-run-meta {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+}
+.task-run-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.task-run-tach {
+  justify-content: flex-end;
+}
+.task-run-speed,
+.task-run-value {
+  color: var(--text-strong);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.task-run-speed {
+  font-size: calc(32px * var(--ui-scale));
+  line-height: 1;
+}
+.task-run-value {
+  font-size: calc(16px * var(--ui-scale));
+}
+.task-run-trace {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin-top: 6px;
+}
+.task-run-trace > polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.task-run-ticks {
+  display: flex;
+  gap: 3px;
+  height: 12px;
+  margin-top: 10px;
+}
+.task-run-ticks > span {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--border);
+}
+.task-run-ticks > span.lit {
+  background: var(--accent);
+}
+.task-run-failed {
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+}
+/* A pause point: its row of presets while unset, a bar toward it while set. */
+.task-run-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px;
+}
+.task-run-gauge-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  color: var(--text-muted);
+}
+.task-run-gauge-bar {
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+  height: 6px;
+}
+.task-run-gauge-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+/* Two buttons share a row. With Resume and Stop both up there are three, and Wait takes a row of its own rather
+   than pushing the pane sideways. */
+.task-run-actions {
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.task-run-actions > .btn {
+  min-width: 0;
+  padding-inline: 8px;
+}
+.task-run-actions > .btn:first-child:nth-last-child(3) {
+  grid-column: 1 / -1;
+}
+.task-run-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.task-run-status.running .task-run-dot {
+  background: var(--accent);
+}
+.task-run-status.waiting .task-run-dot {
+  background: var(--warning);
+}
+/* Work in progress is shown by motion, not a fill: the status dot breathes and the accent slides through the working step's name. */
+.task-run-working {
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-run-status.running .task-run-dot {
+    animation: task-run-pulse 1.6s ease-in-out infinite;
+  }
+  .task-run-working {
+    background: linear-gradient(90deg, var(--text-strong) 20%, var(--accent) 50%, var(--text-strong) 80%) 0 0 / 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: task-run-sweep 2.4s linear infinite;
+  }
+}
+/* A light travels round the working step's edge. The mask keeps only the 1px ring of the gradient. */
+@property --task-run-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.task-run-step.working {
+  position: relative;
+}
+.task-run-step.working::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  background: conic-gradient(from var(--task-run-angle), transparent 0 70%, var(--accent) 85%, transparent 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-run-step.working::after {
+    animation: task-run-orbit 3.2s linear infinite;
+  }
+}
+@keyframes task-run-orbit {
+  to {
+    --task-run-angle: 360deg;
+  }
+}
+@keyframes task-run-pulse {
+  50% {
+    box-shadow: 0 0 0 4px var(--accent-subtle);
+  }
+}
+@keyframes task-run-sweep {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.task-run-state,
+.task-run-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-strong);
+}
+.task-run-meta {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.task-run-note {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+}
+.task-run-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 12px 6px;
+  color: var(--text-strong);
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 600;
+}
+.task-run-heading > span {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+.task-run-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 8px;
+  align-items: center;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.task-run-step-title,
+.task-run-model.wide {
+  grid-column: 1 / -1;
+}
+.task-run-step-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-strong);
+}
+.task-run-end {
+  margin-left: auto;
+}
+/* The chosen mode reads as filled, as on the create page. */
+.task-run-step .step-continuation-mode > .btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.task-run-model {
+  min-width: 0;
+}
+.task-run-model .field-input {
+  font-size: calc(12px * var(--ui-scale));
+}
+.task-run-checkin {
+  width: 68px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: calc(12px * var(--ui-scale));
+}
+.task-run-checkin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* The Settings stepper with a typed value: the number field sits flush in the middle, without the browser's own arrows. */
+.task-run-stepper > input {
+  width: 58px;
+  border-block: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: center;
+  appearance: textfield;
+}
+.task-run-stepper > input::-webkit-inner-spin-button,
+.task-run-stepper > input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.task-run-stepper > input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 /* Let whole controls wrap when a split session pane is too narrow for the centered model picker. */
 @container (max-width: 56rem) {
   .chat-composer-footer.has-center {
@@ -8277,6 +8582,10 @@ button.chat-prompt-image:focus-visible {
   opacity: 0.4;
   transition: opacity 120ms;
 }
+/* Beside the comments panel the controls keep to the document's corner. */
+.detailmain > .task-artifact-view:has(.comments-panel) > .artifacthead {
+  right: calc(16px + min(70%, var(--comments-panel-width, clamp(240px, 32%, 340px))));
+}
 .detailmain > .task-artifact-view:hover > .artifacthead,
 .detailmain > .task-artifact-view > .artifacthead:focus-within {
   opacity: 1;
@@ -9227,6 +9536,9 @@ button.chat-prompt-image:focus-visible {
   font-size: calc(12px * var(--ui-scale));
   line-height: 1.2;
 }
+:is(.repo-tree-file, .repo-tree-dir > summary) > .artifact-comment-count {
+  margin-left: 8px;
+}
 .artifact-comment-count svg {
   width: 11px;
   height: 11px;
@@ -9406,166 +9718,350 @@ button.chat-prompt-image:focus-visible {
   border-radius: var(--radius-sm);
   margin-left: -10px;
   padding-left: 8px;
-  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  transition: border-color var(--dur-fast) ease;
 }
 .commentable-md-block.can-comment {
-  cursor: pointer;
+  cursor: text;
 }
-.commentable-md-block:hover,
-.commentable-md-block.has-comments:hover {
-  background: var(--accent-subtle);
-  border-left-color: var(--accent);
-}
-/* Links must keep AA contrast on the hovered comment-target tint; bare
-   --accent over --accent-subtle is 4.23:1 in dark mode. */
-.commentable-md-block:hover a,
-.commentable-md-block.has-comments:hover a {
-  color: color-mix(in srgb, var(--accent) 60%, var(--text-strong) 40%);
-}
-.commentable-md-block.has-comments {
-  border-left-color: var(--accent);
+/* Reading comes first: pointing at a block shows a hairline, never a fill, and nothing pops up. */
+.commentable-md-block.can-comment:hover {
+  border-left-color: var(--border-strong);
 }
 .commentable-md-block.has-draft {
   border-left-color: var(--border-strong);
 }
-.comment-draft-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  height: 20px;
-  padding: 0 6px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 999px;
-  color: var(--text-muted);
-  background: var(--surface-raised);
-  font-size: calc(12px * var(--ui-scale));
-  display: inline-flex;
-  align-items: center;
+.commentable-md-block.has-comments,
+.commentable-md-block.has-comments:hover {
+  border-left-color: var(--accent);
 }
-.commentable-md-block.has-comments .comment-draft-badge {
-  right: 36px;
+.commentable-md-block:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
+/* The block a click in the comments panel scrolled to. */
+.commentable-md-block.comment-located,
+.artifact-diff-table-row.comment-located > td {
+  background: var(--accent-subtle);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .commentable-md-block {
+    transition: border-color var(--dur-fast) ease, background 180ms ease;
+  }
+}
+/* Text a comment was written on (ArtifactMarkdown registers the ranges). */
+::highlight(artifact-comment) {
+  background-color: var(--accent-subtle);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.comment-draft-badge,
 .comment-count-badge {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  min-width: 24px;
-  height: 24px;
+  top: 2px;
+  right: 2px;
+  height: 20px;
   padding: 0 6px;
-  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  color: var(--text);
   background: var(--surface-raised);
   font-size: calc(12px * var(--ui-scale));
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.comment-draft-badge {
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+}
+.commentable-md-block.has-comments .comment-draft-badge {
+  right: 32px;
+}
+.comment-count-badge {
+  /* In the reading column's right gutter, clear of the text; inside the block where there is no gutter. */
+  right: max(-26px, calc(2px - var(--artifact-gutter, 0px)));
+  min-width: 20px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
   appearance: none;
   cursor: pointer;
-  font-family: inherit;
+}
+.comment-count-badge:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .comment-count-badge:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.comment-popover {
-  display: none;
+/* The part of a diagram or image a comment is about. */
+.comment-region-box {
   position: absolute;
-  z-index: 65;
-  right: 4px;
-  top: 32px;
-  width: min(360px, 80%);
-  max-height: 260px;
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  color: var(--text);
-  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--accent-subtle);
+  pointer-events: none;
+}
+/* Offered beside a text selection; fixed, in a portal on <body>. */
+.comment-pick-btn {
+  position: fixed;
+  z-index: 200;
   box-shadow: var(--shadow-menu);
 }
-.commentable-md-block.has-comments:hover .comment-popover,
-.commentable-md-block.has-comments.comments-open .comment-popover {
-  display: block;
+.comment-quick-input {
+  position: fixed;
+  z-index: 200;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  box-shadow: var(--shadow-menu);
 }
-.comment-popover-item {
-  display: block;
+/* The area being dragged out with Option held. */
+.comment-marquee {
+  position: fixed;
+  z-index: 200;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--accent-subtle);
+  pointer-events: none;
 }
-.comment-popover-item + .comment-popover-item {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+/* The document and, beside it, the comments panel. */
+.artifact-review {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
 }
-.comment-popover-meta {
-  display: block;
-  color: var(--text-faint);
-  font-size: calc(12px * var(--ui-scale));
+.artifact-review > .artifactviewer {
+  flex: 1 1 0;
+  min-width: 0;
 }
-.comment-popover-body {
-  display: block;
-  white-space: pre-wrap;
+.comments-toggle {
+  gap: 4px;
 }
-.artifact-comment-drafts {
-  flex: 0 0 auto;
-  max-height: 150px;
-  overflow: auto;
-  border-top: 1px solid var(--border);
+.comments-toggle-count {
+  font-variant-numeric: tabular-nums;
+}
+.comments-panel {
+  position: relative;
+  /* Dragged wider, it still leaves the document room. */
+  flex: 0 0 min(70%, var(--comments-panel-width, clamp(240px, 32%, 340px)));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
   background: var(--surface);
-  padding: 8px 10px;
+  font-family: var(--font-ui);
+  font-size: calc(13px * var(--ui-scale));
 }
-.artifact-comment-drafts-title {
-  margin-bottom: 4px;
-  color: var(--text-muted);
-  font-size: calc(12px * var(--ui-scale));
-  font-weight: 600;
+.comments-panel-resizer {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
 }
-.artifact-comment-draft-row {
+.comments-panel-resizer:hover,
+.comments-panel-resizer:focus-visible {
+  outline: none;
+  background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
+}
+.comments-panel-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
+  height: 40px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--border);
 }
-.artifact-comment-draft-row + .artifact-comment-draft-row {
-  margin-top: 4px;
+.comments-panel-title {
+  color: var(--text-strong);
+  font-weight: 600;
 }
-.artifact-comment-draft-resume {
-  min-width: 0;
-  flex: 1;
+.comments-panel-count {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.comments-panel-close {
+  margin-left: auto;
+}
+.comments-panel-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* The last comments were sent and the artifact has not changed since: quiet, under the threads. */
+.comments-panel-sent {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-scale));
+}
+.comments-panel-sent .comment-reply-btn {
+  margin-top: 0;
+}
+.comments-panel-empty {
+  padding: 24px 16px;
+  color: var(--text-muted);
+}
+.comments-panel-hint {
+  margin-top: 6px;
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.5;
+}
+.comment-thread {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  box-shadow: inset 2px 0 0 transparent;
+}
+.comment-thread.shown,
+.comment-thread.writing {
+  background: var(--surface-subtle);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.comment-thread-quote {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 0 0 0 8px;
   border: 0;
+  border-left: 2px solid var(--border-strong);
   background: transparent;
   color: var(--text-muted);
-  padding: 4px 0;
+  font: inherit;
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.45;
   text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
 }
-.artifact-comment-draft-resume:hover {
+.comment-thread-quote:hover {
   color: var(--text);
+  border-left-color: var(--accent);
 }
-.artifact-comment-draft-stale {
-  margin-left: 8px;
+.comment-thread-quote:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.comment-thread-quote-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+}
+.comment-thread-kind {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+.comment-thread-missing,
+.comment-thread-draft-stale {
+  margin-top: 4px;
   color: var(--warning);
   font-size: calc(12px * var(--ui-scale));
 }
-.artifact-comment-composer {
-  flex: 0 0 auto;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  padding: 10px;
+.comment-entry {
+  margin-top: 10px;
 }
-.artifact-comment-title {
+/* One level deep: every reply sits on the same rule under the first comment. */
+.comment-entry.reply,
+.artifact-comment-composer.reply {
+  margin-left: 9px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+.comment-entry-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.comment-avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: calc(12px * var(--ui-scale));
+  font-size: calc(11px * var(--ui-scale));
+  font-weight: 600;
+}
+.comment-author {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-strong);
+  font-weight: 500;
+}
+.comment-time {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-scale));
+  font-variant-numeric: tabular-nums;
+}
+.comment-delete {
+  margin-left: auto;
+}
+.comment-body {
+  margin-top: 4px;
+  color: var(--text);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comment-reply-btn {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: calc(12px * var(--ui-scale));
+  cursor: pointer;
+}
+.comment-reply-btn:hover,
+.comment-reply-btn:focus-visible {
+  color: var(--accent);
+}
+.comment-thread-draft {
+  margin-top: 10px;
+}
+.comment-thread-draft-body {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.comment-thread-draft-label {
+  padding: 0 6px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 999px;
+  font-size: calc(12px * var(--ui-scale));
+}
+.artifact-comment-composer {
+  margin-top: 10px;
 }
 .artifact-comment-input {
   width: 100%;
-  min-height: 48px;
+  min-height: 56px;
   resize: vertical;
-  margin-top: 8px;
 }
 .artifact-comment-actions {
   display: flex;
@@ -11204,6 +11700,124 @@ button.chat-prompt-image:focus-visible {
 .chat-view[data-canvas="on"] .chat-main {
   flex: 0 0 clamp(320px, 30%, 440px);
   border-left: 1px solid var(--border);
+}
+/* A task opened beside the conversation: the conversation keeps a dragged width on the left, the task takes the rest. */
+.chat-view[data-task="on"] .chat-main {
+  flex: 0 0 min(var(--chat-beside-task-width), 60%);
+  --chat-col-min: 0px;
+}
+.chat-view[data-task="on"] .chat-main[hidden] {
+  display: none;
+}
+.chat-task-pane {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+}
+/* A task the agent made, under the work that made it. */
+.chat-task {
+  display: grid;
+  gap: 10px;
+  max-width: 640px;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.chat-task-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-task-head .playbook-ring-mark,
+.chat-task-ring-gap {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+}
+.chat-task-titles {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.chat-task-kicker {
+  color: var(--text-muted);
+  font-size: calc(11px * var(--ui-scale));
+}
+.chat-task-name {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.chat-task-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-task-state {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-weight: 500;
+}
+.chat-task-state:is([data-state="waiting_for_input"], [data-state="waiting_for_approval"]) {
+  background: color-mix(in srgb, var(--warning, #e0a030) 20%, transparent);
+  color: var(--warning, #e0a030);
+}
+.chat-task-state[data-state="failed"] {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: var(--danger);
+}
+.chat-task-state:is([data-state="completed"], [data-state="created"]) {
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+.chat-task-chev {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--text-muted);
+  transition: transform 120ms;
+}
+.chat-task-head[aria-expanded="true"] .chat-task-chev {
+  transform: rotate(90deg);
+}
+.chat-task-ticket {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: calc(12px * var(--ui-scale));
+}
+.chat-task-ticket :is(h1, h2, h3) {
+  margin: 8px 0 4px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.chat-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chat-task-actions .chat-model-bar {
+  margin-left: auto;
+}
+.chat-task-error {
+  color: var(--danger);
+  font-size: calc(12px * var(--ui-scale));
 }
 .chat-canvas {
   flex: 1 1 auto;

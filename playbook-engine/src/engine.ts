@@ -416,8 +416,9 @@ export class Engine {
     }
   }
 
+  /** A cap of `0` holds the run (the host's pause), and a reminder would start a turn the hold is there to prevent. */
   #canRemind(e: Execution): boolean {
-    return e.status === 'live' && !e.ready && !e.receipt && !e.pendingReviewInput && this.#automatic(e);
+    return this.#liveCap() > 0 && e.status === 'live' && !e.ready && !e.receipt && !e.pendingReviewInput && this.#automatic(e);
   }
 
   /** An automatic step can end its turn after writing the outputs and forget to request completion. */

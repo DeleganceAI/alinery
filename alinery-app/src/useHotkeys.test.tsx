@@ -28,9 +28,8 @@ const handlers = (overrides: Partial<Handlers> = {}): Handlers => ({
   overlayOpen: false,
   isFullscreen: false,
   board: "list",
-  // One Grid view followed by Tasks, Sessions, and optional Chat.
+  // One Grid view followed by Tasks, Sessions, and Chat.
   gridCount: 1,
-  showChat: true,
   toggleSearch: vi.fn(),
   openCreate: vi.fn(),
   goList: vi.fn(),
@@ -297,11 +296,11 @@ describe("useHotkeys", () => {
     expect(active.goSessions).not.toHaveBeenCalled();
   });
 
-  it("leaves Chat's digit unused while Chat is off, with fixed Notifications and Settings shortcuts", () => {
-    const active = handlers({ showChat: false, gridCount: 3 });
+  it("puts Chat on Command-3 with no Grid views, with fixed Notifications and Settings shortcuts", () => {
+    const active = handlers({ gridCount: 0 });
     render(<Probe handlers={active} />);
-    fireEvent.keyDown(document.body, { key: "6", metaKey: true });
-    expect(active.goChat).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "3", metaKey: true });
+    expect(active.goChat).toHaveBeenCalledOnce();
     fireEvent.keyDown(document.body, { key: "8", metaKey: true });
     fireEvent.keyDown(document.body, { key: "9", metaKey: true });
     expect(active.goNotifications).toHaveBeenCalledOnce();

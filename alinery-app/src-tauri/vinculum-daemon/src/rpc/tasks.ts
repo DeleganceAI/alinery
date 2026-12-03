@@ -15,8 +15,9 @@ import type { BackupHost } from "../jobs/backupHost.ts";
 import { deleteDraft, writeDraft } from "../domain/drafts.ts";
 import { parseCreateSubtaskInput, prepareSubtask } from "../domain/subtasks.ts";
 import { deleteExecutionRefs } from "../domain/gitActions.ts";
+import { taskUsage } from "../domain/history.ts";
 import { alineryDir, readTaskChecked } from "../domain/taskFiles.ts";
-import { type AttachmentSource, archiveTask, ensureTaskCanArchive, type CreateReply, type CreateTaskParams, duplicatePackage, type Guard, type ProvisionHooks, provisionTask, renameTask, restoreTask, setAutoApproveAll, setRelatedTasks } from "../domain/tasks.ts";
+import { type AttachmentSource, archiveTask, ensureTaskCanArchive, type CreateReply, type CreateTaskParams, duplicatePackage, type Guard, type ProvisionHooks, provisionTask, renameTask, restoreTask, setAutoApproveAll, setMaxLiveSessions, setRelatedTasks, setRunCheckIn, setRunPaused, setStepModel } from "../domain/tasks.ts";
 import { writeAtomic } from "../platform/fs.ts";
 import { DomainError } from "../platform/lock.ts";
 import type { Sender } from "../platform/telemetry.ts";
@@ -200,6 +201,46 @@ export function taskService(d: TaskDeps, dedupe: Dedupe, store: Store): ServiceI
         }),
       );
     },
+    setMaxLiveSessions: (req, ctx) => {
+      requireCapability(ctx, Capability.APPROVE);
+      return dedupe.once(metaOf(req.meta), () =>
+        domain(async () => {
+          await setMaxLiveSessions(d.repo, req.slug, req.maxLiveSessions, guardFor(req.slug, req.expectedRevision));
+          await settle(req.slug, `tasks/${req.slug}/execution.json`);
+          return { applied: applied(), task: taskRow(req.slug) };
+        }),
+      );
+    },
+    setRunPaused: (req, ctx) => {
+      requireCapability(ctx, Capability.APPROVE);
+      return dedupe.once(metaOf(req.meta), () =>
+        domain(async () => {
+          await setRunPaused(d.repo, req.slug, req.paused);
+          await settle(req.slug, `tasks/${req.slug}/execution.json`);
+          return { applied: applied(), task: taskRow(req.slug) };
+        }),
+      );
+    },
+    setRunCheckIn: (req, ctx) => {
+      requireCapability(ctx, Capability.APPROVE);
+      return dedupe.once(metaOf(req.meta), () =>
+        domain(async () => {
+          await setRunCheckIn(d.repo, req.slug, Number(req.tokens), Number(req.atMs));
+          await settle(req.slug, `tasks/${req.slug}/execution.json`);
+          return { applied: applied(), task: taskRow(req.slug) };
+        }),
+      );
+    },
+    setStepModel: (req, ctx) => {
+      requireCapability(ctx, Capability.APPROVE);
+      return dedupe.once(metaOf(req.meta), () =>
+        domain(async () => {
+          await setStepModel(d.repo, req.slug, req.stepKey, req.model, guardFor(req.slug, req.expectedRevision));
+          await settle(req.slug, `tasks/${req.slug}/execution.json`);
+          return { applied: applied(), task: taskRow(req.slug) };
+        }),
+      );
+    },
     setRelatedTasks: (req, ctx) => {
       requireCapability(ctx, Capability.ACT);
       return dedupe.once(metaOf(req.meta), () =>
@@ -210,6 +251,23 @@ export function taskService(d: TaskDeps, dedupe: Dedupe, store: Store): ServiceI
           return { applied: applied(), task: taskRow(req.slug) };
         }),
       );
+    },
+    readRunUsage: (req, ctx) => {
+      requireCapability(ctx, Capability.VIEW);
+      return domain(async () => {
+        readTaskChecked(d.repo, req.slug);
+        return {
+          sessions: Object.entries(taskUsage(d.repo, req.slug)).map(([sessionId, u]) => ({
+            sessionId,
+            inputTokens: BigInt(Math.round(u.input)),
+            outputTokens: BigInt(Math.round(u.output)),
+            cacheReadTokens: BigInt(Math.round(u.cacheRead)),
+            cacheWriteTokens: BigInt(Math.round(u.cacheWrite)),
+            costUsd: u.cost,
+            unpricedTokens: BigInt(Math.round(u.unpriced)),
+          })),
+        };
+      });
     },
     worktreeExists: (req, ctx) => {
       requireCapability(ctx, Capability.VIEW);

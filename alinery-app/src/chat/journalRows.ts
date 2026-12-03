@@ -9,7 +9,50 @@ export type JournalRole = "you" | "answer" | "narration" | "wait" | "error" | "m
 export type JournalItem =
   | { kind: "entry"; key: string; entry: ChatEntry; role: JournalRole }
   | { kind: "work"; key: string; entries: ChatEntry[]; live: boolean }
+  | { kind: "task"; key: string; offer: ChatTaskOffer; task?: ChatTaskRef }
   | { kind: "turn"; key: string; steps: number; durationMs?: number };
+
+export type ChatTaskRef = { repoPath: string; slug: string; name: string };
+
+/** What a task card says: an offer the user's Create task makes and starts, or the request behind a task the agent made. */
+export type ChatTaskOffer = { name: string; description: string; playbook?: { scope: string; key: string } };
+
+/** The task a call asks for, from its arguments. */
+function offerOf(call: ChatEntry): ChatTaskOffer | null {
+  if (call.type !== "tool_call") return null;
+  try {
+    const a = JSON.parse(call.args ?? "") as Partial<ChatTaskOffer>;
+    if (typeof a.name !== "string") return null;
+    const playbook = typeof a.playbook?.scope === "string" && typeof a.playbook?.key === "string" ? { scope: a.playbook.scope, key: a.playbook.key } : undefined;
+    return { name: a.name, description: typeof a.description === "string" ? a.description : "", playbook };
+  } catch {
+    return null;
+  }
+}
+
+/** The offer an `alinery_propose_task` call carries. */
+export function proposedTask(call: ChatEntry): ChatTaskOffer | null {
+  return call.type === "tool_call" && call.tool.endsWith("alinery_propose_task") ? offerOf(call) : null;
+}
+
+/** A string field of JSON text that may be cut short, so it is not parsed whole. */
+function field(text: string, key: string): string | undefined {
+  const raw = new RegExp(`"${key}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(text)?.[1];
+  try {
+    return raw ? (JSON.parse(raw) as string) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The task an `alinery_create_task` call made, read from the call's arguments and its reply. */
+export function createdTask(call: ChatEntry, reply: string): ChatTaskRef | null {
+  // The tool's name carries its server's prefix (`mcp__alinery__`).
+  if (call.type !== "tool_call" || !call.tool.endsWith("alinery_create_task")) return null;
+  const slug = field(reply, "slug");
+  const repoPath = field(call.args ?? "", "repo");
+  return slug && repoPath ? { repoPath, slug, name: field(call.args ?? "", "name") ?? slug } : null;
+}
 
 export function isWorkEntry(entry: ChatEntry): boolean {
   if (entry.type === "thinking" || entry.type === "redacted_thinking" || entry.type === "tool_call" || entry.type === "tool_result" || entry.type === "subagent_status") {
@@ -92,10 +135,28 @@ export function journalItems(entries: ChatEntry[], running: boolean, shown: (ent
     items.push({ kind: "turn", key: `turn:${first.entry.id}`, steps, durationMs: start != null && Number.isFinite(end) && end > start ? end - start : undefined });
   };
 
+  // A result answers the call its id names: a running call's live output is placed before an earlier call's stored
+  // result. A result with no id (older transcripts) answers the earliest call still waiting.
+  const waiting: ChatEntry[] = [];
+  // A task the agent made or offers gets its own row, so it shows where the reader hides tool calls.
+  const addTask = (entry: ChatEntry) => {
+    if (entry.type === "tool_call") waiting.push(entry);
+    // A call's live output is not its answer: the stored result for the same call can follow in the same snapshot.
+    if (entry.type !== "tool_result" || (entry.toolCallId && entry.status === "running")) return;
+    const at = entry.toolCallId ? waiting.findIndex((c) => c.type === "tool_call" && c.toolId === entry.toolCallId) : 0;
+    if (at < 0 || at >= waiting.length) return;
+    const [call] = waiting.splice(at, 1);
+    const task = createdTask(call, entry.text);
+    const offer = task ? (offerOf(call) ?? { name: task.name, description: "" }) : entry.status === "ok" ? proposedTask(call) : null;
+    // Keyed by the call, which is what the card remembers an offer's task under.
+    if (offer) items.push({ kind: "task", key: `task:${call.id}`, offer, task: task ?? undefined });
+  };
+
   for (const entry of entries) {
     if (!shown(entry)) {
       if (isWorkEntry(entry) && countsAsStep(entry)) hiddenSteps += 1;
       if (entry.at != null && entry.at > hiddenEnd) hiddenEnd = entry.at;
+      addTask(entry);
       continue;
     }
     if (isWorkEntry(entry)) {
@@ -106,6 +167,7 @@ export function journalItems(entries: ChatEntry[], running: boolean, shown: (ent
       } else {
         items.push({ kind: "work", key: entry.id, entries: [entry], live: isLiveWork(entry) });
       }
+      addTask(entry);
       continue;
     }
     if (startsTurn(entry)) {

@@ -225,6 +225,7 @@ function toolResultEntry(message: ChatMessage) {
     tool: message.toolName ?? "tool",
     text: message.content.map((part) => (part.type === "text" ? part.text : "")).join(""),
     status: message.isError ? ("error" as const) : message.streaming ? ("running" as const) : ("ok" as const),
+    ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
   };
 }
 

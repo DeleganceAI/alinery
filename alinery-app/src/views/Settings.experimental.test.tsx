@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe("Settings experimental features", () => {
-  it("keeps the Chat tab off until opted in, and leaves the Kanban flag alone", async () => {
+  it("keeps Canvas off until opted in, and leaves the Kanban flag alone", async () => {
     render(
       <Settings
         mcp={mcp}
@@ -75,18 +75,19 @@ describe("Settings experimental features", () => {
       />,
     );
 
-    const checkbox = (await screen.findByRole("checkbox", { name: /^Chat/ })) as HTMLInputElement;
+    const checkbox = (await screen.findByRole("checkbox", { name: /^Canvas/ })) as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
+    expect(screen.queryByRole("checkbox", { name: /^Chat/ })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /Original Kanban/ })).toBeNull();
     fireEvent.click(checkbox);
 
     await waitFor(() => expect(ipc.writeGlobalSettings).toHaveBeenCalled());
     const saved = vi.mocked(ipc.writeGlobalSettings).mock.calls[0][0] as GlobalSettings;
-    expect(saved.experiments?.show_chat).toBe(true);
+    expect(saved.experiments?.show_canvas).toBe(true);
     expect(saved.experiments?.show_original_kanban).toBe(true);
   });
 
-  it("shows the Chat settings section only while the Chat flag is on", async () => {
+  it("always shows the Chat settings section, and Grid views only while Canvas is on", async () => {
     render(
       <Settings
         mcp={mcp}
@@ -100,12 +101,12 @@ describe("Settings experimental features", () => {
       />,
     );
 
-    // Off by default: no Chat view part, and a request to open it lands on its Views group.
-    const checkbox = (await screen.findByRole("checkbox", { name: /^Chat/ })) as HTMLInputElement;
-    expect(screen.queryByRole("button", { name: "Chat view" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Session chat" })).toBeTruthy();
+    // Canvas is off by default: the Chat view part is there, the Grid views part is not.
+    const checkbox = (await screen.findByRole("checkbox", { name: /^Canvas/ })) as HTMLInputElement;
+    expect(screen.getByRole("button", { name: "Chat view" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Grid views" })).toBeNull();
     fireEvent.click(checkbox);
-    expect(await screen.findByRole("button", { name: "Chat view" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Grid views" })).toBeTruthy();
   });
 
   it("shows the Grok key without a daemon toggle", async () => {
@@ -127,7 +128,7 @@ describe("Settings experimental features", () => {
   });
 
   it("disables the Grok key when the scope is not global", async () => {
-    globalSettings.experiments = { show_original_kanban: true, show_chat: false, grok_api_key: "kept" };
+    globalSettings.experiments = { show_original_kanban: true, show_canvas: false, grok_api_key: "kept" };
     render(
       <Settings
         mcp={mcp}
@@ -148,7 +149,7 @@ describe("Settings experimental features", () => {
   });
 
   it("saves the Grok key without clearing other experimental flags", async () => {
-    globalSettings.experiments = { show_original_kanban: true, show_chat: true, grok_api_key: "" };
+    globalSettings.experiments = { show_original_kanban: true, show_canvas: true, grok_api_key: "" };
     render(
       <Settings
         mcp={mcp}
@@ -168,7 +169,7 @@ describe("Settings experimental features", () => {
     const calls = vi.mocked(ipc.writeGlobalSettings).mock.calls;
     const saved = calls[calls.length - 1][0] as GlobalSettings;
     expect(saved.experiments?.grok_api_key).toBe("xai-test-key");
-    expect(saved.experiments?.show_chat).not.toBe(false);
+    expect(saved.experiments?.show_canvas).not.toBe(false);
     expect(saved.experiments?.show_original_kanban).not.toBe(false);
     globalSettings.experiments = undefined;
   });

@@ -8,14 +8,14 @@ describe("artifactPaneItems", () => {
     { name: "potential-wiki-changes-001.md" },
     { name: "potential-wiki-changes-001.page-x.comments.md" },
     { name: "potential-wiki-changes-001.page-x.review-002.md" },
+    { name: "potential-wiki-changes-001.page-x.review-pending.json" },
     { name: "diagram.png", attachment: true },
     { name: "potential-wiki-changes-002.md", attachment: true },
   ];
 
-  it("keeps every retained non-attachment in Playbook", () => {
-    expect(artifactPaneItems(items, "playbook").map((item) => item.name)).toEqual([
-      "00-ticket.md",
-      "potential-wiki-changes-001.md",
+  it("keeps the playbook's own files in Playbook and the comment files, sent or not, in Comments", () => {
+    expect(artifactPaneItems(items, "playbook").map((item) => item.name)).toEqual(["00-ticket.md", "potential-wiki-changes-001.md"]);
+    expect(artifactPaneItems(items, "comments").map((item) => item.name)).toEqual([
       "potential-wiki-changes-001.page-x.comments.md",
       "potential-wiki-changes-001.page-x.review-002.md",
     ]);
@@ -26,9 +26,9 @@ describe("artifactPaneItems", () => {
     expect(artifactPaneItems(items, "playbook").map((item) => item.name)).not.toContain("potential-wiki-changes-002.md");
   });
 
-  it("puts every item in exactly one tab", () => {
-    const total = (["playbook", "attachments"] as const).reduce((count, tab) => count + artifactPaneItems(items, tab).length, 0);
-    expect(total).toBe(items.length);
+  it("puts every item in exactly one tab, but for a sent review's bookkeeping file", () => {
+    const total = (["playbook", "attachments", "comments"] as const).reduce((count, tab) => count + artifactPaneItems(items, tab).length, 0);
+    expect(total).toBe(items.length - 1);
   });
 });
 

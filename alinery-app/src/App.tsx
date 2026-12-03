@@ -28,21 +28,13 @@ import { chatVisibilityFromAppearance } from "./chat/visibility";
 import { askConfirm, ConfirmHost, confirmDanger } from "./confirm";
 import { DaemonConflictBanner, HostGuardWarning, JoinRequestsBanner, RepoBusyBanner, restartRemoteDaemon } from "./DaemonConflictBanner";
 import { useSessionFollow } from "./FollowNextSession";
-import { DEFAULT_GRID_VIEW_ID, gridViewShortcut, normalizeGridViews, resolveGridTopLevelRoute, trailingTabDigit } from "./gridViews";
+import { DEFAULT_GRID_VIEW_ID, gridViewShortcut, resolveGridTopLevelRoute, shownGridViews, trailingTabDigit } from "./gridViews";
 import { HotkeyBar } from "./HotkeyBar";
 import { ORB_SPEED } from "./Indicators";
 import * as ipc from "./ipc";
 import { LaunchSourceBar } from "./LaunchSourceBar";
 import { BrandMark } from "./Logo";
-import {
-  isHostOnboarded,
-  markHostOnboarded,
-  migrateLegacyOnboarding,
-  type OnboardingStepId,
-  readSavedOnboardingStep,
-  type StarterTaskPreset,
-  withHostOnboarded,
-} from "./onboarding";
+import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, type OnboardingStepId, readSavedOnboardingStep, withHostOnboarded } from "./onboarding";
 import { RemoteModal, type RemoteModalEntry } from "./RemoteModal";
 import { isRemoteRepo, machineOf, parseRemoteRepo, quitLossCount, quitRows } from "./remoteRepo";
 import { setRevealRepo } from "./revealPath";
@@ -53,6 +45,7 @@ import { ALL_REPOS, Dialog, isDevelopmentProductName, LoadingState, repoName, To
 import { resolveStartupView } from "./startupView";
 import { useRepoBoard, useSessionItems } from "./sync/board";
 import { liveDrawerShellsNow } from "./sync/chat";
+import { useCheckInHits } from "./sync/execution";
 import { liveSessionsNow } from "./sync/hooks";
 import { observationNow } from "./sync/sessionObservation";
 import { createDrawerTerminal, createSession, killSession, markSessionNotificationRead, startSession } from "./sync/sessions";
@@ -142,6 +135,7 @@ const DEV_LAUNCH_ROOT = import.meta.env.VITE_ALINERY_DEV_LAUNCH_ROOT ?? "";
 
 // Deferred: mermaid (via ArtifactMarkdown) is only needed once a task/session is opened,
 // so keep it out of the eagerly-evaluated boot chunk.
+const noNav = () => {};
 const TaskDetail = lazy(() => import("./views/TaskDetail").then((m) => ({ default: m.TaskDetail })));
 const SessionView = lazy(() => import("./views/SessionView").then((m) => ({ default: m.SessionView })));
 const ReviewHandoffPage = lazy(() => import("./views/ReviewHandoffPage").then((m) => ({ default: m.ReviewHandoffPage })));
@@ -195,6 +189,10 @@ export default function App() {
   const [chatThreadCwd, setChatThreadCwd] = useState("");
   const [scope, setScope] = useState<RepoScope>("active");
   const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
+  // A run that pauses itself at a check-in tells the person, whatever page is open.
+  useCheckInHits(appConfig?.active_repo ?? "", (slug, hit) => {
+    ipc.notifySessionAttention(`${slug} — ${hit === "time" ? "time" : "token"} check-in reached, paused for you`).catch(() => {});
+  });
   // Closed until config loads. First run (no repository) opens at Step 01; a configured
   // install that has never completed the guide gets it once, resuming a saved step or
   // starting at Playbooks. Finish, Skip and Esc mark completion; replay never clears it.
@@ -275,8 +273,7 @@ export default function App() {
   // repo list as it is at quit time.
   const appConfigRef = useRef(appConfig);
   appConfigRef.current = appConfig;
-  const gridViews = useMemo(() => normalizeGridViews(appConfig?.global?.grid_views), [appConfig?.global?.grid_views]);
-  const showChat = appConfig?.global?.experiments?.show_chat ?? false;
+  const gridViews = useMemo(() => shownGridViews(appConfig?.global), [appConfig?.global]);
   const chatCanvas = appConfig?.global?.experiments?.chat_canvas ?? false;
   const [showTeam, setShowTeam] = useState(false);
   useEffect(() => {
@@ -318,13 +315,12 @@ export default function App() {
   useEffect(() => {
     if (!appConfig) return;
     setView((current) => {
-      // Turning the Chat tab off while it is open sends you to the first Grid view.
-      if (current.kind === "chat" && !showChat) return { kind: "grid", gridViewId: gridViews[0].id };
-      if (current.kind === "team" && !showTeam) return { kind: "grid", gridViewId: gridViews[0].id };
+      // A tab that goes away while it is open (Team, or the Canvas experiment turned off) sends you to Chat.
+      if (current.kind === "team" && !showTeam) return { kind: "chat" };
       if (current.kind !== "grid") return current;
-      return resolveGridTopLevelRoute(current, gridViews);
+      return gridViews.length ? resolveGridTopLevelRoute(current, gridViews) : { kind: "chat" };
     });
-  }, [appConfig, gridViews, showChat, showTeam]);
+  }, [appConfig, gridViews, showTeam]);
 
   const navRef = useRef<BoardNav | null>(null);
   const registerNav = useCallback((n: BoardNav | null) => {
@@ -560,7 +556,7 @@ export default function App() {
   const viewAfterScopeChange = (current: View): View => {
     if (!isPrimaryTab(current.kind)) return { kind: "list" };
     if (current.kind === "grid" && gridViews.some((gridView) => gridView.id === current.gridViewId) === false) {
-      return { kind: "grid", gridViewId: gridViews[0]?.id ?? DEFAULT_GRID_VIEW_ID };
+      return gridViews[0] ? { kind: "grid", gridViewId: gridViews[0].id } : { kind: "chat" };
     }
     return current;
   };
@@ -652,13 +648,13 @@ export default function App() {
     setNavInstant(Boolean(opts?.instant));
     if (kind === "playbooks" && view.kind !== "playbooks") playbooksReturnView.current = view;
     if (kind === "grid") {
-      const gridViewId = opts?.gridViewId ?? gridViews[0].id;
+      const gridViewId = opts?.gridViewId ?? gridViews[0]?.id;
       if (!gridViews.some((gridView) => gridView.id === gridViewId)) return;
       setView({ kind: "grid", gridViewId });
       return;
     }
-    if ((kind === "chat" && !showChat) || (kind === "team" && !showTeam)) {
-      setView({ kind: "grid", gridViewId: gridViews[0].id });
+    if (kind === "team" && !showTeam) {
+      setView({ kind: "chat" });
       return;
     }
     // Changing views never changes the repo scope; the header shows the active repo while Settings is open.
@@ -1096,6 +1092,55 @@ export default function App() {
     );
   };
 
+  /** The task view: the task page, or (with `pane`) a task opened beside a chat. */
+  const taskDetailFor = (
+    repoPath: string,
+    slug: string,
+    from: View,
+    opts: { initialTask?: Extract<View, { kind: "task" }>["initialTask"]; created?: boolean; onBack: () => void; pane?: { onFullView: () => void } },
+  ) => (
+    <TaskDetail
+      key={`task:${repoPath}:${slug}`}
+      slug={slug}
+      initialTask={opts.initialTask}
+      created={opts.created}
+      repoPath={repoPath}
+      knownRepos={appConfig?.known_repos}
+      sessionSort={taskSessionSort}
+      onSessionSortChange={onTaskSessionSortChange}
+      onNameCommitted={onNameCommitted}
+      onBack={opts.onBack}
+      pane={opts.pane}
+      renderSession={(target, { onClose, onOpenPath, active, onOpenSession, bare }) => (
+        <Suspense fallback={<LoadingState label="Opening session…" />}>
+          {sessionViewFor(repoPath, target, from, {
+            onBack: onClose,
+            embedded: true,
+            bare,
+            active,
+            onOpenPath: target.taskSlug === slug ? onOpenPath : undefined,
+            onOpenSession,
+          })}
+        </Suspense>
+      )}
+      onNewSession={() =>
+        setView({
+          kind: "createSession",
+          from,
+          initialTask: { repo_path: repoPath, slug },
+        })
+      }
+      onOpenRelatedTask={openRelatedTask}
+      onDuplicate={(task) => duplicateTask({ repoPath: appConfig?.active_repo ?? repoPath, sourceSlug: task.slug })}
+      duplicating={busy === "duplicate"}
+      // A task beside a chat leaves the board keys to the chat.
+      registerNav={opts.pane ? noNav : registerNav}
+      appearance={appearance}
+      onAppearanceChange={onAppearanceChange}
+      onDiagramZoomOpenChange={setDiagramZoomOpen}
+    />
+  );
+
   const goBack = () => {
     if (searchOpen) {
       setSearchOpen(false);
@@ -1144,7 +1189,7 @@ export default function App() {
     setOnboardingOpen(true);
   };
 
-  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: StarterTaskPreset) => {
+  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"]) => {
     setSearchOpen(false);
     if (taskMutationGuard.refuseIfBusy()) return;
     // Every task-creation entrypoint lands here. Paint the opening toast, then the
@@ -1219,7 +1264,6 @@ export default function App() {
       if (hasRepo) openCreate();
     },
     gridCount: gridViews.length,
-    showChat,
     goList: () => {
       if (hasRepo) switchTop("list", { instant: true });
     },
@@ -1257,9 +1301,9 @@ export default function App() {
       void killDrawer();
     },
     toggleQuickChat: () => {
-      if (showChat && !onboardingVisible) setQuickChatOpen((open) => !open);
+      if (!onboardingVisible) setQuickChatOpen((open) => !open);
     },
-    focusQuickChat: () => !onboardingVisible && showChat && quickChatOpen && focusQuickChatComposer(),
+    focusQuickChat: () => !onboardingVisible && quickChatOpen && focusQuickChatComposer(),
   });
 
   // Actions call the same callbacks as their direct shortcuts.
@@ -1284,7 +1328,7 @@ export default function App() {
           ),
           action("tasks", pi(List), "Go to Tasks", `⌘${trailingTabDigit(gridViews.length, "tasks")}`, () => switchTop("list", { instant: true })),
           action("sessions", pi(SquareTerminal), "Go to Sessions", `⌘${trailingTabDigit(gridViews.length, "sessions")}`, () => switchTop("sessions", { instant: true })),
-          ...(showChat ? [action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true }))] : []),
+          action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
           action("notifications", pi(Bell), "Go to Notifications", "⌘8", () => switchTop("notifications", { instant: true })),
           action("settings", pi(SettingsIcon), "Open Settings", "⌘9", () => openSettings(undefined, { instant: true })),
           ...SETTINGS_SECTIONS.map((section) =>
@@ -1297,8 +1341,8 @@ export default function App() {
             toast("Syncing…");
           }),
           action("terminal", pi(Terminal), "Toggle terminal drawer", "⌘`", () => void toggleTerminalDrawer()),
-          ...(showChat ? [action("quick-chat", pi(MessageSquare), "Toggle pinned chats", "⌘/", () => setQuickChatOpen((open) => !open))] : []),
-          ...(showChat && quickChatOpen ? [action("quick-chat-focus", pi(MessageSquare), "Focus pinned chat", "⌘>", () => focusQuickChatComposer())] : []),
+          action("quick-chat", pi(MessageSquare), "Toggle pinned chats", "⌘/", () => setQuickChatOpen((open) => !open)),
+          ...(quickChatOpen ? [action("quick-chat-focus", pi(MessageSquare), "Focus pinned chat", "⌘>", () => focusQuickChatComposer())] : []),
           action("kill-terminal", pi(X), "Kill terminal drawer", "⌘⇧`", () => void killDrawer()),
         ]
       : []),
@@ -1462,7 +1506,7 @@ export default function App() {
                 )}
                 {/* Kept mounted once visited, like Playbooks: the open thread, per-thread drafts and the
                 reading position survive a trip to Tasks or Settings. Hidden, it stops polling. */}
-                {showChat && (chatVisited || view.kind === "chat") && (
+                {(chatVisited || view.kind === "chat") && (
                   <div className="view" hidden={view.kind !== "chat" || daemon.repo_busy}>
                     <ChatView
                       active={view.kind === "chat" && !daemon.repo_busy}
@@ -1475,6 +1519,19 @@ export default function App() {
                       appearance={appearance}
                       onAppearanceChange={onAppearanceChange}
                       onFocusedCwdChange={setChatThreadCwd}
+                      taskActions={{
+                        // From the task list, not the chat: the top tab follows where a page came from.
+                        openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }),
+                        openEditor: (offer) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }),
+                      }}
+                      renderTask={(task, { onClose }) => (
+                        <Suspense fallback={<LoadingState label="Loading…" />}>
+                          {taskDetailFor(task.repoPath, task.slug, view, {
+                            onBack: onClose,
+                            pane: { onFullView: () => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }) },
+                          })}
+                        </Suspense>
+                      )}
                     />
                   </div>
                 )}
@@ -1495,15 +1552,13 @@ export default function App() {
             </div>
           </div>
           {isDev && <LaunchSourceBar sourceRoot={DEV_LAUNCH_ROOT} />}
-          {showChat ? (
-            <QuickChat
-              open={quickChatOpen}
-              visibility={chatViewVisibility}
-              knownRepos={appConfig?.known_repos}
-              onOpenInChat={() => switchTop("chat")}
-              onHide={() => setQuickChatOpen(false)}
-            />
-          ) : null}
+          <QuickChat
+            open={quickChatOpen}
+            visibility={chatViewVisibility}
+            knownRepos={appConfig?.known_repos}
+            onOpenInChat={() => switchTop("chat")}
+            onHide={() => setQuickChatOpen(false)}
+          />
         </div>
         <GlobalSearch open={searchOpen && hasRepo} items={searchItems} loading={searchLoading} error={searchError} onClose={() => setSearchOpen(false)} />
         <Toast busy={busy} />
@@ -1556,7 +1611,6 @@ export default function App() {
       scope={scope}
       appConfig={appConfig}
       gridViews={gridViews}
-      showChat={showChat}
       showTeam={showTeam}
       onTeams={(teams) => setShowTeam(belongsToTeam(teams))}
       instant={navInstant}
@@ -1567,7 +1621,7 @@ export default function App() {
       onAddRemote={() => openSetup("ssh")}
       remoteStates={remoteStates}
       onRemoveRepo={removeRepo}
-      onBrand={() => switchTop("grid", { gridViewId: gridViews[0].id })}
+      onBrand={() => (gridViews[0] ? switchTop("grid", { gridViewId: gridViews[0].id }) : switchTop("chat"))}
       onSearch={() => setSearchOpen(true)}
       onCreate={() => openCreate()}
       update={update.status}
@@ -1638,7 +1692,7 @@ export default function App() {
                       setScope("active");
                     }
                     refreshBoards();
-                    const taskView: View = { kind: "task", slug: task.slug, repoPath, from: view.from, initialTask: task };
+                    const taskView: View = { kind: "task", slug: task.slug, repoPath, from: view.from, initialTask: task, created: true };
                     const selected = sessions.find((session) => session.id === selectedSessionId);
                     if (selected) await openTaskSession({ repoPath, taskSlug: task.slug, session: selected, intent: "attach", from: taskView });
                     else setView(taskView);
@@ -1725,43 +1779,7 @@ export default function App() {
                   </div>
                 }
               >
-                <TaskDetail
-                  key={`task:${view.repoPath || appConfig.active_repo}:${view.slug}`}
-                  slug={view.slug}
-                  initialTask={view.initialTask}
-                  repoPath={view.repoPath || appConfig.active_repo}
-                  knownRepos={appConfig.known_repos}
-                  sessionSort={taskSessionSort}
-                  onSessionSortChange={onTaskSessionSortChange}
-                  onNameCommitted={onNameCommitted}
-                  onBack={goBack}
-                  renderSession={(target, { onClose, onOpenPath, active, onOpenSession, bare }) => (
-                    <Suspense fallback={<LoadingState label="Opening session…" />}>
-                      {sessionViewFor(view.repoPath || appConfig.active_repo, target, view, {
-                        onBack: onClose,
-                        embedded: true,
-                        bare,
-                        active,
-                        onOpenPath: target.taskSlug === view.slug ? onOpenPath : undefined,
-                        onOpenSession,
-                      })}
-                    </Suspense>
-                  )}
-                  onNewSession={() =>
-                    setView({
-                      kind: "createSession",
-                      from: view,
-                      initialTask: { repo_path: view.repoPath || appConfig.active_repo, slug: view.slug },
-                    })
-                  }
-                  onOpenRelatedTask={openRelatedTask}
-                  onDuplicate={(task) => duplicateTask({ repoPath: appConfig.active_repo, sourceSlug: task.slug })}
-                  duplicating={busy === "duplicate"}
-                  registerNav={registerNav}
-                  appearance={appearance}
-                  onAppearanceChange={onAppearanceChange}
-                  onDiagramZoomOpenChange={setDiagramZoomOpen}
-                />
+                {taskDetailFor(view.repoPath || appConfig.active_repo, view.slug, view, { initialTask: view.initialTask, created: view.created, onBack: goBack })}
               </Suspense>
             </div>
           )}

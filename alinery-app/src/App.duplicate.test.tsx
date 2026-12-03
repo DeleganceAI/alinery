@@ -11,7 +11,9 @@ const appConfig: AppConfig = {
   active_repo: "/repo-a",
   known_repos: ["/repo-a", "/repo-b"],
   local_onboarded: true,
+  // These cases drive the Canvas tab, which is an experiment.
   appearance: DEFAULT_APPEARANCE,
+  global: { experiments: { show_canvas: true } } as AppConfig["global"],
 };
 
 const sourceTask: Task = {

@@ -4,6 +4,7 @@
 // it (git can be slow, and an uncertain outcome is never retried), and the result is committed under it again.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { parsePlaybookMd } from "playbook-engine/src/playbook-md.ts";
 import type { Playbook } from "playbook-engine/src/playbook.ts";
 import { writeDurable } from "../platform/fs.ts";
@@ -466,8 +467,13 @@ export async function restoreTask(repo: string, slug: string, guard?: Guard): Pr
   }, guard);
 }
 
-export async function setAutoApproveAll(repo: string, slug: string, enabled: boolean, guard?: Guard): Promise<TaskRecord> {
-  return withTaskMutation(repo, "set auto approve all", async () => {
+/**
+ * A run setting task.md shows and execution.json holds for the engine, which re-reads it while the run goes on: both files
+ * under one lock. `next` returns the new value (`undefined` removes the key) and may refuse. `stored` is what the engine
+ * reads after a failed write, so the task display matches it.
+ */
+async function setRunSetting(repo: string, slug: string, op: string, key: string, next: (state: Json) => unknown, stored: () => unknown, guard?: Guard): Promise<TaskRecord> {
+  return withTaskMutation(repo, op, async () => {
     await guard?.();
     const task = readTaskChecked(repo, slug);
     if (task.archived === true) throw new DomainError("failed_precondition", "task is archived — read-only");
@@ -479,21 +485,157 @@ export async function setAutoApproveAll(repo: string, slug: string, enabled: boo
     } catch (e) {
       throw new DomainError("failed_precondition", `task execution state unavailable (pre-v2 tasks cannot launch): ${(e as Error).message}`);
     }
+    const value = next(state);
+    const put = (into: Json, v: unknown) => {
+      if (v === undefined) delete into[key];
+      else into[key] = v;
+    };
     try {
-      task.auto_approve_all = enabled;
+      put(task, value);
       await writeTaskUnlocked(repo, task);
-      if (state.auto_approve_all !== enabled) {
-        state.auto_approve_all = enabled;
+      if (!isDeepStrictEqual(state[key], value)) {
+        put(state, value);
         await writeExecutionState(repo, slug, state);
       }
     } catch (error) {
-      // A durable write can fail before or after rename. Match the task display to what completion now reads.
-      task.auto_approve_all = taskAutoApproveAll(repo, slug);
+      // A durable write can fail before or after rename. Match the task display to what the engine now reads.
+      put(task, stored());
       await writeTaskUnlocked(repo, task);
       throw error;
     }
     return task;
   });
+}
+
+/** The key as execution.json holds it now; `undefined` when the file or the key is missing. */
+function storedExecutionKey(repo: string, slug: string, key: string): unknown {
+  try {
+    return (JSON.parse(readFileSync(executionPath(repo, slug), "utf8")) as Json)[key];
+  } catch {
+    return undefined;
+  }
+}
+
+export async function setAutoApproveAll(repo: string, slug: string, enabled: boolean, guard?: Guard): Promise<TaskRecord> {
+  return setRunSetting(repo, slug, "set auto approve all", "auto_approve_all", () => enabled, () => taskAutoApproveAll(repo, slug), guard);
+}
+
+/** The cap the engine reads before each launch; a running session keeps running when it drops. Stored `0` is refused
+ * because the ownership checks (`ownership.ts`, Rust `execution.rs`) read it as an invalid execution state. */
+export async function setMaxLiveSessions(repo: string, slug: string, maxLiveSessions: number, guard?: Guard): Promise<TaskRecord> {
+  if (!Number.isInteger(maxLiveSessions) || maxLiveSessions < 1) throw new DomainError("invalid_argument", "maximum live sessions must be positive");
+  return setRunSetting(repo, slug, "set max live sessions", "max_live_sessions", () => maxLiveSessions, () => storedExecutionKey(repo, slug, "max_live_sessions"), guard);
+}
+
+/** Pauses or resumes launching: `paused` in execution.json, which the engine's cap reads before each launch (graph.ts
+ * `launchCap`). Running sessions are not touched. It lives in execution.json alone; task.md does not show it. */
+export async function setRunPaused(repo: string, slug: string, paused: boolean): Promise<void> {
+  await editRunFlags(repo, slug, "set run paused", (state) => {
+    if ((state.paused === true) === paused) return false;
+    if (paused) state.paused = true;
+    else {
+      delete state.paused;
+      delete state.check_in_hit;
+    }
+    return true;
+  });
+}
+
+/** Changes the run's own flags in execution.json under the lock, with the refusals of the other run settings; `change`
+ * returns false to write nothing. These keys live in execution.json alone; task.md does not show them. */
+async function editRunFlags(repo: string, slug: string, op: string, change: (state: Json) => boolean): Promise<void> {
+  await withTaskMutation(repo, op, async () => {
+    const task = readTaskChecked(repo, slug);
+    if (task.archived === true) throw new DomainError("failed_precondition", "task is archived — read-only");
+    if (task.draft === true) throw new DomainError("failed_precondition", "draft tasks have no run to pause");
+    let state: Json;
+    try {
+      state = JSON.parse(readFileSync(executionPath(repo, slug), "utf8")) as Json;
+    } catch (e) {
+      throw new DomainError("failed_precondition", `task execution state unavailable: ${(e as Error).message}`);
+    }
+    if (change(state)) await writeExecutionState(repo, slug, state);
+  });
+}
+
+/** Where the run pauses itself to check in: a token total, a time, or both; zero clears one. `tripCheckIn` acts on it. */
+export async function setRunCheckIn(repo: string, slug: string, tokens: number, atMs: number): Promise<void> {
+  if (![tokens, atMs].every((value) => Number.isSafeInteger(value) && value >= 0)) throw new DomainError("invalid_argument", "a check-in is a whole number of tokens and a time in milliseconds");
+  await editRunFlags(repo, slug, "set run check-in", (state) => {
+    const next = { ...(tokens ? { tokens } : {}), ...(atMs ? { at_ms: atMs } : {}) };
+    if (isDeepStrictEqual(state.check_in ?? {}, next)) return false;
+    if (tokens || atMs) state.check_in = next;
+    else delete state.check_in;
+    return true;
+  });
+}
+
+type CheckIn = { tokens?: unknown; at_ms?: unknown };
+/** What each execution.json last held, by path and mtime, so a tick parses a file only after it changed. */
+const checkIns = new Map<string, { mtimeMs: number; checkIn?: CheckIn }>();
+
+/** The daemon's tick calls this for each task: a check-in that is reached pauses the run, says which one in
+ * `check_in_hit` and is dropped, so resuming does not meet it again. One reached while the run is already paused is
+ * dropped unmarked: the person is already here. `usedTokens` is only called when a token check-in is set. */
+export async function tripCheckIn(repo: string, slug: string, now: number, usedTokens: () => number): Promise<boolean> {
+  const reached = (checkIn: CheckIn | undefined): "time" | "tokens" | undefined => {
+    if (!checkIn || typeof checkIn !== "object") return undefined;
+    if (typeof checkIn.at_ms === "number" && checkIn.at_ms <= now) return "time";
+    if (typeof checkIn.tokens === "number" && usedTokens() >= checkIn.tokens) return "tokens";
+    return undefined;
+  };
+  const path = executionPath(repo, slug);
+  let seen = checkIns.get(path);
+  let paused = false;
+  try {
+    // Unlocked first: nearly every tick finds nothing, and the lock is the repository's.
+    const mtimeMs = statSync(path).mtimeMs;
+    if (seen?.mtimeMs !== mtimeMs) {
+      seen = { mtimeMs, checkIn: (JSON.parse(readFileSync(path, "utf8")) as Json).check_in };
+      checkIns.set(path, seen);
+    }
+    if (!reached(seen.checkIn)) return false;
+    await editRunFlags(repo, slug, "check in", (state) => {
+      const hit = reached(state.check_in);
+      if (!hit) return false;
+      delete state.check_in[hit === "time" ? "at_ms" : "tokens"];
+      if (!Object.keys(state.check_in).length) delete state.check_in;
+      if (state.paused === true) return true;
+      state.paused = true;
+      state.check_in_hit = hit;
+      paused = true;
+      return true;
+    });
+  } catch (e) {
+    // A run that refuses the change (archived, a draft) is not asked again until its file changes; a busy lock or a
+    // file mid-write is asked on the next tick.
+    if (e instanceof DomainError && e.code === "failed_precondition" && seen) seen.checkIn = undefined;
+    else if (!(e instanceof DomainError)) console.error(`check-in ${slug}: ${(e as Error).message}`);
+  }
+  return paused;
+}
+
+/** A step's model override, read at each launch (graph.ts `readTaskModels` reads task.md); execution.json keeps the copy create
+ * wrote, which a sub-task inherits. An empty model clears the override. A session already running keeps its model. */
+export async function setStepModel(repo: string, slug: string, step: string, model: string, guard?: Guard): Promise<TaskRecord> {
+  return setRunSetting(
+    repo,
+    slug,
+    "set step model",
+    "step_models",
+    (state) => {
+      const definition = readFileSync(join(taskDir(repo, slug), "playbook.md"), "utf8");
+      if (definitionIdentity(definition) !== state.definition_identity) throw new DomainError("failed_precondition", "retained task definition integrity mismatch");
+      const { playbook } = parsePlaybookMd(definition);
+      if (!playbook?.steps.some((s) => s.key === step)) throw new DomainError("not_found", `no step '${step}' in this task's playbook`);
+      const models: Record<string, string> = { ...((state.step_models as Record<string, string> | undefined) ?? {}) };
+      if (model.trim()) models[step] = model.trim();
+      else delete models[step];
+      return Object.keys(models).length ? models : undefined;
+    },
+    () => storedExecutionKey(repo, slug, "step_models"),
+    guard,
+  );
 }
 
 /** `set_related_tasks_in`: tags other tasks on this machine; the links and the markdown follow. */

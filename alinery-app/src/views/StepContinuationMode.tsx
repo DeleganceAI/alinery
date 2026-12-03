@@ -4,39 +4,49 @@ import { setStepContinuation } from "../sync/execution";
 import { toast } from "../toast";
 import type { ExecutionRecord, TaskExecutionReply } from "../types";
 
-type Props = { repo: string; slug: string; execution: ExecutionRecord; view: TaskExecutionReply; children?: ReactNode };
+/** Why the step toggles are off while Auto Approval All is on. */
+export const AUTO_APPROVE_ALL_WAIT_TITLE = "Turn off Auto Approval All in task details to wait for review.";
 
-export function StepContinuationMode({ repo, slug, execution, view, children }: Props) {
+type ToggleProps = {
+  repo: string;
+  slug: string;
+  stepKey: string;
+  /** The step's saved mode as the caller reads it. */
+  automatic: boolean;
+  /** Auto Approval All is on: every step continues and the toggles are off. */
+  all: boolean;
+  revision: bigint;
+  ariaLabel: string;
+  /** Why the toggle cannot change now; disables it and is its title. */
+  unavailable?: string;
+  children?: ReactNode;
+};
+
+/** One step's wait / continue choice. It applies each time the step runs in this task. */
+export function StepContinuationToggle({ repo, slug, stepKey, automatic, all, revision, ariaLabel, unavailable, children }: ToggleProps) {
   const [saving, setSaving] = useState(false);
-  const all = view.state.auto_approve_all === true;
-  const step = execution.candidate.step_key;
-  const permission = execution.permission.kind;
-  // A one-time grant applies to this execution; the toolbar still shows the step's saved mode.
-  const automatic = all || permission === "automatic" || (permission === "human_granted" && view.state.enabled_steps.includes(step));
+  const pressedAutomatic = all || automatic;
   const changeMode = async (enable: boolean) => {
-    if (all || saving || enable === automatic) return;
+    if (all || unavailable || saving || enable === pressedAutomatic) return;
     setSaving(true);
     try {
-      await setStepContinuation(repo, slug, step, enable, view.revision ?? 0n);
+      await setStepContinuation(repo, slug, stepKey, enable, revision);
     } catch (error) {
       toast.error(String(error));
     } finally {
       setSaving(false);
     }
   };
+  const disabled = all || saving || !!unavailable;
   return (
-    <fieldset className="btn-group step-continuation-mode" aria-label="Session continuation controls">
+    <fieldset className="btn-group step-continuation-mode" aria-label={ariaLabel}>
       <button
         type="button"
         className="btn ghost small"
         aria-label="Wait for me"
-        aria-pressed={!automatic}
-        title={
-          all
-            ? "Turn off Auto Approval All in task details to wait for review."
-            : "Pause for review when this step’s outputs are ready. Applies each time this step runs in this task."
-        }
-        disabled={all || saving}
+        aria-pressed={!pressedAutomatic}
+        title={unavailable ?? (all ? AUTO_APPROVE_ALL_WAIT_TITLE : "Pause for review when this step’s outputs are ready. Applies each time this step runs in this task.")}
+        disabled={disabled}
         onClick={() => void changeMode(false)}
       >
         <Hand size={16} aria-hidden="true" />
@@ -45,14 +55,39 @@ export function StepContinuationMode({ repo, slug, execution, view, children }: 
         type="button"
         className="btn ghost small"
         aria-label="Continue automatically"
-        aria-pressed={automatic}
-        title={all ? "Auto Approval All is enabled for this task." : "Continue automatically after this step’s outputs pass validation. Final steps stay open for review."}
-        disabled={all || saving}
+        aria-pressed={pressedAutomatic}
+        title={
+          unavailable ??
+          (all ? "Auto Approval All is enabled for this task." : "Continue automatically after this step’s outputs pass validation. Final steps stay open for review.")
+        }
+        disabled={disabled}
         onClick={() => void changeMode(true)}
       >
         <FastForward size={16} aria-hidden="true" />
       </button>
       {children}
     </fieldset>
+  );
+}
+
+type Props = { repo: string; slug: string; execution: ExecutionRecord; view: TaskExecutionReply; children?: ReactNode };
+
+export function StepContinuationMode({ repo, slug, execution, view, children }: Props) {
+  const step = execution.candidate.step_key;
+  const permission = execution.permission.kind;
+  // A one-time grant applies to this execution; the toolbar still shows the step's saved mode.
+  const automatic = permission === "automatic" || (permission === "human_granted" && view.state.enabled_steps.includes(step));
+  return (
+    <StepContinuationToggle
+      repo={repo}
+      slug={slug}
+      stepKey={step}
+      automatic={automatic}
+      all={view.state.auto_approve_all === true}
+      revision={view.revision ?? 0n}
+      ariaLabel="Session continuation controls"
+    >
+      {children}
+    </StepContinuationToggle>
   );
 }

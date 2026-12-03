@@ -8,6 +8,8 @@ import { createGrpcTransport } from "@connectrpc/connect-node";
 import { BlobService } from "alinery-proto/alinery/v1/blobs_pb";
 import { DraftService, TaskService } from "alinery-proto/alinery/v1/tasks_pb";
 import { BlobStore } from "../domain/blobs.ts";
+import { tripCheckIn } from "../domain/tasks.ts";
+import { launchCap } from "../graph.ts";
 import { JobRunner } from "../jobs/runner.ts";
 import * as storage from "../platform/fs.ts";
 import type { TelemetryEvent } from "../platform/telemetry.ts";
@@ -237,6 +239,100 @@ test.each([[true, false], [false, false], [true, true], [false, true]])("SetAuto
   expect(readFileSync(join(dir, "task.md"), "utf8")).toContain(`auto_approve_all = ${saved}`);
   expect((await set(enabled)).task?.autoApproveAll).toBe(enabled);
   expect(readState()).toMatchObject({ auto_approve_all: enabled, revision: initialRevision + 1 });
+});
+
+test("SetMaxLiveSessions writes the cap to task.md and execution.json, and refuses 0, a stale revision and an archived task", async () => {
+  const c = await start();
+  const slug = (await c.tasks.createTask(createRequest("Cap"))).created!.task!.slug;
+  const dir = join(c.alinery, "tasks", slug);
+  const state = () => JSON.parse(readFileSync(join(dir, "execution.json"), "utf8"));
+  const res = await c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 2 });
+  expect(res.task?.maxLiveSessions).toBe(2);
+  expect(state().max_live_sessions).toBe(2);
+  expect(readFileSync(join(dir, "task.md"), "utf8")).toContain("max_live_sessions = 2");
+
+  expect(await code(c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 0 }))).toBe(Code.InvalidArgument);
+  const revision = c.store.get(taskKey(slug))!.revision;
+  expect(await code(c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 3, expectedRevision: revision + 1n }))).toBe(Code.Aborted);
+  expect((await c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 3, expectedRevision: revision })).task?.maxLiveSessions).toBe(3);
+
+  await c.tasks.archiveTask({ meta: meta(), slug });
+  expect(await code(c.tasks.setMaxLiveSessions({ meta: meta(), slug, maxLiveSessions: 4 }))).toBe(Code.FailedPrecondition);
+  expect(state().max_live_sessions).toBe(3);
+});
+
+test("SetStepModel sets and clears a step's model in both files, and refuses an unknown step, a stale revision and an archived task", async () => {
+  const c = await start();
+  const slug = (await c.tasks.createTask(createRequest("Models"))).created!.task!.slug;
+  const dir = join(c.alinery, "tasks", slug);
+  const state = () => JSON.parse(readFileSync(join(dir, "execution.json"), "utf8"));
+  const res = await c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: " provider/model-a " });
+  expect(res.task?.stepModels).toEqual({ implementation: "provider/model-a" });
+  expect(state().step_models).toEqual({ implementation: "provider/model-a" });
+  expect(readFileSync(join(dir, "task.md"), "utf8")).toContain('implementation = "provider/model-a"');
+
+  expect(await code(c.tasks.setStepModel({ meta: meta(), slug, stepKey: "nope", model: "x" }))).toBe(Code.NotFound);
+  const revision = c.store.get(taskKey(slug))!.revision;
+  expect(await code(c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: "y", expectedRevision: revision + 1n }))).toBe(Code.Aborted);
+
+  const cleared = await c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: "", expectedRevision: revision });
+  expect(cleared.task?.stepModels).toEqual({});
+  expect(state().step_models).toBeUndefined();
+  expect(readFileSync(join(dir, "task.md"), "utf8")).not.toContain("step_models");
+
+  await c.tasks.archiveTask({ meta: meta(), slug });
+  expect(await code(c.tasks.setStepModel({ meta: meta(), slug, stepKey: "implementation", model: "z" }))).toBe(Code.FailedPrecondition);
+});
+
+test("SetRunPaused stores the flag the launch cap reads, clears it on resume, and refuses an archived task", async () => {
+  const c = await start();
+  const slug = (await c.tasks.createTask(createRequest("Pause"))).created!.task!.slug;
+  const state = () => JSON.parse(readFileSync(join(c.alinery, "tasks", slug, "execution.json"), "utf8"));
+  await c.tasks.setRunPaused({ meta: meta(), slug, paused: true });
+  expect(state().paused).toBe(true);
+  expect(launchCap(state())).toBe(0);
+  await c.tasks.setRunPaused({ meta: meta(), slug, paused: false });
+  expect(state().paused).toBeUndefined();
+  expect(launchCap(state())).toBe(state().max_live_sessions);
+  await c.tasks.archiveTask({ meta: meta(), slug });
+  expect(await code(c.tasks.setRunPaused({ meta: meta(), slug, paused: true }))).toBe(Code.FailedPrecondition);
+});
+
+test("a check-in that is reached pauses the run once, says which, and one reached while paused is dropped unmarked", async () => {
+  const c = await start();
+  const slug = (await c.tasks.createTask(createRequest("Check in"))).created!.task!.slug;
+  const state = () => JSON.parse(readFileSync(join(c.alinery, "tasks", slug, "execution.json"), "utf8"));
+  await c.tasks.setRunCheckIn({ meta: meta(), slug, tokens: 1000n, atMs: 5000n });
+  expect(state().check_in).toEqual({ tokens: 1000, at_ms: 5000 });
+  expect(await tripCheckIn(c.repo, slug, 4000, () => 999)).toBe(false);
+  expect(state().paused).toBeUndefined();
+  // True once, when it pauses the run: that is when the tick ends the working turns.
+  expect(await tripCheckIn(c.repo, slug, 4000, () => 1000)).toBe(true);
+  expect(state()).toMatchObject({ paused: true, check_in_hit: "tokens", check_in: { at_ms: 5000 } });
+  expect(launchCap(state())).toBe(0);
+  expect(await tripCheckIn(c.repo, slug, 6000, () => 0)).toBe(false);
+  expect(state().check_in).toBeUndefined();
+  expect(state().check_in_hit).toBe("tokens");
+  await c.tasks.setRunPaused({ meta: meta(), slug, paused: false });
+  expect(state().check_in_hit).toBeUndefined();
+  await c.tasks.setRunCheckIn({ meta: meta(), slug, tokens: 0n, atMs: 7000n });
+  await tripCheckIn(c.repo, slug, 7000, () => 0);
+  expect(state()).toMatchObject({ paused: true, check_in_hit: "time" });
+  await c.tasks.setRunCheckIn({ meta: meta(), slug, tokens: 0n, atMs: 0n });
+  expect(state().check_in).toBeUndefined();
+  // An archived run refuses the pause, and is not asked again while its file stands as it is.
+  await c.tasks.setRunPaused({ meta: meta(), slug, paused: false });
+  await c.tasks.setRunCheckIn({ meta: meta(), slug, tokens: 5n, atMs: 0n });
+  await c.tasks.archiveTask({ meta: meta(), slug });
+  let asked = 0;
+  const used = () => {
+    asked += 1;
+    return 9;
+  };
+  await tripCheckIn(c.repo, slug, 0, used);
+  await tripCheckIn(c.repo, slug, 0, used);
+  expect(state().paused).toBeUndefined();
+  expect(asked).toBe(1);
 });
 
 test("DuplicateTask keeps the ticket, attachments and playbook, and counts its generation", async () => {

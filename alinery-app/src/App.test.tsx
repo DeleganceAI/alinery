@@ -145,8 +145,10 @@ const appConfig: AppConfig = {
   active_repo: task.repo_path,
   known_repos: [task.repo_path],
   local_onboarded: true,
-  appearance: DEFAULT_APPEARANCE,
+  // These cases start on the Task List and drive the Canvas tab; Chat as the default is covered under "startup view".
+  appearance: { ...DEFAULT_APPEARANCE, startup_view: "list" },
   global: {
+    experiments: { show_canvas: true },
     notifications: notificationPrefs,
 
     github: { token: "" },
@@ -953,9 +955,20 @@ async function renderApp() {
 }
 
 describe("startup view", () => {
-  it.each([undefined, "list"] as const)("opens the task list with startup preference %s despite a previously visited canvas", async (startupView) => {
+  it("opens Chat with no startup preference despite a previously visited canvas", async () => {
     window.localStorage.setItem("alinery:navigation:active-grid-view", "default-kanban-plus");
-    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: startupView } });
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: undefined } });
+
+    await renderApp();
+
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+    expect(screen.queryByRole("button", { name: "open list task" })).toBeNull();
+    expect(screen.queryByTestId("grid:view:default-kanban-plus")).toBeNull();
+  });
+
+  it("opens the task list with startup preference list despite a previously visited canvas", async () => {
+    window.localStorage.setItem("alinery:navigation:active-grid-view", "default-kanban-plus");
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: "list" } });
 
     await renderApp();
 
@@ -1378,7 +1391,7 @@ describe("session navigation acknowledgment", () => {
   it.each([undefined, false, true])("shows no Kanban tab or palette entry with legacy flag %s", async (show_original_kanban) => {
     ipcMocks.readAppConfig.mockResolvedValue({
       ...appConfig,
-      global: { ...appConfig.global, experiments: { show_original_kanban } },
+      global: { ...appConfig.global, experiments: { show_original_kanban, show_canvas: true } },
     });
     await renderApp();
     expect(screen.queryByRole("button", { name: /Kanban/ })).toBeNull();
@@ -1387,29 +1400,25 @@ describe("session navigation acknowledgment", () => {
     expect(screen.queryByText("Go to Kanban")).toBeNull();
   });
 
-  it("shows the Chat tab and palette entry only when the experimental flag is on", async () => {
+  it("always shows the Chat tab and palette entry, and Canvas only while its experiment is on", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, global: { ...appConfig.global, experiments: {} } });
     await renderApp();
-    expect(screen.queryByRole("button", { name: /^Chat\d/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Canvas/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    await screen.findByText("Go to Canvas");
-    expect(screen.queryByText("Go to Chat")).toBeNull();
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘3");
+    expect(screen.queryByText("Go to Canvas")).toBeNull();
     cleanup();
 
-    ipcMocks.readAppConfig.mockResolvedValue({
-      ...appConfig,
-      global: { ...appConfig.global, experiments: { show_original_kanban: true, show_chat: true } },
-    });
+    ipcMocks.readAppConfig.mockResolvedValue(appConfig);
     await renderApp();
+    expect(screen.getByRole("button", { name: /Canvas/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘4");
   });
 
   it("keeps the Chat view mounted, and paused, while another tab is open", async () => {
-    ipcMocks.readAppConfig.mockResolvedValue({
-      ...appConfig,
-      global: { ...appConfig.global, experiments: { show_original_kanban: true, show_chat: true } },
-    });
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: /^Chat\d/ }));
     fireEvent.change(await screen.findByLabelText("Chat draft"), { target: { value: "half a thought" } });

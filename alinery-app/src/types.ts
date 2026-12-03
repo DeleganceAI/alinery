@@ -253,8 +253,10 @@ export type PowerPrefs = { keep_awake: boolean };
 export type ExperimentalFeatures = {
   /** Legacy setting retained for compatibility; no longer affects navigation. */
   show_original_kanban?: boolean;
-  /** Chat tab, shown after Sessions. Absent = hidden; true shows the tab. */
+  /** Retired: the Chat tab is always shown. Still in older app configs. */
   show_chat?: boolean;
+  /** Grid (Canvas) views in the top bar. Absent = hidden. */
+  show_canvas?: boolean;
   /** Lets the user turn on a chat thread's canvas. Absent = off; turning it off hides every canvas. */
   chat_canvas?: boolean;
   /** Retained Vinculum opt-in. Absent = off. This branch starts Vinculum either way; a saved `pi_durable` key still loads. */
@@ -972,6 +974,12 @@ export type TaskExecutionState = {
   definition_identity: string;
   reference: PlaybookRef;
   max_live_sessions: number;
+  /** The engine starts no new session while this is set. */
+  paused?: boolean;
+  /** Where the run pauses itself: a token total, a time (unix ms), or both. Each is dropped when reached. */
+  check_in?: { tokens?: number; at_ms?: number };
+  /** Which check-in paused the run; cleared on resume. */
+  check_in_hit?: "tokens" | "time";
   enabled_steps: string[];
   auto_approve_all?: boolean;
   /** The records are the old runner's. They show as finished history, with no approve or resume. */
@@ -1173,7 +1181,7 @@ export type View =
   | { kind: "settings"; section?: SettingsSectionKey }
   | { kind: "create"; from: View; draft?: BoardTask; initialPlaybook?: PlaybookRef; initialPreset?: { name: string; description: string; evidence?: string } }
   | { kind: "createSession"; from: View; initialTask?: { repo_path: string; slug: string } }
-  | { kind: "task"; slug: string; from: View; repoPath?: string; initialTask?: Task }
+  | { kind: "task"; slug: string; from: View; repoPath?: string; initialTask?: Task /** Just created: the page opens on its Run tab. */; created?: boolean }
   | {
       kind: "session";
       id: string;

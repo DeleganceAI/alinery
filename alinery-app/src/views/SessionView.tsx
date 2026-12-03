@@ -1,13 +1,14 @@
-import { ArrowLeft, ChevronRight, MessageSquare, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowUp, ChevronRight, MessageSquare, Pencil } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { ArtifactCommentCount, ArtifactCommentsPanel, CommentsPanelToggle, focusCommentOpener, useCommentsPanel } from "../ArtifactCommentsPanel";
 import type { ArtifactCommentAnchor } from "../ArtifactMarkdown";
-import { ArtifactMarkdown, formatArtifactCommentTarget } from "../ArtifactMarkdown";
+import { ArtifactMarkdown } from "../ArtifactMarkdown";
 import { ArtifactTree, artifactTabPath, isDirectOwnedArtifactNode, treeArtifactImages } from "../ArtifactTree";
 import { AttachmentPreview } from "../AttachmentPreview";
 import type { ArtifactPaneTab } from "../artifactClassification";
-import { artifactPaneItems, artifactPaneTreeNodes } from "../artifactClassification";
+import { artifactPaneItems, artifactPaneTreeNodes, commentCountByArtifact } from "../artifactClassification";
 import { ChatComposer } from "../ChatComposer";
 import { CodeView } from "../CodeView";
 import {
@@ -82,6 +83,7 @@ import {
   addComment,
   attachmentFilePath,
   clearReviewPending,
+  deleteComment,
   finalizeMessageActions,
   openFilePath,
   prepareCommentsPrompt,
@@ -258,11 +260,7 @@ export function SessionView({
   const setArtifactMode = fileTabs.setMode;
   const [artifactErr, setArtifactErr] = useState("");
   const [artifactTab, setArtifactTab] = useState<ArtifactPaneTab | "info">("playbook");
-  const artifactCommentCountByArtifact = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const comment of liveArtifacts.comments) counts[comment.artifact] = (counts[comment.artifact] ?? 0) + 1;
-    return counts;
-  }, [liveArtifacts.comments]);
+  const artifactCommentCountByArtifact = useMemo(() => commentCountByArtifact(liveArtifacts.comments), [liveArtifacts.comments]);
   const [commentAnchor, setCommentAnchor] = useState<ArtifactCommentAnchor | null>(null);
   const [commentDraft, setCommentDraft] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
@@ -281,6 +279,15 @@ export function SessionView({
   const chatAutoCompactionRef = useRef(chatAutoCompaction);
   chatAutoCompactionRef.current = chatAutoCompaction;
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
+  const commentsPanel = useCommentsPanel();
+  // Writing a comment shows the panel whatever its saved state; putting it away then parks the composer, and the
+  // autosaved draft waits in its thread.
+  const commentsPanelShown = commentsPanel.open || Boolean(commentAnchor);
+  const toggleCommentsPanel = () => {
+    setCommentAnchor(null);
+    setCommentDraft("");
+    commentsPanel.setOpen(!commentsPanelShown);
+  };
   const commentOpenerRef = useRef<HTMLElement | null>(null);
   const {
     drafts: artifactCommentDrafts,
@@ -695,12 +702,10 @@ export function SessionView({
     // 03-review-findings.md would otherwise win this modified_at_ms-descending sort.
     .filter((item) => !item.attachment && (item.playbook_step === "review-findings" || /^03-review-findings(?:-\d+)?\.md$/.test(item.name)))
     .sort((a, b) => (b.modified_at_ms ?? 0) - (a.modified_at_ms ?? 0))[0];
-  const playbookArtifactItems = artifactPaneItems(artifactItems, "playbook");
-  const attachmentItems = artifactPaneItems(artifactItems, "attachments");
   // Info lists the playbook execution, so it is only a tab while the session has one.
   const infoAvailable = Boolean(execution && executionView);
   const showInfo = artifactTab === "info" && infoAvailable;
-  const listTab: ArtifactPaneTab = artifactTab === "attachments" ? "attachments" : "playbook";
+  const listTab: ArtifactPaneTab = artifactTab === "info" ? "playbook" : artifactTab;
   const displayedArtifactItems = artifactPaneItems(artifactItems, listTab);
   const contextualArtifactTree = artifactPaneTreeNodes(
     artifactTree.filter((node) => node.source !== "owned"),
@@ -716,21 +721,36 @@ export function SessionView({
     latestReviewFindings?.modified_at_ms && reviewFindingsComments.some((comment) => comment.created_at_ms > (latestReviewFindings.modified_at_ms ?? 0)),
   );
 
+  const saveCommentAt = useCallback(
+    (anchor: ArtifactCommentAnchor, body: string) =>
+      addComment({
+        repoPath,
+        taskSlug,
+        artifact: selectedArtifact,
+        anchorId: anchor.anchor_id,
+        anchorKind: anchor.anchor_kind,
+        anchorLabel: anchor.anchor_label,
+        anchorExcerpt: anchor.anchor_excerpt,
+        lineStart: anchor.line_start,
+        lineEnd: anchor.line_end,
+        body,
+      }),
+    [repoPath, taskSlug, selectedArtifact],
+  );
+  // With the comments panel hidden, a comment on selected text is typed where the selection is and the panel stays away.
+  const saveQuickComment = useCallback(
+    (anchor: ArtifactCommentAnchor, body: string) =>
+      saveCommentAt(anchor, body).catch((e) => {
+        setArtifactErr(String(e));
+        throw e;
+      }),
+    [saveCommentAt],
+  );
+
   const saveArtifactComment = () => {
     if (!canSaveArtifactComment || !commentAnchor || !selectedArtifact) return;
     setCommentBusy(true);
-    addComment({
-      repoPath,
-      taskSlug,
-      artifact: selectedArtifact,
-      anchorId: commentAnchor.anchor_id,
-      anchorKind: commentAnchor.anchor_kind,
-      anchorLabel: commentAnchor.anchor_label,
-      anchorExcerpt: commentAnchor.anchor_excerpt,
-      lineStart: commentAnchor.line_start,
-      lineEnd: commentAnchor.line_end,
-      body: trimmedCommentDraft,
-    })
+    saveCommentAt(commentAnchor, trimmedCommentDraft)
       .then(() => {
         void discardCommentDraft(selectedArtifact, commentAnchor.anchor_id).catch(() => {});
         setCommentAnchor(null);
@@ -754,7 +774,7 @@ export function SessionView({
     // stays (autosaved) so nothing is lost.
     if (ev.key === "Escape") {
       ev.preventDefault();
-      commentOpenerRef.current?.focus();
+      focusCommentOpener(commentOpenerRef.current);
     }
   };
 
@@ -791,17 +811,29 @@ export function SessionView({
     setMessageError("");
   };
 
+  // In the rollout the task owns the open file, so its one composer takes every comment not yet sent (sending clears them).
+  const commentSendTargets = bare
+    ? Object.keys(artifactCommentCountByArtifact)
+    : selectedArtifact && !selectedArtifact.endsWith(".comments.md") && artifactComments.length > 0
+      ? [selectedArtifact]
+      : [];
   const addCommentsToDraft = () => {
-    const targets = selectedArtifact && !selectedArtifact.endsWith(".comments.md") && artifactComments.length > 0 ? [selectedArtifact] : [];
-    if (targets.length === 0 || messageSending) return;
+    const targets = commentSendTargets;
+    if (targets.length === 0 || messageSending) return Promise.resolve(false);
     setCommentSendBusy(true);
     setCommentSendStatus("");
-    prepareCommentsPrompt(repoPath, taskSlug, targets)
+    return prepareCommentsPrompt(repoPath, taskSlug, targets)
       .then((prepared) => {
         appendPreparedAction(prepared.text, prepared.provenance);
         setCommentSendStatus(targets.length === 1 ? "Added review comments to draft." : `Added ${targets.length} review files to draft.`);
+        return true;
       })
-      .catch((error) => setArtifactErr(String(error)))
+      .catch((error) => {
+        // The rollout shows no artifact pane, so its failure goes where the composer's do.
+        if (bare) setMessageError(String(error));
+        else setArtifactErr(String(error));
+        return false;
+      })
       .finally(() => setCommentSendBusy(false));
   };
 
@@ -810,8 +842,12 @@ export function SessionView({
     clearReviewPending(repoPath, taskSlug, selectedArtifact).catch((error) => setArtifactErr(String(error)));
   };
 
-  const canSendCommentsToSession = selectedArtifact !== "" && !selectedArtifact.endsWith(".comments.md") && artifactComments.length > 0;
-  const commentSendBadge = artifactComments.length;
+  const canSendCommentsToSession = commentSendTargets.length > 0;
+  const commentSendBadge = commentSendTargets.reduce((count, artifact) => count + (artifactCommentCountByArtifact[artifact] ?? 0), 0);
+  const commentSendLabel = `Send ${commentSendBadge} ${commentSendBadge === 1 ? "comment" : "comments"}`;
+  // Comments sent and then written again are a new batch: the pill offers them, not "Comments added".
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the count is the trigger
+  useEffect(() => setCommentSendStatus(""), [commentSendBadge]);
   const commentSendTitle = commentSendStatus || "Add human comments to the message draft";
 
   const addApprovalPrompt = () => {
@@ -959,7 +995,8 @@ export function SessionView({
   };
 
   const contextActions: ContextAction[] = [
-    ...(canSendCommentsToSession
+    // The rollout sends them from a button inside its composer.
+    ...(canSendCommentsToSession && !bare
       ? [
           {
             key: "add-comments",
@@ -969,7 +1006,7 @@ export function SessionView({
             busy: commentSendBusy,
             tone: commentSendStatus ? ("ok" as const) : ("normal" as const),
             badge: commentSendBadge,
-            onClick: addCommentsToDraft,
+            onClick: () => void addCommentsToDraft(),
           },
         ]
       : []),
@@ -1516,6 +1553,14 @@ export function SessionView({
                     >
                       Attachments
                     </button>
+                    <button
+                      type="button"
+                      aria-pressed={artifactTab === "comments"}
+                      className={`artifacttab${artifactTab === "comments" ? " on" : ""}`}
+                      onClick={() => setArtifactTab("comments")}
+                    >
+                      Comments
+                    </button>
                     {infoAvailable && (
                       <button type="button" aria-pressed={showInfo} className={`artifacttab${showInfo ? " on" : ""}`} onClick={() => setArtifactTab("info")}>
                         Info
@@ -1526,7 +1571,7 @@ export function SessionView({
                     <>
                       <PullCommentsButton onPull={() => pullTeamComments(repoPath)} />
                       <span className="pill">
-                        {artifactTab === "attachments" ? attachmentItems.length : playbookArtifactItems.length}/{artifactNames.length}
+                        {displayedArtifactItems.length}/{artifactNames.length}
                       </span>
                     </>
                   )}
@@ -1571,7 +1616,9 @@ export function SessionView({
                 ) : (
                   <div className="artifactlist">
                     {displayedArtifactItems.length === 0 && contextualArtifactTree.length === 0 && (
-                      <div className="dim">{artifactTab === "attachments" ? "No attachments." : "No playbook artifacts yet."}</div>
+                      <div className="dim">
+                        {artifactTab === "attachments" ? "No attachments." : artifactTab === "comments" ? "No comments sent yet." : "No playbook artifacts yet."}
+                      </div>
                     )}
                     {displayedArtifactItems.map((item) => {
                       if (item.attachment && classifyAttachment(item) === "image") {
@@ -1581,7 +1628,6 @@ export function SessionView({
                           </AttachmentPreview>
                         );
                       }
-                      const commentCount = artifactCommentCountByArtifact[item.name] ?? 0;
                       const node = findOwnedArtifactNode(artifactTree, item.name);
                       const available = Boolean(item.attachment || node);
                       return (
@@ -1609,16 +1655,7 @@ export function SessionView({
                           <span className="artifactitem-name">{item.name}</span>
                           {item.attachment && <CopyTextButton text={attachmentFilePath(repoPath, taskSlug, item.name)} label="path" />}
                           {!available && <span className="pill">Not yet readable</span>}
-                          {commentCount > 0 && (
-                            <span
-                              className="artifact-comment-count"
-                              title={`${commentCount} active comment${commentCount === 1 ? "" : "s"}`}
-                              aria-label={`${commentCount} active comment${commentCount === 1 ? "" : "s"}`}
-                            >
-                              <MessageSquare size={12} strokeWidth={2} aria-hidden="true" />
-                              <span>{commentCount}</span>
-                            </span>
-                          )}
+                          <ArtifactCommentCount count={artifactCommentCountByArtifact[item.name] ?? 0} />
                           <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
                         </div>
                       );
@@ -1678,6 +1715,9 @@ export function SessionView({
                           </button>
                         </>
                       )}
+                      {commentsEnabled && selectedPreviewable && !richRef && (
+                        <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
+                      )}
                     </div>
                   </div>
                   {artifactErr && (
@@ -1690,79 +1730,55 @@ export function SessionView({
                       Saving the comment draft failed.
                     </InlineStatus>
                   )}
-                  {reviewPending && (
-                    <InlineStatus
-                      tone="info"
-                      action={
-                        <button type="button" className="btn ghost small" onClick={clearPendingReview}>
-                          Clear waiting
-                        </button>
-                      }
-                    >
-                      {reviewPending.review} sent. {selectedArtifact} has not changed yet.
-                    </InlineStatus>
-                  )}
-                  <div className="artifactviewer">
-                    {richRef ? (
-                      <FileView repo={repoPath} ref={richRef} name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)} />
-                    ) : !selectedPreviewable ? (
-                      <CodeView path={selectedArtifact} text={artifactText} />
-                    ) : artifactMode === "raw" ? (
-                      <pre className="artifactraw">{artifactText}</pre>
-                    ) : (
-                      <article className="md artifactmd">
-                        <ArtifactMarkdown
-                          text={artifactText}
-                          repoPath={repoPath}
-                          taskSlug={taskSlug}
-                          artifactPath={selectedArtifactImages?.artifactPath ?? selectedArtifact}
-                          attachmentNodeIds={selectedArtifactImages?.attachmentNodeIds}
-                          comments={artifactComments}
-                          draftAnchorIds={recoverableArtifactDraftAnchorIds}
-                          onAddComment={selectedArtifactIsDirect && !selectedArtifact.endsWith(".comments.md") ? openArtifactComment : undefined}
-                          onDiagramZoomOpenChange={onDiagramZoomOpenChange}
-                        />
-                      </article>
+                  <div className="artifact-review">
+                    <div className="artifactviewer">
+                      {richRef ? (
+                        <FileView repo={repoPath} ref={richRef} name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)} />
+                      ) : !selectedPreviewable ? (
+                        <CodeView path={selectedArtifact} text={artifactText} />
+                      ) : artifactMode === "raw" ? (
+                        <pre className="artifactraw">{artifactText}</pre>
+                      ) : (
+                        <article className="md artifactmd">
+                          <ArtifactMarkdown
+                            text={artifactText}
+                            repoPath={repoPath}
+                            taskSlug={taskSlug}
+                            artifactPath={selectedArtifactImages?.artifactPath ?? selectedArtifact}
+                            attachmentNodeIds={selectedArtifactImages?.attachmentNodeIds}
+                            comments={artifactComments}
+                            draftAnchorIds={recoverableArtifactDraftAnchorIds}
+                            onAddComment={commentsEnabled ? openArtifactComment : undefined}
+                            onQuickComment={commentsEnabled && !commentsPanelShown ? saveQuickComment : undefined}
+                            onOpenThread={commentsPanel.openThread}
+                            onDiagramZoomOpenChange={onDiagramZoomOpenChange}
+                          />
+                        </article>
+                      )}
+                    </div>
+                    {commentsEnabled && selectedPreviewable && !richRef && commentsPanelShown && (
+                      <ArtifactCommentsPanel
+                        comments={artifactComments}
+                        drafts={recoverableArtifactDrafts}
+                        active={commentAnchor}
+                        body={commentDraft}
+                        canSave={canSaveArtifactComment}
+                        placeholder="Add a comment for the next phase..."
+                        inputRef={commentInputRef}
+                        focused={commentsPanel.focused}
+                        onBodyChange={handleCommentDraftChange}
+                        onKeyDown={handleCommentKeyDown}
+                        onSave={saveArtifactComment}
+                        onDiscard={discardOpenCommentDraft}
+                        onOpen={openArtifactComment}
+                        onDiscardDraft={(anchorId) => void discardCommentDraft(selectedArtifact, anchorId).catch(() => {})}
+                        onDelete={(comment) => void deleteComment(repoPath, taskSlug, selectedArtifact, comment.id).catch((e) => setArtifactErr(String(e)))}
+                        pendingReview={reviewPending?.review}
+                        onClearPending={clearPendingReview}
+                        onClose={toggleCommentsPanel}
+                      />
                     )}
                   </div>
-                  {recoverableArtifactDrafts.length > 0 && (
-                    <div className="artifact-comment-drafts">
-                      <div className="artifact-comment-drafts-title">Unsaved drafts</div>
-                      {recoverableArtifactDrafts.map((draft) => (
-                        <div className="artifact-comment-draft-row" key={draft.anchor_id}>
-                          <button type="button" className="artifact-comment-draft-resume" title={draft.body} onClick={() => openArtifactComment(draft)}>
-                            <span>{formatArtifactCommentTarget(draft)}</span>
-                            {draft.stale && <span className="artifact-comment-draft-stale">Artifact changed</span>}
-                          </button>
-                          <button type="button" className="btn ghost small" onClick={() => void discardCommentDraft(selectedArtifact, draft.anchor_id).catch(() => {})}>
-                            Discard
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {commentAnchor && (
-                    <div className="artifact-comment-composer">
-                      <div className="artifact-comment-title">{formatArtifactCommentTarget(commentAnchor)}</div>
-                      <textarea
-                        ref={commentInputRef}
-                        className="field-input artifact-comment-input"
-                        value={commentDraft}
-                        rows={2}
-                        placeholder="Add a comment for the next phase..."
-                        onChange={(ev) => handleCommentDraftChange(ev.target.value)}
-                        onKeyDown={handleCommentKeyDown}
-                      />
-                      <div className="artifact-comment-actions">
-                        <button type="button" className="btn small" disabled={!canSaveArtifactComment} onClick={saveArtifactComment}>
-                          Save comment
-                        </button>
-                        <button type="button" className="btn ghost small" onClick={discardOpenCommentDraft}>
-                          Discard draft
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
               <div className="termhost" ref={termhostRef} hidden={Boolean(fileTabs.current)}>
@@ -1846,25 +1862,55 @@ export function SessionView({
                                 <ChatComposer
                                   beforePrompt={bare?.composerMark}
                                   besideSend={
-                                    showNudge ? (
-                                      <button
-                                        type="button"
-                                        className="btn ghost small"
-                                        title="Ask the agent to finish this step during the current turn"
-                                        disabled={!sessionActionAvailable || nudge.pending || nudge.sent || nudge.unconfirmed}
-                                        onClick={nudge.send}
-                                      >
-                                        {nudge.sent ? "Nudge sent" : nudge.pending ? "Sending nudge…" : "Nudge to wrap up"}
-                                      </button>
-                                    ) : canShowReview && review && !review.endpoint && execution && executionView ? (
-                                      <ReviewedCompletion
-                                        repo={repoPath}
-                                        slug={taskSlug}
-                                        execution={execution}
-                                        steps={executionView.definition.step}
-                                        disabled={!executionAvailable || !rpcProcessLive || completionBusy || Boolean(messageDraft.body || messageDraft.attachments?.length)}
-                                      />
-                                    ) : undefined
+                                    <>
+                                      {bare && canSendCommentsToSession && (
+                                        <span className="hover-tip-host">
+                                          <button
+                                            type="button"
+                                            className="btn ghost small"
+                                            aria-label={commentSendLabel}
+                                            disabled={messageSending || commentSendBusy}
+                                            onClick={() =>
+                                              void addCommentsToDraft().then((added) => {
+                                                if (added) void sendCurrentMessage();
+                                              })
+                                            }
+                                          >
+                                            <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />
+                                            <MessageSquare size={12} strokeWidth={2} aria-hidden="true" />
+                                            {commentSendBadge}
+                                          </button>
+                                          <span className="hover-tip" role="tooltip">
+                                            <b>{commentSendLabel}</b>
+                                            {/* Which files: only the open one's comments are on screen. */}
+                                            {commentSendTargets.map((artifact) => (
+                                              <span key={artifact}>
+                                                {artifact.replace(/^repo:/, "")} <b>{artifactCommentCountByArtifact[artifact]}</b>
+                                              </span>
+                                            ))}
+                                          </span>
+                                        </span>
+                                      )}
+                                      {showNudge ? (
+                                        <button
+                                          type="button"
+                                          className="btn ghost small"
+                                          title="Ask the agent to finish this step during the current turn"
+                                          disabled={!sessionActionAvailable || nudge.pending || nudge.sent || nudge.unconfirmed}
+                                          onClick={nudge.send}
+                                        >
+                                          {nudge.sent ? "Nudge sent" : nudge.pending ? "Sending nudge…" : "Nudge to wrap up"}
+                                        </button>
+                                      ) : canShowReview && review && !review.endpoint && execution && executionView ? (
+                                        <ReviewedCompletion
+                                          repo={repoPath}
+                                          slug={taskSlug}
+                                          execution={execution}
+                                          steps={executionView.definition.step}
+                                          disabled={!executionAvailable || !rpcProcessLive || completionBusy || Boolean(messageDraft.body || messageDraft.attachments?.length)}
+                                        />
+                                      ) : undefined}
+                                    </>
                                   }
                                   actions={chatVisibility.showMeta ? sessionStats : undefined}
                                   center={chatVisibility.showMeta ? modelBar : undefined}

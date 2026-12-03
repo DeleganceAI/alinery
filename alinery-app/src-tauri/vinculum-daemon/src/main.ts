@@ -78,7 +78,7 @@ import appPackage from "../../../package.json" with { type: "json" };
 
 // Vinculum is the Alinery daemon. Its agent runtime is pi-durable (@earendil-works/pi-durable).
 // The same number as PROTOCOL_VERSION in alinery-core/src/protocol.rs. The app refuses a daemon that reports another.
-const PROTOCOL = 59;
+const PROTOCOL = 63;
 const context = BACKGROUND_CONTEXT;
 // 1.4.0 requires checkpointWhen. False keeps these as deltas; they are not bases.
 const Attention = defineDoc<{ wait: null | { kind: "input" | "approval"; correlationId: string; prompt?: string } }>({
@@ -267,6 +267,25 @@ const sessionNameTool = defineTool({
   },
 });
 
+// A chat thread offers a task and the user makes it: the page draws this call as a card whose Create task button creates
+// and starts the task (ChatTaskCard.tsx), so the call itself changes nothing.
+const TASK_INSTRUCTION =
+  "To set up a playbook task for the user in this repository, call alinery_propose_task, not alinery_create_task: the user sees a card with the playbook and the ticket, and their Create task button makes and starts it. Pick the playbook with alinery_list_playbooks. Write the description as the ticket the task's agents will work from. After the call, say in a line what you proposed and stop; the task does not exist until the user creates it.";
+const proposeTaskTool = defineTool({
+  name: "alinery_propose_task",
+  description: "Offer the user a new playbook task in this repository. They see a card and create and start it themself; this call creates nothing.",
+  parameters: Type.Object({
+    name: Type.String({ description: "The task's name: short, what it delivers." }),
+    description: Type.String({ description: "The ticket, in Markdown: what to build, constraints, and what done means." }),
+    playbook: Type.Object({ scope: Type.String({ description: "bundled, global or repo." }), key: Type.String() }, { description: "A reference from alinery_list_playbooks." }),
+  }),
+  execute: async (_args, api) => {
+    const row = sessionForCall(api.env, api.conversationId);
+    if (!row || row.taskSlug) return { output: [{ type: "text", text: "Only a chat thread can propose a task." }], isError: true };
+    return { output: [{ type: "text", text: "Shown to the user as a card with a Create task button. The task exists only once they press it; do not create it yourself." }] };
+  },
+});
+
 // Lets the agent look at what it made: one page of a PDF or a deck (LibreOffice first) as an image. Chat and task sessions.
 function renderExtension() {
   return defineExtension({
@@ -336,6 +355,13 @@ registry.install(renderExtension());
 // Chat threads only: the thread is the calling conversation's own row, so the agent never names it.
 const canvas = canvasTools({ repo, threadOf: (env, conversationId) => { const row = sessionForCall(env, conversationId); return row && !row.taskSlug ? row.id : undefined; }, refresh: (rel) => feed.refresh(rel) });
 registry.install(canvas.extension);
+registry.install(
+  defineExtension({
+    name: "alinery-propose-task",
+    tools: [proposeTaskTool],
+    sections: [section("propose-task", (input) => { const row = sessionForCall(input.env, input.conversationId); return row && !row.taskSlug ? TASK_INSTRUCTION : undefined; })],
+  }),
+);
 const agentDir = vinculumAgentDir(appConfig);
 /** A `role:` model is resolved when a session opens or is switched to it; the session's meta then names the model it runs on. */
 const launchModel = (requested: string) => roleModel(requested, readModelRoles(agentDir), readLaunchModel(repo, appConfig));
@@ -585,9 +611,9 @@ async function openHarness(row: Live, path: string, exists: boolean, model: stri
   return row;
 }
 
-/** The registry's tools a session does not get: a chat thread names itself another way, and only a thread whose canvas the user enabled has the canvas tools. */
+/** The registry's tools a session does not get: a chat thread names itself another way, only a thread whose canvas the user enabled has the canvas tools, and only a chat thread proposes a task. */
 function removedTools(taskSlug: string, id: string) {
-  if (taskSlug) return canvas.tools;
+  if (taskSlug) return [...canvas.tools, proposeTaskTool];
   return canvasEnabled(repo, id) ? [sessionNameTool] : [sessionNameTool, ...canvas.tools];
 }
 
@@ -1303,6 +1329,7 @@ void resumeInterrupted().then(() => startGraphs(repo, {
     for (const row of live.values()) if (row.taskSlug === taskSlug) commitSession(taskSlug, row.id);
   },
   open: (id, taskSlug, model, prompt) => openSession(id, taskSlug, model, prompt).then(() => undefined),
+  interrupt: (id) => turns.abort(id),
   status(id) {
     return Promise.resolve(sessionHarnessStatus(live.get(id)));
   },

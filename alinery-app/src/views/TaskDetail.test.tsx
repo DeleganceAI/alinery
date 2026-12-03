@@ -27,7 +27,7 @@ import type {
   TaskActivitySummary,
 } from "../types";
 import { executionRecord, executionReply, partiallyPublishedExecution } from "./executionTestFixture";
-import { shortWorktreePath, TaskDetail, type TaskSessionTarget } from "./TaskDetail";
+import { lastSideTab, shortWorktreePath, TaskDetail, type TaskSessionTarget } from "./TaskDetail";
 
 let daemon = sessionDaemon();
 vi.mock("../daemon/transport", () => ({ daemonTransport: vi.fn() }));
@@ -297,6 +297,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  lastSideTab.clear();
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -316,8 +317,9 @@ beforeEach(() => {
   scenario.managerObservation = null;
   explicitStatuses.clear();
   vi.stubGlobal("localStorage", {
-    // Most cases assert on the expanded header; the compact header has its own case.
-    getItem: vi.fn((key: string) => (key === "alinery.taskHeaderOpen" ? "1" : null)),
+    // Most cases assert on the expanded header and on one pane; the compact header and the two-pane default have
+    // their own cases.
+    getItem: vi.fn((key: string) => (key === "alinery.taskHeaderOpen" ? "1" : key === "alinery.taskTwoPane" ? "0" : null)),
     setItem: vi.fn(),
   });
   // Starting and recovering are one call; `recover` binds the new manager to the active child.
@@ -434,6 +436,39 @@ async function renderDetail(slug = "parent", sessionView: "controls" | "graph" =
   return { onOpenSession, onOpenRelatedTask, onNewSession };
 }
 
+describe("beside a chat", () => {
+  it("opens as the rollout with Full view and Close, and does not change the task page's remembered layout", async () => {
+    syncBoard();
+    const onFullView = vi.fn();
+    const onBack = vi.fn();
+    render(
+      <TaskDetail
+        slug="parent"
+        repoPath="/repo"
+        pane={{ onFullView }}
+        onBack={onBack}
+        renderSession={sessionTabSpy().renderSession}
+        onOpenRelatedTask={() => {}}
+        onNewSession={() => {}}
+        onDuplicate={() => {}}
+        duplicating={false}
+        registerNav={() => {}}
+        appearance={DEFAULT_APPEARANCE}
+        onAppearanceChange={() => {}}
+      />,
+    );
+    await screen.findByRole("heading", { name: scenario.task.name });
+    expect(screen.getByRole("button", { name: "Show rollout view" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: /Back/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show list view" }));
+    expect(localStorage.getItem("alinery.taskSessionView")).not.toBe("list");
+    fireEvent.click(screen.getByRole("button", { name: /Full view/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Close/ }));
+    expect(onFullView).toHaveBeenCalledOnce();
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+});
+
 describe("task run graph", () => {
   it("centers the open artifact between its producing and consuming sessions from either direction", async () => {
     const source = { ...session({ id: "define", phase: "define", harness: "vinculum" }), name: "Define" };
@@ -469,7 +504,7 @@ describe("task run graph", () => {
       ],
     });
     fakeArtifacts.readArtifact.mockImplementation(async (_repo, _slug, name) => `# Contents of ${name}`);
-    const stored = new Map<string, string>();
+    const stored = new Map([["alinery.taskTwoPane", "0"]]);
     vi.mocked(localStorage.getItem).mockImplementation((key) => stored.get(key) ?? null);
     vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
       stored.set(key, value);
@@ -623,7 +658,7 @@ describe("task run graph", () => {
     scenario.sessions = [producer, consumer];
     mocks.getTaskExecution.mockResolvedValue(retained);
     fakeArtifacts.readArtifact.mockResolvedValue("# Accepted finding\n\nRead the recorded occurrence, not the assigned output path.");
-    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === "alinery.sessionNavigatorExpanded" ? "true" : null));
+    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === "alinery.sessionNavigatorExpanded" ? "true" : key === "alinery.taskTwoPane" ? "0" : null));
 
     const { onOpenSession } = await renderDetail("parent", "graph");
     const graph = within(screen.getByRole("region", { name: "Task run graph" }));
@@ -671,7 +706,10 @@ describe("task run graph", () => {
   });
 
   it("remembers the chosen view across different task mounts", async () => {
-    const stored = new Map([["alinery.taskSessionView", "invalid"]]);
+    const stored = new Map([
+      ["alinery.taskSessionView", "invalid"],
+      ["alinery.taskTwoPane", "0"],
+    ]);
     vi.mocked(localStorage.getItem).mockImplementation((key) => stored.get(key) ?? null);
     vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
       stored.set(key, value);
@@ -1770,6 +1808,23 @@ describe("keying by slug", () => {
   });
 });
 
+describe("the side tab", () => {
+  it("is where the task was left when the page opens again, and Run for a task just created", () => {
+    const fixture = task();
+    scenario.task = fixture;
+    const first = renderSeededDetail({ initialTask: fixture });
+    expect(screen.getByRole("button", { name: "Files" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    first.unmount();
+    renderSeededDetail({ initialTask: fixture });
+    expect(screen.getByRole("button", { name: "History" }).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+    lastSideTab.clear();
+    renderSeededDetail({ initialTask: fixture, created: true });
+    expect(screen.getByRole("button", { name: "Run" }).getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
 describe("authoritative task execution", () => {
   it("distinguishes accepted outputs from omissions and counts only this execution's wildcard publications", async () => {
     const fixture = task();
@@ -2454,15 +2509,15 @@ describe("main pane file tabs", () => {
     fireEvent.click(await files.findByRole("button", { name: /^a\.md/ }), { detail: 2 });
     expect(await screen.findByRole("heading", { name: "Heading a.md" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Raw" }));
-    expect(screen.queryByText(/has not changed yet/)).toBeNull();
+    expect(screen.queryByText("Sent, not revised yet")).toBeNull();
 
     fireEvent.click(files.getByRole("button", { name: /^b\.md/ }));
     expect(await screen.findByRole("heading", { name: "Heading b.md" })).toBeDefined();
-    expect(screen.getByText(/01-review\.md sent\. b\.md has not changed yet\./)).toBeDefined();
+    expect(screen.getByTitle("01-review.md sent. The artifact has not changed yet.").textContent).toBe("Sent, not revised yet");
 
     fireEvent.click(tabs.getByRole("button", { name: "a.md" }));
     expect(await screen.findByText("# Heading a.md")).toBeDefined();
-    expect(screen.queryByText(/has not changed yet/)).toBeNull();
+    expect(screen.queryByText("Sent, not revised yet")).toBeNull();
 
     // Closing the active first tab falls back to Sessions; the sessions pane shows again.
     fireEvent.click(tabs.getByRole("button", { name: "Close a.md" }));
@@ -2472,6 +2527,20 @@ describe("main pane file tabs", () => {
     fireEvent.click(tabs.getByRole("button", { name: "Close b.md" }));
     expect(tabs.queryByRole("button", { name: "b.md" })).toBeNull();
   });
+  it("opens a first file beside Sessions when the reader has not chosen one pane", async () => {
+    vi.mocked(localStorage.getItem).mockImplementation(() => null);
+    fakeArtifacts.set("parent", {
+      items: [{ name: "a.md", modified_at_ms: null, playbook_step: "research", session_id: "s1", handoffs: [], attachment: false }] as never,
+      tree: [{ id: "node-a.md", kind: "owned", label: "a.md", owner_task_slug: "parent", source: "owned", children: [] }],
+    });
+    fakeArtifacts.readArtifact.mockImplementation(async (_repo: string, _slug: string, name: string) => `# Heading ${name}`);
+    await renderDetail();
+    fireEvent.click(await within(document.querySelector("aside.artifactpane") as HTMLElement).findByRole("button", { name: /^a\.md/ }), { detail: 2 });
+    expect(await screen.findByRole("heading", { name: "Heading a.md" })).toBeDefined();
+    expect((document.querySelector(".task-sessions-tab") as HTMLElement).hidden).toBe(false);
+    expect(document.querySelector(".detailmain.two-pane")).not.toBeNull();
+  });
+
   it("with two panes, shows Sessions beside the open file, on either side, in any sessions view", async () => {
     const owned = (label: string): ArtifactTreeNode => ({ id: `node-${label}`, kind: "owned", label, owner_task_slug: "parent", source: "owned", children: [] });
     fakeArtifacts.set("parent", {
@@ -2571,7 +2640,7 @@ describe("repository files", () => {
     mocks.getTaskExecution.mockResolvedValue(run);
     mocks.listWorktreeFiles.mockResolvedValueOnce({ paths: ["README.md", "src/main.ts"], truncated: false });
     fakeArtifacts.worktreeTexts = { "README.md": "# Read me", "src/main.ts": "export const x = 1;" };
-    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === "alinery.sessionNavigatorExpanded" ? "true" : null));
+    vi.mocked(localStorage.getItem).mockImplementation((key) => (key === "alinery.sessionNavigatorExpanded" ? "true" : key === "alinery.taskTwoPane" ? "0" : null));
     await renderDetail();
     const repo = within(await screen.findByRole("region", { name: "Repository files" }));
     expect(mocks.listWorktreeFiles).toHaveBeenCalledWith("/repo", "parent");
@@ -2619,11 +2688,13 @@ describe("repository files", () => {
     const repo = within(await screen.findByRole("region", { name: "Repository files" }));
     fireEvent.click(await repo.findByText("docs/"));
     fireEvent.click(await repo.findByRole("button", { name: "plan.md" }));
-    expect(await screen.findByText(/plan\.review-001\.md sent\. docs\/plan\.md has not changed yet\./)).toBeDefined();
+    expect(await screen.findByTitle("repo:docs/plan.review-001.md sent. The artifact has not changed yet.")).toBeDefined();
     fireEvent.click(await screen.findByText("Ship it."));
     fireEvent.change(await screen.findByPlaceholderText("Add a comment for the next phase..."), { target: { value: "Which release?" } });
     fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
     await waitFor(() => expect(fakeArtifacts.addComment).toHaveBeenCalledWith(expect.objectContaining({ artifact: "repo:docs/plan.md", body: "Which release?" })));
+    // The tree row says the file has a comment not sent yet.
+    expect(await repo.findByLabelText("1 unsent comment")).toBeDefined();
 
     fireEvent.click(repo.getByRole("button", { name: "main.ts" }));
     fireEvent.click(await screen.findByText("export"));

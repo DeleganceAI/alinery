@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { afterPaint } from "../afterPaint";
 import * as ipc from "../ipc";
 import { CollectionSearch } from "../ListToolbar";
-import { PlaybookGraph, selectorsOverlap } from "../PlaybookGraph";
+import { PlaybookGraph, stepHasDestination } from "../PlaybookGraph";
 import { PlaybookLibraryLink } from "../PlaybookLibraryLink";
 import { PlaybookRingMark, placeholderSteps } from "../PlaybookRing";
 import { type PastedImage, stagePastedImages } from "../pastedImages";
@@ -1404,9 +1404,7 @@ export function CreateTaskPage({
                     <span>Step model / source</span>
                   </div>
                   {selectedSource.definition.step.map((step) => {
-                    const hasDestination = selectedSource.definition.step.some((consumer) =>
-                      step.outputs.some((output) => consumer.inputs.some((input) => selectorsOverlap(output.path, input.path))),
-                    );
+                    const hasDestination = stepHasDestination(selectedSource.definition.step, step);
                     const automatic = autoAdvance.includes(step.key);
                     const display = stepModelDisplay({
                       stepModel: step.model,

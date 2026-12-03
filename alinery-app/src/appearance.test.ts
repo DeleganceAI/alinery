@@ -26,11 +26,11 @@ import type { AppearancePrefs } from "./types";
 const prefs = (over: Partial<AppearancePrefs> = {}): AppearancePrefs => ({ ...DEFAULT_APPEARANCE, ...over });
 
 describe("normalizeAppearance", () => {
-  it("defaults older startup preferences to Task List and preserves valid choices", () => {
-    expect(normalizeAppearance(prefs({ startup_view: undefined })).startup_view).toBe("list");
+  it("defaults older startup preferences to Chat and preserves valid choices", () => {
+    expect(normalizeAppearance(prefs({ startup_view: undefined })).startup_view).toBe("chat");
     expect(normalizeAppearance(prefs({ startup_view: "sessions" })).startup_view).toBe("sessions");
     expect(normalizeAppearance(prefs({ startup_view: "grid:custom" })).startup_view).toBe("grid:custom");
-    expect(normalizeAppearance({ ...prefs(), startup_view: "invalid" } as unknown as AppearancePrefs).startup_view).toBe("list");
+    expect(normalizeAppearance({ ...prefs(), startup_view: "invalid" } as unknown as AppearancePrefs).startup_view).toBe("chat");
   });
 
   it("snaps ui_scale to the nearest allowed step", () => {

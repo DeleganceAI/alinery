@@ -35,7 +35,7 @@ const globalSettings: GlobalSettings = {
   telemetry: { enabled: true, prompted: false, install_id: "", endpoint: "https://telemetry.alinery.ai" },
   updates: { check_enabled: true },
   model_favorites: {},
-  experiments: { show_original_kanban: true },
+  experiments: { show_original_kanban: true, show_canvas: true },
   grid_views: [
     { id: "canvas", name: "Canvas", slot: 1 },
     { id: "planning", name: "Planning", slot: 2 },

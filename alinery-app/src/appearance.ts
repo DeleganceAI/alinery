@@ -46,7 +46,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   chat_show_block_copy_buttons: true,
   chat_show_copy_buttons: true,
   session_default_view: "chat",
-  startup_view: "list",
+  startup_view: "chat",
   mode: "system",
 };
 

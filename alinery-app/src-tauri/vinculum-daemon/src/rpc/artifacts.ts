@@ -11,6 +11,7 @@ import type { ExecutionRecords } from "../domain/artifactList.ts";
 import { artifactFilePath, validateArtifactFilename } from "../domain/artifactFiles.ts";
 import {
   addComment,
+  deleteComment,
   archiveComments,
   clearPending,
   type CommentInput,
@@ -109,6 +110,16 @@ export function artifactService(d: ArtifactDeps, dedupe: Dedupe, store: Store): 
         d.telemetry.record(() => ({ event: "artifact.comment_add", source: "alineryd" }));
         d.backups?.publish("post_artifact_change");
         return { applied: applied(), commentId: comments.find((c) => !before.has(c.id))?.id ?? "" };
+      });
+    },
+    deleteComment: (req, ctx) => {
+      requireCapability(ctx, Capability.ACT);
+      return once(req.meta, async () => {
+        task(req.taskSlug);
+        deleteComment(d.repo, req.taskSlug, req.artifact, req.commentId);
+        await settle(req.taskSlug, req.artifact);
+        d.backups?.publish("post_artifact_change");
+        return { applied: applied() };
       });
     },
     saveCommentDraft: (req, ctx) => {
