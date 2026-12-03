@@ -49,6 +49,38 @@ describe("explodeAssistantParts", () => {
     expect(rows[2]).toMatchObject({ type: "tool_call", tool: "read", target: "a.ts", status: "ok" });
   });
 
+  it("does not make a reply row for blank assistant text, and still does for a real reply", () => {
+    const blank = explodeAssistantParts(
+      [
+        { type: "thinking", thinking: "plan" },
+        { type: "text", text: "\n" },
+        { type: "text", text: "   " },
+        { type: "toolCall", id: "c1", name: "read", args: { path: "a.ts" } },
+        { type: "toolResult", body: "export const n = 1;" },
+      ],
+      (key) => key,
+      1,
+      false,
+    );
+    expect(blank.map((row) => row.type)).toEqual(["thinking", "tool_call", "tool_result"]);
+    expect(blank.some((row) => row.type === "text")).toBe(false);
+
+    const kept = explodeAssistantParts([{ type: "text", text: "  Reading it.\n", streaming: true }], (key) => key, 1, false);
+    expect(kept).toMatchObject([{ type: "text", text: "  Reading it.\n", streaming: true }]);
+    expect(explodeAssistantParts([{ type: "text", text: "\n", streaming: true }], (key) => key, 1, false)).toEqual([]);
+    expect(
+      explodeAssistantParts(
+        [
+          { type: "text", text: "\n" },
+          { type: "text", text: "kept" },
+        ],
+        (key) => key,
+        1,
+        false,
+      ),
+    ).toMatchObject([{ id: "text:1", text: "kept" }]);
+  });
+
   it("reuses ids so a later snapshot patches in place", () => {
     const first = explodeAssistantParts([{ type: "thinking", thinking: "a", streaming: true }], (key) => key, 1, false);
     const second = explodeAssistantParts([{ type: "thinking", thinking: "ab" }], (key) => key, 1, true);

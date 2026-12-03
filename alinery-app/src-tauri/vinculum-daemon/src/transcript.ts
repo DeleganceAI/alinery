@@ -204,7 +204,8 @@ function assistantParts(content: unknown, streaming: boolean): TranscriptPart[] 
       if (thinking.length > 0 || streaming) parts.push({ type: "thinking", thinking });
       continue;
     }
-    if (record.type === "text" && typeof record.text === "string" && record.text.length > 0) {
+    // Whitespace alone is not a reply. Prompts already require trim(); keep real text as stored, including a streaming partial.
+    if (record.type === "text" && typeof record.text === "string" && record.text.trim().length > 0) {
       parts.push({ type: "text", text: record.text });
       continue;
     }

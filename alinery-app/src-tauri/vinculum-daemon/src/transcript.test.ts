@@ -171,6 +171,56 @@ test("a compaction item with a blank reason is still a compaction row", () => {
   expect(blank[0]).toMatchObject({ role: "compaction", compactionReason: "" });
 });
 
+test("whitespace-only assistant text is not a part; thinking and tool calls stay", () => {
+  for (const blank of ["\n", "   "]) {
+    const withWork = formatTranscript([
+      transcriptSource("a", {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "Look at the file." },
+          { type: "text", text: blank },
+          { type: "toolCall", id: "c1", name: "read", arguments: { path: "a.ts" } },
+        ],
+      }),
+    ]);
+    expect(withWork).toHaveLength(1);
+    expect(withWork[0]?.content).toEqual([
+      { type: "thinking", thinking: "Look at the file." },
+      { type: "toolCall", id: "c1", name: "read", arguments: { path: "a.ts" } },
+    ]);
+    expect(formatTranscript([transcriptSource("b", { role: "assistant", content: [{ type: "text", text: blank }] })])).toEqual([]);
+    expect(formatTranscript([transcriptSource("c", { role: "assistant", content: [{ type: "text", text: blank }] }, true)])).toEqual([]);
+  }
+  const streaming = formatTranscript([
+    transcriptSource(
+      "live",
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "Next" },
+          { type: "text", text: "\n" },
+        ],
+      },
+      true,
+    ),
+  ]);
+  expect(streaming).toEqual([{ id: "live", role: "assistant", streaming: true, content: [{ type: "thinking", thinking: "Next" }] }]);
+});
+
+test("a reply with real text still includes that text", () => {
+  const reply = formatTranscript([
+    transcriptSource(
+      "a",
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "  Reading it.\n" }],
+      },
+      true,
+    ),
+  ]);
+  expect(reply[0]).toMatchObject({ streaming: true, content: [{ type: "text", text: "  Reading it.\n" }] });
+});
+
 test("an ordinary user entry and a wrap-up nudge stay user rows", () => {
   const user = fromEntry({ id: "u1", kind: "pi.user", model: [{ role: "user", content: "hello" }] });
   const nudge = fromEntry({

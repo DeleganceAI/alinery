@@ -62,6 +62,8 @@ export function explodeAssistantParts(content: ChatPart[], idFor: (key: string) 
     if (part.type === "text") {
       const key = `text:${textIndex}`;
       textIndex += 1;
+      // An older daemon can still send a newline. Drop it, but keep the index so a later real part keeps its key.
+      if (part.text.trim().length === 0) continue;
       rows.push({
         id: idFor(key),
         at,
