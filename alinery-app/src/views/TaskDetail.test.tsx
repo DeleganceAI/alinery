@@ -27,7 +27,7 @@ import type {
   TaskActivitySummary,
 } from "../types";
 import { executionRecord, executionReply, partiallyPublishedExecution } from "./executionTestFixture";
-import { shortWorktreePath, TaskDetail, type TaskSessionTarget } from "./TaskDetail";
+import { lastSideTab, shortWorktreePath, TaskDetail, type TaskSessionTarget } from "./TaskDetail";
 
 let daemon = sessionDaemon();
 vi.mock("../daemon/transport", () => ({ daemonTransport: vi.fn() }));
@@ -297,6 +297,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  lastSideTab.clear();
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -1804,6 +1805,23 @@ describe("keying by slug", () => {
     );
     expect(screen.queryByText("Task A")).toBeNull();
     expect(screen.getByText("Task B")).toBeDefined();
+  });
+});
+
+describe("the side tab", () => {
+  it("is where the task was left when the page opens again, and Run for a task just created", () => {
+    const fixture = task();
+    scenario.task = fixture;
+    const first = renderSeededDetail({ initialTask: fixture });
+    expect(screen.getByRole("button", { name: "Files" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    first.unmount();
+    renderSeededDetail({ initialTask: fixture });
+    expect(screen.getByRole("button", { name: "History" }).getAttribute("aria-pressed")).toBe("true");
+    cleanup();
+    lastSideTab.clear();
+    renderSeededDetail({ initialTask: fixture, created: true });
+    expect(screen.getByRole("button", { name: "Run" }).getAttribute("aria-pressed")).toBe("true");
   });
 });
 

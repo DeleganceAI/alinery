@@ -1099,12 +1099,13 @@ export default function App() {
     repoPath: string,
     slug: string,
     from: View,
-    opts: { initialTask?: Extract<View, { kind: "task" }>["initialTask"]; onBack: () => void; pane?: { onFullView: () => void } },
+    opts: { initialTask?: Extract<View, { kind: "task" }>["initialTask"]; created?: boolean; onBack: () => void; pane?: { onFullView: () => void } },
   ) => (
     <TaskDetail
       key={`task:${repoPath}:${slug}`}
       slug={slug}
       initialTask={opts.initialTask}
+      created={opts.created}
       repoPath={repoPath}
       knownRepos={appConfig?.known_repos}
       sessionSort={taskSessionSort}
@@ -1697,7 +1698,7 @@ export default function App() {
                       setScope("active");
                     }
                     refreshBoards();
-                    const taskView: View = { kind: "task", slug: task.slug, repoPath, from: view.from, initialTask: task };
+                    const taskView: View = { kind: "task", slug: task.slug, repoPath, from: view.from, initialTask: task, created: true };
                     const selected = sessions.find((session) => session.id === selectedSessionId);
                     if (selected) await openTaskSession({ repoPath, taskSlug: task.slug, session: selected, intent: "attach", from: taskView });
                     else setView(taskView);
@@ -1784,7 +1785,7 @@ export default function App() {
                   </div>
                 }
               >
-                {taskDetailFor(view.repoPath || appConfig.active_repo, view.slug, view, { initialTask: view.initialTask, onBack: goBack })}
+                {taskDetailFor(view.repoPath || appConfig.active_repo, view.slug, view, { initialTask: view.initialTask, created: view.created, onBack: goBack })}
               </Suspense>
             </div>
           )}

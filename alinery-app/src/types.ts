@@ -1179,7 +1179,7 @@ export type View =
   | { kind: "settings"; section?: SettingsSectionKey }
   | { kind: "create"; from: View; draft?: BoardTask; initialPlaybook?: PlaybookRef; initialPreset?: { name: string; description: string; evidence?: string } }
   | { kind: "createSession"; from: View; initialTask?: { repo_path: string; slug: string } }
-  | { kind: "task"; slug: string; from: View; repoPath?: string; initialTask?: Task }
+  | { kind: "task"; slug: string; from: View; repoPath?: string; initialTask?: Task /** Just created: the page opens on its Run tab. */; created?: boolean }
   | {
       kind: "session";
       id: string;
