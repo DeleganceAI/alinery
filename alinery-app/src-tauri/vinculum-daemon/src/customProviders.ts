@@ -120,7 +120,7 @@ export function checkCustom(text: string, taken: ReadonlySet<string>, stored: re
     if (raw.api !== undefined && !(raw.api in COMPAT)) error(at("api"), "must be openai-completions or openai-responses");
 
     let apiKey: string | undefined;
-    if (raw.apiKey === undefined || raw.apiKey === null || raw.apiKey === "") warn(at("apiKey"), "no key: requests go out without one, which only a local server accepts");
+    if (raw.apiKey === undefined || raw.apiKey === null || raw.apiKey === "") warn(at("apiKey"), "no key: fine for a local server that needs none; a hosted endpoint will refuse the request");
     else if (typeof raw.apiKey !== "string") error(at("apiKey"), "must be text");
     else if (raw.apiKey.trim() === SAVED_KEY) {
       apiKey = stored.find((row) => row.id === id)?.apiKey;
@@ -330,7 +330,8 @@ function providerFor(row: CustomProvider) {
         resolve: async () => {
           const key = row.apiKey?.trim();
           if (key) return { auth: { apiKey: key }, source: "custom endpoint" };
-          return { auth: {}, source: "no auth" };
+          // pi refuses to send a request with no key at all, and a keyless local server ignores whatever it is sent.
+          return { auth: { apiKey: "none" }, source: "no key" };
         },
       },
     },
