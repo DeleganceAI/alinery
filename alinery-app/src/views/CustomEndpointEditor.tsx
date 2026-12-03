@@ -107,7 +107,15 @@ export function CustomEndpointEditor({ editing, check, save, onClose }: Props) {
           : "Ready to test";
 
   return (
-    <Dialog onClose={busy ? () => undefined : onClose} ariaLabel="OpenAI-compatible endpoint" className="custom-endpoint-dialog">
+    <Dialog
+      onClose={busy ? () => undefined : onClose}
+      ariaLabel="OpenAI-compatible endpoint"
+      className="custom-endpoint-dialog"
+      // The text is the whole configuration. A mouse-up on the scrim, or Escape,
+      // must not throw it away; Cancel and Close are the only discards.
+      dismissOnBackdrop={false}
+      dismissOnEscape={false}
+    >
       <div className="mh">
         <span className="mt">{editing ? `Edit ${editing.name}` : "Add an OpenAI-compatible endpoint"}</span>
         <button type="button" className="x" aria-label="Close" title="Close" onClick={onClose} disabled={busy}>
