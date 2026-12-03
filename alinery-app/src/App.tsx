@@ -45,6 +45,7 @@ import { ALL_REPOS, Dialog, isDevelopmentProductName, LoadingState, repoName, To
 import { resolveStartupView } from "./startupView";
 import { useRepoBoard, useSessionItems } from "./sync/board";
 import { liveDrawerShellsNow } from "./sync/chat";
+import { useCheckInHits } from "./sync/execution";
 import { liveSessionsNow } from "./sync/hooks";
 import { observationNow } from "./sync/sessionObservation";
 import { createDrawerTerminal, createSession, killSession, markSessionNotificationRead, startSession } from "./sync/sessions";
@@ -188,6 +189,10 @@ export default function App() {
   const [chatThreadCwd, setChatThreadCwd] = useState("");
   const [scope, setScope] = useState<RepoScope>("active");
   const [appConfig, setAppConfig] = useState<AppConfig | null>(null);
+  // A run that pauses itself at a check-in tells the person, whatever page is open.
+  useCheckInHits(appConfig?.active_repo ?? "", (slug, hit) => {
+    ipc.notifySessionAttention(`${slug} — ${hit === "time" ? "time" : "token"} check-in reached, paused for you`).catch(() => {});
+  });
   // Closed until config loads. First run (no repository) opens at Step 01; a configured
   // install that has never completed the guide gets it once, resuming a saved step or
   // starting at Playbooks. Finish, Skip and Esc mark completion; replay never clears it.

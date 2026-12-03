@@ -19,6 +19,7 @@ service TaskService {
   rpc SetMaxLiveSessions(SetMaxLiveSessionsRequest) returns (SetMaxLiveSessionsResponse);         // APPROVE
   rpc SetStepModel(SetStepModelRequest) returns (SetStepModelResponse);                           // APPROVE
   rpc SetRunPaused(SetRunPausedRequest) returns (SetRunPausedResponse);                           // APPROVE
+  rpc SetRunCheckIn(SetRunCheckInRequest) returns (SetRunCheckInResponse);                        // APPROVE
   rpc SetRelatedTasks(SetRelatedTasksRequest) returns (SetRelatedTasksResponse);                // ACT
   rpc WorktreeExists(WorktreeExistsRequest) returns (WorktreeExistsResponse);                  // VIEW
   rpc ReadRunUsage(ReadRunUsageRequest) returns (ReadRunUsageResponse);                        // VIEW
@@ -159,6 +160,21 @@ message SetRunPausedRequest {
   bool paused = 3;
 }
 message SetRunPausedResponse {
+  Applied applied = 1;
+  Task task = 2;
+}
+
+// Where the run pauses itself to check in: when its sessions have used `tokens` (new input plus output, summed as
+// ReadRunUsage reports them), or at `at_ms` (unix milliseconds). Zero clears that one. Each is used once: when it is
+// reached the daemon pauses the run as SetRunPaused does, records `check_in_hit` ("tokens" or "time") in the execution
+// entity's state and drops it; one reached while the run is already paused is dropped unmarked. Stored as `check_in`.
+message SetRunCheckInRequest {
+  MutationMeta meta = 1;
+  string slug = 2;
+  uint64 tokens = 3;
+  uint64 at_ms = 4;
+}
+message SetRunCheckInResponse {
   Applied applied = 1;
   Task task = 2;
 }

@@ -15,6 +15,8 @@ import { readLaunchModel } from "./sessionControls.ts";
 import { recordWorktreeTree } from "./domain/gitActions.ts";
 import { requirementsFor } from "./domain/repoSpecs.ts";
 import { readTaskChecked } from "./domain/taskFiles.ts";
+import { taskUsage } from "./domain/history.ts";
+import { tripCheckIn } from "./domain/tasks.ts";
 
 export type SessionHooks = {
   open(id: string, taskSlug: string, model: string, prompt: string): Promise<void>;
@@ -24,6 +26,8 @@ export type SessionHooks = {
   send(id: string, text: string, onlyIfIdle?: () => boolean): Promise<void>;
   nudge?(id: string, runId: string, deliveryId: string, checkOwner: (executionId: string) => void): Promise<void>;
   stop(id: string, taskSlug: string): Promise<void>;
+  /** End the session's current turn and leave the session open, as the person's own stop does. */
+  interrupt?(id: string): Promise<void>;
   /** A session the engine launched: it stands for this execution of this step. */
   bind(id: string, executionId: string, step: string): void;
   /** A task's playbook engine saved its state to `execution.json`, so its execution entity may have changed. */
@@ -529,14 +533,27 @@ export function prepareGraphs(repo: string, sessionHooks: SessionHooks, configPa
 }
 
 let ticking = false;
+let ticks = 0;
+/** The total a token check-in is measured against: everything sent, cached or not, plus output, as the Run tab counts it. */
+const usedTokens = (repo: string, slug: string) => Object.values(taskUsage(repo, slug)).reduce((total, usage) => total + usage.input + usage.cacheWrite + usage.cacheRead + usage.output, 0);
 
 export async function tickGraphs() {
   if (!hooks || ticking) return;
   ticking = true;
+  ticks += 1;
   try {
     discover(repoRoot, hooks);
     for (const task of running.values()) {
       if (!held.has(task.slug)) await task.engine.tick();
+      // ponytail: tokens are summed every fifth tick (10 s), since a working session's database is re-read each time
+      // it changes; a run overshoots a token check-in by what it uses in that time. Time is checked every tick.
+      if (!(await tripCheckIn(task.repo, task.slug, Date.now(), ticks % 5 === 0 ? () => usedTokens(task.repo, task.slug) : () => 0))) continue;
+      // A pause point is a budget: letting each working turn run on can spend far past it, so the turns end here, as
+      // Stop all does. The sessions stay open and Resume all carries them on.
+      for (const execution of task.engine.state.executions.values()) {
+        if (execution.status !== "live" || !execution.sessionId || (await hooks.status(execution.sessionId)).kind !== "running") continue;
+        await hooks.interrupt?.(execution.sessionId).catch((error) => console.error(`check-in ${task.slug}: ${execution.sessionId} not interrupted: ${error}`));
+      }
     }
   } catch (error) {
     console.error(`vinculum playbook tick: ${error}`);

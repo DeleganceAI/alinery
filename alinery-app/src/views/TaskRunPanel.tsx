@@ -1,4 +1,4 @@
-import { FastForward, Hand, Minus, Play, Plus, Square } from "lucide-react";
+import { Clock, FastForward, Fuel, Hand, Minus, Play, Plus, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { stepHasDestination } from "../PlaybookGraph";
@@ -6,9 +6,17 @@ import { isTurnActive } from "../sessionMessage";
 import { executionControlsAvailable, ModelInput } from "../shared";
 import { setStepContinuation } from "../sync/execution";
 import { abortSession, promptSession } from "../sync/sessions";
-import { readRunUsage, type SessionUsage, setAutoApproveAllForRepo, setMaxLiveSessionsForRepo, setRunPausedForRepo, setStepModelForRepo } from "../sync/tasks";
+import {
+  readRunUsage,
+  type SessionUsage,
+  setAutoApproveAllForRepo,
+  setMaxLiveSessionsForRepo,
+  setRunCheckInForRepo,
+  setRunPausedForRepo,
+  setStepModelForRepo,
+} from "../sync/tasks";
 import { toast } from "../toast";
-import type { ExecutionRecord, NormalizedStep, SessionObservation, Task, TaskExecutionReply } from "../types";
+import type { ExecutionRecord, NormalizedStep, SessionDisplayMeta, SessionObservation, Task, TaskExecutionReply } from "../types";
 import { stepModelDisplay } from "./CreateTaskPage";
 import { ProviderSetupDialog } from "./ProviderSetupDialog";
 import { AUTO_APPROVE_ALL_WAIT_TITLE, StepContinuationToggle } from "./StepContinuationMode";
@@ -63,8 +71,6 @@ export function WaitAtNextStepButton({ repo, slug, view, unavailable }: { repo: 
   const flipped = !!view && !all && waits.length === 0;
   const steps = view?.definition.step ?? [];
   const targets = flipped ? steps.filter((step) => stepHasDestination(steps, step) && !view?.state.enabled_steps.includes(step.key)) : waits;
-  const title =
-    unavailable ?? (flipped ? "Let every step continue on its own when it finishes." : "Turn off Auto Approval All and make every step wait for your review when it finishes.");
   const run = async () => {
     if (!view || unavailable || saving) return;
     setSaving(true);
@@ -82,25 +88,29 @@ export function WaitAtNextStepButton({ repo, slug, view, unavailable }: { repo: 
   };
   const Icon = flipped ? FastForward : Hand;
   return (
-    <button type="button" className="btn ghost small" disabled={!!unavailable || saving || (flipped && !targets.length)} title={title} onClick={() => void run()}>
+    <button type="button" className="btn ghost small" disabled={!!unavailable || saving || (flipped && !targets.length)} onClick={() => void run()}>
       <Icon size={16} aria-hidden="true" />
       {flipped ? "Continue at every step" : "Wait at next step"}
     </button>
   );
 }
 
+/** What the status line says in place of "Paused" when a check-in paused the run. */
+const HIT_TEXT: Record<string, string> = { tokens: "Token check-in reached", time: "Time check-in reached" };
+
 function runState(view: TaskExecutionReply | null | undefined, observations: Observations): { tone: "waiting" | "running" | "idle"; text: string } {
   const executions = Object.values(view?.state.executions ?? {});
   const title = (key: string) => view?.definition.step.find((step) => step.key === key)?.title ?? key;
   const titles = (list: ExecutionRecord[]) => [...new Set(list.map((execution) => title(execution.candidate.step_key)))].join(", ");
   const paused = view?.state.paused === true;
+  const pausedText = HIT_TEXT[view?.state.check_in_hit ?? ""] ?? "Paused";
   const waiting = executions.filter(isWaiting);
   if (waiting.length) return { tone: "waiting", text: `Waiting for you at ${titles(waiting)}` };
   const working = executions.filter((execution) => isWorking(execution, observations));
-  if (working.length) return { tone: "running", text: `${paused ? "Paused, finishing" : "Running"}: ${titles(working)}` };
+  if (working.length) return { tone: "running", text: `${paused ? `${pausedText}, finishing` : "Running"}: ${titles(working)}` };
   const stopped = executions.filter((execution) => isStopped(execution, observations));
-  if (stopped.length) return { tone: "idle", text: `${paused ? "Paused" : "Stopped"} at ${titles(stopped)}` };
-  return { tone: "idle", text: paused ? "Paused" : "No sessions running" };
+  if (stopped.length) return { tone: "idle", text: `${paused ? pausedText : "Stopped"} at ${titles(stopped)}` };
+  return { tone: "idle", text: paused ? pausedText : "No sessions running" };
 }
 
 /** What Resume all sends each stopped session. */
@@ -162,7 +172,6 @@ function StopResumeButtons({
           type="button"
           className="btn ghost small"
           disabled={!!unavailable || !!busy}
-          title={unavailable ?? `Let new sessions start again and send “${RESUME_PROMPT}” to each stopped session`}
           onClick={() => void each("resume", stopped, (execution) => promptSession(repo, execution.owner_session_id, RESUME_PROMPT, undefined, execution.launch?.model))}
         >
           <Play size={16} aria-hidden="true" />
@@ -174,7 +183,6 @@ function StopResumeButtons({
           type="button"
           className="btn ghost small"
           disabled={!!unavailable || !!busy || !stoppable}
-          title={unavailable ?? (stoppable ? "Start no new session and interrupt every working session’s current turn" : "No session is running")}
           onClick={() => void each("stop", working, (execution) => abortSession(repo, execution.owner_session_id))}
         >
           <Square size={16} aria-hidden="true" />
@@ -186,39 +194,290 @@ function StopResumeButtons({
 }
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-/** New text sent plus text received. What a call re-reads from the provider's cache is the same conversation sent again, so it is left out. */
-const tokensOf = (usage: SessionUsage) => usage.input + usage.cacheWrite + usage.output;
-type Share = { title: string; tokens: number; working: boolean };
+/** Everything sent plus everything received. A call sends the whole conversation again; the part the provider served from its cache still counts as sent. */
+const sentOf = (usage: SessionUsage) => usage.input + usage.cacheWrite + usage.cacheRead;
+const tokensOf = (usage: SessionUsage) => sentOf(usage) + usage.output;
 
-/** What the run has used so far, and which steps used it. Dollars show only where a provider priced the call. */
-function UsageMeter({ rows, shares }: { rows: SessionUsage[]; shares: Share[] }) {
-  if (!rows.length) return null;
+/** A reading of the run's token total: when, in ms, and how many. */
+type Sample = [at: number, total: number];
+/** Tokens a minute over the last minute of readings; 0 until there are two. */
+export function ratePerMinute(samples: Sample[]): number {
+  const last = samples[samples.length - 1];
+  const first = last && samples.find(([at]) => last[0] - at <= 60_000);
+  // A total can drop when a session's history cannot be read for a moment.
+  return last && first && last[0] > first[0] ? Math.max(0, ((last[1] - first[1]) / (last[0] - first[0])) * 60_000) : 0;
+}
+
+/** The rate between each pair of readings, as a line. Flat until three readings exist. */
+function Trace({ samples }: { samples: Sample[] }) {
+  const rates = samples.slice(1).map(([at, total], index) => Math.max(0, total - samples[index][1]) / Math.max(1, at - samples[index][0]));
+  const top = Math.max(...rates, 0) || 1;
+  const points = rates.length > 1 ? rates.map((rate, index) => `${(index / (rates.length - 1)) * 100},${22 - (rate / top) * 20}`).join(" ") : "0,22 100,22";
+  return (
+    <svg className="task-run-trace" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Token rate since this tab opened">
+      <polyline points={points} />
+    </svg>
+  );
+}
+
+/** How many ticks the sessions gauge draws at most; a larger cap is scaled onto them. */
+const TICKS = 20;
+
+/**
+ * The run at a glance, read like a car's cluster: how fast it is spending, how many sessions work of those allowed,
+ * and what the trip has used so far. Dollars show only where a provider priced the call.
+ */
+function Cluster({ rows, samples, working, cap, spans }: { rows: SessionUsage[]; samples: Sample[]; working: number; cap: number; spans: Span[] }) {
+  const now = useNow(spans.some(([, end]) => end == null));
   const sum = (pick: (usage: SessionUsage) => number) => rows.reduce((total, usage) => total + pick(usage), 0);
   const cost = sum((usage) => usage.cost);
-  const total = sum(tokensOf);
-  const other = total - shares.reduce((used, share) => used + share.tokens, 0);
-  const segments = [...shares, { title: "Other sessions", tokens: other, working: false }].filter((share) => share.tokens > 0);
+  const cached = sum((usage) => usage.cacheRead);
+  // Nothing is read while no session works, so the last readings would otherwise hold a stale speed.
+  const rate = working ? ratePerMinute(samples) : 0;
+  const ticks = Math.max(1, Math.min(cap, TICKS));
+  const lit = Math.min(ticks, Math.ceil((working / Math.max(1, cap)) * ticks));
   return (
-    <div
-      className="task-run-usage"
-      title={`Summed from what each model call reported. ${compact.format(sum((usage) => usage.cacheRead))} more were re-read from the provider’s cache and are not counted, nor is a compaction’s summary.`}
-    >
-      <span className="task-run-usage-total">{compact.format(total)} tokens</span>
-      {cost > 0 && <span className="task-run-meta">${cost.toFixed(2)}</span>}
-      <span className="task-run-meta task-run-usage-split">
-        {compact.format(sum((usage) => usage.input + usage.cacheWrite))} sent · {compact.format(sum((usage) => usage.output))} received
-      </span>
-      <div className="task-run-usage-bar" role="img" aria-label="Tokens by step">
-        {segments.map((share) => (
-          <span
-            key={share.title}
-            className={share.working ? "working" : undefined}
-            style={{ flexGrow: share.tokens }}
-            title={`${share.title}: ${compact.format(share.tokens)} (${Math.round((share.tokens / total) * 100)}%)`}
-          />
+    <>
+      <div className="task-run-cluster">
+        <div>
+          <div className="task-run-readout">
+            <span className="task-run-speed">{compact.format(Math.round(rate))}</span>
+            <span className="task-run-meta">tokens / min</span>
+          </div>
+          <Trace samples={samples} />
+        </div>
+        <div>
+          <div className="task-run-readout task-run-tach">
+            <span className="task-run-value">{working}</span>
+            <span className="task-run-meta">
+              of {cap} {cap === 1 ? "session" : "sessions"}
+            </span>
+          </div>
+          <div className="task-run-ticks" role="img" aria-label={`${working} of ${cap} sessions working`}>
+            {Array.from({ length: ticks }, (_, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the ticks are identical and never reorder
+              <span key={index} className={index < lit ? "lit" : undefined} />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="task-run-trip">
+        <div>
+          <span className="task-run-trip-label">Tokens</span>
+          <span className="task-run-value">{compact.format(sum(tokensOf))}</span>
+          <span className="task-run-meta">{cached > 0 ? `${compact.format(cached)} from cache` : `${compact.format(sum((usage) => usage.output))} received`}</span>
+        </div>
+        <div>
+          <span className="task-run-trip-label">Working time</span>
+          <span className="task-run-value">{clock(worked(spans, now / 1000) * 1000)}</span>
+          {cost > 0 && <span className="task-run-meta">${cost.toFixed(2)}</span>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** "2m 14s", "3h 0m 9s", "1d 4h 12m 3s": every unit from the largest that is not zero. */
+function clock(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const parts = [`${Math.floor(seconds / 86_400)}d`, `${Math.floor(seconds / 3600) % 24}h`, `${Math.floor(seconds / 60) % 60}m`, `${seconds % 60}s`];
+  const first = parts.findIndex((part) => !part.startsWith("0"));
+  return parts.slice(first < 0 ? 3 : first).join(" ");
+}
+
+/** The time now, moving each second only while something on screen is counting. */
+function useNow(ticking: boolean): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!ticking) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
+  return now;
+}
+
+/** A session's start and end in epoch seconds; no end while it works. */
+type Span = [start: number, end: number | null];
+/** Seconds covered by any span: sessions side by side count once, and the gaps between them not at all. */
+export function worked(spans: Span[], now: number): number {
+  let total = 0;
+  let until = 0;
+  for (const [start, end] of [...spans].sort((left, right) => left[0] - right[0])) {
+    const stop = Math.max(end ?? now, start);
+    if (stop <= until) continue;
+    total += stop - Math.max(start, until);
+    until = stop;
+  }
+  return total;
+}
+
+const TOKEN_PRESETS = [1e6, 5e6, 20e6];
+const TIME_PRESETS = [3_600_000, 4 * 3_600_000, 12 * 3_600_000];
+
+/** "about 8 min", "about 2.5 h": how long an amount lasts at a rate a minute. */
+function lasts(amount: number, rate: number): string {
+  const minutes = amount / rate;
+  if (minutes < 1) return "under a minute";
+  return minutes < 90 ? `about ${Math.round(minutes)} min` : `about ${(minutes / 60).toFixed(1)} h`;
+}
+
+/**
+ * One pause point, like a fuel gauge: while it is set, what is left before the run pauses and a way to clear it;
+ * while it is not, the usual amounts and a field for another, so the gauge is also where it is set.
+ */
+function PauseGauge({
+  icon,
+  name,
+  head,
+  left,
+  progress,
+  presets,
+  unit,
+  unitName,
+  unavailable,
+  onSet,
+  onClear,
+}: {
+  icon: React.ReactNode;
+  name: string;
+  /** "Pauses at 1M tokens" while set, "" otherwise. */
+  head: string;
+  left: string;
+  /** 0 to 1, how much of the way there. */
+  progress?: number;
+  presets: { text: string; value: number }[];
+  /** What one of the typed number is worth: the field takes a plain number of these, so nobody has to guess a unit. */
+  unit: number;
+  unitName: string;
+  unavailable?: string;
+  onSet: (value: number) => void;
+  onClear: () => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const commit = () => {
+    if (!draft.trim()) return;
+    const value = Math.round(Number(draft) * unit);
+    if (value > 0) onSet(value);
+    else toast.error(`Type a number of ${unitName}, like 2.`);
+    setDraft("");
+  };
+  if (head)
+    return (
+      <div className="task-run-gauge">
+        <div className="task-run-gauge-head">
+          {icon}
+          <span className="task-run-label">{head}</span>
+          <button type="button" className="iconbtn" aria-label={`Clear ${name}`} disabled={!!unavailable} onClick={onClear}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {progress != null && (
+          <div className="task-run-gauge-bar" aria-hidden="true">
+            <span style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }} />
+          </div>
+        )}
+        <span className="task-run-meta">{left}</span>
+      </div>
+    );
+  return (
+    <div className="task-run-gauge">
+      <div className="task-run-gauge-head">
+        {icon}
+        <span className="task-run-label">Pause after</span>
+        {presets.map((preset) => (
+          <button
+            key={preset.text}
+            type="button"
+            className="btn ghost small"
+            aria-label={`${name} after another ${preset.text}`}
+            disabled={!!unavailable}
+            onClick={() => onSet(preset.value)}
+          >
+            {preset.text}
+          </button>
         ))}
+        <input
+          className="task-run-checkin"
+          aria-label={`${name} after another amount`}
+          disabled={!!unavailable}
+          inputMode="decimal"
+          placeholder={`Other ${unitName === "hours" ? "h" : "M"}`}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
       </div>
     </div>
+  );
+}
+
+/** The run pauses itself and notifies once it has used this many more tokens or this much later, each once; Resume all carries on. */
+function CheckIn({
+  repo,
+  slug,
+  view,
+  used,
+  usedKnown,
+  rate,
+  unavailable,
+}: {
+  repo: string;
+  slug: string;
+  view: TaskExecutionReply;
+  used: number;
+  /** Whether `used` has been read: a token pause is stored as a total, so one set from an unread 0 would fire at once. */
+  usedKnown: boolean;
+  rate: number;
+  unavailable?: string;
+}) {
+  const { tokens = 0, at_ms: atMs = 0 } = view.state.check_in ?? {};
+  const now = useNow(atMs > 0);
+  // One call writes both points, so each gauge sends the other's value as last saved here: the view can still show
+  // the old one for a moment after a write.
+  const saved = useRef({ tokens, atMs });
+  useEffect(() => {
+    saved.current = { tokens, atMs };
+  }, [tokens, atMs]);
+  const save = (change: { tokens?: number; atMs?: number }) => {
+    saved.current = { ...saved.current, ...change };
+    setRunCheckInForRepo(repo, slug, saved.current.tokens, saved.current.atMs).catch((error) => toast.error(`Couldn't set the check-in: ${String(error)}`));
+  };
+  const at = new Date(atMs);
+  const far = atMs - now > 20 * 3_600_000;
+  const left = Math.max(0, tokens - used);
+  return (
+    <section aria-label="Pause points">
+      <PauseGauge
+        icon={<Fuel size={16} aria-hidden="true" />}
+        name="token check-in"
+        head={tokens ? `Pauses at ${compact.format(tokens)} tokens` : ""}
+        left={`${compact.format(left)} left${rate > 0 && left > 0 ? `, ${lasts(left, rate)} at this rate` : ""}`}
+        progress={used / tokens}
+        presets={TOKEN_PRESETS.map((value) => ({ text: compact.format(value), value }))}
+        unit={1e6}
+        unitName="millions"
+        unavailable={unavailable ?? (usedKnown ? undefined : "Reading what the run has used so far…")}
+        // Stored as a total from the run's start, which is what the daemon compares.
+        onSet={(more) => save({ tokens: used + more })}
+        onClear={() => save({ tokens: 0 })}
+      />
+      <PauseGauge
+        icon={<Clock size={16} aria-hidden="true" />}
+        name="time check-in"
+        head={atMs ? `Pauses at ${at.toLocaleString([], { weekday: far ? "short" : undefined, hour: "numeric", minute: "2-digit" })}` : ""}
+        left={`in ${clock(atMs - now)}`}
+        presets={TIME_PRESETS.map((value) => ({ text: `${value / 3_600_000}h`, value }))}
+        unit={3_600_000}
+        unitName="hours"
+        unavailable={unavailable}
+        onSet={(wait) => save({ atMs: Date.now() + wait })}
+        onClear={() => save({ atMs: 0 })}
+      />
+    </section>
   );
 }
 
@@ -251,16 +510,9 @@ function LiveCap({ repo, slug, value, unavailable }: { repo: string; slug: strin
   const disabled = !!unavailable || saving;
   return (
     <div className="task-run-row">
-      <span className="task-run-label">Sessions at once</span>
+      <span className="task-run-label">Max sessions</span>
       <div className="stepper task-run-stepper">
-        <button
-          type="button"
-          className="stepper-btn"
-          aria-label="Fewer sessions at once"
-          title={unavailable}
-          disabled={disabled || Number(draft) <= 1}
-          onClick={() => void commit(last.current - 1)}
-        >
+        <button type="button" className="stepper-btn" aria-label="Lower max sessions" disabled={disabled || Number(draft) <= 1} onClick={() => void commit(last.current - 1)}>
           <Minus size={16} aria-hidden="true" />
         </button>
         <input
@@ -268,8 +520,7 @@ function LiveCap({ repo, slug, value, unavailable }: { repo: string; slug: strin
           type="number"
           min={1}
           inputMode="numeric"
-          aria-label="Sessions at once"
-          title={unavailable}
+          aria-label="Max sessions"
           disabled={disabled}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -278,7 +529,7 @@ function LiveCap({ repo, slug, value, unavailable }: { repo: string; slug: strin
             if (event.key === "Enter") event.currentTarget.blur();
           }}
         />
-        <button type="button" className="stepper-btn" aria-label="More sessions at once" title={unavailable} disabled={disabled} onClick={() => void commit(last.current + 1)}>
+        <button type="button" className="stepper-btn" aria-label="Raise max sessions" disabled={disabled} onClick={() => void commit(last.current + 1)}>
           <Plus size={16} aria-hidden="true" />
         </button>
       </div>
@@ -293,12 +544,14 @@ type Props = {
   view: TaskExecutionReply | null | undefined;
   /** By session id; tells a working session from a stopped one. */
   observations?: Observations;
+  /** The task's sessions; their working time is the run's clock. */
+  sessions?: SessionDisplayMeta[];
   /** From `runControlsUnavailable`; the panel shows it once and turns its controls off. */
   unavailable?: string;
 };
 
 /** The run's steering controls: where it stands, how many sessions it may hold, and how each step continues. */
-export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavailable }: Props) {
+export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessions = [], unavailable }: Props) {
   const [picking, setPicking] = useState<NormalizedStep | null>(null);
   const steps = view?.definition.step ?? [];
   const executions = Object.values(view?.state.executions ?? {});
@@ -321,21 +574,53 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavai
     }
   };
   const state = runState(view, observations);
-  // Read again when the run's state moves or a session's turn ends; there is no poll, so a long turn shows on its end.
+  // Read again when the run's state moves or a session's turn ends, and every ten seconds while sessions work: a
+  // long turn makes many model calls and none of them moves the run's state.
   const [usage, setUsage] = useState<SessionUsage[]>([]);
-  const usageKey = `${view?.revision ?? ""}:${executions.filter((execution) => isWorking(execution, observations)).length}`;
+  // ponytail: readings live in this component, so the rate and its trace start over when the tab is reopened; store
+  // them in the daemon if the history should outlive the view.
+  const [samples, setSamples] = useState<Sample[]>([]);
+  const [usageRead, setUsageRead] = useState(false);
+  const workingCount = executions.filter((execution) => isWorking(execution, observations)).length;
+  const usageKey = `${view?.revision ?? ""}:${workingCount}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: usageKey is the trigger
   useEffect(() => {
     let current = true;
-    readRunUsage(repo, slug)
-      .then((rows) => current && setUsage(rows))
-      .catch(() => {});
+    const read = () =>
+      readRunUsage(repo, slug)
+        .then((rows) => {
+          if (!current) return;
+          setUsage(rows);
+          setUsageRead(true);
+          const total = rows.reduce((used, row) => used + tokensOf(row), 0);
+          // Ten minutes of ten-second readings.
+          setSamples((before) => [...before, [Date.now(), total] as Sample].slice(-60));
+        })
+        .catch(() => {});
+    read();
+    const timer = workingCount ? setInterval(read, 10_000) : undefined;
     return () => {
       current = false;
+      clearInterval(timer);
     };
   }, [repo, slug, usageKey]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another task's totals must not show while this one's load
-  useEffect(() => setUsage([]), [repo, slug]);
+  useEffect(() => {
+    setUsage([]);
+    setSamples([]);
+    setUsageRead(false);
+  }, [repo, slug]);
+  const waitingIds = new Set(executions.filter(isWaiting).map((execution) => execution.owner_session_id));
+  // ponytail: a session's span runs from its start to its last turn's end, so a wait in the middle of one session
+  // still counts; per-turn times would need the session history.
+  const spans = sessions.map((session): Span => {
+    const start = session.started_at ?? session.created;
+    const observation = observations[session.id];
+    const working = observation?.lifecycle.state === "live" && isTurnActive({ observation }) && !waitingIds.has(session.id);
+    return [start, working ? null : (session.ended_at ?? session.status_changed_at ?? session.activity_at ?? start)];
+  });
+  const used = usage.reduce((total, row) => total + tokensOf(row), 0);
+  const failed = executions.filter((execution) => execution.lifecycle === "failed" || execution.lifecycle === "launch_failed").length;
   const usageBySession = new Map(usage.map((row) => [row.sessionId, row]));
   const stepTokens = (key: string) =>
     executions
@@ -350,7 +635,6 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavai
         <span className="task-run-state">{state.text}</span>
         <span className="task-run-meta">
           {[
-            [executions.filter((execution) => isWorking(execution, observations)).length, "working"],
             [executions.filter((execution) => isStopped(execution, observations)).length, "stopped"],
             [executions.filter(isWaiting).length, "waiting"],
           ]
@@ -358,15 +642,14 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavai
             .map(([count, label]) => `${count} ${label}`)
             .join(" · ")}
         </span>
+        {failed > 0 && <span className="task-run-failed">{failed} failed</span>}
       </div>
-      <UsageMeter
-        rows={usage}
-        shares={steps.map((step) => ({
-          title: step.title,
-          tokens: stepTokens(step.key),
-          working: executions.some((execution) => execution.candidate.step_key === step.key && isWorking(execution, observations)),
-        }))}
-      />
+      {view && (
+        <>
+          <Cluster rows={usage} samples={samples} working={workingCount} cap={view.state.max_live_sessions} spans={spans} />
+          <CheckIn repo={repo} slug={slug} view={view} used={used} usedKnown={usageRead} rate={workingCount ? ratePerMinute(samples) : 0} unavailable={unavailable} />
+        </>
+      )}
       <div className="task-run-actions">
         <WaitAtNextStepButton repo={repo} slug={slug} view={view} unavailable={unavailable} />
         <StopResumeButtons repo={repo} slug={slug} view={view} observations={observations} unavailable={unavailable} />
@@ -388,9 +671,7 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, unavai
             return (
               <div key={step.key} className={`task-run-step${working ? " working" : ""}`}>
                 <div className="task-run-step-title">
-                  <span className={working ? "task-run-working" : undefined} title={working ? "Working" : undefined}>
-                    {step.title}
-                  </span>
+                  <span className={working ? "task-run-working" : undefined}>{step.title}</span>
                   {passes > 0 && (
                     <span className="task-run-meta">
                       ×{passes}

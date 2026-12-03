@@ -530,7 +530,21 @@ export async function setMaxLiveSessions(repo: string, slug: string, maxLiveSess
 /** Pauses or resumes launching: `paused` in execution.json, which the engine's cap reads before each launch (graph.ts
  * `launchCap`). Running sessions are not touched. It lives in execution.json alone; task.md does not show it. */
 export async function setRunPaused(repo: string, slug: string, paused: boolean): Promise<void> {
-  await withTaskMutation(repo, "set run paused", async () => {
+  await editRunFlags(repo, slug, "set run paused", (state) => {
+    if ((state.paused === true) === paused) return false;
+    if (paused) state.paused = true;
+    else {
+      delete state.paused;
+      delete state.check_in_hit;
+    }
+    return true;
+  });
+}
+
+/** Changes the run's own flags in execution.json under the lock, with the refusals of the other run settings; `change`
+ * returns false to write nothing. These keys live in execution.json alone; task.md does not show them. */
+async function editRunFlags(repo: string, slug: string, op: string, change: (state: Json) => boolean): Promise<void> {
+  await withTaskMutation(repo, op, async () => {
     const task = readTaskChecked(repo, slug);
     if (task.archived === true) throw new DomainError("failed_precondition", "task is archived — read-only");
     if (task.draft === true) throw new DomainError("failed_precondition", "draft tasks have no run to pause");
@@ -540,11 +554,65 @@ export async function setRunPaused(repo: string, slug: string, paused: boolean):
     } catch (e) {
       throw new DomainError("failed_precondition", `task execution state unavailable: ${(e as Error).message}`);
     }
-    if ((state.paused === true) === paused) return;
-    if (paused) state.paused = true;
-    else delete state.paused;
-    await writeExecutionState(repo, slug, state);
+    if (change(state)) await writeExecutionState(repo, slug, state);
   });
+}
+
+/** Where the run pauses itself to check in: a token total, a time, or both; zero clears one. `tripCheckIn` acts on it. */
+export async function setRunCheckIn(repo: string, slug: string, tokens: number, atMs: number): Promise<void> {
+  if (![tokens, atMs].every((value) => Number.isSafeInteger(value) && value >= 0)) throw new DomainError("invalid_argument", "a check-in is a whole number of tokens and a time in milliseconds");
+  await editRunFlags(repo, slug, "set run check-in", (state) => {
+    const next = { ...(tokens ? { tokens } : {}), ...(atMs ? { at_ms: atMs } : {}) };
+    if (isDeepStrictEqual(state.check_in ?? {}, next)) return false;
+    if (tokens || atMs) state.check_in = next;
+    else delete state.check_in;
+    return true;
+  });
+}
+
+type CheckIn = { tokens?: unknown; at_ms?: unknown };
+/** What each execution.json last held, by path and mtime, so a tick parses a file only after it changed. */
+const checkIns = new Map<string, { mtimeMs: number; checkIn?: CheckIn }>();
+
+/** The daemon's tick calls this for each task: a check-in that is reached pauses the run, says which one in
+ * `check_in_hit` and is dropped, so resuming does not meet it again. One reached while the run is already paused is
+ * dropped unmarked: the person is already here. `usedTokens` is only called when a token check-in is set. */
+export async function tripCheckIn(repo: string, slug: string, now: number, usedTokens: () => number): Promise<boolean> {
+  const reached = (checkIn: CheckIn | undefined): "time" | "tokens" | undefined => {
+    if (!checkIn || typeof checkIn !== "object") return undefined;
+    if (typeof checkIn.at_ms === "number" && checkIn.at_ms <= now) return "time";
+    if (typeof checkIn.tokens === "number" && usedTokens() >= checkIn.tokens) return "tokens";
+    return undefined;
+  };
+  const path = executionPath(repo, slug);
+  let seen = checkIns.get(path);
+  let paused = false;
+  try {
+    // Unlocked first: nearly every tick finds nothing, and the lock is the repository's.
+    const mtimeMs = statSync(path).mtimeMs;
+    if (seen?.mtimeMs !== mtimeMs) {
+      seen = { mtimeMs, checkIn: (JSON.parse(readFileSync(path, "utf8")) as Json).check_in };
+      checkIns.set(path, seen);
+    }
+    if (!reached(seen.checkIn)) return false;
+    await editRunFlags(repo, slug, "check in", (state) => {
+      const hit = reached(state.check_in);
+      if (!hit) return false;
+      delete state.check_in[hit === "time" ? "at_ms" : "tokens"];
+      if (!Object.keys(state.check_in).length) delete state.check_in;
+      if (state.paused === true) return true;
+      state.paused = true;
+      state.check_in_hit = hit;
+      paused = true;
+      return true;
+    });
+  } catch (e) {
+    // A run that refuses the change (archived, a draft) is not asked again until its file changes; a busy lock or a
+    // file mid-write is asked on the next tick.
+    if (e instanceof DomainError && e.code === "failed_precondition" && seen) seen.checkIn = undefined;
+    else if (!(e instanceof DomainError)) console.error(`check-in ${slug}: ${(e as Error).message}`);
+  }
+  return paused;
 }
 
 /** A step's model override, read at each launch (graph.ts `readTaskModels` reads task.md); execution.json keeps the copy create

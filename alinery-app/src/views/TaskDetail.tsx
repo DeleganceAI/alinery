@@ -1343,10 +1343,9 @@ export function TaskDetail({
                 Git
               </button>
             </div>
-            {sideTab === "artifacts" && <span className="pill">{artifactNames.length}</span>}
           </div>
           {sideTab === "run" ? (
-            <TaskRunPanel repo={repoPath} slug={slug} task={task} view={executionView} observations={observationsById} unavailable={runUnavailable} />
+            <TaskRunPanel repo={repoPath} slug={slug} task={task} view={executionView} observations={observationsById} sessions={rolloutSessions} unavailable={runUnavailable} />
           ) : sideTab === "playbook" ? (
             <div className={`playbook-side-scroll${playbookView === "graph" ? " playbook-side-graph" : ""}`}>
               <div className="task-playbook-toolbar">

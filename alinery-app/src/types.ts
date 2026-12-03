@@ -974,6 +974,10 @@ export type TaskExecutionState = {
   max_live_sessions: number;
   /** The engine starts no new session while this is set. */
   paused?: boolean;
+  /** Where the run pauses itself: a token total, a time (unix ms), or both. Each is dropped when reached. */
+  check_in?: { tokens?: number; at_ms?: number };
+  /** Which check-in paused the run; cleared on resume. */
+  check_in_hit?: "tokens" | "time";
   enabled_steps: string[];
   auto_approve_all?: boolean;
   /** The records are the old runner's. They show as finished history, with no approve or resume. */

@@ -7,10 +7,10 @@ import { type Client, Code, ConnectError, createClient } from "@connectrpc/conne
 import type { Cursor } from "alinery-proto/alinery/v1/common_pb";
 import type { Entity } from "alinery-proto/alinery/v1/entities_pb";
 import { ExecutionService } from "alinery-proto/alinery/v1/executions_pb";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { daemonTransport } from "../daemon/transport";
 import type { NormalizedPlaybook, TaskExecutionReply, TaskExecutionState } from "../types";
-import { acquireScope, REPO_SCOPE, useEntity, useLink, useScope } from "./hooks";
+import { acquireScope, REPO_SCOPE, useEntities, useEntity, useLink, useScope } from "./hooks";
 import { confirmDelivery, newMutationMeta } from "./mutation";
 import type { Replica } from "./replica";
 
@@ -56,6 +56,27 @@ export function replyOf(e: Entity | undefined): TaskExecutionReply | undefined {
 }
 
 const NOTHING = () => () => {};
+
+const isExecution = (e: Entity) => e.value.case === "execution";
+
+/** Calls `onHit` when a run of this repository is paused by a check-in (`check_in_hit` appears on a run already seen without it). */
+export function useCheckInHits(repo: string, onHit: (slug: string, hit: string) => void): void {
+  const rows = useEntities(useScope(repo, REPO_SCOPE), isExecution);
+  const seen = useRef<{ repo: string; hits: Map<string, string> } | null>(null);
+  const notify = useRef(onHit);
+  notify.current = onHit;
+  useEffect(() => {
+    const before = seen.current?.repo === repo ? seen.current.hits : null;
+    const hits = new Map<string, string>();
+    for (const row of rows) {
+      const hit = replyOf(row)?.state.check_in_hit ?? "";
+      const slug = row.key.split("/")[1] ?? "";
+      hits.set(slug, hit);
+      if (hit && before?.get(slug) === "") notify.current(slug, hit);
+    }
+    seen.current = { repo, hits };
+  }, [repo, rows]);
+}
 
 /** The task's execution while this component is mounted. `error` is set once the stream is up and the row is missing. */
 export function useTaskExecution(repo: string, slug: string): { reply?: TaskExecutionReply; error: string; ready: boolean } {

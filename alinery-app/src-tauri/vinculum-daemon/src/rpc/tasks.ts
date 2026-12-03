@@ -17,7 +17,7 @@ import { parseCreateSubtaskInput, prepareSubtask } from "../domain/subtasks.ts";
 import { deleteExecutionRefs } from "../domain/gitActions.ts";
 import { taskUsage } from "../domain/history.ts";
 import { alineryDir, readTaskChecked } from "../domain/taskFiles.ts";
-import { type AttachmentSource, archiveTask, ensureTaskCanArchive, type CreateReply, type CreateTaskParams, duplicatePackage, type Guard, type ProvisionHooks, provisionTask, renameTask, restoreTask, setAutoApproveAll, setMaxLiveSessions, setRelatedTasks, setRunPaused, setStepModel } from "../domain/tasks.ts";
+import { type AttachmentSource, archiveTask, ensureTaskCanArchive, type CreateReply, type CreateTaskParams, duplicatePackage, type Guard, type ProvisionHooks, provisionTask, renameTask, restoreTask, setAutoApproveAll, setMaxLiveSessions, setRelatedTasks, setRunCheckIn, setRunPaused, setStepModel } from "../domain/tasks.ts";
 import { writeAtomic } from "../platform/fs.ts";
 import { DomainError } from "../platform/lock.ts";
 import type { Sender } from "../platform/telemetry.ts";
@@ -216,6 +216,16 @@ export function taskService(d: TaskDeps, dedupe: Dedupe, store: Store): ServiceI
       return dedupe.once(metaOf(req.meta), () =>
         domain(async () => {
           await setRunPaused(d.repo, req.slug, req.paused);
+          await settle(req.slug, `tasks/${req.slug}/execution.json`);
+          return { applied: applied(), task: taskRow(req.slug) };
+        }),
+      );
+    },
+    setRunCheckIn: (req, ctx) => {
+      requireCapability(ctx, Capability.APPROVE);
+      return dedupe.once(metaOf(req.meta), () =>
+        domain(async () => {
+          await setRunCheckIn(d.repo, req.slug, Number(req.tokens), Number(req.atMs));
           await settle(req.slug, `tasks/${req.slug}/execution.json`);
           return { applied: applied(), task: taskRow(req.slug) };
         }),

@@ -8,6 +8,7 @@ import { createGrpcTransport } from "@connectrpc/connect-node";
 import { BlobService } from "alinery-proto/alinery/v1/blobs_pb";
 import { DraftService, TaskService } from "alinery-proto/alinery/v1/tasks_pb";
 import { BlobStore } from "../domain/blobs.ts";
+import { tripCheckIn } from "../domain/tasks.ts";
 import { launchCap } from "../graph.ts";
 import { JobRunner } from "../jobs/runner.ts";
 import * as storage from "../platform/fs.ts";
@@ -295,6 +296,43 @@ test("SetRunPaused stores the flag the launch cap reads, clears it on resume, an
   expect(launchCap(state())).toBe(state().max_live_sessions);
   await c.tasks.archiveTask({ meta: meta(), slug });
   expect(await code(c.tasks.setRunPaused({ meta: meta(), slug, paused: true }))).toBe(Code.FailedPrecondition);
+});
+
+test("a check-in that is reached pauses the run once, says which, and one reached while paused is dropped unmarked", async () => {
+  const c = await start();
+  const slug = (await c.tasks.createTask(createRequest("Check in"))).created!.task!.slug;
+  const state = () => JSON.parse(readFileSync(join(c.alinery, "tasks", slug, "execution.json"), "utf8"));
+  await c.tasks.setRunCheckIn({ meta: meta(), slug, tokens: 1000n, atMs: 5000n });
+  expect(state().check_in).toEqual({ tokens: 1000, at_ms: 5000 });
+  expect(await tripCheckIn(c.repo, slug, 4000, () => 999)).toBe(false);
+  expect(state().paused).toBeUndefined();
+  // True once, when it pauses the run: that is when the tick ends the working turns.
+  expect(await tripCheckIn(c.repo, slug, 4000, () => 1000)).toBe(true);
+  expect(state()).toMatchObject({ paused: true, check_in_hit: "tokens", check_in: { at_ms: 5000 } });
+  expect(launchCap(state())).toBe(0);
+  expect(await tripCheckIn(c.repo, slug, 6000, () => 0)).toBe(false);
+  expect(state().check_in).toBeUndefined();
+  expect(state().check_in_hit).toBe("tokens");
+  await c.tasks.setRunPaused({ meta: meta(), slug, paused: false });
+  expect(state().check_in_hit).toBeUndefined();
+  await c.tasks.setRunCheckIn({ meta: meta(), slug, tokens: 0n, atMs: 7000n });
+  await tripCheckIn(c.repo, slug, 7000, () => 0);
+  expect(state()).toMatchObject({ paused: true, check_in_hit: "time" });
+  await c.tasks.setRunCheckIn({ meta: meta(), slug, tokens: 0n, atMs: 0n });
+  expect(state().check_in).toBeUndefined();
+  // An archived run refuses the pause, and is not asked again while its file stands as it is.
+  await c.tasks.setRunPaused({ meta: meta(), slug, paused: false });
+  await c.tasks.setRunCheckIn({ meta: meta(), slug, tokens: 5n, atMs: 0n });
+  await c.tasks.archiveTask({ meta: meta(), slug });
+  let asked = 0;
+  const used = () => {
+    asked += 1;
+    return 9;
+  };
+  await tripCheckIn(c.repo, slug, 0, used);
+  await tripCheckIn(c.repo, slug, 0, used);
+  expect(state().paused).toBeUndefined();
+  expect(asked).toBe(1);
 });
 
 test("DuplicateTask keeps the ticket, attachments and playbook, and counts its generation", async () => {

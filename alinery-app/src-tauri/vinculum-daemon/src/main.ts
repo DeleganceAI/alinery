@@ -78,7 +78,7 @@ import appPackage from "../../../package.json" with { type: "json" };
 
 // Vinculum is the Alinery daemon. Its agent runtime is pi-durable (@earendil-works/pi-durable).
 // The same number as PROTOCOL_VERSION in alinery-core/src/protocol.rs. The app refuses a daemon that reports another.
-const PROTOCOL = 62;
+const PROTOCOL = 63;
 const context = BACKGROUND_CONTEXT;
 // 1.4.0 requires checkpointWhen. False keeps these as deltas; they are not bases.
 const Attention = defineDoc<{ wait: null | { kind: "input" | "approval"; correlationId: string; prompt?: string } }>({
@@ -1329,6 +1329,7 @@ void resumeInterrupted().then(() => startGraphs(repo, {
     for (const row of live.values()) if (row.taskSlug === taskSlug) commitSession(taskSlug, row.id);
   },
   open: (id, taskSlug, model, prompt) => openSession(id, taskSlug, model, prompt).then(() => undefined),
+  interrupt: (id) => turns.abort(id),
   status(id) {
     return Promise.resolve(sessionHarnessStatus(live.get(id)));
   },

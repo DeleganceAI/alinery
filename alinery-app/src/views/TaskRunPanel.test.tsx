@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIpc } from "../test/mockIpc";
 import type { ExecutionRecord, NormalizedStep, SessionObservation, Task, TaskExecutionReply } from "../types";
-import { runControlsUnavailable, TaskRunPanel } from "./TaskRunPanel";
+import { ratePerMinute, runControlsUnavailable, TaskRunPanel, worked } from "./TaskRunPanel";
 
 const spies = vi.hoisted(() => ({
   setStepContinuation: vi.fn(async () => undefined),
@@ -10,6 +10,7 @@ const spies = vi.hoisted(() => ({
   setMaxLiveSessionsForRepo: vi.fn(async () => ({})),
   setStepModelForRepo: vi.fn(async () => ({})),
   setRunPausedForRepo: vi.fn(async () => undefined),
+  setRunCheckInForRepo: vi.fn(async () => undefined),
   readRunUsage: vi.fn(async (): Promise<unknown[]> => []),
   abortSession: vi.fn(async () => undefined),
   promptSession: vi.fn(async () => ({ submissionId: "", status: "" })),
@@ -22,6 +23,7 @@ vi.mock("../sync/tasks", () => ({
   setMaxLiveSessionsForRepo: spies.setMaxLiveSessionsForRepo,
   setStepModelForRepo: spies.setStepModelForRepo,
   setRunPausedForRepo: spies.setRunPausedForRepo,
+  setRunCheckInForRepo: spies.setRunCheckInForRepo,
   readRunUsage: spies.readRunUsage,
 }));
 vi.mock("../ipc", () => mockIpc({}));
@@ -111,7 +113,7 @@ describe("TaskRunPanel", () => {
     expect(screen.getByRole("group", { name: "Build continuation" })).toBeDefined();
     expect(screen.queryByRole("group", { name: "Review continuation" })).toBeNull();
     expect(screen.getByText("Always waits for you")).toBeDefined();
-    expect(screen.getByText("1 working")).toBeDefined();
+    expect(screen.getByRole("img", { name: "1 of 3 sessions working" })).toBeDefined();
   });
 
   it("says where the run waits for the person first", () => {
@@ -154,9 +156,9 @@ describe("TaskRunPanel", () => {
 
   it("the stepper commits the cap through the wrapper", async () => {
     render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
-    fireEvent.click(screen.getByRole("button", { name: "More sessions at once" }));
+    fireEvent.click(screen.getByRole("button", { name: "Raise max sessions" }));
     await waitFor(() => expect(spies.setMaxLiveSessionsForRepo).toHaveBeenCalledWith("/repo", "t", 4));
-    const input = screen.getByRole("spinbutton", { name: "Sessions at once" });
+    const input = screen.getByRole("spinbutton", { name: "Max sessions" });
     fireEvent.change(input, { target: { value: "0" } });
     fireEvent.blur(input);
     expect(spies.setMaxLiveSessionsForRepo).toHaveBeenCalledTimes(1);
@@ -164,7 +166,7 @@ describe("TaskRunPanel", () => {
 
   it("a second step counts from the cap just written, not the one the feed still shows", async () => {
     render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
-    const more = screen.getByRole("button", { name: "More sessions at once" });
+    const more = screen.getByRole("button", { name: "Raise max sessions" });
     fireEvent.click(more);
     await waitFor(() => expect((more as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(more);
@@ -184,7 +186,7 @@ describe("TaskRunPanel", () => {
     render(<TaskRunPanel repo="/repo" slug="t" task={archived} view={view()} unavailable={reason} />);
     expect(screen.getByText("This task is archived, so its run cannot be changed.")).toBeDefined();
     expect((screen.getByRole("button", { name: "Wait at next step" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "More sessions at once" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Raise max sessions" }) as HTMLButtonElement).disabled).toBe(true);
     expect((within(screen.getByRole("group", { name: "Plan continuation" })).getByRole("button", { name: "Wait for me" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("textbox", { name: "Plan model" })).toBeNull();
   });
@@ -223,16 +225,65 @@ describe("TaskRunPanel", () => {
     expect(spies.promptSession).not.toHaveBeenCalled();
   });
 
-  it("shows the run's tokens without what was re-read from cache, a bar of each step's share, and puts each step's share beside its passes", async () => {
+  it("shows the run's tokens with what came from cache, the sessions working of those allowed, and each step's share beside its passes", async () => {
     spies.readRunUsage.mockResolvedValueOnce([
       { sessionId: "s-e1", input: 1000, output: 200, cacheRead: 300, cacheWrite: 0, cost: 0, unpriced: 1500 },
       { sessionId: "s-e3", input: 2000, output: 500, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 2500 },
     ]);
     render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
-    expect(await screen.findByText("3.7K tokens")).toBeDefined();
-    expect(screen.getByText("3K sent · 700 received")).toBeDefined();
-    expect(screen.getByRole("img", { name: "Tokens by step" }).children.length).toBe(2);
-    expect(screen.getByText("×2 · 1.2K")).toBeDefined();
+    expect(await screen.findByText("4K")).toBeDefined();
+    expect(screen.getByText("300 from cache")).toBeDefined();
+    expect(screen.getByRole("img", { name: "1 of 3 sessions working" }).querySelectorAll(".lit").length).toBe(1);
+    expect(screen.getByText("×2 · 1.5K")).toBeDefined();
     expect(screen.getByText("×1 · 2.5K")).toBeDefined();
+  });
+
+  it("sets a check-in from a preset or a typed amount on top of what is used, shows its progress with a way to clear it, and names it when it pauses the run", async () => {
+    spies.readRunUsage.mockResolvedValueOnce([{ sessionId: "s-e3", input: 2000, output: 500, cacheRead: 0, cacheWrite: 0, cost: 0 }]);
+    const { rerender } = render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    await screen.findByText("500 received");
+    fireEvent.click(screen.getByRole("button", { name: "token check-in after another 1M" }));
+    await waitFor(() => expect(spies.setRunCheckInForRepo).toHaveBeenCalledWith("/repo", "t", 1_002_500, 0));
+    const field = screen.getByRole("textbox", { name: "time check-in after another amount" });
+    fireEvent.change(field, { target: { value: "nonsense" } });
+    fireEvent.blur(field);
+    expect(spies.setRunCheckInForRepo).toHaveBeenCalledTimes(1);
+    const millions = screen.getByRole("textbox", { name: "token check-in after another amount" });
+    fireEvent.change(millions, { target: { value: "2.5" } });
+    fireEvent.blur(millions);
+    await waitFor(() => expect(spies.setRunCheckInForRepo).toHaveBeenLastCalledWith("/repo", "t", 2_502_500, 0));
+    rerender(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ check_in: { tokens: 2_000_000, at_ms: 5 } })} />);
+    expect(screen.getByText("Pauses at 2M tokens")).toBeDefined();
+    expect(screen.getByText("2M left")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Clear token check-in" }));
+    await waitFor(() => expect(spies.setRunCheckInForRepo).toHaveBeenLastCalledWith("/repo", "t", 0, 5));
+    rerender(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ paused: true, check_in_hit: "tokens", executions: {} })} />);
+    expect(screen.getByText("Token check-in reached")).toBeDefined();
+  });
+
+  it("reads the token rate from the last minute of readings", () => {
+    expect(ratePerMinute([])).toBe(0);
+    expect(ratePerMinute([[0, 5]])).toBe(0);
+    expect(
+      ratePerMinute([
+        [0, 0],
+        [100_000, 1000],
+        [130_000, 4000],
+      ]),
+    ).toBe(6000);
+  });
+
+  it("counts the run's clock from the time sessions worked: overlaps once, gaps not at all, a working one up to now", () => {
+    expect(
+      worked(
+        [
+          [0, 60],
+          [30, 90],
+          [1000, 1010],
+          [2000, null],
+        ],
+        2005,
+      ),
+    ).toBe(105);
   });
 });
