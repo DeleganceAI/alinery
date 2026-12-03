@@ -309,6 +309,37 @@ describe("ChatPane", () => {
     expect(pane([{ id: "1", at, actor: ACTOR.agent, type: "text", text: "hi" }], { ...DEFAULT_CHAT_VISIBILITY, showCopyButtons: false })).not.toContain("Copy message");
   });
 
+  it("does not paint a reply bubble for blank assistant text, and still paints one for a real reply", () => {
+    const visibility = { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, showTools: true, showAgentBubbles: true };
+    const blank = applyVinculumTranscript({
+      messages: [
+        {
+          id: "a1",
+          role: "assistant",
+          content: [
+            { type: "thinking", thinking: "plan" },
+            { type: "text", text: "\n" },
+            { type: "text", text: "   " },
+            { type: "toolCall", id: "c1", name: "read", arguments: { path: "a.ts" } },
+          ],
+        },
+      ],
+    });
+    expect(blank.entries.map((entry) => entry.type)).toEqual(["thinking", "tool_call"]);
+    const blankHtml = pane(blank.entries, visibility);
+    expect(blankHtml).not.toContain("chat-msg-reply");
+    expect(blankHtml).toContain("chat-work");
+    expect(blankHtml).toContain("read");
+
+    const kept = applyVinculumTranscript({
+      messages: [{ id: "a2", role: "assistant", content: [{ type: "text", text: "  Reply  " }] }],
+    });
+    expect(kept.entries).toMatchObject([{ type: "text", text: "  Reply  " }]);
+    const keptHtml = pane(kept.entries, visibility);
+    expect(keptHtml).toContain("chat-msg-reply");
+    expect(keptHtml).toContain("Reply");
+  });
+
   it("shows labelled agent bubbles when those prefs are on and keeps user prompts bubbled", () => {
     const html = pane(
       [

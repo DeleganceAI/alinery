@@ -322,6 +322,21 @@ describe("transcript frames", () => {
     expect("at" in messageOf(item("u", "x"))).toBe(false);
   });
 
+  it("drops an unset part kind and does not invent an empty text part", () => {
+    const m = messageOf(
+      create(TranscriptItemSchema, {
+        id: "a1",
+        role: "assistant",
+        content: [{}, { kind: { case: "thinking", value: "plan" } }, { kind: { case: "text", value: "kept" } }],
+      }),
+    );
+    expect(m.content).toEqual([
+      { type: "thinking", thinking: "plan" },
+      { type: "text", text: "kept" },
+    ]);
+    expect(m.content).not.toContainEqual({ type: "text", text: "" });
+  });
+
   it("maps a prompt's image part to its name and type, never its bytes", () => {
     const m = messageOf(
       create(TranscriptItemSchema, {

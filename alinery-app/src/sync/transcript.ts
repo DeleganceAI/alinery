@@ -11,32 +11,47 @@ import { controlsOf } from "./sessions";
 
 export const RECONNECT_MS = 1000;
 
+type DecodedPart =
+  | { type: "text"; text: string }
+  | { type: "thinking"; thinking: string }
+  | { type: "redactedThinking" }
+  | { type: "toolCall"; id?: string; name?: string; arguments?: unknown }
+  | { type: "image"; mimeType: string; name?: string };
+
 export function messageOf(item: TranscriptItem): VinculumMessage {
+  // An unset kind did not decode. Inventing `{ type: "text", text: "" }` painted a blank reply bubble.
+  const content: DecodedPart[] = [];
+  for (const part of item.content) {
+    const kind = part.kind;
+    switch (kind.case) {
+      case "text":
+        content.push({ type: "text", text: kind.value });
+        break;
+      case "thinking":
+        content.push({ type: "thinking", thinking: kind.value });
+        break;
+      case "redactedThinking":
+        content.push({ type: "redactedThinking" });
+        break;
+      case "toolCall":
+        content.push({
+          type: "toolCall",
+          ...(kind.value.id !== undefined ? { id: kind.value.id } : {}),
+          ...(kind.value.name !== undefined ? { name: kind.value.name } : {}),
+          ...(kind.value.arguments ? { arguments: toJson(ValueSchema, kind.value.arguments) } : {}),
+        });
+        break;
+      case "image":
+        content.push({ type: "image", mimeType: kind.value.mimeType, ...(kind.value.name ? { name: kind.value.name } : {}) });
+        break;
+      default:
+        break;
+    }
+  }
   return {
     id: item.id,
     role: item.role,
-    content: item.content.map((part) => {
-      const kind = part.kind;
-      switch (kind.case) {
-        case "text":
-          return { type: "text", text: kind.value };
-        case "thinking":
-          return { type: "thinking", thinking: kind.value };
-        case "redactedThinking":
-          return { type: "redactedThinking" };
-        case "toolCall":
-          return {
-            type: "toolCall",
-            ...(kind.value.id !== undefined ? { id: kind.value.id } : {}),
-            ...(kind.value.name !== undefined ? { name: kind.value.name } : {}),
-            ...(kind.value.arguments ? { arguments: toJson(ValueSchema, kind.value.arguments) } : {}),
-          };
-        case "image":
-          return { type: "image", mimeType: kind.value.mimeType, ...(kind.value.name ? { name: kind.value.name } : {}) };
-        default:
-          return { type: "text", text: "" };
-      }
-    }),
+    content,
     ...(item.streaming ? { streaming: true } : {}),
     ...(item.toolName ? { toolName: item.toolName } : {}),
     ...(item.toolCallId ? { toolCallId: item.toolCallId } : {}),
