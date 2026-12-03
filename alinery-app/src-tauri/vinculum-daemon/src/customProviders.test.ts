@@ -52,7 +52,7 @@ test("an OMP provider block reads with no problem, slashes in model ids included
   ]);
   // A whole pi models.json, JSON included, reads the same way.
   expect(checkCustom(JSON.stringify({ providers: { local: { baseUrl: "http://127.0.0.1:11434/v1", models: [{ id: "llama", contextWindow: 8000, maxTokens: 2000, reasoning: false }] } } }), new Set()).problems).toEqual([
-    { path: "local.apiKey", message: "no key: requests go out without one, which only a local server accepts", error: false },
+    { path: "local.apiKey", message: "no key: fine for a local server that needs none; a hosted endpoint will refuse the request", error: false },
   ]);
 });
 
@@ -197,6 +197,9 @@ test("the live test sends a request through pi with the key, the max-tokens fiel
     expect(seen[0]?.auth).toBe("Bearer k-live");
     expect(seen[0]?.body.max_tokens).toBe(64);
     expect((seen[0]?.body.tools as unknown[]).length).toBe(1);
+    // A blank key still reaches the endpoint: pi sends nothing at all without one.
+    const keyless = `local:\n  baseUrl: http://127.0.0.1:${server.port}/v1\n  apiKey: ""\n  models: [org/good]\n`;
+    expect((await testCustom(checkCustom(keyless, new Set()).providers, 10_000)).map((r) => r.ok)).toEqual([true]);
   } finally {
     server.stop(true);
   }
