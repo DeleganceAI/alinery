@@ -78,6 +78,13 @@ pub(crate) fn set_dock_badge_count(app: AppHandle, count: i64) -> Result<(), Str
 // reach it. Unsupported/unknown sessions must never reach this path (plan Step 3, TDD 3C).
 #[tauri::command]
 pub(crate) fn notify_session_attention(app: AppHandle, body: String) -> Result<(), String> {
+    // A focused window means the person is in the app, where the status dot, the Notifications tab and
+    // the dock badge already show this; a sound per reply while they chat is noise. A missing window or
+    // an unreadable focus state notifies. `notify_test` skips this gate on purpose.
+    let focused = app.get_webview_window("main").and_then(|win| win.is_focused().ok()).unwrap_or(false);
+    if focused {
+        return Ok(());
+    }
     fire_app_notification(&app, &body);
     Ok(())
 }
