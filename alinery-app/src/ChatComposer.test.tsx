@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer, chatComposerLineCap } from "./ChatComposer";
 import type { ChatCommand } from "./chat/types";
 import type { QueuedPanelLine } from "./chatTranscript";
+import { MAX_SESSION_MESSAGE_BYTES } from "./sessionMessage";
 
 afterEach(cleanup);
 
@@ -58,20 +59,18 @@ describe("ChatComposer", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it("shows draft chars in the hints row", () => {
+  it("hides the char count on a small draft", () => {
     const html = renderToStaticMarkup(<ChatComposer body="hello" status="idle" catalog={[]} onBodyChange={() => undefined} onSend={() => undefined} onAbort={() => undefined} />);
-    expect(html).toContain("5 chars");
-    expect(html).not.toContain("5 chars ·");
+    expect(html).not.toContain("chars");
     expect(html).toContain("send");
-    expect(html).not.toContain("data-chars");
   });
 
-  it("keeps the char count when key hints are hidden", () => {
+  it("shows the char count within 10% of the limit, with key hints hidden too", () => {
+    const body = "a".repeat(Math.ceil(MAX_SESSION_MESSAGE_BYTES * 0.9));
     const html = renderToStaticMarkup(
-      <ChatComposer body="hello" status="idle" catalog={[]} showHints={false} onBodyChange={() => undefined} onSend={() => undefined} onAbort={() => undefined} />,
+      <ChatComposer body={body} status="idle" catalog={[]} showHints={false} onBodyChange={() => undefined} onSend={() => undefined} onAbort={() => undefined} />,
     );
-    expect(html).toContain("5 chars");
-    expect(html).not.toContain("5 chars ·");
+    expect(html).toContain(`${body.length.toLocaleString()} chars`);
     expect(html).not.toContain(">send<");
     expect(html).not.toContain(">commands<");
   });

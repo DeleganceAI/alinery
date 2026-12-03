@@ -6,7 +6,7 @@ import { formatComposerStats } from "./chat/format";
 import { type ChatCommand, type SessionChatStatus, SOURCE_LABEL } from "./chat/types";
 import type { QueuedPanelLine } from "./chatTranscript";
 import { QueuedPanel } from "./QueuedPanel";
-import { sessionMessageMetrics } from "./sessionMessage";
+import { MAX_SESSION_MESSAGE_BYTES, sessionMessageMetrics } from "./sessionMessage";
 
 const LINE = 20;
 const MAX_LINES = 8;
@@ -391,7 +391,10 @@ export function ChatComposer({
         </div>
         {center ? <div className="chat-composer-center">{center}</div> : null}
         <div className="chat-composer-end">
-          <span className={`chat-composer-context${metrics.overLimit ? " over" : ""}`}>{formatComposerStats(metrics.codePoints)}</span>
+          {/* Hidden until the draft is within 10% of the limit: a counter that ticks on every keystroke distracts. */}
+          {metrics.utf8Bytes >= MAX_SESSION_MESSAGE_BYTES * 0.9 ? (
+            <span className={`chat-composer-context${metrics.overLimit ? " over" : ""}`}>{formatComposerStats(metrics.codePoints)}</span>
+          ) : null}
           {end}
         </div>
       </div>
