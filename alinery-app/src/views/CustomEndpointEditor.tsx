@@ -18,8 +18,8 @@ type Phase = { kind: "editing" } | { kind: "testing" } | { kind: "tested"; faile
 
 /**
  * Edit one custom OpenAI-compatible endpoint as YAML or JSON, in the shape of an OMP `models.yml` provider block. The daemon
- * reads the text as the user types and names each problem by field; Save first sends one short request per model, and a
- * model that fails turns the button into Save anyway.
+ * reads the text as the user types and names each problem by field; Save checks each model id against the endpoint's
+ * model list, and a model that fails turns the button into Save anyway.
  */
 export function CustomEndpointEditor({ editing, check, save, onClose }: Props) {
   const [text, setText] = useState(editing?.config ?? CUSTOM_ENDPOINT_STARTER);
@@ -171,7 +171,7 @@ export function CustomEndpointEditor({ editing, check, save, onClose }: Props) {
             </ul>
           ) : null}
           {phase.kind === "tested" && phase.failed > 0 ? (
-            <InlineStatus tone="warning">{count(phase.failed, "model")} did not answer. Fix the config, or save anyway if the endpoint is down for now.</InlineStatus>
+            <InlineStatus tone="warning">{count(phase.failed, "model")} failed the model list check. Fix the config, or save anyway if the endpoint is down for now.</InlineStatus>
           ) : null}
           {saveError ? <InlineStatus tone="error">{saveError}</InlineStatus> : null}
         </div>

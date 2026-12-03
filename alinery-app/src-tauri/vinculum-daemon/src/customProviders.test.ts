@@ -177,29 +177,105 @@ test("a file of older rows, model ids as plain strings, still loads", () => {
   expect(openCustomProviders(path).publicList()).toMatchObject([{ id: "local", name: "Local", hasKey: true, models: ["llama"] }]);
 });
 
-test("the live test sends a request through pi with the key, the max-tokens field and a tool, and reports a refusal", async () => {
-  const seen: Array<{ auth: string | null; body: Record<string, unknown> }> = [];
+test("the live test checks model ids against GET /v1/models, sends the key, and does not post a completion", async () => {
+  const seen: Array<{ method: string; path: string; auth: string | null; body: string; title: string | null }> = [];
   const server = Bun.serve({
     port: 0,
     async fetch(request) {
-      const body = (await request.json()) as Record<string, unknown>;
-      seen.push({ auth: request.headers.get("authorization"), body });
-      if (body.model === "missing") return Response.json({ error: { message: "model not found" } }, { status: 404 });
-      const chunk = { id: "x", object: "chat.completion.chunk", created: 0, model: body.model, choices: [{ index: 0, delta: { role: "assistant", content: "OK" }, finish_reason: "stop" }] };
-      return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+      const url = new URL(request.url);
+      const body = await request.text();
+      seen.push({ method: request.method, path: url.pathname, auth: request.headers.get("authorization"), body, title: request.headers.get("x-title") });
+      if (request.method !== "GET" || !url.pathname.endsWith("/models")) return new Response("unexpected", { status: 500 });
+      return Response.json({ object: "list", data: [{ id: "org/good", object: "model", owned_by: "test" }, { id: "other", object: "model" }] });
     },
   });
   try {
-    const text = `local:\n  baseUrl: http://127.0.0.1:${server.port}/v1\n  apiKey: k-live\n  compat:\n    maxTokensField: max_tokens\n  models: [org/good, missing]\n`;
+    const root = `http://127.0.0.1:${server.port}`;
+    const text = `local:\n  baseUrl: ${root}/v1\n  apiKey: k-live\n  headers:\n    X-Title: Alinery\n  compat:\n    maxTokensField: max_tokens\n  models: [org/good, missing]\n`;
     const results = await testCustom(checkCustom(text, new Set()).providers, 10_000);
     expect(results.map((r) => [r.model, r.ok])).toEqual([["org/good", true], ["missing", false]]);
-    expect(results[1]?.detail).toContain("model not found");
-    expect(seen[0]?.auth).toBe("Bearer k-live");
-    expect(seen[0]?.body.max_tokens).toBe(64);
-    expect((seen[0]?.body.tools as unknown[]).length).toBe(1);
-    // A blank key still reaches the endpoint: pi sends nothing at all without one.
-    const keyless = `local:\n  baseUrl: http://127.0.0.1:${server.port}/v1\n  apiKey: ""\n  models: [org/good]\n`;
+    expect(results[1]?.detail).toContain("not in the endpoint's model list");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ method: "GET", path: "/v1/models", auth: "Bearer k-live", body: "", title: "Alinery" });
+
+    // A blank key still reaches the endpoint. pi will not call with no key at all, so the header is Bearer none.
+    const keyless = `local:\n  baseUrl: ${root}/v1\n  apiKey: ""\n  models: [org/good]\n`;
     expect((await testCustom(checkCustom(keyless, new Set()).providers, 10_000)).map((r) => r.ok)).toEqual([true]);
+    expect(seen[1]).toMatchObject({ method: "GET", path: "/v1/models", auth: "Bearer none", body: "" });
+
+    // A root that already has a path keeps it. /v1 is not appended again, and openai-responses uses the same list URL.
+    const rooted = `local:\n  baseUrl: ${root}/v1/openai\n  api: openai-responses\n  apiKey: k-live\n  models: [org/good]\n`;
+    expect((await testCustom(checkCustom(rooted, new Set()).providers, 10_000)).map((r) => r.ok)).toEqual([true]);
+    expect(seen[2]?.path).toBe("/v1/openai/models");
+
+    const both = `one:\n  baseUrl: ${root}/v1\n  apiKey: k-one\n  models: [org/good]\ntwo:\n  baseUrl: ${root}/v1\n  apiKey: k-two\n  models: [missing]\n`;
+    const paired = await testCustom(checkCustom(both, new Set()).providers, 10_000);
+    expect(paired.map((r) => [r.provider, r.model, r.ok])).toEqual([["one", "org/good", true], ["two", "missing", false]]);
+    expect(seen.slice(3).map((row) => row.auth).sort()).toEqual(["Bearer k-one", "Bearer k-two"]);
+    expect(seen.every((row) => row.method === "GET" && row.body === "" && row.path.endsWith("/models") && !row.path.includes("/v1/v1"))).toBe(true);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("authHeader true forces the bearer over a configured Authorization, and false does not drop the key", async () => {
+  const seen: Array<string | null> = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch(request) {
+      seen.push(request.headers.get("authorization"));
+      return Response.json({ data: [{ id: "m" }] });
+    },
+  });
+  try {
+    const base = `http://127.0.0.1:${server.port}/v1`;
+    const forced = `p:\n  baseUrl: ${base}\n  apiKey: k-live\n  authHeader: true\n  headers:\n    Authorization: Token other\n  models: [m]\n`;
+    expect((await testCustom(checkCustom(forced, new Set()).providers, 5_000))[0]?.ok).toBe(true);
+    const kept = `p:\n  baseUrl: ${base}\n  apiKey: k-live\n  authHeader: false\n  headers:\n    Authorization: Token other\n  models: [m]\n`;
+    expect((await testCustom(checkCustom(kept, new Set()).providers, 5_000))[0]?.ok).toBe(true);
+    const plain = `p:\n  baseUrl: ${base}\n  apiKey: k-live\n  authHeader: false\n  models: [m]\n`;
+    expect((await testCustom(checkCustom(plain, new Set()).providers, 5_000))[0]?.ok).toBe(true);
+    expect(seen).toEqual(["Bearer k-live", "Token other", "Bearer k-live"]);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a failed model-list request or a body that is not a list fails every model of that provider", async () => {
+  const seen: string[] = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch(request) {
+      seen.push(new URL(request.url).pathname);
+      const shape = request.headers.get("x-shape");
+      if (shape === "bad") return Response.json({ data: ["m"] });
+      if (shape === "denied") return Response.json({ error: { message: "bad key" } }, { status: 401 });
+      return Response.json({ data: [{ id: "m" }] });
+    },
+  });
+  try {
+    const base = `http://127.0.0.1:${server.port}/v1`;
+    const denied = `p:\n  baseUrl: ${base}\n  apiKey: k\n  headers:\n    X-Shape: denied\n  models: [m, n]\n`;
+    const refused = await testCustom(checkCustom(denied, new Set()).providers, 5_000);
+    expect(refused.map((r) => [r.model, r.ok])).toEqual([["m", false], ["n", false]]);
+    expect(refused[0]?.detail).toContain("bad key");
+    const malformed = `p:\n  baseUrl: ${base}\n  apiKey: k\n  headers:\n    X-Shape: bad\n  models: [m, n]\n`;
+    const unreadable = await testCustom(checkCustom(malformed, new Set()).providers, 5_000);
+    expect(unreadable.map((r) => r.ok)).toEqual([false, false]);
+    expect(unreadable[0]?.detail).toBe("the endpoint did not return a model list");
+    expect(seen).toEqual(["/v1/models", "/v1/models"]);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("the model list request stops at the timeout", async () => {
+  const server = Bun.serve({ port: 0, fetch: () => new Promise(() => {}) });
+  try {
+    const started = Date.now();
+    const results = await testCustom([{ id: "slow", baseUrl: `http://127.0.0.1:${server.port}/v1`, models: [{ id: "m" }] }], 200);
+    expect(results.map((r) => [r.model, r.ok])).toEqual([["m", false]]);
+    expect(Date.now() - started).toBeLessThan(5_000);
   } finally {
     server.stop(true);
   }
