@@ -80,7 +80,7 @@ export type ChatEntry =
       durationMs?: number;
       detail?: string;
     })
-  | (Base & { type: "tool_result"; tool: string; text: string; status: ToolStatus })
+  | (Base & { type: "tool_result"; tool: string; text: string; status: ToolStatus /** The call this answers; absent from older transcripts. */; toolCallId?: string })
   | (Base & {
       type: "subagent_status";
       /** Vinculum identity. Distinct from Base.id (transcript row / React key). */

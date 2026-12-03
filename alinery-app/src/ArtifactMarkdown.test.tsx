@@ -185,6 +185,39 @@ describe("ArtifactMarkdown draft updates", () => {
     await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
     window.getSelection()?.removeAllRanges();
   });
+
+  it("saves a quick comment to the document it was begun on, after the view switches documents", async () => {
+    const saveToA = vi.fn(async (_anchor: ArtifactCommentAnchor, _body: string) => {});
+    const saveToB = vi.fn(async (_anchor: ArtifactCommentAnchor, _body: string) => {});
+    const { rerender } = render(
+      <article>
+        <ArtifactMarkdown text={"# A\n\nFirst line here.\n"} artifactPath="a.md" comments={[]} draftAnchorIds={[]} onAddComment={vi.fn()} onQuickComment={saveToA} />
+      </article>,
+    );
+    const paragraph = screen.getByText("First line here.");
+    const range = document.createRange();
+    range.setStart(paragraph.firstChild as Text, 6);
+    range.setEnd(paragraph.firstChild as Text, 10);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    fireEvent.mouseUp(paragraph);
+    fireEvent.click(await screen.findByRole("button", { name: "Comment" }));
+    fireEvent.change(screen.getByRole("textbox", { name: 'Comment on "line"' }), { target: { value: "About A" } });
+
+    // The task page keeps this component across files and hands it the next file's text and save callback.
+    rerender(
+      <article>
+        <ArtifactMarkdown text={"# B\n\nOther text.\n"} artifactPath="b.md" comments={[]} draftAnchorIds={[]} onAddComment={vi.fn()} onQuickComment={saveToB} />
+      </article>,
+    );
+    const box = screen.getByRole("textbox", { name: 'Comment on "line"' });
+    expect(box).toHaveProperty("value", "About A");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(saveToB).not.toHaveBeenCalled();
+    expect(saveToA).toHaveBeenCalledWith(expect.objectContaining({ anchor_excerpt: "line" }), "About A");
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    window.getSelection()?.removeAllRanges();
+  });
 });
 
 describe("ArtifactMarkdown mermaid leftovers", () => {

@@ -609,12 +609,12 @@ test('nested fan-out: the merges of the inner families can themselves be merged 
 });
 
 /** One automatic or manual step that returns from its turn without reporting completion. */
-async function idleStep(automatic = true, autoApproveAll = () => false) {
+async function idleStep(automatic = true, autoApproveAll = () => false, maxLiveSessions = () => 10) {
   const dir = taskDir();
   const pb = playbook([step('work', { inputs: [{ path: 'ticket.md', mode: 'single' }], outputs: [{ path: 'report.md' }], autoAdvanceDefault: automatic })]);
   let now = 0;
   const harness = new FakeHarness(async () => {});
-  const engine = openEngine(pb, harness, dir, { now: () => now, autoApproveAll });
+  const engine = openEngine(pb, harness, dir, { now: () => now, autoApproveAll, maxLiveSessions });
   engine.seed(seedTicket(dir));
   await engine.tick();
   await new Promise<void>((resolve) => setImmediate(resolve));
@@ -693,6 +693,32 @@ test('working, waiting for a person and admitting new work all restart the idle 
   await tickAt(118_999);
   assert.deepEqual(session.inbox, []);
   await tickAt(119_000);
+  assert.equal(session.inbox.length, 1);
+});
+
+test('a held run (cap 0) sends no idle reminder, including one admitted as the hold lands, until the hold lifts', async () => {
+  let cap = 10;
+  const { session, harness, output, tickAt } = await idleStep(true, () => false, () => cap);
+  writeText(output, 'done');
+  cap = 0;
+  await tickAt(30_000);
+  await tickAt(600_000);
+  assert.deepEqual(session.inbox, []);
+  cap = 10;
+  await tickAt(600_001);
+  await tickAt(630_000);
+  assert.deepEqual(session.inbox, []);
+  const send = harness.send.bind(harness);
+  harness.send = async (...args) => {
+    cap = 0;
+    await send(...args);
+  };
+  await tickAt(630_001);
+  assert.deepEqual(session.inbox, []);
+  harness.send = send;
+  cap = 10;
+  await tickAt(630_002);
+  await tickAt(660_002);
   assert.equal(session.inbox.length, 1);
 });
 

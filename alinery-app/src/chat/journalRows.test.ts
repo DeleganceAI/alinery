@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { applyVinculumTranscript, type VinculumMessage } from "../chatTranscript";
 import { journalItems } from "./journalRows";
 import { ACTOR, type ChatEntry } from "./types";
 
@@ -53,5 +54,61 @@ describe("journalItems", () => {
     // Hidden work of one turn never leaks into the next.
     const next = journalItems([ask("p", 0), call("c", 1), say("a", 2), ask("q", 3), say("b", 4)], false, (e) => e.type !== "tool_call");
     expect(next.filter((i) => i.kind === "turn").map((i) => (i.kind === "turn" ? i.steps : 0))).toEqual([1, 0]);
+  });
+});
+
+describe("journalItems task cards", () => {
+  const create = { type: "toolCall", id: "c1", name: "mcp__alinery__alinery_create_task", arguments: { repo: "/r", name: "Fix login" } };
+  const bash = { type: "toolCall", id: "c2", name: "bash", arguments: { command: "make" } };
+  const created: VinculumMessage = {
+    id: "r1",
+    role: "toolResult",
+    toolName: "mcp__alinery__alinery_create_task",
+    toolCallId: "c1",
+    content: [{ type: "text", text: '{"slug":"fix-login"}' }],
+  };
+  const cards = (messages: VinculumMessage[], shown?: (e: ChatEntry) => boolean) =>
+    journalItems(applyVinculumTranscript(messages).entries, true, shown).flatMap((item) => (item.kind === "task" ? [{ key: item.key, task: item.task }] : []));
+  const card = [{ key: "task:f:a1:tool:c1", task: { repoPath: "/r", slug: "fix-login", name: "Fix login" } }];
+  const toolsHidden = (e: ChatEntry) => e.type !== "tool_call" && e.type !== "tool_result";
+
+  it("attaches the created task to its own call when a later call's live output comes first", () => {
+    // The daemon places a running call's output right after its assistant message, before stored results.
+    const streaming: VinculumMessage[] = [
+      { id: "u", role: "user", content: [{ type: "text", text: "go" }] },
+      { id: "a1", role: "assistant", runningToolIds: ["c2"], content: [create, bash] },
+      { id: "live:c2", role: "toolResult", streaming: true, toolName: "bash", toolCallId: "c2", content: [{ type: "text", text: "building" }] },
+      created,
+    ];
+    expect(cards(streaming)).toEqual(card);
+    expect(cards(streaming, toolsHidden)).toEqual(card);
+  });
+
+  it("attaches the created task to its own call when a replayed journal stores a later call's result first", () => {
+    const replayed: VinculumMessage[] = [
+      { id: "u", role: "user", content: [{ type: "text", text: "go" }] },
+      { id: "a1", role: "assistant", content: [create, bash] },
+      { id: "r2", role: "toolResult", toolName: "bash", toolCallId: "c2", content: [{ type: "text", text: "done" }] },
+      created,
+    ];
+    expect(cards(replayed)).toEqual(card);
+    expect(cards(replayed, toolsHidden)).toEqual(card);
+  });
+
+  it("keeps the card when a snapshot holds the creating call's live output and then its stored result", () => {
+    const both: VinculumMessage[] = [
+      { id: "u", role: "user", content: [{ type: "text", text: "go" }] },
+      { id: "a1", role: "assistant", runningToolIds: ["c1"], content: [create] },
+      { id: "live:c1", role: "toolResult", streaming: true, toolName: "mcp__alinery__alinery_create_task", toolCallId: "c1", content: [{ type: "text", text: "" }] },
+      created,
+    ];
+    expect(cards(both)).toEqual(card);
+    expect(cards(both, toolsHidden)).toEqual(card);
+  });
+
+  it("still pairs results without an id with the earliest waiting call", () => {
+    const { toolCallId: _, ...unnamed } = created;
+    const legacy: VinculumMessage[] = [{ id: "u", role: "user", content: [{ type: "text", text: "go" }] }, { id: "a1", role: "assistant", content: [create, bash] }, unnamed];
+    expect(cards(legacy)).toEqual(card);
   });
 });

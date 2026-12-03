@@ -816,7 +816,16 @@ function CommentGestures({
   const openThread = useContext(OpenThreadContext);
   const [pick, setPick] = useState<{ anchor: ArtifactCommentAnchor; left: number; top: number } | null>(null);
   // The Comment button turned into a one-line box, where it was. Its own state: typing in it ends the selection that made `pick`.
-  const [quick, setQuick] = useState<{ anchor: ArtifactCommentAnchor; left: number; top: number; body: string; busy?: boolean } | null>(null);
+  // `save` is the callback of the document the box was opened on: a view that swaps documents under this component passes
+  // a new one, and a draft begun on one document must not be saved to the next.
+  const [quick, setQuick] = useState<{
+    anchor: ArtifactCommentAnchor;
+    left: number;
+    top: number;
+    body: string;
+    busy?: boolean;
+    save: (anchor: ArtifactCommentAnchor, body: string) => Promise<unknown>;
+  } | null>(null);
   const [marquee, setMarquee] = useState<Box | null>(null);
   const textRanges = useRef<Array<{ id: string; range: Range }>>([]);
 
@@ -955,7 +964,7 @@ function CommentGestures({
             // Keeps the selection (and its highlight) until the click lands.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
-              if (onQuickComment) setQuick({ ...pick, left: Math.min(pick.left, window.innerWidth - 328), body: "" });
+              if (onQuickComment) setQuick({ ...pick, left: Math.min(pick.left, window.innerWidth - 328), body: "", save: onQuickComment });
               else onAddComment(pick.anchor);
               setPick(null);
             }}
@@ -965,7 +974,6 @@ function CommentGestures({
           document.body,
         )}
       {quick &&
-        onQuickComment &&
         createPortal(
           <input
             // biome-ignore lint/a11y/noAutofocus: it replaces the button the user just clicked
@@ -985,7 +993,7 @@ function CommentGestures({
               event.preventDefault();
               setQuick({ ...quick, busy: true });
               // A failed save keeps the text; the view says what went wrong.
-              onQuickComment(quick.anchor, quick.body.trim()).then(
+              quick.save(quick.anchor, quick.body.trim()).then(
                 () => setQuick(null),
                 () => setQuick({ ...quick, busy: false }),
               );

@@ -135,14 +135,17 @@ export function journalItems(entries: ChatEntry[], running: boolean, shown: (ent
     items.push({ kind: "turn", key: `turn:${first.entry.id}`, steps, durationMs: start != null && Number.isFinite(end) && end > start ? end - start : undefined });
   };
 
-  // Results arrive in call order and may only be named "tool", so each answers the earliest call still waiting.
-  const calls: ChatEntry[] = [];
-  let answeredCalls = 0;
+  // A result answers the call its id names: a running call's live output is placed before an earlier call's stored
+  // result. A result with no id (older transcripts) answers the earliest call still waiting.
+  const waiting: ChatEntry[] = [];
   // A task the agent made or offers gets its own row, so it shows where the reader hides tool calls.
   const addTask = (entry: ChatEntry) => {
-    if (entry.type === "tool_call") calls.push(entry);
-    if (entry.type !== "tool_result" || answeredCalls >= calls.length) return;
-    const call = calls[answeredCalls++];
+    if (entry.type === "tool_call") waiting.push(entry);
+    // A call's live output is not its answer: the stored result for the same call can follow in the same snapshot.
+    if (entry.type !== "tool_result" || (entry.toolCallId && entry.status === "running")) return;
+    const at = entry.toolCallId ? waiting.findIndex((c) => c.type === "tool_call" && c.toolId === entry.toolCallId) : 0;
+    if (at < 0 || at >= waiting.length) return;
+    const [call] = waiting.splice(at, 1);
     const task = createdTask(call, entry.text);
     const offer = task ? (offerOf(call) ?? { name: task.name, description: "" }) : entry.status === "ok" ? proposedTask(call) : null;
     // Keyed by the call, which is what the card remembers an offer's task under.
