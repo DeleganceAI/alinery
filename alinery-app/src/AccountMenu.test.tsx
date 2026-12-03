@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastInfo: vi.fn(),
   onOpenNotifications: vi.fn(),
+  onOpenProviders: vi.fn(),
   onOpenSettings: vi.fn(),
 }));
 
@@ -49,7 +50,7 @@ vi.mock("./toast", () => ({
 import { AccountMenu } from "./AccountMenu";
 
 function renderMenu() {
-  return render(<AccountMenu onOpenNotifications={mocks.onOpenNotifications} onOpenSettings={mocks.onOpenSettings} />);
+  return render(<AccountMenu onOpenNotifications={mocks.onOpenNotifications} onOpenProviders={mocks.onOpenProviders} onOpenSettings={mocks.onOpenSettings} />);
 }
 
 const creditsHidden: DesktopCreditsView = {
@@ -124,14 +125,27 @@ describe("signed out", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("lists Notifications directly above Settings and opens it", async () => {
+  it("lists Notifications, Providers and models, then Settings, and opens Notifications", async () => {
     mocks.accountStatus.mockResolvedValue(signedOut);
     renderMenu();
 
     fireEvent.click(await screen.findByRole("button", { name: "Account" }));
-    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["Team", "Notifications8", "Settings9", "Sign in"]);
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["Team", "Notifications8", "Providers and models", "Settings9", "Sign in"]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Notifications" }));
     expect(mocks.onOpenNotifications).toHaveBeenCalledTimes(1);
+    expect(mocks.onOpenSettings).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens the providers dialog from the signed-out menu without touching Settings", async () => {
+    mocks.accountStatus.mockResolvedValue(signedOut);
+    renderMenu();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    const items = screen.getAllByRole("menuitem").map((el) => el.textContent);
+    expect(items.indexOf("Providers and models")).toBe(items.indexOf("Settings9") - 1);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Providers and models" }));
+    expect(mocks.onOpenProviders).toHaveBeenCalledTimes(1);
     expect(mocks.onOpenSettings).not.toHaveBeenCalled();
     expect(screen.queryByRole("menu")).toBeNull();
   });
@@ -281,7 +295,7 @@ describe("signed in", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Account" }));
     const items = screen.getAllByRole("menuitem").map((el) => el.textContent);
-    expect(items.indexOf("Notifications8")).toBe(items.indexOf("Settings9") - 1);
+    expect(items.indexOf("Providers and models")).toBe(items.indexOf("Settings9") - 1);
     fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
     expect(mocks.onOpenSettings).toHaveBeenCalledTimes(1);
   });

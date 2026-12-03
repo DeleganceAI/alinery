@@ -169,7 +169,11 @@ const appConfig: AppConfig = {
 };
 
 const actualCreation = vi.hoisted(() => ({ enabled: false }));
-const actualProviders = vi.hoisted(() => ({ enabled: false }));
+const actualProviders = vi.hoisted(() => ({
+  enabled: false,
+  /** Props of the last manual-mode stub, so a test can assert the tab and picker without the real dialog. */
+  manualProps: null as Parameters<typeof ProviderSetupModule.ProviderSetupDialog>[0] | null,
+}));
 const namingScenario = vi.hoisted(() => ({ realSessions: false, realTaskDetail: false }));
 
 // The task writes live in sync/tasks (the daemon), not in ipc.
@@ -317,8 +321,11 @@ vi.mock("./views/ProviderSetupDialog", async (importOriginal) => {
   const actual = await importOriginal<typeof ProviderSetupModule>();
   return {
     ...actual,
-    ProviderSetupDialog: (props: Parameters<typeof actual.ProviderSetupDialog>[0]) =>
-      actualProviders.enabled ? <actual.ProviderSetupDialog {...props} /> : <div data-testid={`provider-setup:${props.mode}`} />,
+    ProviderSetupDialog: (props: Parameters<typeof actual.ProviderSetupDialog>[0]) => {
+      if (actualProviders.enabled) return <actual.ProviderSetupDialog {...props} />;
+      if (props.mode === "manual") actualProviders.manualProps = props;
+      return <div data-testid={`provider-setup:${props.mode}`} />;
+    },
   };
 });
 vi.mock("./WindowChrome", () => ({
@@ -634,6 +641,7 @@ const localHost = (onboarded: boolean): HostEntry => ({ host_id: "local", label:
 beforeEach(() => {
   actualCreation.enabled = false;
   actualProviders.enabled = false;
+  actualProviders.manualProps = null;
   namingScenario.realSessions = false;
   namingScenario.realTaskDetail = false;
   Element.prototype.scrollIntoView = vi.fn();
@@ -1057,6 +1065,19 @@ async function openNotifications() {
   fireEvent.click(await screen.findByRole("button", { name: "Account" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Notifications" }));
 }
+
+describe("account menu", () => {
+  it("opens the providers dialog on the Accounts tab, and closes the menu without opening Settings", async () => {
+    await renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Providers and models" }));
+
+    expect(await screen.findByTestId("provider-setup:manual")).toBeTruthy();
+    expect(actualProviders.manualProps?.initialTab).toBe("accounts");
+    expect(actualProviders.manualProps?.onPick).toBeUndefined();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
 
 // Sessions has no top-bar tab; the command palette still opens it.
 async function goToSessions() {

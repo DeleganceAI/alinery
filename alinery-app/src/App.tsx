@@ -1612,6 +1612,8 @@ export default function App() {
       onTeams={(teams) => setShowTeam(belongsToTeam(teams))}
       instant={navInstant}
       onSwitch={switchTop}
+      // Accounts tab and no picker, the same manual entry as Settings' Providers & accounts button.
+      onOpenProviders={() => setManualProviderSetup({ tab: "accounts" })}
       onSwitchGrid={(gridViewId) => switchTop("grid", { gridViewId })}
       onSelectRepo={selectRepoValue}
       onAddRepo={() => openSetup()}
