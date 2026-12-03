@@ -10,7 +10,6 @@ export type Handlers = {
   board: "grid" | "list" | "sessions" | "notifications" | null; // nav only active on a board view
   // Digits run left to right through Grid views, Tasks, Sessions, and Chat.
   gridCount: number;
-  showChat: boolean;
   toggleSearch: () => void;
   openCreate: () => void;
   goList: () => void;
@@ -91,7 +90,7 @@ export function useHotkeys(handlers: Handlers) {
           if (digit < H.gridCount) return end(e, () => H.goGrid(digit));
           if (digit === H.gridCount) return end(e, H.goList);
           if (digit === H.gridCount + 1) return end(e, H.goSessions);
-          if (H.showChat && digit === H.gridCount + 2) return end(e, H.goChat);
+          if (digit === H.gridCount + 2) return end(e, H.goChat);
           return;
         }
         if (k === "8") return end(e, H.goNotifications);

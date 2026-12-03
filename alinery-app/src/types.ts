@@ -253,8 +253,10 @@ export type PowerPrefs = { keep_awake: boolean };
 export type ExperimentalFeatures = {
   /** Legacy setting retained for compatibility; no longer affects navigation. */
   show_original_kanban?: boolean;
-  /** Chat tab, shown after Sessions. Absent = hidden; true shows the tab. */
+  /** Retired: the Chat tab is always shown. Still in older app configs. */
   show_chat?: boolean;
+  /** Grid (Canvas) views in the top bar. Absent = hidden. */
+  show_canvas?: boolean;
   /** Lets the user turn on a chat thread's canvas. Absent = off; turning it off hides every canvas. */
   chat_canvas?: boolean;
   /** Retained Vinculum opt-in. Absent = off. This branch starts Vinculum either way; a saved `pi_durable` key still loads. */

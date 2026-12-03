@@ -657,7 +657,6 @@ export function TopBar({
   scope,
   appConfig,
   gridViews = [],
-  showChat = false,
   showTeam = false,
   onSwitch,
   onSwitchGrid,
@@ -681,7 +680,6 @@ export function TopBar({
   scope: RepoScope;
   appConfig: AppConfig;
   gridViews?: GridViewDefinition[];
-  showChat?: boolean;
   /** The account owns or belongs to a team. Pending invites do not count. */
   showTeam?: boolean;
   instant?: boolean;
@@ -764,7 +762,7 @@ export function TopBar({
         {gridViews.map((gridView, index) => gridTab(gridView, index))}
         {tab("list", "Tasks", String(trailingTabDigit(gridViews.length, "tasks")))}
         {tab("sessions", "Sessions", String(trailingTabDigit(gridViews.length, "sessions")))}
-        {showChat && tab("chat", "Chat", String(trailingTabDigit(gridViews.length, "chat")))}
+        {tab("chat", "Chat", String(trailingTabDigit(gridViews.length, "chat")))}
         {tab("playbooks", "Playbooks")}
         {showTeam && tab("team", "Team")}
       </nav>

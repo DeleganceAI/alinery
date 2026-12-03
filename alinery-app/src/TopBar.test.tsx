@@ -55,7 +55,6 @@ describe("TopBar navigation", () => {
         scope="active"
         appConfig={appConfig}
         isDev={false}
-        showChat
         gridViews={[
           { id: "planning", name: "Planning", slot: 1 },
           { id: "triage", name: "Triage", slot: 2 },
@@ -69,12 +68,10 @@ describe("TopBar navigation", () => {
     expect(screen.queryByRole("button", { name: /^Notifications/ })).toBeNull();
   });
 
-  it("hides the Chat tab unless the experimental flag is on", () => {
-    const { unmount } = render(<TopBar active="list" scope="active" appConfig={appConfig} isDev={false} {...callbacks} />);
-    expect(tabLabels()).not.toContain("Chat");
-    unmount();
-    render(<TopBar active="list" scope="active" appConfig={appConfig} isDev={false} showChat {...callbacks} />);
-    expect(tabLabels()).toContain("Chat");
+  it("always shows the Chat tab, on ⌘3 when there are no Grid views", () => {
+    render(<TopBar active="list" scope="active" appConfig={appConfig} isDev={false} {...callbacks} />);
+    expect(tabLabels()).toEqual(["Tasks", "Sessions", "Chat", "Playbooks"]);
+    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2", "3"]);
   });
 
   it("hides the Team tab unless the account belongs to a team", () => {

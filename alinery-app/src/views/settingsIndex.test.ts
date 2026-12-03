@@ -25,8 +25,10 @@ describe("matchSettings", () => {
     expect(shown("grok github")).toEqual([]);
   });
 
-  it("never offers the Chat view part while Chat is off", () => {
-    expect(shown("chat view", visibleGroups(false))).not.toContain("views.chat");
+  it("always offers the Chat view part, and the Grid views part only while Canvas is on", () => {
+    expect(shown("chat view", visibleGroups(false))).toContain("views.chat");
     expect(shown("chat view", visibleGroups(true))).toContain("views.chat");
+    expect(visibleGroups(false).flatMap((group) => group.parts.map((part) => part.id))).not.toContain("views.grid");
+    expect(visibleGroups(true).flatMap((group) => group.parts.map((part) => part.id))).toContain("views.grid");
   });
 });

@@ -666,8 +666,10 @@ pub struct PowerPrefs {
 pub struct ExperimentalFeatures {
     /// Classic Kanban tab (⌘3). Enabled by default; explicit opt-outs are preserved.
     pub show_original_kanban: bool,
-    /// Chat tab (threads under repositories). Off until opted in.
+    /// Retired: the Chat tab is always shown. Kept so an older app reading this file finds it.
     pub show_chat: bool,
+    /// Grid (Canvas) views in the top bar. Off until opted in.
+    pub show_canvas: bool,
     /// Lets the user turn on a chat thread's canvas (panels its agent fills). Off until opted in. Turning it off hides
     /// every canvas; a thread's own switch, once on, stays on.
     pub chat_canvas: bool,
@@ -683,6 +685,7 @@ impl Default for ExperimentalFeatures {
         Self {
             show_original_kanban: true,
             show_chat: false,
+            show_canvas: false,
             chat_canvas: false,
             vinculum: false,
             grok_api_key: String::new(),

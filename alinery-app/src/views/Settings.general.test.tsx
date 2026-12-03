@@ -82,10 +82,10 @@ afterEach(() => {
 });
 
 describe("Settings General", () => {
-  it("defaults the starting view to the task list", async () => {
+  it("defaults the starting view to Chat", async () => {
     renderGeneral();
     const select = (await screen.findByRole("combobox", { name: "Default starting view" })) as HTMLSelectElement;
-    expect(select.value).toBe("list");
+    expect(select.value).toBe("chat");
     expect(select.disabled).toBe(false);
     expect(screen.getByText("Choose the view Alinery opens on launch.")).toBeTruthy();
   });
@@ -103,7 +103,7 @@ describe("Settings General", () => {
   it("offers configured grid views and enabled tabs", async () => {
     vi.mocked(ipc.readGlobalSettings).mockResolvedValueOnce({
       ...globalSettings,
-      experiments: { show_original_kanban: false, show_chat: true },
+      experiments: { show_original_kanban: false, show_canvas: true },
       grid_views: [{ id: "planning", name: "Planning", slot: 1 }],
     });
     renderGeneral({ ...DEFAULT_APPEARANCE, startup_view: "grid:planning" });
@@ -115,11 +115,11 @@ describe("Settings General", () => {
     expect(options.map((option) => option.value)).not.toContain("kanban");
   });
 
-  it("shows the task list when the saved starting view is unavailable", async () => {
+  it("shows Chat when the saved starting view is unavailable, and no Canvas while it is off", async () => {
     renderGeneral({ ...DEFAULT_APPEARANCE, startup_view: "grid:deleted" });
     const select = (await screen.findByRole("combobox", { name: "Default starting view" })) as HTMLSelectElement;
-    expect(select.value).toBe("list");
-    expect(Array.from(select.options, (option) => option.value)).not.toContain("chat");
+    expect(select.value).toBe("chat");
+    expect(Array.from(select.options, (option) => option.value).filter((value) => value.startsWith("grid:"))).toEqual([]);
     expect(ipc.writeAppearance).not.toHaveBeenCalled();
   });
 
@@ -143,9 +143,8 @@ describe("Settings General", () => {
     const misc = part("Power and privacy").getAllByRole("checkbox");
     expect(misc).toEqual([await keepAwake(), telemetry()]);
     const experimental = part("Experimental").getAllByRole("checkbox");
-    // The canvas needs Chat on, so it sits under it and is off until Chat is.
     expect(experimental).toHaveLength(2);
-    expect(experimental[0]).toBe(part("Experimental").getByRole("checkbox", { name: /^Chat/ }));
+    expect(experimental[0]).toBe(part("Experimental").getByRole("checkbox", { name: /^Canvas/ }));
     expect(experimental[1]).toBe(part("Experimental").getByRole("checkbox", { name: /^Thread canvas/ }));
   });
 
@@ -194,7 +193,7 @@ describe("Settings General", () => {
     expect(screen.getByText(/Updates, power, privacy and experimental options are global-only\./)).toBeTruthy();
     expect((screen.getByRole("checkbox", { name: /Check for updates/ }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByRole("checkbox", { name: /Original Kanban/ })).toBeNull();
-    expect((screen.getByRole("checkbox", { name: /^Chat/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /^Canvas/ }) as HTMLInputElement).disabled).toBe(true);
     await waitFor(() => expect((screen.getByLabelText("Default playbook") as HTMLSelectElement).disabled).toBe(false));
     expect(screen.getByText(NOTE)).toBeTruthy();
     fireEvent.click(box);

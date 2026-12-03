@@ -408,7 +408,7 @@ export function Settings({
     machineMcpStatus(mcpRepo).then(setMachineMcp, () => setMachineMcp(null));
   }, [mcpRepo]);
   const effective = cfg;
-  const chatEnabled = global?.experiments?.show_chat ?? false;
+  const canvasEnabled = global?.experiments?.show_canvas ?? false;
   useEffect(() => {
     let alive = true;
     setPlaybookCatalog(null);
@@ -794,9 +794,9 @@ export function Settings({
     saveGlobal({ ...global, power: { ...global.power, keep_awake: value } });
   };
 
-  const setShowChat = (value: boolean) => {
+  const setShowCanvas = (value: boolean) => {
     if (!global) return;
-    saveGlobal({ ...global, experiments: { ...global.experiments, show_chat: value } }, value ? "Chat tab shown" : "Chat tab hidden");
+    saveGlobal({ ...global, experiments: { ...global.experiments, show_canvas: value } }, value ? "Canvas shown" : "Canvas hidden");
   };
 
   const setChatCanvas = (value: boolean) => {
@@ -950,7 +950,7 @@ export function Settings({
   const gridViews = normalizeGridViews(global.grid_views);
   const startupOptions = startupViewOptions(global);
   // Chat view settings belong to the experimental Chat tab: hidden with it.
-  const groups = visibleGroups(chatEnabled);
+  const groups = visibleGroups(canvasEnabled);
   // A search hides what does not match rather than unmounting it, so a half-typed field keeps its draft.
   const matches = matchSettings(groups, query);
   const hide = (anchor: SettingsSectionKey) => matches !== null && !matches.has(anchor);
@@ -960,7 +960,7 @@ export function Settings({
   const mcpTone = (state: McpState) => (state === McpState.OK ? "ok" : state === McpState.ABSENT ? "off" : "warn");
   const readouts: Partial<Record<SettingsSectionKey, { text: string; tone?: "ok" | "warn" | "off" }>> = {
     appearance: { text: `${appearance.mode} · ${uiScale}×` },
-    views: { text: `${gridViews.length} grid view${gridViews.length === 1 ? "" : "s"}` },
+    views: canvasEnabled ? { text: `${gridViews.length} grid view${gridViews.length === 1 ? "" : "s"}` } : undefined,
     agents: { text: effective.defaults.model || "Harness default model" },
     connections: connections ? { text: `${connected} of ${connections.length} linked`, tone: connected ? "ok" : "off" } : undefined,
     notifications: global.notifications.enabled ? { text: "On", tone: "ok" } : { text: "Off", tone: "off" },
@@ -1978,7 +1978,7 @@ export function Settings({
         <div className="field-select">
           <select
             id="startup-view"
-            value={startupOptions.some((option) => option.value === appearance.startup_view) ? appearance.startup_view : "list"}
+            value={startupOptions.some((option) => option.value === appearance.startup_view) ? appearance.startup_view : "chat"}
             disabled={!isGlobal}
             aria-describedby="startup-view-hint"
             onChange={(event) => {
@@ -2379,19 +2379,19 @@ export function Settings({
   const renderExperimental = () => (
     <>
       <Checkbox
-        checked={global.experiments?.show_chat ?? false}
+        checked={canvasEnabled}
         disabled={!isGlobal}
-        onChange={setShowChat}
+        onChange={setShowCanvas}
         label={
           <div>
-            <div>Chat</div>
-            <div className="hint">Show the Chat view (threads under your repositories) in the top bar, after Sessions.</div>
+            <div>Canvas</div>
+            <div className="hint">Show the Canvas board (and any other Grid views) in the top bar, before Tasks.</div>
           </div>
         }
       />
       <Checkbox
         checked={global.experiments?.chat_canvas ?? false}
-        disabled={!isGlobal || !(global.experiments?.show_chat ?? false)}
+        disabled={!isGlobal}
         onChange={setChatCanvas}
         label={
           <div>
@@ -2700,12 +2700,11 @@ export function Settings({
               "views.sessions",
               renderChatViewSettings(appearance, (next) => saveAppearance({ ...appearance, ...next }), false),
             )}
-            {chatEnabled &&
-              part(
-                "views.chat",
-                renderChatViewSettings(normalizeChatView(appearance.ava_chat ?? {}), (next) => saveAppearance({ ...appearance, ava_chat: next }), true),
-              )}
-            {part("views.grid", renderGridViews(), false)}
+            {part(
+              "views.chat",
+              renderChatViewSettings(normalizeChatView(appearance.ava_chat ?? {}), (next) => saveAppearance({ ...appearance, ava_chat: next }), true),
+            )}
+            {canvasEnabled && part("views.grid", renderGridViews(), false)}
           </>
         );
       case "agents":

@@ -64,8 +64,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
 export const groupOf = (anchor: string) => anchor.split(".")[0] as SettingsSectionKey;
 
 /** The groups and parts on screen: Chat view only while the experimental Chat view is on. */
-export function visibleGroups(chatEnabled: boolean): SettingsGroup[] {
-  return chatEnabled ? SETTINGS_GROUPS : SETTINGS_GROUPS.map((group) => ({ ...group, parts: group.parts.filter((part) => part.id !== "views.chat") }));
+export function visibleGroups(canvasEnabled: boolean): SettingsGroup[] {
+  return canvasEnabled ? SETTINGS_GROUPS : SETTINGS_GROUPS.map((group) => ({ ...group, parts: group.parts.filter((part) => part.id !== "views.grid") }));
 }
 
 /**

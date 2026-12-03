@@ -28,7 +28,7 @@ import { chatVisibilityFromAppearance } from "./chat/visibility";
 import { askConfirm, ConfirmHost, confirmDanger } from "./confirm";
 import { DaemonConflictBanner, HostGuardWarning, JoinRequestsBanner, RepoBusyBanner, restartRemoteDaemon } from "./DaemonConflictBanner";
 import { useSessionFollow } from "./FollowNextSession";
-import { DEFAULT_GRID_VIEW_ID, gridViewShortcut, normalizeGridViews, resolveGridTopLevelRoute, trailingTabDigit } from "./gridViews";
+import { DEFAULT_GRID_VIEW_ID, gridViewShortcut, resolveGridTopLevelRoute, shownGridViews, trailingTabDigit } from "./gridViews";
 import { HotkeyBar } from "./HotkeyBar";
 import { ORB_SPEED } from "./Indicators";
 import * as ipc from "./ipc";
@@ -273,8 +273,7 @@ export default function App() {
   // repo list as it is at quit time.
   const appConfigRef = useRef(appConfig);
   appConfigRef.current = appConfig;
-  const gridViews = useMemo(() => normalizeGridViews(appConfig?.global?.grid_views), [appConfig?.global?.grid_views]);
-  const showChat = appConfig?.global?.experiments?.show_chat ?? false;
+  const gridViews = useMemo(() => shownGridViews(appConfig?.global), [appConfig?.global]);
   const chatCanvas = appConfig?.global?.experiments?.chat_canvas ?? false;
   const [showTeam, setShowTeam] = useState(false);
   useEffect(() => {
@@ -316,13 +315,12 @@ export default function App() {
   useEffect(() => {
     if (!appConfig) return;
     setView((current) => {
-      // Turning the Chat tab off while it is open sends you to the first Grid view.
-      if (current.kind === "chat" && !showChat) return { kind: "grid", gridViewId: gridViews[0].id };
-      if (current.kind === "team" && !showTeam) return { kind: "grid", gridViewId: gridViews[0].id };
+      // A tab that goes away while it is open (Team, or the Canvas experiment turned off) sends you to Chat.
+      if (current.kind === "team" && !showTeam) return { kind: "chat" };
       if (current.kind !== "grid") return current;
-      return resolveGridTopLevelRoute(current, gridViews);
+      return gridViews.length ? resolveGridTopLevelRoute(current, gridViews) : { kind: "chat" };
     });
-  }, [appConfig, gridViews, showChat, showTeam]);
+  }, [appConfig, gridViews, showTeam]);
 
   const navRef = useRef<BoardNav | null>(null);
   const registerNav = useCallback((n: BoardNav | null) => {
@@ -558,7 +556,7 @@ export default function App() {
   const viewAfterScopeChange = (current: View): View => {
     if (!isPrimaryTab(current.kind)) return { kind: "list" };
     if (current.kind === "grid" && gridViews.some((gridView) => gridView.id === current.gridViewId) === false) {
-      return { kind: "grid", gridViewId: gridViews[0]?.id ?? DEFAULT_GRID_VIEW_ID };
+      return gridViews[0] ? { kind: "grid", gridViewId: gridViews[0].id } : { kind: "chat" };
     }
     return current;
   };
@@ -650,13 +648,13 @@ export default function App() {
     setNavInstant(Boolean(opts?.instant));
     if (kind === "playbooks" && view.kind !== "playbooks") playbooksReturnView.current = view;
     if (kind === "grid") {
-      const gridViewId = opts?.gridViewId ?? gridViews[0].id;
+      const gridViewId = opts?.gridViewId ?? gridViews[0]?.id;
       if (!gridViews.some((gridView) => gridView.id === gridViewId)) return;
       setView({ kind: "grid", gridViewId });
       return;
     }
-    if ((kind === "chat" && !showChat) || (kind === "team" && !showTeam)) {
-      setView({ kind: "grid", gridViewId: gridViews[0].id });
+    if (kind === "team" && !showTeam) {
+      setView({ kind: "chat" });
       return;
     }
     // Changing views never changes the repo scope; the header shows the active repo while Settings is open.
@@ -1266,7 +1264,6 @@ export default function App() {
       if (hasRepo) openCreate();
     },
     gridCount: gridViews.length,
-    showChat,
     goList: () => {
       if (hasRepo) switchTop("list", { instant: true });
     },
@@ -1304,9 +1301,9 @@ export default function App() {
       void killDrawer();
     },
     toggleQuickChat: () => {
-      if (showChat && !onboardingVisible) setQuickChatOpen((open) => !open);
+      if (!onboardingVisible) setQuickChatOpen((open) => !open);
     },
-    focusQuickChat: () => !onboardingVisible && showChat && quickChatOpen && focusQuickChatComposer(),
+    focusQuickChat: () => !onboardingVisible && quickChatOpen && focusQuickChatComposer(),
   });
 
   // Actions call the same callbacks as their direct shortcuts.
@@ -1331,7 +1328,7 @@ export default function App() {
           ),
           action("tasks", pi(List), "Go to Tasks", `⌘${trailingTabDigit(gridViews.length, "tasks")}`, () => switchTop("list", { instant: true })),
           action("sessions", pi(SquareTerminal), "Go to Sessions", `⌘${trailingTabDigit(gridViews.length, "sessions")}`, () => switchTop("sessions", { instant: true })),
-          ...(showChat ? [action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true }))] : []),
+          action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
           action("notifications", pi(Bell), "Go to Notifications", "⌘8", () => switchTop("notifications", { instant: true })),
           action("settings", pi(SettingsIcon), "Open Settings", "⌘9", () => openSettings(undefined, { instant: true })),
           ...SETTINGS_SECTIONS.map((section) =>
@@ -1344,8 +1341,8 @@ export default function App() {
             toast("Syncing…");
           }),
           action("terminal", pi(Terminal), "Toggle terminal drawer", "⌘`", () => void toggleTerminalDrawer()),
-          ...(showChat ? [action("quick-chat", pi(MessageSquare), "Toggle pinned chats", "⌘/", () => setQuickChatOpen((open) => !open))] : []),
-          ...(showChat && quickChatOpen ? [action("quick-chat-focus", pi(MessageSquare), "Focus pinned chat", "⌘>", () => focusQuickChatComposer())] : []),
+          action("quick-chat", pi(MessageSquare), "Toggle pinned chats", "⌘/", () => setQuickChatOpen((open) => !open)),
+          ...(quickChatOpen ? [action("quick-chat-focus", pi(MessageSquare), "Focus pinned chat", "⌘>", () => focusQuickChatComposer())] : []),
           action("kill-terminal", pi(X), "Kill terminal drawer", "⌘⇧`", () => void killDrawer()),
         ]
       : []),
@@ -1509,7 +1506,7 @@ export default function App() {
                 )}
                 {/* Kept mounted once visited, like Playbooks: the open thread, per-thread drafts and the
                 reading position survive a trip to Tasks or Settings. Hidden, it stops polling. */}
-                {showChat && (chatVisited || view.kind === "chat") && (
+                {(chatVisited || view.kind === "chat") && (
                   <div className="view" hidden={view.kind !== "chat" || daemon.repo_busy}>
                     <ChatView
                       active={view.kind === "chat" && !daemon.repo_busy}
@@ -1555,15 +1552,13 @@ export default function App() {
             </div>
           </div>
           {isDev && <LaunchSourceBar sourceRoot={DEV_LAUNCH_ROOT} />}
-          {showChat ? (
-            <QuickChat
-              open={quickChatOpen}
-              visibility={chatViewVisibility}
-              knownRepos={appConfig?.known_repos}
-              onOpenInChat={() => switchTop("chat")}
-              onHide={() => setQuickChatOpen(false)}
-            />
-          ) : null}
+          <QuickChat
+            open={quickChatOpen}
+            visibility={chatViewVisibility}
+            knownRepos={appConfig?.known_repos}
+            onOpenInChat={() => switchTop("chat")}
+            onHide={() => setQuickChatOpen(false)}
+          />
         </div>
         <GlobalSearch open={searchOpen && hasRepo} items={searchItems} loading={searchLoading} error={searchError} onClose={() => setSearchOpen(false)} />
         <Toast busy={busy} />
@@ -1616,7 +1611,6 @@ export default function App() {
       scope={scope}
       appConfig={appConfig}
       gridViews={gridViews}
-      showChat={showChat}
       showTeam={showTeam}
       onTeams={(teams) => setShowTeam(belongsToTeam(teams))}
       instant={navInstant}
@@ -1627,7 +1621,7 @@ export default function App() {
       onAddRemote={() => openSetup("ssh")}
       remoteStates={remoteStates}
       onRemoveRepo={removeRepo}
-      onBrand={() => switchTop("grid", { gridViewId: gridViews[0].id })}
+      onBrand={() => (gridViews[0] ? switchTop("grid", { gridViewId: gridViews[0].id }) : switchTop("chat"))}
       onSearch={() => setSearchOpen(true)}
       onCreate={() => openCreate()}
       update={update.status}
