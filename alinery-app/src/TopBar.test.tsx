@@ -48,7 +48,7 @@ afterEach(() => {
 describe("TopBar navigation", () => {
   const tabLabels = () => Array.from(document.querySelectorAll("nav.tabs .tab")).map((tab) => tab.firstChild?.textContent);
 
-  it("leads with every custom grid, then Tasks, Sessions and Chat, and has no Notifications tab", () => {
+  it("leads with Chat, then every custom grid and Tasks, and has no Sessions or Notifications tab", () => {
     render(
       <TopBar
         active="list"
@@ -62,16 +62,17 @@ describe("TopBar navigation", () => {
         {...callbacks}
       />,
     );
-    expect(tabLabels()).toEqual(["Planning", "Triage", "Tasks", "Sessions", "Chat", "Playbooks"]);
-    // Two Grid views push everything else right: ⌘1 and ⌘2 are the grids, ⌘5 is Chat.
-    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(tabLabels()).toEqual(["Chat", "Planning", "Triage", "Tasks", "Playbooks"]);
+    // Chat is ⌘1; two Grid views take ⌘2 and ⌘3 and push Tasks to ⌘4.
+    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2", "3", "4"]);
+    expect(screen.queryByRole("button", { name: /^Sessions/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Notifications/ })).toBeNull();
   });
 
-  it("always shows the Chat tab, on ⌘3 when there are no Grid views", () => {
+  it("always shows the Chat tab first on ⌘1, with Tasks on ⌘2 when there are no Grid views", () => {
     render(<TopBar active="list" scope="active" appConfig={appConfig} isDev={false} {...callbacks} />);
-    expect(tabLabels()).toEqual(["Tasks", "Sessions", "Chat", "Playbooks"]);
-    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2", "3"]);
+    expect(tabLabels()).toEqual(["Chat", "Tasks", "Playbooks"]);
+    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2"]);
   });
 
   it("hides the Team tab unless the account belongs to a team", () => {

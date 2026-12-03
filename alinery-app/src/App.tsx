@@ -1274,9 +1274,6 @@ export default function App() {
     goChat: () => {
       if (hasRepo) switchTop("chat", { instant: true });
     },
-    goSessions: () => {
-      if (hasRepo) switchTop("sessions", { instant: true });
-    },
     goNotifications: () => {
       if (hasRepo) switchTop("notifications", { instant: true });
     },
@@ -1323,12 +1320,12 @@ export default function App() {
       ? [
           action("run", pi(Play), "Run session on selected", "⌘↵", () => navRef.current?.openSelected()),
           action("new-task", pi(Plus), "New task", "⌘N", openCreate),
+          action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
           ...gridViews.map((gridView, index) =>
             action(`grid-${gridView.id}`, pi(Grid3X3), `Go to ${gridView.name}`, gridViewShortcut(index), () => switchTop("grid", { instant: true, gridViewId: gridView.id })),
           ),
           action("tasks", pi(List), "Go to Tasks", `⌘${trailingTabDigit(gridViews.length, "tasks")}`, () => switchTop("list", { instant: true })),
-          action("sessions", pi(SquareTerminal), "Go to Sessions", `⌘${trailingTabDigit(gridViews.length, "sessions")}`, () => switchTop("sessions", { instant: true })),
-          action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
+          action("sessions", pi(SquareTerminal), "Go to Sessions", "", () => switchTop("sessions", { instant: true })),
           action("notifications", pi(Bell), "Go to Notifications", "⌘8", () => switchTop("notifications", { instant: true })),
           action("settings", pi(SettingsIcon), "Open Settings", "⌘9", () => openSettings(undefined, { instant: true })),
           ...SETTINGS_SECTIONS.map((section) =>

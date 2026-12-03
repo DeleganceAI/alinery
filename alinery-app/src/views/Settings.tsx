@@ -2485,7 +2485,7 @@ export function Settings({
       <>
         <div className="grid-view-settings-intro">
           <h3>Grid-based views</h3>
-          <p>Configure up to three named Grid views. Their order assigns the shortcuts ⌘1, ⌘2, and ⌘3. Tasks, Sessions, and Chat take the numbers after them.</p>
+          <p>Configure up to three named Grid views. Chat is ⌘1; their order assigns ⌘2, ⌘3 and ⌘4, and Tasks takes the number after them.</p>
         </div>
         <ol className="grid-view-settings-list">
           {gridViews.map((view, index) => {

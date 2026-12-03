@@ -28,14 +28,13 @@ const handlers = (overrides: Partial<Handlers> = {}): Handlers => ({
   overlayOpen: false,
   isFullscreen: false,
   board: "list",
-  // One Grid view followed by Tasks, Sessions, and Chat.
+  // Chat, then one Grid view, then Tasks.
   gridCount: 1,
   toggleSearch: vi.fn(),
   openCreate: vi.fn(),
   goList: vi.fn(),
   goGrid: vi.fn(),
   goChat: vi.fn(),
-  goSessions: vi.fn(),
   goNotifications: vi.fn(),
   goSettings: vi.fn(),
   archiveSelected: vi.fn(),
@@ -60,7 +59,6 @@ function commandCallbacks(value: Handlers) {
     value.goList,
     value.goChat,
     value.goGrid,
-    value.goSessions,
     value.goNotifications,
     value.goSettings,
     value.archiveSelected,
@@ -249,9 +247,9 @@ describe("useHotkeys", () => {
   });
 
   it.each([
-    ["2", "goList"],
-    ["3", "goSessions"],
-    ["4", "goChat"],
+    ["1", "goChat"],
+    ["2", "goGrid"],
+    ["3", "goList"],
     ["8", "goNotifications"],
     ["9", "goSettings"],
     [",", "goSettings"],
@@ -262,7 +260,7 @@ describe("useHotkeys", () => {
     fireEvent.keyDown(document.body, { key, metaKey: true });
 
     expect(active[handler]).toHaveBeenCalledOnce();
-    for (const other of ["goChat", "goList", "goSessions", "goNotifications", "goSettings", "goGrid"] as const) {
+    for (const other of ["goChat", "goList", "goNotifications", "goSettings", "goGrid"] as const) {
       if (other !== handler) expect(active[other]).not.toHaveBeenCalled();
     }
   });
@@ -271,36 +269,35 @@ describe("useHotkeys", () => {
     const active = handlers({ gridCount: 3 });
     render(<Probe handlers={active} />);
 
-    fireEvent.keyDown(document.body, { key: "2", metaKey: true });
-    fireEvent.keyDown(document.body, { key: "4", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "1", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "3", metaKey: true });
     fireEvent.keyDown(document.body, { key: "5", metaKey: true });
     fireEvent.keyDown(document.body, { key: "6", metaKey: true });
 
+    expect(active.goChat).toHaveBeenCalledOnce();
     expect(active.goGrid).toHaveBeenCalledTimes(1);
     expect(active.goGrid).toHaveBeenCalledWith(1);
     expect(active.goList).toHaveBeenCalledOnce();
-    expect(active.goSessions).toHaveBeenCalledOnce();
-    expect(active.goChat).toHaveBeenCalledOnce();
   });
 
-  it("leaves Command-7 unassigned and puts Chat after Sessions", () => {
+  it("leaves Command-4 through Command-7 unassigned after Tasks", () => {
     const active = handlers();
     render(<Probe handlers={active} />);
 
-    fireEvent.keyDown(document.body, { key: "7", metaKey: true });
-    fireEvent.keyDown(document.body, { key: "5", metaKey: true });
-    expect(active.goChat).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(document.body, { key: "4", metaKey: true });
-    expect(active.goChat).toHaveBeenCalledOnce();
-    expect(active.goSessions).not.toHaveBeenCalled();
+    for (const key of ["4", "5", "6", "7"]) fireEvent.keyDown(document.body, { key, metaKey: true });
+    for (const handler of ["goChat", "goList", "goNotifications", "goSettings", "goGrid"] as const) {
+      expect(active[handler]).not.toHaveBeenCalled();
+    }
   });
 
-  it("puts Chat on Command-3 with no Grid views, with fixed Notifications and Settings shortcuts", () => {
+  it("puts Chat on Command-1 and Tasks on Command-2 with no Grid views, with fixed Notifications and Settings shortcuts", () => {
     const active = handlers({ gridCount: 0 });
     render(<Probe handlers={active} />);
-    fireEvent.keyDown(document.body, { key: "3", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "1", metaKey: true });
     expect(active.goChat).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document.body, { key: "2", metaKey: true });
+    expect(active.goList).toHaveBeenCalledOnce();
+    expect(active.goGrid).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "8", metaKey: true });
     fireEvent.keyDown(document.body, { key: "9", metaKey: true });
     expect(active.goNotifications).toHaveBeenCalledOnce();
@@ -385,7 +382,7 @@ describe("useHotkeys", () => {
   it.each(["input", "textarea", "editable"])("does not open chat from %s", (label) => {
     const active = handlers();
     render(<Probe handlers={active} controls />);
-    fireEvent.keyDown(screen.getByLabelText(label), { key: "5", metaKey: true });
+    fireEvent.keyDown(screen.getByLabelText(label), { key: "1", metaKey: true });
     expect(active.goChat).not.toHaveBeenCalled();
   });
 });

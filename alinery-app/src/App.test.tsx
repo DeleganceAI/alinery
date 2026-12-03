@@ -1058,8 +1058,14 @@ async function openNotifications() {
   fireEvent.click(screen.getByRole("menuitem", { name: "Notifications" }));
 }
 
+// Sessions has no top-bar tab; the command palette still opens it.
+async function goToSessions() {
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  fireEvent.click(await screen.findByText("Go to Sessions"));
+}
+
 async function openGlobalSession() {
-  fireEvent.click(screen.getByRole("button", { name: /Sessions/ }));
+  await goToSessions();
   fireEvent.click(await screen.findByRole("button", { name: "open global session" }));
   await screen.findByText("session:global-design");
 }
@@ -1261,7 +1267,7 @@ describe("session navigation acknowledgment", () => {
           release = resolve;
         }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Sessions/ }));
+    await goToSessions();
     fireEvent.click(await screen.findByRole("button", { name: "open global session" }));
     expect(screen.queryByText("session:global-design")).toBeNull();
     expect(sessionWrites.markSessionNotificationRead).toHaveBeenLastCalledWith("/repo", "task", "global-design");
@@ -1374,14 +1380,15 @@ describe("session navigation acknowledgment", () => {
     expect(sessionWrites.markSessionNotificationRead).toHaveBeenLastCalledWith("/repo", "review-task", "review-target");
   });
 
-  it("lists the remapped top-level actions in the command palette", async () => {
+  it("lists the remapped top-level actions in the command palette, with Go to Sessions and no Sessions shortcut", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
-    // One Grid view by default, so the bar reads ⌘1 Canvas, ⌘2 Tasks, ⌘3 Sessions.
-    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain("⌘1");
-    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain("⌘2");
-    expect(screen.getByText("Go to Sessions").closest(".pitem")?.textContent).toContain("⌘3");
+    // One Grid view by default, so the bar reads ⌘1 Chat, ⌘2 Canvas, ⌘3 Tasks; Sessions has no tab or shortcut.
+    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain("⌘1");
+    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain("⌘2");
+    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain("⌘3");
+    expect(screen.getByText("Go to Sessions").closest(".pitem")?.textContent).not.toContain("⌘");
     expect(screen.queryByText("Go to Kanban")).toBeNull();
     expect(screen.getByText("Go to Notifications").closest(".pitem")?.textContent).toContain("⌘8");
     expect(screen.queryByText("Go to Wiki")).toBeNull();
@@ -1400,13 +1407,13 @@ describe("session navigation acknowledgment", () => {
     expect(screen.queryByText("Go to Kanban")).toBeNull();
   });
 
-  it("always shows the Chat tab and palette entry, and Canvas only while its experiment is on", async () => {
+  it("always shows the Chat tab and palette entry on ⌘1, and Canvas only while its experiment is on", async () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, global: { ...appConfig.global, experiments: {} } });
     await renderApp();
     expect(screen.queryByRole("button", { name: /Canvas/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘3");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘1");
     expect(screen.queryByText("Go to Canvas")).toBeNull();
     cleanup();
 
@@ -1415,7 +1422,7 @@ describe("session navigation acknowledgment", () => {
     expect(screen.getByRole("button", { name: /Canvas/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘4");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘1");
   });
 
   it("keeps the Chat view mounted, and paused, while another tab is open", async () => {
@@ -1448,7 +1455,7 @@ describe("session sort lifetime", () => {
   it("defaults Task Detail to updated descending and remembers that choice across launches", async () => {
     await renderApp();
 
-    fireEvent.click(screen.getByRole("button", { name: /Sessions/ }));
+    await goToSessions();
     expect(await screen.findByText("global sort:priority")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "choose global updated" }));
     expect(await screen.findByText("global sort:updated")).toBeDefined();
@@ -1462,12 +1469,12 @@ describe("session sort lifetime", () => {
     expect(window.localStorage.getItem("alinery.taskSessionSort")).toBe("started:desc");
 
     fireEvent.click(screen.getByRole("button", { name: "back from task" }));
-    fireEvent.click(screen.getByRole("button", { name: /Sessions/ }));
+    await goToSessions();
     expect(await screen.findByText("global sort:updated")).toBeDefined();
 
     cleanup();
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: /Sessions/ }));
+    await goToSessions();
     expect(await screen.findByText("global sort:priority")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: /Tasks/ }));
     fireEvent.click(await screen.findByRole("button", { name: "open list task" }));
@@ -1551,7 +1558,7 @@ describe("collection filter shortcuts", () => {
     namingScenario.realSessions = true;
     fakeBoard.set({ sessions: [{ ...globalSession, name: "Keyboard work" }] as never });
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: /Sessions/ }));
+    await goToSessions();
     await screen.findByText("Keyboard work");
     const status = screen.getByRole("combobox", { name: "Status" });
     status.focus();
@@ -1564,7 +1571,7 @@ describe("collection filter shortcuts", () => {
     const search = await screen.findByRole("combobox", { name: "Search actions, tasks, and sessions" });
     fireEvent.keyDown(search, { key: "Escape" });
     status.focus();
-    fireEvent.keyDown(status, { key: "2", metaKey: true });
+    fireEvent.keyDown(status, { key: "3", metaKey: true });
     expect(await screen.findByRole("button", { name: "open list task" })).toBeDefined();
   });
 });
@@ -1574,7 +1581,7 @@ describe("session work names", () => {
     namingScenario.realSessions = true;
     fakeBoard.set({ sessions: [{ ...globalSession, name: "Keyboard work" }] as never });
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: /Sessions/ }));
+    await goToSessions();
     const rename = await screen.findByRole("button", { name: "Rename session" });
     rename.focus();
     // jsdom does not synthesize the native button click; dispatch it after
@@ -1592,7 +1599,7 @@ describe("session work names", () => {
     const original = { ...globalSession, name: "Original work", subtask_manager: true, subtask_slug: "child", subtask_name: "Current child" };
     fakeBoard.set({ sessions: [original] as never });
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: /Sessions/ }));
+    await goToSessions();
     await screen.findByText("Original work");
     sessionWrites.renameSession.mockImplementation(async () => {
       fakeBoard.set({ sessions: [{ ...original, name: "Committed work", name_source: "user" }] as never });
