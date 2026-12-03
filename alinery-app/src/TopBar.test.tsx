@@ -5,10 +5,13 @@ import type { AppConfig, UpdateStatus } from "./types";
 
 vi.mock("./WindowChrome", () => ({ WindowControls: () => null }));
 vi.mock("./AccountMenu", () => ({
-  AccountMenu: ({ onOpenNotifications, onOpenSettings }: { onOpenNotifications: () => void; onOpenSettings: () => void }) => (
+  AccountMenu: ({ onOpenNotifications, onOpenProviders, onOpenSettings }: { onOpenNotifications: () => void; onOpenProviders: () => void; onOpenSettings: () => void }) => (
     <>
       <button type="button" onClick={onOpenNotifications}>
         Account menu notifications
+      </button>
+      <button type="button" onClick={onOpenProviders}>
+        Account menu providers
       </button>
       <button type="button" onClick={onOpenSettings}>
         Account menu
@@ -20,6 +23,7 @@ vi.mock("./AccountMenu", () => ({
 const appConfig = { active_repo: "/tmp/repo", known_repos: ["/tmp/repo"] } as AppConfig;
 const callbacks = {
   onSwitch: vi.fn(),
+  onOpenProviders: vi.fn(),
   onSwitchGrid: vi.fn(),
   onSelectRepo: vi.fn(),
   onRemoveRepo: vi.fn(),
@@ -83,10 +87,12 @@ describe("TopBar navigation", () => {
     expect(tabLabels()).toContain("Team");
   });
 
-  it("opens Notifications and Settings from the account menu", () => {
+  it("opens Notifications, the providers dialog and Settings from the account menu", () => {
     render(<TopBar active="list" scope="active" appConfig={appConfig} isDev={false} {...callbacks} />);
     fireEvent.click(screen.getByRole("button", { name: "Account menu notifications" }));
     expect(callbacks.onSwitch).toHaveBeenCalledWith("notifications");
+    fireEvent.click(screen.getByRole("button", { name: "Account menu providers" }));
+    expect(callbacks.onOpenProviders).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
     expect(callbacks.onSwitch).toHaveBeenCalledWith("settings");
   });

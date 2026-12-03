@@ -21,15 +21,17 @@ export function belongsToTeam(teams: DesktopTeams | null): boolean {
  *  UserRound keeps the same neutral treatment in every resting state, so the slot
  *  always reads as "account"; only an in-flight sign-in swaps in X to cancel.
  *  Session is in auth.json; the pairing nonce is never persisted.
- *  Notifications and Settings live here (not the top-bar tabs); ⌘8 and ⌘9 / , still open
- *  them via hotkeys. */
+ *  Notifications, Providers and models and Settings live here (not the top-bar tabs); ⌘8 and
+ *  ⌘9 / , still open Notifications and Settings via hotkeys. */
 export function AccountMenu({
   onOpenNotifications,
+  onOpenProviders,
   onOpenSettings,
   onOpenTeam,
   onTeams,
 }: {
   onOpenNotifications: () => void;
+  onOpenProviders: () => void;
   onOpenSettings: () => void;
   onOpenTeam?: () => void;
   onTeams?: (teams: DesktopTeams | null) => void;
@@ -283,6 +285,9 @@ export function AccountMenu({
         <span className="k" aria-hidden="true">
           8
         </span>
+      </button>
+      <button type="button" role="menuitem" className="account-chip-action" disabled={busy} onClick={run(onOpenProviders)}>
+        Providers and models
       </button>
       <button type="button" role="menuitem" className="account-chip-action" disabled={busy} onClick={run(onOpenSettings)}>
         Settings

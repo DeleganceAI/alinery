@@ -671,6 +671,7 @@ export function TopBar({
   gridViews = [],
   showTeam = false,
   onSwitch,
+  onOpenProviders,
   onSwitchGrid,
   onSelectRepo,
   onRemoveRepo,
@@ -696,6 +697,8 @@ export function TopBar({
   showTeam?: boolean;
   instant?: boolean;
   onSwitch: (k: Tab) => void;
+  /** Opens the providers and models dialog from the account menu. */
+  onOpenProviders: () => void;
   onSwitchGrid: (gridViewId: string) => void;
   onSelectRepo: (path: string) => void;
   onRemoveRepo: (path: string) => void;
@@ -803,6 +806,7 @@ export function TopBar({
       </button>
       <AccountMenu
         onOpenNotifications={() => onSwitch("notifications")}
+        onOpenProviders={onOpenProviders}
         onOpenSettings={() => onSwitch("settings")}
         onOpenTeam={showTeam ? () => onSwitch("team") : undefined}
         onTeams={onTeams}
