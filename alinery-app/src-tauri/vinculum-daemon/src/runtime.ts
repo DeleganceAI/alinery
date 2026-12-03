@@ -183,7 +183,7 @@ export function openProviderRuntime(appConfig: string) {
       custom.save(config, builtIn(), models, replaces);
       return catalog();
     },
-    /** The editor's check as the user types; with `live`, also one request per model when nothing is an error. */
+    /** The editor's check as the user types; with `live`, also the model-list check when nothing is an error. */
     async checkCustom(config: string, live: boolean): Promise<{ problems: CustomProblem[]; tests: CustomModelTest[] }> {
       refreshCustom(); // SAVED_KEY and the taken-id set see the current file, not this daemon's startup snapshot
       const { providers, problems } = checkCustom(config, builtIn(), custom.list());

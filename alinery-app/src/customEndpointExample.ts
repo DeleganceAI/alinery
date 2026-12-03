@@ -157,7 +157,7 @@ For \`api: openai-responses\`, only these apply: supportsDeveloperRole, supports
 
 ## How the editor checks it
 
-As I type, the editor names each problem by field; errors block saving. "Test and save" then sends each model one short request with one tool declared and shows the endpoint's own error for a model that fails. Common failures and the fix:
+As I type, the editor names each problem by field; errors block saving. "Test and save" checks each model id against the endpoint's model list: one \`GET <baseUrl>/models\` per provider, with the key and headers the config names. A listed id passes, a missing id fails, and a failed request shows the endpoint's own error. It does not send a prompt, a tool, or a token limit. A session can still fail after a model is listed. Common failures and the fix:
 
 - 401 or 403: the key, or a header the provider requires.
 - 404 or "model not found": the model id, or a baseUrl missing a path segment such as \`/openai\`.
