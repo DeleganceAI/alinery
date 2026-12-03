@@ -229,6 +229,24 @@ export function openCustomProviders(path: string) {
     writeOwnerOnly(path, JSON.stringify(rows));
   };
 
+  /** The registry diff between two row lists: re-register every row that changed (deleteProvider
+   *  first, so a changed baseUrl/apiKey/model set replaces the old registration instead of
+   *  accumulating) and drop ids the list lost, then swap `rows` to `next` so list()/publicList()
+   *  and the registry agree. No-op when nothing changed. */
+  const applyRows = (before: CustomProvider[], next: CustomProvider[], models: Models) => {
+    if (JSON.stringify(before) === JSON.stringify(next)) return;
+    const was = new Map(before.map((row) => [row.id, row]));
+    const ids = new Set(next.map((row) => row.id));
+    for (const row of next) {
+      const old = was.get(row.id);
+      if (old && JSON.stringify(old) === JSON.stringify(row)) continue;
+      if (old) models.deleteProvider(row.id);
+      models.setProvider(providerFor(row));
+    }
+    for (const id of was.keys()) if (!ids.has(id)) models.deleteProvider(id);
+    rows = next;
+  };
+
   return {
     list(): CustomProvider[] {
       return structuredClone(rows);
@@ -246,8 +264,17 @@ export function openCustomProviders(path: string) {
     register(models: Models) {
       for (const row of rows) models.setProvider(providerFor(row));
     },
+    /** Re-read the machine-wide file and reconcile `rows` and the registry to it: another
+     *  repository's daemon — or any writer — may have changed it since this one started. Only a
+     *  parsed file is adopted; a missing or unparseable one keeps the last known rows. */
+    refresh(models: Models) {
+      const next = readRowsStrict(path);
+      if (next === null) return;
+      applyRows(rows, next, models);
+    },
     /** Check `text` against the latest file and upsert its providers; `replaces` is the id being edited, dropped if renamed. */
     save(text: string, taken: ReadonlySet<string>, models: Models, replaces?: string): CustomProvider[] {
+      const before = rows;
       rows = readRows(path); // another repository's daemon may have saved since this one started
       const { providers, problems } = checkCustom(text, taken, rows);
       const errors = problems.filter((problem) => problem.error);
@@ -259,13 +286,14 @@ export function openCustomProviders(path: string) {
       }
       rows = [...rows.filter((row) => !ids.has(row.id)), ...providers];
       persist();
-      for (const row of providers) models.setProvider(providerFor(row));
+      applyRows(before, rows, models); // also drops ids the file lost while this daemon was running
       return structuredClone(providers);
     },
     remove(id: string, models: Models) {
+      const before = rows;
       rows = readRows(path).filter((row) => row.id !== id);
-      models.deleteProvider(id);
       persist();
+      applyRows(before, rows, models);
     },
   };
 }
@@ -361,14 +389,28 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+/** readRows' row filter and map: older rows list bare model ids. Shared with readRowsStrict. */
+function parseRows(parsed: unknown): CustomProvider[] {
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter((row): row is CustomProvider => isObject(row) && typeof row.id === "string" && typeof row.baseUrl === "string" && Array.isArray(row.models))
+    .map((row) => ({ ...row, models: row.models.map((model) => (typeof model === "string" ? { id: model } : model)) }));
+}
+
 function readRows(path: string): CustomProvider[] {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((row): row is CustomProvider => isObject(row) && typeof row.id === "string" && typeof row.baseUrl === "string" && Array.isArray(row.models))
-      .map((row) => ({ ...row, models: row.models.map((model) => (typeof model === "string" ? { id: model } : model)) })); // older rows list bare ids
+    return parseRows(JSON.parse(readFileSync(path, "utf8")));
   } catch {
-    return [];
+    return []; // a writer saves over whatever is there
+  }
+}
+
+/** The file's current rows, or null when it is missing/unreadable/not a JSON array: a reader
+ *  adopts only a parsed file, so a broken write can never clear the served rows. */
+function readRowsStrict(path: string): CustomProvider[] | null {
+  try {
+    return parseRows(JSON.parse(readFileSync(path, "utf8")));
+  } catch {
+    return null;
   }
 }

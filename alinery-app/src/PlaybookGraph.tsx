@@ -24,6 +24,11 @@ export function selectorsOverlap(left: string, right: string): boolean {
   return exact.length >= pattern.prefix.length + pattern.suffix.length && exact.startsWith(pattern.prefix) && exact.endsWith(pattern.suffix);
 }
 
+/** A step some other step reads from. A step with none ends the playbook and always waits for review, whatever its continuation choice. */
+export function stepHasDestination(steps: NormalizedStep[], step: NormalizedStep): boolean {
+  return steps.some((consumer) => step.outputs.some((output) => consumer.inputs.some((input) => selectorsOverlap(output.path, input.path))));
+}
+
 export type SimulatedStepStatus = "idle" | "running" | "waiting_for_approval" | "completed";
 
 export function PlaybookGraph({

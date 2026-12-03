@@ -45,7 +45,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 2px 0 2px 30px;
+  /* Room for the selected bubble's ring: 2px of outline, 2px out. */
+  padding: 5px 0 5px 30px;
   color: var(--text-muted);
   font-size: 12px;
 }
@@ -172,6 +173,34 @@
   height: 100%;
   background: var(--accent);
   transition: width 400ms ease;
+}
+/* While a session of the step works, a faint band crosses the line, so a bar that has not grown still reads as alive. */
+.rollout-rule.working {
+  position: relative;
+}
+.rollout-rule.working::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0;
+}
+/* A transform, not a background position: that one snaps to whole pixels and stutters on a line this thin. */
+@media (prefers-reduced-motion: no-preference) {
+  .rollout-rule.working::after {
+    opacity: 0.7;
+    animation: rollout-sweep 2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    will-change: transform;
+  }
+}
+@keyframes rollout-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(225%);
+  }
 }
 .rollout-toggle {
   display: flex;

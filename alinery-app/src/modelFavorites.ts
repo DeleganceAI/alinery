@@ -29,6 +29,30 @@ export function favoriteAlive(favorite: string, catalog: ProviderAlive | null, h
   );
 }
 
+/** The catalog fields that say why a starred model cannot run here: which providers this daemon
+ *  runs and how they are authenticated, and which exact `provider/model` pairs it offers. */
+export type ProviderStatus = {
+  providers: readonly { id: string; authenticated: boolean }[];
+  custom: readonly { id: string }[];
+  models: readonly { provider: string; id: string }[];
+};
+
+/** Why a starred `provider/model` cannot run here, or null when it can — or when the catalog did not
+ *  answer, which never blocks a pick. "signed-out" only when this daemon cannot run the provider at
+ *  all; a provider it does run but that does not offer this model id is "not-offered", which is not
+ *  a sign-in problem and must not say so. */
+export function favoriteElsewhere(favorite: string, catalog: ProviderStatus | null): "signed-out" | "not-offered" | null {
+  if (!catalog) return null;
+  const slash = favorite.indexOf("/");
+  const provider = slash > 0 ? favorite.slice(0, slash) : "";
+  if (catalog.models.some((model) => `${model.provider}/${model.id}` === favorite)) return null;
+  const runsProvider =
+    catalog.custom.some((row) => row.id === provider) ||
+    catalog.providers.some((row) => row.id === provider && row.authenticated) ||
+    catalog.models.some((model) => model.provider === provider);
+  return runsProvider ? "not-offered" : "signed-out";
+}
+
 export type ModelRow = {
   model: string;
   favorite: boolean;

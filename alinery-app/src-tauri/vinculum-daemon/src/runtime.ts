@@ -146,8 +146,15 @@ export function openProviderRuntime(appConfig: string) {
   custom.register(models);
   const login = createLoginBroker(models, { agentName: "Alinery", getDeviceId: () => deviceId(appConfig) });
 
-  const catalog = () => providerCatalog(models, credentials, custom.publicList());
+  /** Reconcile the machine-wide custom-provider file before this daemon serves provider state:
+   *  another repository's daemon — or any writer — may have saved since this one started. */
+  const refreshCustom = () => custom.refresh(models);
+  const catalog = () => {
+    refreshCustom();
+    return providerCatalog(models, credentials, custom.publicList());
+  };
   const builtIn = () => {
+    refreshCustom();
     const own = new Set(custom.list().map((row) => row.id));
     return new Set(models.getProviders().map((provider) => provider.id).filter((id) => !own.has(id)));
   };
@@ -155,6 +162,7 @@ export function openProviderRuntime(appConfig: string) {
   return {
     models,
     catalog,
+    refreshCustom,
     startLogin(provider: string, method: "api_key" | "oauth"): LoginStatus {
       return login.start(provider, method);
     },
@@ -177,6 +185,7 @@ export function openProviderRuntime(appConfig: string) {
     },
     /** The editor's check as the user types; with `live`, also one request per model when nothing is an error. */
     async checkCustom(config: string, live: boolean): Promise<{ problems: CustomProblem[]; tests: CustomModelTest[] }> {
+      refreshCustom(); // SAVED_KEY and the taken-id set see the current file, not this daemon's startup snapshot
       const { providers, problems } = checkCustom(config, builtIn(), custom.list());
       const tests = live && !problems.some((problem) => problem.error) ? await testCustom(providers) : [];
       return { problems, tests };

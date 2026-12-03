@@ -47,6 +47,7 @@ export function loginStatusToWire(s: LoginStatus): WireLoginStatus {
 export async function listModels(d: ProviderDeps, harness: string): Promise<string[]> {
   if (!MODEL_HARNESSES.has(harness)) return [];
   refreshHostedProviders();
+  d.providers.refreshCustom(); // a custom provider another daemon saved is runnable now
   const settings = settingsEntity(readSettingsFiles(join(d.repo, ".alinery"), d.appConfig)).value;
   const rows = settings.case === "settings" ? settings.value.harnesses : [];
   const out = [...(rows.find((r) => r.harness?.key === harness)?.harness?.models ?? [])];

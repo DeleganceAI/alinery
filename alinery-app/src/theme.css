@@ -6900,6 +6900,313 @@ button.chat-prompt-image:focus-visible {
   width: var(--control-h);
   padding-inline: 0;
 }
+/* The task page's Run tab: status and the run-wide actions first, then one compact block per step, then limits. */
+.task-run-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 12px;
+}
+.task-run-status,
+.task-run-actions,
+.task-run-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+/* The cluster: one big number for speed, the sessions gauge beside it, and the trip's totals underneath. */
+.task-run-cluster,
+.task-run-trip {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: end;
+  padding: 2px 12px 12px;
+}
+.task-run-trip {
+  align-items: start;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.task-run-trip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.task-run-trip-label,
+.task-run-trip .task-run-meta,
+.task-run-gauge > .task-run-meta {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+}
+.task-run-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.task-run-tach {
+  justify-content: flex-end;
+}
+.task-run-speed,
+.task-run-value {
+  color: var(--text-strong);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.task-run-speed {
+  font-size: calc(32px * var(--ui-scale));
+  line-height: 1;
+}
+.task-run-value {
+  font-size: calc(16px * var(--ui-scale));
+}
+.task-run-trace {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin-top: 6px;
+}
+.task-run-trace > polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.task-run-ticks {
+  display: flex;
+  gap: 3px;
+  height: 12px;
+  margin-top: 10px;
+}
+.task-run-ticks > span {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--border);
+}
+.task-run-ticks > span.lit {
+  background: var(--accent);
+}
+.task-run-failed {
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+}
+/* A pause point: its row of presets while unset, a bar toward it while set. */
+.task-run-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px;
+}
+.task-run-gauge-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  color: var(--text-muted);
+}
+.task-run-gauge-bar {
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--border);
+  height: 6px;
+}
+.task-run-gauge-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+/* Two buttons share a row. With Resume and Stop both up there are three, and Wait takes a row of its own rather
+   than pushing the pane sideways. */
+.task-run-actions {
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.task-run-actions > .btn {
+  min-width: 0;
+  padding-inline: 8px;
+}
+.task-run-actions > .btn:first-child:nth-last-child(3) {
+  grid-column: 1 / -1;
+}
+.task-run-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.task-run-status.running .task-run-dot {
+  background: var(--accent);
+}
+.task-run-status.waiting .task-run-dot {
+  background: var(--warning);
+}
+/* Work in progress is shown by motion, not a fill: the status dot breathes and the accent slides through the working step's name. */
+.task-run-working {
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-run-status.running .task-run-dot {
+    animation: task-run-pulse 1.6s ease-in-out infinite;
+  }
+  .task-run-working {
+    background: linear-gradient(90deg, var(--text-strong) 20%, var(--accent) 50%, var(--text-strong) 80%) 0 0 / 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: task-run-sweep 2.4s linear infinite;
+  }
+}
+/* A light travels round the working step's edge. The mask keeps only the 1px ring of the gradient. */
+@property --task-run-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.task-run-step.working {
+  position: relative;
+}
+.task-run-step.working::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  background: conic-gradient(from var(--task-run-angle), transparent 0 70%, var(--accent) 85%, transparent 100%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-run-step.working::after {
+    animation: task-run-orbit 3.2s linear infinite;
+  }
+}
+@keyframes task-run-orbit {
+  to {
+    --task-run-angle: 360deg;
+  }
+}
+@keyframes task-run-pulse {
+  50% {
+    box-shadow: 0 0 0 4px var(--accent-subtle);
+  }
+}
+@keyframes task-run-sweep {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.task-run-state,
+.task-run-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-strong);
+}
+.task-run-meta {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.task-run-note {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+}
+.task-run-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 12px 6px;
+  color: var(--text-strong);
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 600;
+}
+.task-run-heading > span {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+.task-run-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 8px;
+  align-items: center;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.task-run-step-title,
+.task-run-model.wide {
+  grid-column: 1 / -1;
+}
+.task-run-step-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-strong);
+}
+.task-run-end {
+  margin-left: auto;
+}
+/* The chosen mode reads as filled, as on the create page. */
+.task-run-step .step-continuation-mode > .btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.task-run-model {
+  min-width: 0;
+}
+.task-run-model .field-input {
+  font-size: calc(12px * var(--ui-scale));
+}
+.task-run-checkin {
+  width: 68px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: calc(12px * var(--ui-scale));
+}
+.task-run-checkin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* The Settings stepper with a typed value: the number field sits flush in the middle, without the browser's own arrows. */
+.task-run-stepper > input {
+  width: 58px;
+  border-block: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: center;
+  appearance: textfield;
+}
+.task-run-stepper > input::-webkit-inner-spin-button,
+.task-run-stepper > input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.task-run-stepper > input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 /* Let whole controls wrap when a split session pane is too narrow for the centered model picker. */
 @container (max-width: 56rem) {
   .chat-composer-footer.has-center {

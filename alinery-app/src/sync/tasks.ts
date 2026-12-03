@@ -282,6 +282,28 @@ export async function setAutoApproveAllForRepo(repo: string, slug: string, enabl
   return taskOf(reply.task, repo);
 }
 
+/** How many sessions the run may hold at once (at least 1). The engine reads it before each launch; running sessions keep running. */
+export async function setMaxLiveSessionsForRepo(repo: string, slug: string, maxLiveSessions: number): Promise<Task> {
+  const reply = await call(() => taskApi.tasks(repo).setMaxLiveSessions({ meta: newMutationMeta(), slug, maxLiveSessions, expectedRevision: 0n }));
+  return taskOf(reply.task, repo);
+}
+
+/** Pauses or resumes the run's launching: while paused the engine starts no new session. Running sessions are not touched. */
+export async function setRunPausedForRepo(repo: string, slug: string, paused: boolean): Promise<void> {
+  await call(() => taskApi.tasks(repo).setRunPaused({ meta: newMutationMeta(), slug, paused }));
+}
+
+/** Where the run pauses itself to check in: a token total and a time in unix milliseconds; zero clears one. */
+export async function setRunCheckInForRepo(repo: string, slug: string, tokens: number, atMs: number): Promise<void> {
+  await call(() => taskApi.tasks(repo).setRunCheckIn({ meta: newMutationMeta(), slug, tokens: BigInt(tokens), atMs: BigInt(atMs) }));
+}
+
+/** A step's model for sessions that start after the change; an empty model clears the override. */
+export async function setStepModelForRepo(repo: string, slug: string, stepKey: string, model: string): Promise<Task> {
+  const reply = await call(() => taskApi.tasks(repo).setStepModel({ meta: newMutationMeta(), slug, stepKey, model, expectedRevision: 0n }));
+  return taskOf(reply.task, repo);
+}
+
 export async function setRelatedTasksForRepo(repo: string, slug: string, related: RelatedTaskRef[]): Promise<Task> {
   const reply = await call(() =>
     taskApi
@@ -294,6 +316,23 @@ export async function setRelatedTasksForRepo(repo: string, slug: string, related
 /** Whether the recorded worktree of a task is still on disk (it can go away outside the app, which no stream sees). */
 export async function worktreeExists(repo: string, slug: string): Promise<boolean> {
   return (await call(() => taskApi.tasks(repo).worktreeExists({ slug }))).exists;
+}
+
+/** One session's share of the run's usage. `unpriced` is the tokens `cost` leaves out because their provider carries no price. */
+export type SessionUsage = { sessionId: string; input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; unpriced: number };
+
+/** What the task's sessions have used so far, as each model call reported it. */
+export async function readRunUsage(repo: string, slug: string): Promise<SessionUsage[]> {
+  const reply = await call(() => taskApi.tasks(repo).readRunUsage({ slug }));
+  return reply.sessions.map((s) => ({
+    sessionId: s.sessionId,
+    input: Number(s.inputTokens),
+    output: Number(s.outputTokens),
+    cacheRead: Number(s.cacheReadTokens),
+    cacheWrite: Number(s.cacheWriteTokens),
+    cost: s.costUsd,
+    unpriced: Number(s.unpricedTokens),
+  }));
 }
 
 // ---- drafts ---------------------------------------------------------------------------------------------

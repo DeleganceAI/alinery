@@ -113,6 +113,7 @@ import { useTaskPullRequests } from "../useTaskPullRequests";
 import { isVinculumHarness, sessionTerminalLabel } from "../vinculumHarness";
 import { FileView, richPreview } from "./CanvasFiles";
 import type { SessionBare } from "./SessionView";
+import { runControlsUnavailable, TaskRunPanel, WaitAtNextStepButton } from "./TaskRunPanel";
 import { TaskSpecsPin } from "./TaskSpecsPin";
 
 function taskActivityLabel(activity: TaskActivitySummary): string {
@@ -493,7 +494,7 @@ export function TaskDetail({
       // Storage can be blocked; the toggle still works for this view.
     }
   };
-  const [sideTab, setSideTab] = useState<"playbook" | "artifacts" | "history" | "git">("artifacts");
+  const [sideTab, setSideTab] = useState<"run" | "playbook" | "artifacts" | "history" | "git">("artifacts");
   const [playbookView, setPlaybookView] = useState<"list" | "graph">("list");
   const [artifactTab, setArtifactTab] = useState<ArtifactPaneTab>("playbook");
   const selectedArtifactTreeId = selectedArtifactNode?.id;
@@ -1043,6 +1044,8 @@ export function TaskDetail({
       });
   };
 
+  const runUnavailable = runControlsUnavailable(task, executionView, executionError);
+
   const relatedTags = task?.related_tasks ?? [];
   // Related tasks are linked, not copied, so only tasks on this task's machine can be tagged.
   const relatedCandidates = boardTasks.filter((candidate) => {
@@ -1113,6 +1116,7 @@ export function TaskDetail({
             </div>
           )}
           <div className="task-info-head-actions btn-group">
+            <WaitAtNextStepButton repo={repoPath} slug={slug} view={executionView} unavailable={runUnavailable} />
             {task?.archived ? (
               task.parent_task ? (
                 <>
@@ -1324,6 +1328,9 @@ export function TaskDetail({
         <aside className="artifactpane">
           <div className="artifacthead">
             <div className="artifacttabs" role="group" aria-label="Task side panel">
+              <button type="button" aria-pressed={sideTab === "run"} className={`artifacttab${sideTab === "run" ? " on" : ""}`} onClick={() => setSideTab("run")}>
+                Run
+              </button>
               <button type="button" aria-pressed={sideTab === "playbook"} className={`artifacttab${sideTab === "playbook" ? " on" : ""}`} onClick={() => setSideTab("playbook")}>
                 Playbook
               </button>
@@ -1337,9 +1344,10 @@ export function TaskDetail({
                 Git
               </button>
             </div>
-            {sideTab === "artifacts" && <span className="pill">{artifactNames.length}</span>}
           </div>
-          {sideTab === "playbook" ? (
+          {sideTab === "run" ? (
+            <TaskRunPanel repo={repoPath} slug={slug} task={task} view={executionView} observations={observationsById} sessions={rolloutSessions} unavailable={runUnavailable} />
+          ) : sideTab === "playbook" ? (
             <div className={`playbook-side-scroll${playbookView === "graph" ? " playbook-side-graph" : ""}`}>
               <div className="task-playbook-toolbar">
                 <div className="artifacttabs" role="group" aria-label="Task playbook view">
