@@ -200,17 +200,32 @@ const tokensOf = (usage: SessionUsage) => sentOf(usage) + usage.output;
 
 /** A reading of the run's token total: when, in ms, and how many. */
 type Sample = [at: number, total: number];
-/** Tokens a minute over the last minute of readings; 0 until there are two. */
-export function ratePerMinute(samples: Sample[]): number {
-  const last = samples[samples.length - 1];
-  const first = last && samples.find(([at]) => last[0] - at <= 60_000);
-  // A total can drop when a session's history cannot be read for a moment.
-  return last && first && last[0] > first[0] ? Math.max(0, ((last[1] - first[1]) / (last[0] - first[0])) * 60_000) : 0;
+const RATE_WINDOW_MS = 60_000;
+/** The total at a moment between readings, on the straight line joining them. */
+function totalAt(samples: Sample[], at: number): number {
+  const after = samples.findIndex(([when]) => when >= at);
+  if (after <= 0) return samples[Math.max(0, after)][1];
+  const [t0, v0] = samples[after - 1];
+  const [t1, v1] = samples[after];
+  return v0 + ((v1 - v0) * (at - t0)) / (t1 - t0);
 }
 
-/** The rate between each pair of readings, as a line. Flat until three readings exist. */
+/**
+ * Tokens a minute over the minute up to `now`: what the newest reading holds less the total a minute before it. As
+ * `now` moves on with no new tokens, the minute slides past them and the rate falls away smoothly to 0, rather than
+ * dropping to 0 the moment no session is mid-turn. 0 until there are two readings.
+ */
+export function ratePerMinute(samples: Sample[], now = samples[samples.length - 1]?.[0] ?? 0): number {
+  if (samples.length < 2) return 0;
+  const start = Math.max(samples[0][0], now - RATE_WINDOW_MS);
+  const span = now - start;
+  // A total can drop when a session's history cannot be read for a moment.
+  return span > 0 ? Math.max(0, ((samples[samples.length - 1][1] - totalAt(samples, start)) / span) * 60_000) : 0;
+}
+
+/** The minute-long rate at each reading, as a line. Flat until three readings exist. */
 function Trace({ samples }: { samples: Sample[] }) {
-  const rates = samples.slice(1).map(([at, total], index) => Math.max(0, total - samples[index][1]) / Math.max(1, at - samples[index][0]));
+  const rates = samples.slice(1).map(([at], index) => ratePerMinute(samples.slice(0, index + 2), at));
   const top = Math.max(...rates, 0) || 1;
   const points = rates.length > 1 ? rates.map((rate, index) => `${(index / (rates.length - 1)) * 100},${22 - (rate / top) * 20}`).join(" ") : "0,22 100,22";
   return (
@@ -227,13 +242,11 @@ const TICKS = 20;
  * The run at a glance, read like a car's cluster: how fast it is spending, how many sessions work of those allowed,
  * and what the trip has used so far. Dollars show only where a provider priced the call.
  */
-function Cluster({ rows, samples, working, cap, spans }: { rows: SessionUsage[]; samples: Sample[]; working: number; cap: number; spans: Span[] }) {
+function Cluster({ rows, samples, rate, working, cap, spans }: { rows: SessionUsage[]; samples: Sample[]; rate: number; working: number; cap: number; spans: Span[] }) {
   const now = useNow(spans.some(([, end]) => end == null));
   const sum = (pick: (usage: SessionUsage) => number) => rows.reduce((total, usage) => total + pick(usage), 0);
   const cost = sum((usage) => usage.cost);
   const cached = sum((usage) => usage.cacheRead);
-  // Nothing is read while no session works, so the last readings would otherwise hold a stale speed.
-  const rate = working ? ratePerMinute(samples) : 0;
   const ticks = Math.max(1, Math.min(cap, TICKS));
   const lit = Math.min(ticks, Math.ceil((working / Math.max(1, cap)) * ticks));
   return (
@@ -610,6 +623,9 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
     setSamples([]);
     setUsageRead(false);
   }, [repo, slug]);
+  // ponytail: ticks each second once there are readings, so the rate slides down between them; stop ticking a minute
+  // after the last reading if the panel's re-render ever shows up in a profile.
+  const rate = ratePerMinute(samples, useNow(samples.length > 1));
   const waitingIds = new Set(executions.filter(isWaiting).map((execution) => execution.owner_session_id));
   // ponytail: a session's span runs from its start to its last turn's end, so a wait in the middle of one session
   // still counts; per-turn times would need the session history.
@@ -646,8 +662,8 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
       </div>
       {view && (
         <>
-          <Cluster rows={usage} samples={samples} working={workingCount} cap={view.state.max_live_sessions} spans={spans} />
-          <CheckIn repo={repo} slug={slug} view={view} used={used} usedKnown={usageRead} rate={workingCount ? ratePerMinute(samples) : 0} unavailable={unavailable} />
+          <Cluster rows={usage} samples={samples} rate={rate} working={workingCount} cap={view.state.max_live_sessions} spans={spans} />
+          <CheckIn repo={repo} slug={slug} view={view} used={used} usedKnown={usageRead} rate={rate} unavailable={unavailable} />
         </>
       )}
       <div className="task-run-actions">
