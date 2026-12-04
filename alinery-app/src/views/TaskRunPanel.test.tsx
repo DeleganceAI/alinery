@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIpc } from "../test/mockIpc";
 import type { ExecutionRecord, NormalizedStep, SessionObservation, Task, TaskExecutionReply } from "../types";
-import { ratePerMinute, runControlsUnavailable, TaskRunPanel, worked } from "./TaskRunPanel";
+import { forgetRunSamples, ratePerMinute, runControlsUnavailable, TaskRunPanel, worked } from "./TaskRunPanel";
 
 const spies = vi.hoisted(() => ({
   setStepContinuation: vi.fn(async () => undefined),
@@ -103,7 +103,10 @@ const task = { archived: false, draft: false, step_models: {}, launch_defaults: 
 beforeEach(() => {
   for (const spy of Object.values(spies)) spy.mockClear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  forgetRunSamples();
+});
 
 describe("TaskRunPanel", () => {
   it("shows one row per step with pass counts, and an endpoint step has no toggle", () => {
