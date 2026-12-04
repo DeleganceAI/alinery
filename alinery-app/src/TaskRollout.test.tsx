@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { buildRollout } from "./rolloutModel";
 import { TaskRollout } from "./TaskRollout";
@@ -175,4 +175,11 @@ it("hands the composer to a stopped session that can be recovered while nothing 
   rerender(show([session("old", 10, 20), session("lost", 100, 200), session("aux", 300, null, { generic: true, phase: "" })]));
   expect(screen.getByText("lost: Recoverable")).toBeTruthy();
   expect(screen.getByText("aux: none with composer")).toBeTruthy();
+  // An ended session of no step can be reopened, so the box may be addressed to it, but nothing waits on it: the step still comes first.
+  rerender(show([session("lost", 100, 200), session("aux", 300, 350, { generic: true, phase: "" })]));
+  expect(screen.getByText("lost: Recoverable with composer")).toBeTruthy();
+  expect(container.textContent).not.toContain("aux:");
+  fireEvent.click(within(container).getByRole("button", { name: /name-aux/ }));
+  expect(screen.getByText("aux: none with composer")).toBeTruthy();
+  expect(screen.getByText("lost: Recoverable")).toBeTruthy();
 });

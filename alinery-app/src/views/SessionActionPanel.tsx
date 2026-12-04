@@ -48,6 +48,7 @@ export function SessionActionPanel({
   onKilled,
   onRecover,
   recoverBusy = false,
+  stepLost = false,
 }: {
   id: string;
   phase: string;
@@ -64,11 +65,13 @@ export function SessionActionPanel({
   onKilled: () => void;
   onRecover?: () => void;
   recoverBusy?: boolean;
+  /** Recovering restarts a step that stopped before it was accepted, not just a conversation. */
+  stepLost?: boolean;
 }) {
   const unsupported = !isAllowedLaunchHarness(harness);
   const described = stateLabel(state, artifactReady, unsupported);
-  const label = onRecover ? "Recoverable" : described.label;
-  const hint = onRecover ? "The daemon stopped before this step was accepted. The conversation is still in the session file." : described.hint;
+  const label = stepLost ? "Recoverable" : described.label;
+  const hint = stepLost ? "The daemon stopped before this step was accepted. The conversation is still in the session file." : described.hint;
   const harnessName = harnessDisplayName(harness);
   return (
     <div className="session-action-panel">

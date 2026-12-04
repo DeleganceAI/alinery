@@ -5,7 +5,7 @@ import { hasAcknowledgedExit, observationDisplayKind } from "./sessionAttention"
 import { formatAbsolute, StatusDot } from "./shared";
 import type { SessionDisplayMeta, SessionObservation } from "./types";
 import type { SessionBare } from "./views/SessionView";
-import { sessionIsRecoverable, sessionTerminalLabel } from "./vinculumHarness";
+import { sessionIsRecoverable, sessionIsResumable, sessionTerminalLabel } from "./vinculumHarness";
 import "./TaskRollout.css";
 
 /** `index` is a session's place among the ones that ran together, written as a subscript: step 3's second is 3₂. */
@@ -65,6 +65,9 @@ export function TaskRollout({
   const nudge = (entry: RolloutEntry) => kindOf(entry) === "idle" && needsNudge(entry.execution, entry.session.id);
   /** Its step stopped before it was accepted and the conversation is on disk: only the person can bring it back. */
   const recoverable = (entry: RolloutEntry) => !entry.session.archived && sessionIsRecoverable(entry.session.harness, entry.session.id, entry.execution);
+  /** A session of no step that ran and ended: it can be reopened, but nothing waits on it. */
+  const resumable = (entry: RolloutEntry) =>
+    !entry.session.archived && sessionIsResumable(entry.session.harness, entry.session.generic, entry.execution, entry.end != null && entry.session.started_at != null);
   const needsUser = (entry: RolloutEntry) => !entry.session.archived && (asked(entry) || Boolean(entry.review) || nudge(entry) || recoverable(entry));
   /** Why a session that is not working stopped. A plain idle session with no step of its own has no verdict. */
   const verdictOf = (entry: RolloutEntry): SessionBare["verdict"] => {
@@ -92,14 +95,13 @@ export function TaskRollout({
   const isOpen = (entry: RolloutEntry) => toggled[entry.session.id] ?? needsUser(entry);
 
   // The one composer talks to a running session: the one the reader picked or last opened, else one waiting on them, else the newest step.
-  // A stopped session that can be recovered holds the box too, as a Recover button: when picked, or the newest one when nothing is running.
+  // A stopped session that can be brought back holds the box too, as a Recover button: when picked, or by the same order when nothing is running.
   // ponytail: no menu; the reader changes it by clicking a session's line or bubble.
-  const pickable = (entry: RolloutEntry) => !entry.session.archived && (entry.end == null || recoverable(entry));
+  const pickable = (entry: RolloutEntry) => !entry.session.archived && (entry.end == null || recoverable(entry) || resumable(entry));
   const reachable = rows.flat().filter((entry) => pickable(entry) && entry.session.worktree);
   const running = reachable.filter((entry) => entry.end == null);
-  const target =
-    reachable.find((entry) => entry.session.id === picked) ??
-    (running.length ? running.find((entry) => entry.session.id === defaultFocus(running, needsUser)) : reachable[reachable.length - 1]);
+  const pool = running.length ? running : reachable;
+  const target = reachable.find((entry) => entry.session.id === picked) ?? (pool.length ? pool.find((entry) => entry.session.id === defaultFocus(pool, needsUser)) : undefined);
 
   // A session that starts waiting on the reader takes the composer, and with it the question card; they can pick another again.
   const waiting = running

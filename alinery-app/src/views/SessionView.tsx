@@ -105,6 +105,7 @@ import {
   abortSession,
   archiveSession,
   compactSession,
+  openSession,
   promptSession,
   readSessionVinculum,
   removeQueuedMessage,
@@ -134,7 +135,7 @@ import { useArtifactCommentDrafts } from "../useArtifactCommentDrafts";
 import { useArtifactPaneWidth } from "../useArtifactPaneWidth";
 import { useTurnRetry } from "../useTurnRetry";
 import { useWrapUpNudge } from "../useWrapUpNudge";
-import { sessionIsRecoverable, sessionTerminalLabel } from "../vinculumHarness";
+import { sessionIsRecoverable, sessionIsResumable, sessionTerminalLabel } from "../vinculumHarness";
 import { FileView, richPreview } from "./CanvasFiles";
 import { ChatModelBar, ComposerStats } from "./ChatModelBar";
 import { ChatModelDialog } from "./ChatModelDialog";
@@ -1458,18 +1459,19 @@ export function SessionView({
     }
   };
 
-  const terminalLabel = sessionTerminalLabel(
-    harness,
-    id,
-    execution,
-    effectiveLifecycle?.state === "exited" || effectiveLifecycle?.state === "interrupted" || effectiveLifecycle?.state === "orphaned",
-  );
-  const canRecoverSession = executionAvailable && sessionIsRecoverable(harness, id, execution);
+  const stopped = effectiveLifecycle?.state === "exited" || effectiveLifecycle?.state === "interrupted" || effectiveLifecycle?.state === "orphaned";
+  const terminalLabel = sessionTerminalLabel(harness, id, execution, stopped);
+  const canRecoverStep = executionAvailable && sessionIsRecoverable(harness, id, execution);
+  // Known to belong to no step only while the task's executions are readable.
+  const canResumeSession = hasTask && executionAvailable && sessionIsResumable(harness, live.session?.generic === true, execution, stopped);
+  const canRecoverSession = canRecoverStep || canResumeSession;
   const recoverSession = async () => {
     if (!canRecoverSession || completionBusy) return;
     setCompletionBusy(true);
     try {
-      await startSession(repoPath, taskSlug, id);
+      // A step restarts through the engine; a session of no step only reopens its conversation.
+      if (canRecoverStep) await startSession(repoPath, taskSlug, id);
+      else await openSession(repoPath, { id, cwd, taskSlug, model, harness, intent: "resume" });
       setReclassifyTick((tick) => tick + 1);
       setExecutionError("");
     } catch (error) {
@@ -2087,6 +2089,7 @@ export function SessionView({
                       onKilled={() => setReclassifyTick((n) => n + 1)}
                       onRecover={canRecoverSession ? () => void recoverSession() : undefined}
                       recoverBusy={completionBusy}
+                      stepLost={canRecoverStep}
                     />
                     {showHistory &&
                       (vinculum ? (
