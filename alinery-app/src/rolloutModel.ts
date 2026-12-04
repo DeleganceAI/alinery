@@ -16,8 +16,19 @@ export type RolloutEntry = {
   /** Epoch seconds; null while the session is still running. */
   end: number | null;
   artifacts: RolloutArtifact[];
+  /** Set while the step's work is assessed and waits for the person to continue it: where it goes next. */
+  review?: string;
 };
 export type RolloutRow = RolloutEntry[];
+
+/**
+ * An idle session of this step will not move without the person: the step waits for them, so the engine sends it no
+ * reminder, or its reminders are used up. A step that is ready for review is waiting on them for something else.
+ */
+export function needsNudge(execution: ExecutionRecord | undefined, sessionId: string): boolean {
+  if (!execution || execution.owner_session_id !== sessionId || execution.lifecycle !== "running" || execution.receipt_id || execution.ready) return false;
+  return execution.permission.kind !== "automatic" || execution.nudges_spent === true;
+}
 
 const startOf = (session: SessionDisplayMeta) => session.started_at ?? session.created;
 
@@ -52,6 +63,7 @@ export function buildRollout(
         }
       }
       const start = startOf(session);
+      const ready = execution?.owner_session_id === session.id && execution.lifecycle === "running" && !execution.receipt_id ? execution.ready : undefined;
       return {
         session,
         execution,
@@ -61,6 +73,9 @@ export function buildRollout(
         start,
         end: session.ended_at ?? (isLive(session) ? null : (session.status_changed_at ?? session.activity_at ?? start)),
         artifacts,
+        ...(ready && {
+          review: ready.endpoint ? "ready to finish" : `continues to ${ready.destinations.map((key) => steps.find((step) => step.key === key)?.title ?? key).join(", ")}`,
+        }),
       };
     });
 

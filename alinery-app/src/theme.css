@@ -10173,9 +10173,11 @@ button.chat-prompt-image:focus-visible {
   background: transparent;
 }
 
-/* Tier 1 — blocked on a person. The only states that carry a chip. */
+/* Tier 1 — the person's move. The states that carry a chip: a question, an approval, a review, a nudge (these two
+   wear the approval chip), and a failure, which nothing retries. */
 .statusdot-waiting_for_input,
-.statusdot-waiting_for_approval {
+.statusdot-waiting_for_approval,
+.statusdot-failed.statusdot-chip {
   padding: 1px 7px 1px 6px;
   border-radius: 999px;
   border: 1px solid;
@@ -10196,9 +10198,12 @@ button.chat-prompt-image:focus-visible {
   border-color: var(--warning);
 }
 
-/* Tier 2 — an outcome to notice, not an action to take. */
 .statusdot-failed {
   color: var(--danger);
+}
+.statusdot-failed.statusdot-chip {
+  background: var(--danger-subtle);
+  border-color: var(--danger);
 }
 .statusdot-completed {
   color: var(--warning);

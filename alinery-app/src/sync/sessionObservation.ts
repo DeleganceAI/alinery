@@ -69,6 +69,7 @@ export function observationOf(entity: Entity | undefined): SessionObservation {
       vinculum_turn_id: sem?.vinculumTurnId === undefined ? null : Number(sem.vinculumTurnId),
     },
     transport: s.status?.transport === "pty" || s.status?.transport === "rpc" ? s.status.transport : null,
+    ...(s.wait?.prompt && { wait_prompt: s.wait.prompt }),
     attention_label: s.attentionLabel || undefined,
     asked:
       s.wait?.kind === "input" && s.wait.questions.length > 0

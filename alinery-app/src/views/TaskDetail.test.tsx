@@ -2154,11 +2154,11 @@ const renderedSessionSteps = (container: HTMLElement) =>
 
 describe("session list without identifiers", () => {
   it.each([
-    { agent: "idle", endpoint: true, accepted: false, label: "Ready for review" },
-    { agent: "idle", endpoint: false, accepted: false, label: "Ready to advance" },
+    { agent: "idle", endpoint: true, accepted: false, label: "Needs review" },
+    { agent: "idle", endpoint: false, accepted: false, label: "Needs review" },
     { agent: "idle", endpoint: true, accepted: true, label: "Finishing step…" },
     { agent: "busy", endpoint: true, accepted: false, label: "Running" },
-    { agent: "idle", endpoint: null, accepted: false, label: "Idle" },
+    { agent: "idle", endpoint: null, accepted: false, label: "Needs a nudge" },
   ] as const)("shows $label in the status column without a second lifecycle badge", async ({ agent, endpoint, accepted, label }) => {
     const fixture = task();
     scenario.task = fixture;

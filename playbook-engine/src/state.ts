@@ -103,6 +103,8 @@ export interface Execution {
   failure: string | null;
   /** Increases on work admission, resume, or a change to a previous assessment. Older state starts at zero. */
   workRevision?: number;
+  /** Idle reminders the engine has sent this execution. In the saved state so a person can be told when they are used up. */
+  reminders?: number;
   attempt?: number;
   ready?: ReadyAssessment;
   /** The latest feedback on a submitted handoff. Its successful reply allows a new human review. */
@@ -142,6 +144,7 @@ export type Event =
   | { t: 'work-changed'; execId: string; reviewInput?: string }
   | { t: 'ready'; execId: string; assessment: ReadyAssessment }
   | { t: 'permitted'; execId: string }
+  | { t: 'reminded'; execId: string }
   | { t: 'accepted'; execId: string; revision?: number; published: Occurrence[]; files?: FileRecord[]; worktree?: { ref: string; tree: string } }
   | { t: 'exited'; execId: string }
   | { t: 'failed'; execId: string; reason: string; unconfirmed?: boolean }
@@ -201,6 +204,9 @@ export function apply(state: State, ev: Event): void {
         e.ready = ev.assessment;
         delete e.pendingReviewInput;
       }
+      return;
+    case 'reminded':
+      if (e) e.reminders = (e.reminders ?? 0) + 1;
       return;
     case 'permitted':
       if (e) e.permitted = true;

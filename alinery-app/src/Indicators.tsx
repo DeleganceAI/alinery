@@ -1,4 +1,4 @@
-import { CircleQuestionMark, CircleX, Hand, MessageSquareDot } from "lucide-react";
+import { CircleQuestionMark, CircleX, Hand, MessageSquareDot, Pointer } from "lucide-react";
 import { ThinkingOrb } from "thinking-orbs";
 
 // Alinery's one session-activity orb (DESIGN.md §Loading). `solving` carries a
@@ -32,6 +32,7 @@ export function RunningIndicator({ running = true }: { running?: boolean } = {})
 const STATE_ICON = {
   waiting_for_input: MessageSquareDot,
   waiting_for_approval: Hand,
+  nudge: Pointer,
   failed: CircleX,
   unknown: CircleQuestionMark,
 } as const;

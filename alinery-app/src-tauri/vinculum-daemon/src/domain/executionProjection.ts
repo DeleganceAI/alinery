@@ -2,6 +2,7 @@
 // maps and in the execution entity: one projection, used by the daemon's save and by the entity builder.
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { IDLE_REMINDER_LIMIT } from "playbook-engine/src/engine.ts";
 import { parsePlaybookMd } from "playbook-engine/src/playbook-md.ts";
 import type { Step } from "playbook-engine/src/playbook.ts";
 import { type Execution, occurrences, type State } from "playbook-engine/src/state.ts";
@@ -51,6 +52,7 @@ export function projectExecution(execution: Execution, autoApproveAll: boolean, 
     lifecycle: lifecycle(execution),
     permission: completionPermission(execution, autoApproveAll, step?.autoAdvanceDefault),
     ...(execution.ready ? { ready: { revision: execution.ready.revision, endpoint: execution.ready.endpoint, destinations: execution.ready.destinations, roles: execution.ready.roles } } : {}),
+    ...((execution.reminders ?? 0) >= IDLE_REMINDER_LIMIT ? { nudges_spent: true } : {}),
     receipt_id: execution.receipt ? execution.id : null,
     exit_code: null,
     shutdown_confirmed: execution.status === "done" || (execution.status === "failed" && !execution.unconfirmed),

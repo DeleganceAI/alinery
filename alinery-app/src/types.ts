@@ -740,6 +740,8 @@ export type SessionObservation = {
   attention_label?: string;
   /** What the agent asked through alinery_ask_user and still waits on; `id` changes with each ask. */
   asked?: { id: string; questions: AskedQuestion[] };
+  /** What the agent asked when it raised a wait. */
+  wait_prompt?: string;
 };
 
 export type ChatPart =
@@ -952,6 +954,8 @@ export type ExecutionRecord = {
   lifecycle: ExecutionLifecycle;
   permission: CompletionPermission;
   ready?: { revision: number; endpoint: boolean; destinations: string[]; roles: string[] };
+  /** The engine's idle reminders are used up and the step is still not finished. */
+  nudges_spent?: boolean;
   receipt_id: string | null;
   exit_code: number | null;
   shutdown_confirmed: boolean;
