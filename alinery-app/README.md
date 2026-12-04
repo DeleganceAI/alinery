@@ -47,7 +47,7 @@ call `alinery_phase_complete`, and to go on only when Alinery reports that it ac
 rejection names the invalid artifact or the stale session ownership, so the agent can fix it and
 call again. The playbook engine records the accepted outputs once and starts the next eligible step
 once. An artifact's presence, age, or stability never implies completion.
-`docs/playbook-design-guidance.md` has the full rules.
+[Playbook design guidance](../docs/playbook-design-guidance.md) links to the engine’s executable rules and examples.
 
 ## Running the app
 
@@ -76,4 +76,4 @@ only if you use a different Linear app.
 
 ## MCP server
 
-Setup, the host config, the Runtime panel's token and HTTP options, and the playbook tools are in the root [`README.md`](../README.md#mcp-server). The MCP is the daemon binary run with `--mcp` (`src-tauri/vinculum-daemon/src/mcpServer/`), one per user and computer, and `AGENTS.md` describes how it works. In a bundle, `alinery-vinculum-daemon` sits next to the Alinery executable; in dev it is under `src-tauri/target/debug/` (or `release`).
+Setup, the host config, the Runtime panel's token and HTTP options, and the playbook tools are in the root [`README.md`](../README.md#mcp-server). The MCP is the daemon binary run with `--mcp` (`src-tauri/vinculum-daemon/src/mcpServer/`), one per user and computer. In a bundle, `alinery-vinculum-daemon` sits next to the Alinery executable; in dev it is under `src-tauri/target/debug/` (or `release`).

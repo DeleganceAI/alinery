@@ -1,4 +1,3 @@
-//! task: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 
 use alinery_core::task_creation::MAX_ATTACHMENT_BYTES;

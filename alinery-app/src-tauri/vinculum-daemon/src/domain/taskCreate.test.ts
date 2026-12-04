@@ -1,6 +1,5 @@
-// The conformance cases of the task creator: the Rust `provision_task` wrote `expected.json` for each
-// `conformance/task_create/<case>/command.json`, and `provisionTask` must leave the same task behind. The task record
-// is compared without its clock and its paths, `execution.json` by its shape.
+// The task creator matches the recorded Rust task and execution shape. For @one-shot, the expected
+// definition identity is the FNV-1a digest of the currently bundled source.
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

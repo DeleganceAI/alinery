@@ -8,10 +8,16 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { daemonProtocol, type RunningDaemon, startDaemon } from "./daemonFixture.testutil.ts";
 import { Endpoints } from "./endpoints.ts";
+import { buildFixture, PLAYBOOK } from "./fixtureRepo.testutil.ts";
 import { callTool, itemJson } from "./handlers.ts";
 
 type Recorded = { name: string; arguments: Record<string, unknown>; reply: { content: { text: string }[] } };
 const recorded = (JSON.parse(readFileSync(join(import.meta.dir, "fixtures", "rust-replies.json"), "utf8")) as { calls: Recorded[] }).calls;
+
+function bundledOneShot(call: Recorded): boolean {
+  const ref = call.arguments.reference as { scope?: string; key?: string } | undefined;
+  return call.name === "alinery_read_playbook" && ref?.scope === "bundled" && ref.key === "one-shot";
+}
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 const VOLATILE = /^(created|created_at|modified_at_ms|started_at|ended_at|status_changed_at|owning_app_config_identity|.*_bytes)$/;
@@ -45,6 +51,32 @@ function paths(want: unknown, got: unknown, at = "$", out: string[] = []): strin
 
 /** The recorded calls whose reply differs on purpose, each with the check that stands in for equality. */
 const EXCEPTIONS: { when: (call: Recorded) => boolean; why: string; check: (actual: string, want: string, root: string) => void }[] = [
+  {
+    when: bundledOneShot,
+    why: "a library read returns the current One-shot source and its full definition; the recorded task retains its original One-shot",
+    check: (actual, want) => {
+      const catalog = JSON.parse(readFileSync(join(import.meta.dir, "../../../conformance/playbook/library_catalog/expected.json"), "utf8"));
+      const current = catalog.steps.find((s: { ok?: { source_text?: string } }) => s.ok?.source_text === PLAYBOOK)?.ok;
+      expect(current).toBeDefined();
+      expect(JSON.parse(actual)).toEqual({ ...JSON.parse(want), definition: current.definition, source_text: PLAYBOOK });
+    },
+  },
+  {
+    when: (c) => c.name === "alinery_storage_info",
+    why: "newly created tasks store the current bundle; its byte length changes the displayed MB",
+    check: (actual, want) => {
+      const stored = JSON.parse(actual);
+      const capture = JSON.parse(want);
+      const active: number = stored.active_bytes;
+      const archived: number = stored.archived_bytes;
+      for (const [bytes, previous] of [[active, capture.active_bytes], [archived, capture.archived_bytes]]) {
+        expect(Number.isSafeInteger(bytes) && bytes >= 0).toBe(true);
+        expect(bytes === 0).toBe(previous === 0);
+      }
+      const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      expect(stored).toEqual({ ...capture, active_bytes: active, archived_bytes: archived, active_mb: mb(active), archived_mb: mb(archived), total_mb: mb(active + archived) });
+    },
+  },
   {
     when: (c) => c.name === "alinery_read_config" && c.reply.content[0].text === "",
     why: "a repository with no settings answers a TOML comment saying the defaults apply, not an empty string",
@@ -92,7 +124,10 @@ const EXCEPTIONS: { when: (call: Recorded) => boolean; why: string; check: (actu
 
 let daemon: RunningDaemon;
 beforeAll(async () => {
-  daemon = await startDaemon(undefined, daemonProtocol());
+  const capture = recorded.find(bundledOneShot);
+  if (!capture) throw new Error("replay fixture is missing the bundled One-shot source");
+  const fixture = await buildFixture(undefined, JSON.parse(capture.reply.content[0].text).source_text);
+  daemon = await startDaemon(fixture, daemonProtocol());
 }, 60_000);
 afterAll(async () => {
   await daemon?.stop();

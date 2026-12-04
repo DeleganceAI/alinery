@@ -34,22 +34,19 @@ export const DEFAULT_CHOICES: ConfirmChoice[] = [
 
 /**
  * Which choice key receives autoFocus, in falling order of preference:
- * an explicit `defaultKey` that exists, the cancel choice, the last non-danger choice,
- * and only as a last resort the final button. A danger button is never chosen while any
- * safe alternative is on screen.
+ * an explicit `defaultKey`, the cancel choice, then the final choice. Only consider
+ * danger choices when there is no safe alternative.
  */
 export function defaultFocusKey(req: FocusableRequest): string {
   const cancelKey = req.cancelKey ?? "cancel";
   const choices = req.choices ?? DEFAULT_CHOICES;
-  if (req.defaultKey && choices.some((c) => c.key === req.defaultKey)) {
+  const safe = choices.filter((c) => c.tone !== "danger");
+  const candidates = safe.length ? safe : choices;
+  if (req.defaultKey && candidates.some((c) => c.key === req.defaultKey)) {
     return req.defaultKey;
   }
-  if (choices.some((c) => c.key === cancelKey)) {
+  if (candidates.some((c) => c.key === cancelKey)) {
     return cancelKey;
   }
-  // Prefer last non-danger (safe), else last choice.
-  for (let i = choices.length - 1; i >= 0; i--) {
-    if (choices[i].tone !== "danger") return choices[i].key;
-  }
-  return choices[choices.length - 1]?.key ?? cancelKey;
+  return candidates[candidates.length - 1]?.key ?? cancelKey;
 }

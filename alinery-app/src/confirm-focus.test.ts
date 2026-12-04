@@ -58,6 +58,11 @@ describe("defaultFocusKey", () => {
     expect(defaultFocusKey({ choices: dangerChoices, defaultKey: "typo" })).toBe("cancel");
   });
 
+  it("ignores destructive default and cancel keys while a safe choice exists", () => {
+    expect(defaultFocusKey({ choices: dangerChoices, defaultKey: "confirm" })).toBe("cancel");
+    expect(defaultFocusKey({ choices: dangerChoices, cancelKey: "confirm" })).toBe("cancel");
+  });
+
   it("falls back to the last non-danger choice when there is no cancel", () => {
     expect(
       defaultFocusKey({
@@ -75,21 +80,24 @@ describe("defaultFocusKey", () => {
     expect(defaultFocusKey({ choices: [{ key: "boom", label: "Boom", tone: "danger" }] })).toBe("boom");
   });
 
-  it("never focuses a danger choice while any safe one exists", () => {
-    const cases: ConfirmChoice[][] = [
-      [
-        { key: "a", label: "A", tone: "danger" },
-        { key: "b", label: "B", tone: "danger" },
-        { key: "c", label: "C", tone: "ghost" },
-      ],
-      [
-        { key: "x", label: "X" },
-        { key: "y", label: "Y", tone: "danger" },
-      ],
-    ];
-    for (const choices of cases) {
-      const focused = choices.find((c) => c.key === defaultFocusKey({ choices }));
-      expect(focused?.tone).not.toBe("danger");
+  it("preserves the chosen keys when every choice is destructive or the list is empty", () => {
+    const choices: ConfirmChoice[] = ["a", "b", "c"].map((key) => ({ key, label: key, tone: "danger" }));
+    expect(defaultFocusKey({ choices, defaultKey: "a", cancelKey: "b" })).toBe("a");
+    expect(defaultFocusKey({ choices, cancelKey: "b" })).toBe("b");
+    expect(defaultFocusKey({ choices, cancelKey: "missing" })).toBe("c");
+    expect(defaultFocusKey({ choices: [], cancelKey: "back" })).toBe("back");
+  });
+
+  it("always focuses a safe choice when one exists, including with custom default and cancel keys", () => {
+    const keys = ["a", "b", "c"];
+    for (const danger of [["a"], ["b"], ["c"], ["a", "b"], ["a", "c"], ["b", "c"]]) {
+      const choices: ConfirmChoice[] = keys.map((key) => ({ key, label: key, tone: danger.includes(key) ? "danger" : "ghost" }));
+      for (const defaultKey of [undefined, "missing", ...keys]) {
+        for (const cancelKey of [undefined, "missing", ...keys]) {
+          const focused = defaultFocusKey({ choices, defaultKey, cancelKey });
+          expect(choices.find((choice) => choice.key === focused)?.tone).toBe("ghost");
+        }
+      }
     }
   });
 });

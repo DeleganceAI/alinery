@@ -1,49 +1,9 @@
 ---
-# ═══════════════════════════════════════════════════════════════════════════════
-# CLAUDE OFFICE SKILL - Enhanced Metadata v2.0
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# Basic Information
 name: office-to-md
 description: "Convert Word, Excel, PowerPoint and PDF files to Markdown with markitdown"
 version: "1.0"
 author: claude-office-skills
 license: MIT
-
-# Categorization
-category: conversion
-tags:
-  - office
-  - markdown
-  - conversion
-  - markitdown
-department: All
-
-# AI Model Compatibility
-models:
-  recommended:
-    - claude-sonnet-4
-    - claude-opus-4
-  compatible:
-    - claude-3-5-sonnet
-    - gpt-4
-    - gpt-4o
-
-# MCP Tools Integration
-mcp:
-  server: office-mcp
-  tools:
-    - docx_to_md
-
-# Skill Capabilities
-capabilities:
-  - office_conversion
-  - markdown_export
-
-# Language Support
-languages:
-  - en
-  - zh
 ---
 
 # Office to Markdown Skill

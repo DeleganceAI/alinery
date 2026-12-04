@@ -5,7 +5,7 @@
     "artifacts/attachments/trace.log": "line one\n",
     "execution.json": {
       "creation": "ready",
-      "definition_identity": "7dc3cb4d0abc7c75",
+      "definition_identity": "bc7862d3d56030c8",
       "enabled_steps": [],
       "launch_defaults": {
         "harness": "",

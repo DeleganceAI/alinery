@@ -1,12 +1,4 @@
 // Diff parsing and anchor identity for rendered artifacts.
-//
-// This was ~90 lines of unexported functions inside ArtifactMarkdown.tsx — the densest
-// pure logic in the frontend, and the only part of it no test could reach. Pulled out
-// here for the same reason confirm-focus.ts exists (see AGENTS.md): when logic worth
-// testing lives inside a component, the cheap move is to make it React-free rather than
-// to reach for a heavier renderer.
-//
-// Nothing here imports React or touches the DOM.
 
 /** The subset of a remark AST node this module reads: 1-based source line numbers. */
 export type MarkdownPositionNode = {

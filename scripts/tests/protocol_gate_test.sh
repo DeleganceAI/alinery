@@ -72,6 +72,16 @@ printf 'pub const PROTOCOL_VERSION: u32 = 2;\n' >"$repo/$CONST_REL"
 git -C "$repo" commit -qam "bump PROTOCOL_VERSION for the RPC"
 check "…and passes once PROTOCOL_VERSION is bumped" "0" "$(run_gate "$repo")"
 
+repo="$(new_fixture host-service)"
+printf 'message HostProbe {}\n' >"$repo/proto/alinery/v1/host.proto"
+git -C "$repo" add proto/alinery/v1/host.proto
+git -C "$repo" commit -qm "add a host-service message"
+check "the paired host service can change independently of the daemon protocol" "0" "$(run_gate "$repo")"
+printf 'message HelloRequest { string changed = 1; }\n' >>"$repo/$PROTO_REL"
+printf 'message HostPing {}\n' >>"$repo/proto/alinery/v1/host.proto"
+git -C "$repo" commit -qam "change both wires"
+check "a simultaneous daemon RPC change still requires a bump" "1" "$(run_gate "$repo")"
+
 # --- 1. THE finding: an app-side wire change with the server untouched -------------------
 # Renaming the op the older-daemon client sends breaks compatibility just as thoroughly as
 # renaming the op the daemon accepts. Before the client joined SURFACE this returned 0.

@@ -1,54 +1,9 @@
 ---
-# ═══════════════════════════════════════════════════════════════════════════════
-# CLAUDE OFFICE SKILL - Chart Designer
-# ═══════════════════════════════════════════════════════════════════════════════
-
 name: chart-designer
 description: "Design effective data visualizations and charts. Generate chart configurations for ECharts, Chart.js, and other libraries. Create dashboards and reports."
 version: "1.0.0"
 author: claude-office-skills
 license: MIT
-
-category: visualization
-tags:
-  - chart
-  - data-visualization
-  - echarts
-  - dashboard
-  - analytics
-department: Data/Analytics
-
-models:
-  recommended:
-    - claude-sonnet-4
-    - claude-opus-4
-  compatible:
-    - claude-3-5-sonnet
-    - gpt-4
-    - gpt-4o
-
-mcp:
-  server: office-mcp
-  tools:
-    - create_chart
-    - read_xlsx
-    - create_xlsx
-
-capabilities:
-  - chart_selection
-  - data_visualization
-  - dashboard_design
-  - configuration_generation
-  - best_practices
-
-languages:
-  - en
-  - zh
-
-related_skills:
-  - data-analysis
-  - infographic
-  - report-generator
 ---
 
 # Chart Designer Skill

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentShellEnv, libreOfficeDir, runtimePart, whichOn, writeShims } from "./agentShell.ts";
@@ -77,6 +77,7 @@ test.skipIf(!runtimePython)("the qpdf shim merges, picks, rotates, splits and en
   const py = (code: string) => execFileSync("python3", ["-I", "-c", code], { cwd: dir, env, encoding: "utf8" }).trim();
   // Each page carries its own width (100 + its number; b.pdf's from 151) so the page order can be read back.
   py("from pypdf import PdfWriter\nfor name, n, base in (('a.pdf', 10, 100), ('b.pdf', 3, 150)):\n w = PdfWriter()\n for i in range(n): w.add_blank_page(base + i + 1, 100)\n w.write(name)");
+  const sources = ["a.pdf", "b.pdf"].map((name) => readFileSync(join(dir, name)));
   const widths = (file: string) => py(`from pypdf import PdfReader\nprint(' '.join(str(int(p.mediabox.width) - 100) for p in PdfReader('${file}').pages))`);
   run("--empty", "--pages", "a.pdf", "b.pdf", "--", "merged.pdf");
   expect(widths("merged.pdf")).toBe("1 2 3 4 5 6 7 8 9 10 51 52 53");
@@ -88,10 +89,13 @@ test.skipIf(!runtimePython)("the qpdf shim merges, picks, rotates, splits and en
   expect(py("from pypdf import PdfReader\nprint([p.rotation for p in PdfReader('rotated.pdf').pages][:2])")).toBe("[90, 0]");
   run("--split-pages=3", "a.pdf", "group_%02d.pdf");
   expect(readdirSync(dir).filter((n) => n.startsWith("group_")).sort()).toEqual(["group_01-03.pdf", "group_04-06.pdf", "group_07-09.pdf", "group_10-10.pdf"]);
+  expect(widths("group_01-03.pdf")).toBe("1 2 3");
+  expect(widths("group_10-10.pdf")).toBe("10");
   run("--encrypt", "u", "o", "256", "--print=none", "--", "a.pdf", "locked.pdf");
   expect(run("--show-encryption", "locked.pdf")).toContain("print: not allowed");
   run("--password=u", "--decrypt", "locked.pdf", "open.pdf");
   expect(run("--show-encryption", "open.pdf")).toContain("File is not encrypted");
   expect(() => run("--check", "a.pdf")).toThrow("brew install qpdf");
   expect(() => run("a.pdf", "a.pdf")).toThrow("must not be one of the inputs");
+  expect(["a.pdf", "b.pdf"].map((name) => readFileSync(join(dir, name)))).toEqual(sources);
 });
