@@ -78,6 +78,9 @@ if [ "$RELEASE" -eq 1 ]; then
 fi
 
 # ---------- frontend ----------
+step "release manifest versions"
+"$BUN" test "$ROOT/scripts/tests/release-versions.test.ts"
+
 step "frontend: biome (lint + format)"
 (cd "$APP" && npm run --silent lint)
 

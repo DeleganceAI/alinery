@@ -32,6 +32,10 @@ check "no tag with proto/ skips" 0 "$(run "$r")"
 r="$(fixture clean)"; git -C "$r" tag v1.0.0
 check "unchanged admin wire passes" 0 "$(run "$r")"
 
+git -C "$r" worktree add -q --detach "$TMP/linked" HEAD
+ln -s "$ROOT/proto/node_modules" "$TMP/linked/proto/node_modules"
+check "unchanged admin wire passes in a linked worktree" 0 "$(run "$TMP/linked")"
+
 r="$(fixture compatible)"; git -C "$r" tag v1.0.0
 sed -i.bak 's/uint32 sessions_stopped = 1;/uint32 sessions_stopped = 1; string note = 2;/' "$r/proto/alinery/v1/admin.proto" && rm "$r/proto/alinery/v1/admin.proto.bak"
 check "an added field passes" 0 "$(run "$r")"

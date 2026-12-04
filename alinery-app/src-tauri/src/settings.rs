@@ -1,4 +1,3 @@
-//! settings: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 
 // Bundled Vinculum launch config + compiled Terminal. Not a multi-harness picker registry.

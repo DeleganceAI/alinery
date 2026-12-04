@@ -173,7 +173,7 @@ Use these priorities:
 - **P2 — Medium:** a real defect or important maintainability problem with bounded impact.
 - **P3 — Low:** a small, concrete improvement that is not a release blocker.
 
-Check the marketing version against the frozen diff using the repository's version-bump instructions in `AGENTS.md`. Verify all nine locations agree on `X.Y.Z`, including both npm lockfile declarations and only the five workspace packages in `Cargo.lock`. `alinery-core::PROTOCOL_VERSION` is separate from the marketing version.
+Run `bun test scripts/tests/release-versions.test.ts` on the frozen target and compare its marketing version with the base. Report any mismatch the check identifies.
 
 Classify the appropriate bump:
 

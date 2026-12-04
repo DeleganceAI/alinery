@@ -1,4 +1,3 @@
-//! session: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 
 pub(crate) use alinery_core::session_actions::mark_exit_notification_read as mark_session_exit_notification_read_in;

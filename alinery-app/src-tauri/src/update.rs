@@ -1,4 +1,4 @@
-//! update: self-update. See AGENTS.md for the module map.
+//! update: self-update.
 //!
 //! `check_update` curls `latest.json`, picks this build's target triple, and compares its
 //! version against `CARGO_PKG_VERSION` with a pure semver-triple compare — never an Err,

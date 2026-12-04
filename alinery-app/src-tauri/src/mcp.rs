@@ -1,4 +1,3 @@
-//! mcp: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 
 // The shell starts no MCP of its own: every daemon it starts registers with this machine's MCP (docs/machine-mcp-plan.md), and a host

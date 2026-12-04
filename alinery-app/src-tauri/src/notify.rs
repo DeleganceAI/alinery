@@ -1,4 +1,3 @@
-//! notify: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 
 // Bundled notification sound: a custom tron_notification.wav compiled into the binary via

@@ -1,4 +1,3 @@
-//! git_ops: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 
 // This crate's git spawns all come from here (module-ownership rule), but the implementation

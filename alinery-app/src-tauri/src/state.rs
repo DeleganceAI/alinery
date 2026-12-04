@@ -1,4 +1,3 @@
-//! state: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 
 // PTY ownership and semantic event reduction live in alineryd/alinery-core.

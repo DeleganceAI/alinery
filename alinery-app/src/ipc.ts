@@ -11,7 +11,7 @@
 //     scripts/tests/check-ipc-boundary.sh.
 //   - Every command name below must exist in `generate_handler!` in src-tauri/src/lib.rs.
 //     Enforced by scripts/tests/check-ipc-commands.sh.
-//   - Sections mirror the Rust module map documented in AGENTS.md, so `// session.rs`
+//   - Sections mirror the Rust modules, so `// session.rs`
 //     tells you exactly which file owns the other end.
 //   - Up to three parameters are positional; four or more take a single object, because
 //     `createTaskForRepo` has sixteen and nobody should count commas.

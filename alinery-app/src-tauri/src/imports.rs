@@ -1,4 +1,3 @@
-//! imports: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 
 pub(crate) use alinery_core::git_actions::{issue_number, GitHubIssueRef};

@@ -28,7 +28,12 @@ done
   exit 0
 }
 
-out="$(cd "$ROOT/proto" && "$BUF" breaking --against "$ROOT/.git#ref=$tag,subdir=proto" \
+# A linked worktree's .git is a pointer file. Give Buf the released schema itself.
+baseline="$(mktemp -d)" || exit 1
+trap 'rm -rf "$baseline"' EXIT
+git -C "$ROOT" archive --format=tar "$tag:proto" > "$baseline/schema.tar" || exit 1
+
+out="$(cd "$ROOT/proto" && "$BUF" breaking --against "$baseline/schema.tar" \
   --path alinery/v1/admin.proto --path alinery/v1/common.proto 2>&1)"
 rc=$?
 case "$rc" in

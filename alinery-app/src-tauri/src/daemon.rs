@@ -1,4 +1,3 @@
-//! daemon: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::daemon_rpc::{hello_at, live_sessions_at, resolve, HelloResponse};
 use crate::*;
 use alinery_core::legacy_daemon::{self, BoundDaemonConnection, PeerProcessIdentity, DAEMON_CONTROL_TIMEOUT, DAEMON_OBSERVATION_TIMEOUT};

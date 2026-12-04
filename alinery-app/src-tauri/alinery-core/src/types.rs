@@ -191,15 +191,8 @@ fn is_false(value: &bool) -> bool {
 
 /// Mint an anonymous correlation id for product telemetry.
 ///
-/// The single home for what `telemetry_id` on `Task` / `SessionMeta` is for (AGENTS.md
-/// "DRY & Comments" rule 3). It exists only to join events about the same task or session in
-/// the stream: an opaque v4 UUID, never derived from the slug, name, or path.
-///
-/// It is not *rendered* anywhere in the UI, but it is not confined to Rust either — it rides
-/// the IPC boundary on every `list_sessions` / `create_session` / `resume_session` /
-/// `ensure_drawer_terminal` reply, because the frontend passes whole `SessionMeta` values
-/// around. Persisting it is also unconditional: minting is not gated on telemetry consent,
-/// only transmission is (see `record_event`, and APP.md § Telemetry).
+/// The ID joins events from one task or session without disclosing its slug, name or path.
+/// Consent gates transmission in `record_event`.
 pub fn new_telemetry_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }

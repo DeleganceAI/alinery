@@ -1,4 +1,3 @@
-//! paths: extracted from lib.rs. See AGENTS.md for the module map.
 use crate::*;
 use std::ffi::OsStr;
 

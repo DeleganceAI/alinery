@@ -30,6 +30,8 @@ SURFACE=(
   "$CONST_FILE"
   # The wire itself: every RPC and message the daemon serves on rpc[-ns].sock.
   "proto/alinery/v1"
+  # The shell always installs its matching stdio host service before it connects.
+  ":(exclude)proto/alinery/v1/host.proto"
   # What is left of the JSON-lines wire: observing and stopping a daemon of protocol 38 or older.
   "alinery-app/src-tauri/alinery-core/src/legacy_daemon.rs"
 )
