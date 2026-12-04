@@ -114,7 +114,7 @@ describe("TaskRunPanel", () => {
     expect(screen.getByRole("group", { name: "Plan continuation" })).toBeDefined();
     expect(screen.getByRole("group", { name: "Build continuation" })).toBeDefined();
     expect(screen.queryByRole("group", { name: "Review continuation" })).toBeNull();
-    expect(screen.getByRole("img", { name: "Always waits for you" })).toBeDefined();
+    expect(screen.getByRole("img", { name: "Last step: the run ends here" })).toBeDefined();
     expect(screen.getByRole("img", { name: "1 of 3 sessions working" })).toBeDefined();
   });
 

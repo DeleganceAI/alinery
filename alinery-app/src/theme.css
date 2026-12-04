@@ -7191,6 +7191,13 @@ button.chat-prompt-image:focus-visible {
   border-radius: 1px;
   background: var(--warning);
 }
+/* The last step has no choice to make: a flag where the others have their button, in that button's box so the column lines up. */
+.step-end.final {
+  justify-content: center;
+  width: 38px;
+  height: 26px;
+  color: var(--text-muted);
+}
 .step-end > .btn[aria-pressed="true"] {
   border-color: var(--warning);
   background: var(--warning-subtle);

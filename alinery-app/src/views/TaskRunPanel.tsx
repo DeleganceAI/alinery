@@ -1,4 +1,4 @@
-import { Clock, FastForward, Fuel, Hand, Minus, Play, Plus, Square, X } from "lucide-react";
+import { Clock, FastForward, Flag, Fuel, Hand, Minus, Play, Plus, Square, X } from "lucide-react";
 import "../TaskRollout.css";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
@@ -720,9 +720,8 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
                       single
                     />
                   ) : (
-                    <span className="step-end" role="img" aria-label="Always waits for you" title="Always waits for you">
-                      <span className="step-end-wall" aria-hidden="true" />
-                      <Hand size={16} aria-hidden="true" />
+                    <span className="step-end final" role="img" aria-label="Last step: the run ends here" title="Last step: the run ends here and stays open for your review">
+                      <Flag size={16} aria-hidden="true" />
                     </span>
                   )}
                 </div>
