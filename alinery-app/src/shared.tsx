@@ -34,6 +34,7 @@ import type {
   RepoScope,
   ReviewHandoffRecord,
   SessionDisplayMeta,
+  SessionListItem,
   SessionObservation,
   Tab,
   Task,
@@ -136,6 +137,13 @@ export function harnessDisplayName(harness: string) {
   if (harness === "no-harness") return "Terminal";
   if (isVinculumHarness(harness)) return "Vinculum";
   return "Unsupported";
+}
+
+/** A session row's kind label: the sub-task manager, a generic session, or the step it runs. */
+export function sessionKindLabel(item: SessionListItem) {
+  if (item.subtask_manager) return "Sub-task manager";
+  if (item.generic) return "Generic";
+  return item.step_title || item.phase || "No step";
 }
 
 export function finalizedSubtaskNotice(task: Pick<Task, "archived" | "parent_task" | "subtask_outcome">, parent?: Pick<Task, "name" | "slug"> | null): string {

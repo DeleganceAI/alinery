@@ -143,3 +143,60 @@
     display: inline-flex;
   }
 }
+
+/* Nested session rows (Show Sessions): one compact line under the task's name
+   column. Its own indent, not the child-task depth, and no Child of hint: a
+   session is not a child task. */
+.task-list-view .task-table .task-session-cell {
+  padding-block: 3px;
+  padding-left: 20px;
+  overflow: hidden;
+}
+
+.task-list-view .task-session-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-list-view .task-session-line > .statusdot {
+  flex: 0 0 auto;
+}
+
+.task-list-view .task-session-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-list-view .task-session-meta {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+  white-space: nowrap;
+}
+
+.task-list-view .task-session-meta > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-list-view .task-session-meta > span + span::before {
+  content: "·";
+  margin-inline: 6px;
+  color: var(--text-faint);
+}
+
+.task-list-view .task-table tbody tr.task-session-row.disabled {
+  cursor: default;
+}

@@ -303,12 +303,14 @@ export function useSessionDisplay(repo: string | undefined, taskSlug: string, id
 }
 
 /**
- * Session rows of these repos' unarchived tasks, newest first, as `list_session_items` answered. Task
- * rows come from the repo scopes; sessions from one task scope per task that has any.
+ * Session rows of these repos' tasks, newest first, as `list_session_items` answered. Task rows come
+ * from the repo scopes; sessions from one task scope per task that has any. `includeArchivedTasks`
+ * adds the rows of archived tasks as well, for the Tasks list nesting sessions under rows its Include
+ * archived switch is showing; the Sessions list keeps its unarchived-task scope.
  */
-export function useSessionItems(repos: string[], includeArchived: boolean, enabled = true): { items: SessionListItem[]; loaded: boolean } {
+export function useSessionItems(repos: string[], includeArchived: boolean, enabled = true, includeArchivedTasks = false): { items: SessionListItem[]; loaded: boolean } {
   const board = useRepoBoard(repos, enabled);
-  const withSessions = useMemo(() => board.tasks.filter((t) => !t.archived), [board.tasks]);
+  const withSessions = useMemo(() => board.tasks.filter((t) => includeArchivedTasks || !t.archived), [board.tasks, includeArchivedTasks]);
   // A task's total counts archived sessions, which the rows need only when they are shown.
   const sessionTasks = useMemo(() => withSessions.filter((t) => t.session_count > 0 || includeArchived), [withSessions, includeArchived]);
   const key = JSON.stringify(sessionTasks.map((t) => [t.repo_path, t.slug]));
