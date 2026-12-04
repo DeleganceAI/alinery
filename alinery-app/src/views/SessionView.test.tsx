@@ -1158,9 +1158,31 @@ describe("held task sessions", () => {
     fakeBoard.set({ anyRepoTasks: [task] });
     getTaskExecution.mockResolvedValue(executionReply([executionRecord({ owner_session_id: "session", lifecycle: "failed", receipt_id: null, shutdown_confirmed: true })]));
     const composerSlot = document.body.appendChild(document.createElement("div"));
-    renderSession({ intent: undefined, harness: "vinculum", embedded: true, bare: { composerSlot, preview: false, onExpand: () => {} } });
+    // The rollout opens a session that ended as history, where no action panel is drawn.
+    const bare = { composerSlot, preview: false, onExpand: () => {} };
+    renderSession({ intent: "history", harness: "vinculum", embedded: true, bare });
     fireEvent.click(await within(composerSlot).findByRole("button", { name: "Recover session" }));
     await waitFor(() => expect(startSession).toHaveBeenCalledWith("/repo", "task", "session"));
+
+    cleanup();
+    openSession.mockClear();
+    const ended = {
+      id: "session",
+      created: 1,
+      started_at: 1,
+      ended_at: 2,
+      worktree: "/worktrees/task",
+      phase: "",
+      harness: "vinculum",
+      model: "",
+      playbook: "retained",
+      archived: false,
+    };
+    fakeBoard.set({ anyRepoTasks: [task], taskSessions: [{ ...ended, generic: true, harness_resume_token: "" }] });
+    getTaskExecution.mockResolvedValue(executionReply([executionRecord({ owner_session_id: "another" })]));
+    renderSession({ intent: "history", harness: "vinculum", embedded: true, bare });
+    fireEvent.click(await within(composerSlot).findByRole("button", { name: "Recover session" }));
+    await waitFor(() => expect(openSession).toHaveBeenCalledWith("/repo", expect.objectContaining({ id: "session", intent: "resume" })));
     composerSlot.remove();
   });
 

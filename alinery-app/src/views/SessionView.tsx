@@ -1463,7 +1463,9 @@ export function SessionView({
   const terminalLabel = sessionTerminalLabel(harness, id, execution, stopped);
   const canRecoverStep = executionAvailable && sessionIsRecoverable(harness, id, execution);
   // Known to belong to no step only while the task's executions are readable.
-  const canResumeSession = hasTask && executionAvailable && sessionIsResumable(harness, live.session?.generic === true, execution, stopped);
+  // The rollout opens an ended session as history, which classifies nothing: its recorded end says the same.
+  const canResumeSession =
+    hasTask && executionAvailable && sessionIsResumable(harness, live.session?.generic === true, execution, stopped || (live.session?.ended_at != null && !live.session.archived));
   const canRecoverSession = canRecoverStep || canResumeSession;
   const recoverSession = async () => {
     if (!canRecoverSession || completionBusy) return;
@@ -2126,7 +2128,7 @@ export function SessionView({
                 )}
                 {/* The rollout's one box, addressed to a stopped session: recovering it is what brings the composer back. */}
                 {bare &&
-                  showPanel &&
+                  !showChatComposer &&
                   canRecoverSession &&
                   inComposerSlot(
                     <div className="rollout-recover">
