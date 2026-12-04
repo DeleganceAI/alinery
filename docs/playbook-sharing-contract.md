@@ -2,9 +2,7 @@
 
 Contract for the Alinery desktop. Host: `https://accounts.alinery.ai`. Local override: `ALINERY_ACCOUNTS_URL` (dev default `http://localhost:3000`).
 
-This document matches the routes in this repo. If an older ticket disagrees, this file wins.
-
-There is no feature flag. The routes are live. A 404 from these paths is `not_found`, not a hidden flag.
+The accounts service owns these routes. A 404 from these paths means `not_found`. Desktop request construction, authentication retries, response parsing and redaction are covered by [client contract tests](../alinery-app/src-tauri/src/tests/community_playbooks.rs).
 
 No cookies. No CORS. The caller is the native app. Do not put a login form in the desktop. Auth is the stored GoTrue access token from desktop pairing.
 
@@ -22,9 +20,7 @@ Error: `{ "ok": false, "error": string, "code"?: string, "diagnostics"?: array }
 
 Requests with a body must send `Content-Type: application/json`. A charset parameter is allowed. Anything else is HTTP 415:
 
-```json
-{ "ok": false, "error": "Expected application/json.", "code": "unsupported_media_type" }
-```
+HTTP 415 `unsupported_media_type` (see [error catalog](#error-catalog)).
 
 Invalid JSON is not a 500. It is treated as `{}` and then fails the field checks below. `GET` and `DELETE` do not require `Content-Type`.
 
@@ -34,29 +30,19 @@ When a route requires auth, send `Authorization: Bearer <GoTrue access token>`.
 
 Missing header, wrong scheme, non-JWT, `alc_*`, `inf_*`, bad token, and expired token are the same response. Do not branch on which one it was.
 
-```json
-{ "ok": false, "error": "Sign in to continue.", "code": "unauthenticated" }
-```
-
-HTTP 401.
+HTTP 401 `unauthenticated` (see [error catalog](#error-catalog)).
 
 Browse routes ignore `Authorization`. A bad bearer on browse does not 401.
 
 Service unavailable, including a store failure the server will not describe:
 
-```json
-{ "ok": false, "error": "Playbook library is unavailable. SUPABASE_SERVICE_ROLE_KEY is not configured on the server.", "code": "unavailable" }
-```
-
-HTTP 503. Do not show the raw server error. The body never includes `owner_id`, email, or a token.
+HTTP 503 `unavailable` (see [error catalog](#error-catalog)). Do not show the raw server error. The body never includes `owner_id`, email, or a token.
 
 ## Ids and time
 
 Path ids are lowercase UUID strings: `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`. Anything else, including uppercase hex, is the same 404 as an unknown id. Do not expect 400.
 
-```json
-{ "ok": false, "error": "Playbook not found.", "code": "not_found" }
-```
+HTTP 404 `not_found` (see [error catalog](#error-catalog)).
 
 Timestamps are UTC ISO-8601, `Z` suffix, second precision: `2026-09-22T18:04:11Z`.
 
@@ -129,13 +115,9 @@ A stored title that is exactly `YYYY-MM-DDTHH:MM:SSZ` cannot be a title-sort pag
 | `cursor` | Optional. See above. Empty: 400 `invalid_cursor` |
 | `limit` | Optional. Integer 1–50, canonical decimal (`1`, `24`, `50`). Default 24. `0`, `00`, `024`, `1.5`, `+24`, `51`: 400 `invalid_query` |
 
-```json
-{ "ok": false, "error": "Invalid query.", "code": "invalid_query" }
-```
+HTTP 400 `invalid_query` (see [error catalog](#error-catalog)).
 
-```json
-{ "ok": false, "error": "Invalid cursor.", "code": "invalid_cursor" }
-```
+HTTP 400 `invalid_cursor` (see [error catalog](#error-catalog)).
 
 `q` is a case-insensitive substring over `title`, `description`, `playbook_key`, and `label`. `%`, `_`, and `\` in `q` are literal, not wildcards. A comma or parenthesis in `q` is not a 400.
 
@@ -189,27 +171,15 @@ Bearer required. Writes nothing. Does not require `attest` or `label`.
 
 `source` must be a string. Missing or non-string:
 
-```json
-{ "ok": false, "error": "Expected source text.", "code": "invalid_body" }
-```
-
-HTTP 400.
+HTTP 400 `invalid_body` (see [error catalog](#error-catalog)).
 
 UTF-8 byte length greater than 262144:
 
-```json
-{ "ok": false, "error": "Playbook is larger than 256 KiB.", "code": "too_large" }
-```
-
-HTTP 413. A string that is also over the cap and contains NUL is 413, not the NUL error.
+HTTP 413 `too_large` (see [error catalog](#error-catalog)). A string that is also over the cap and contains NUL is 413, not the NUL error.
 
 A source that passed the size check and contains U+0000:
 
-```json
-{ "ok": false, "error": "Playbook source must not contain a NUL byte.", "code": "invalid_body" }
-```
-
-HTTP 400.
+HTTP 400 `invalid_body` (see [error catalog](#error-catalog)).
 
 Valid document, HTTP 200. `key_taken` is true only when this caller already has that `playbook_key`. Another user's identical key leaves `key_taken` false. `existing_id` is that row's id, or `null`. A document that fails only the per-user key check is still `valid: true`. Create then returns 409. Update of `existing_id` is the allowed write.
 
@@ -268,43 +238,23 @@ Check order after the bearer: content-type, `source` string, size, NUL, `attest`
 
 `attest` is not `true`:
 
-```json
-{ "ok": false, "error": "Confirm you can share this playbook.", "code": "attest_required" }
-```
-
-HTTP 400.
+HTTP 400 `attest_required` (see [error catalog](#error-catalog)).
 
 First publish, `label` key absent:
 
-```json
-{ "ok": false, "error": "Choose a public label.", "code": "label_required" }
-```
-
-HTTP 400. No row written.
+HTTP 400 `label_required` (see [error catalog](#error-catalog)). No row written.
 
 `label` present and not a string, or not `^[a-z0-9][a-z0-9-]{1,31}$` (length 2–32). This beats `label_set`.
 
-```json
-{ "ok": false, "error": "Label must be a lowercase slug, 2 to 32 characters.", "code": "invalid_label" }
-```
-
-HTTP 400.
+HTTP 400 `invalid_label` (see [error catalog](#error-catalog)).
 
 Label owned by another user:
 
-```json
-{ "ok": false, "error": "That label is taken.", "code": "label_taken" }
-```
-
-HTTP 409. No publication row written.
+HTTP 409 `label_taken` (see [error catalog](#error-catalog)). No publication row written.
 
 This caller already has this `playbook_key`:
 
-```json
-{ "ok": false, "error": "You already published this playbook. Update it.", "code": "conflict" }
-```
-
-HTTP 409. No `existing_id`. Call `GET /mine` to find the id. `version` is unchanged.
+HTTP 409 `conflict` (see [error catalog](#error-catalog)). No `existing_id`. Call `GET /mine` to find the id. `version` is unchanged.
 
 Parse failure after the checks above. The row is not inserted.
 
@@ -335,29 +285,19 @@ Update. Bearer required. Owner only.
 
 Order: 401, then malformed id 404, then load. Missing id is 404 `not_found`. Another owner's row is 403 and is not modified:
 
-```json
-{ "ok": false, "error": "You cannot update this playbook.", "code": "forbidden" }
-```
+HTTP 403 `forbidden` (see [error catalog](#error-catalog)).
 
 Then size, NUL, attest, and parse. A failed parse does not bump `version` and does not change the row. Same 422 `invalid_playbook` as create.
 
 If the parsed document `key` is not the row's `playbook_key`:
 
-```json
-{ "ok": false, "error": "The playbook key cannot change. Publish a new one.", "code": "key_changed" }
-```
-
-HTTP 422. No `diagnostics`. Row unchanged. `version` unchanged.
+HTTP 422 `key_changed` (see [error catalog](#error-catalog)). No `diagnostics`. Row unchanged. `version` unchanged.
 
 Success HTTP 200. Detail object. `version` is the previous value plus 1, even when `body_sha256` is unchanged. The counter means accepted publishes, not distinct bodies. Do not PUT on a timer. `published_at` is unchanged. `updated_at` and `attested_at` are the new second. `body` is replaced even when the hash matches.
 
 If another update lands first, retry the same PUT. After repeated conflicts:
 
-```json
-{ "ok": false, "error": "Playbook was updated concurrently. Try again.", "code": "conflict" }
-```
-
-HTTP 409. This is not the create-conflict sentence. The row was not changed by this call.
+HTTP 409 `conflict` (see [error catalog](#error-catalog)). This is not the create-conflict sentence. The row was not changed by this call.
 
 ### `DELETE /api/desktop/playbooks/:id`
 
@@ -365,9 +305,7 @@ Remove. Bearer required. Owner only. No body.
 
 401, then malformed id 404, then load. Missing id is 404. Another owner:
 
-```json
-{ "ok": false, "error": "You cannot remove this playbook.", "code": "forbidden" }
-```
+HTTP 403 `forbidden` (see [error catalog](#error-catalog)).
 
 Success HTTP 200:
 
