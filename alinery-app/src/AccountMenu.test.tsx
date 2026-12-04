@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIpc } from "./test/mockIpc";
 import type { AccountSignOutResult, AccountStatus, DesktopCreditsView } from "./types";
@@ -439,6 +439,21 @@ describe("Team row", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Alinery accounts" }));
     await waitFor(() => expect(mocks.accountOpenPlans).toHaveBeenCalledTimes(1));
     expect(mocks.accountOpen).not.toHaveBeenCalled();
+  });
+
+  it("has the pot rows before the menu opens, so nothing shifts under a click", async () => {
+    mocks.accountStatus.mockResolvedValue(signedIn);
+    mocks.accountRefresh.mockResolvedValue(signedIn);
+    mocks.accountTeams.mockResolvedValue({
+      pots: [{ teamId: null, name: "Personal", role: "owner", balanceCents: 500 }],
+      pendingInvites: [],
+    });
+    renderMenu();
+
+    await waitFor(() => expect(mocks.accountTeams).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getByRole("menuitem", { name: "Personal $5.00" })).toBeTruthy();
   });
 
   it("opens the account page when the account belongs to a team", async () => {
