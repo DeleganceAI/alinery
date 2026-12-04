@@ -629,7 +629,7 @@ async function idleStep(automatic = true, autoApproveAll = () => false, maxLiveS
 }
 
 test('an automatic step with valid outputs gets at most two idle reminders, at least 30s apart', async () => {
-  const { session, output, tickAt } = await idleStep();
+  const { session, execution, output, tickAt } = await idleStep();
   writeText(output, 'done');
   await tickAt(29_999);
   assert.deepEqual(session.inbox, []);
@@ -641,6 +641,8 @@ test('an automatic step with valid outputs gets at most two idle reminders, at l
   await tickAt(60_000);
   await tickAt(600_000);
   assert.equal(session.inbox.length, 2);
+  // The count is saved state: the app reads it to say the reminders are used up.
+  assert.equal(execution.reminders, 2);
 });
 
 test('idle reminders respect Wait for me, including after one-time permission, and the task override', async () => {
@@ -662,11 +664,23 @@ test('idle reminders respect Wait for me, including after one-time permission, a
   assert.equal(session.inbox.length, 2);
 });
 
-test('missing or invalid outputs do not trigger reminders, and an assessed endpoint waits for human review', async () => {
-  const { session, output, engine, execution, tickAt } = await idleStep();
+test('an automatic step that stops before its outputs is told it has leave, within the same limit of two', async () => {
+  const { session, output, tickAt } = await idleStep();
   await tickAt(30_000);
-  writeText(output, '');
+  assert.equal(session.inbox.length, 1);
+  assert.match(session.inbox[0], /you have it/);
+  writeText(output, 'done');
   await tickAt(60_000);
+  assert.match(session.inbox[1], /call the completion tool to submit/);
+  await tickAt(600_000);
+  assert.equal(session.inbox.length, 2);
+});
+
+test('a step set to Wait for me is not nudged before its outputs, and an assessed endpoint waits for human review', async () => {
+  const waiting = await idleStep(false);
+  await waiting.tickAt(90_000);
+  assert.deepEqual(waiting.session.inbox, []);
+  const { session, output, engine, execution, tickAt } = await idleStep();
   writeText(output, 'ready');
   assert.equal((await session.launch.requestCompletion()).kind, 'ready');
   await tickAt(90_000);

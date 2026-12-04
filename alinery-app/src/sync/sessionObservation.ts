@@ -6,6 +6,7 @@ import { create } from "@bufbuild/protobuf";
 import type { Entity } from "alinery-proto/alinery/v1/entities_pb";
 import { type Scope, ScopeSchema } from "alinery-proto/alinery/v1/sync_pb";
 import { useEffect, useMemo, useState } from "react";
+import { askedOption } from "../questionAnswers";
 import type { LifecycleState, SessionObservation, SessionState, SessionStatusRef } from "../types";
 import { acquireScope } from "./hooks";
 import type { Replica } from "./replica";
@@ -68,7 +69,15 @@ export function observationOf(entity: Entity | undefined): SessionObservation {
       vinculum_turn_id: sem?.vinculumTurnId === undefined ? null : Number(sem.vinculumTurnId),
     },
     transport: s.status?.transport === "pty" || s.status?.transport === "rpc" ? s.status.transport : null,
+    ...(s.wait?.prompt && { wait_prompt: s.wait.prompt }),
     attention_label: s.attentionLabel || undefined,
+    asked:
+      s.wait?.kind === "input" && s.wait.questions.length > 0
+        ? {
+            id: s.wait.correlationId,
+            questions: s.wait.questions.map((q) => ({ question: q.question, options: q.options.map(askedOption) })),
+          }
+        : undefined,
   };
 }
 

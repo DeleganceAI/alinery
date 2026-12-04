@@ -56,6 +56,15 @@ describe("QueuedPanel", () => {
     expect(screen.getByRole("button", { name: "Show" }).getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("offers Send now per line only where the view can, and calls back with that line's id", () => {
+    const onSendNow = vi.fn();
+    const { rerender } = render(<QueuedPanel items={[line({ id: "sub-3" })]} onRemove={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Send Continue. now" })).toBeNull();
+    rerender(<QueuedPanel items={[line({ id: "sub-3" })]} onRemove={vi.fn()} onSendNow={onSendNow} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send Continue. now" }));
+    expect(onSendNow).toHaveBeenCalledExactlyOnceWith("sub-3");
+  });
+
   it("is absent when nothing is queued", () => {
     const { container } = render(<QueuedPanel items={[]} onRemove={vi.fn()} />);
     expect(container.innerHTML).toBe("");

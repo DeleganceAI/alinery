@@ -727,6 +727,8 @@ export type SemanticCheckpoint = {
 // `checkpoint` comes from meta and survives daemon restarts.
 export type SessionTransport = "pty" | "rpc";
 
+import type { AskedQuestion } from "./questionAnswers";
+
 export type SessionObservation = {
   /** Last known state from a disconnected replica. */
   stale?: boolean;
@@ -736,6 +738,10 @@ export type SessionObservation = {
   transport?: SessionTransport | null;
   /** What an attention notification calls the session: its task's name. */
   attention_label?: string;
+  /** What the agent asked through alinery_ask_user and still waits on; `id` changes with each ask. */
+  asked?: { id: string; questions: AskedQuestion[] };
+  /** What the agent asked when it raised a wait. */
+  wait_prompt?: string;
 };
 
 export type ChatPart =
@@ -948,6 +954,8 @@ export type ExecutionRecord = {
   lifecycle: ExecutionLifecycle;
   permission: CompletionPermission;
   ready?: { revision: number; endpoint: boolean; destinations: string[]; roles: string[] };
+  /** The engine's idle reminders are used up and the step is still not finished. */
+  nudges_spent?: boolean;
   receipt_id: string | null;
   exit_code: number | null;
   shutdown_confirmed: boolean;

@@ -1342,6 +1342,24 @@ describe("Vinculum session chat", () => {
     expect(screen.getByText("Queued · 1")).toBeDefined();
   });
 
+  it("a queued line's Send now aborts the turn and sends that line first, then the other queued lines in order", async () => {
+    sessionStatus.mockResolvedValue(liveObservation("rpc", { state: "busy", correlation_id: "first-run" }));
+    renderSession({ intent: "attach" });
+    await act(async () => {
+      daemon.setTranscript("session", {
+        messages: [{ role: "user", content: [{ type: "text", text: "playbook prompt" }] }],
+        queued: [
+          { id: "7", mode: "followUp", text: "first queued", images: [] },
+          { id: "8", mode: "followUp", text: "second queued", images: [] },
+        ],
+      });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Send second queued now" }));
+    await waitFor(() => expect(sessionPrompt).toHaveBeenCalledTimes(2));
+    expect(sessionAbort).toHaveBeenCalledTimes(1);
+    expect(sessionPrompt.mock.calls.map((call: unknown[]) => call[2])).toEqual(["second queued", "first queued"]);
+  });
+
   it("a Send now whose abort call rejects puts the lines the server already held back", async () => {
     sessionStatus.mockResolvedValue(liveObservation("rpc", { state: "busy", correlation_id: "first-run" }));
     let rejectAbort: (error: Error) => void = () => {};

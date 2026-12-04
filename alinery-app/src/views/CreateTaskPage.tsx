@@ -1400,8 +1400,8 @@ export function CreateTaskPage({
                 <div className="step-model-list">
                   <div className="step-model-head">
                     <span>Step</span>
-                    <span>After each step</span>
                     <span>Step model / source</span>
+                    <span>Then</span>
                   </div>
                   {selectedSource.definition.step.map((step) => {
                     const hasDestination = stepHasDestination(selectedSource.definition.step, step);
@@ -1416,9 +1416,26 @@ export function CreateTaskPage({
                     return (
                       <div key={step.key} className="step-model-row">
                         <span className="create-continuation-label">{step.title}</span>
-                        <div className="step-continuation-control" data-label="After each step">
+                        <div className="step-model-control" data-label="Step model / source">
+                          <ModelInput
+                            harness="vinculum"
+                            repoPath={repoPath}
+                            prefillRemembered={false}
+                            placeholder="Inherits"
+                            ariaLabel={`${step.title} model`}
+                            value={display.value}
+                            onChange={(value) => onStepModelChange(step.key, value)}
+                            onOpenPicker={() => setPicking(step.key)}
+                          />
+                          {display.source && display.source !== "task-default" && (
+                            <span className={`step-model-badge${display.source === "override" ? " is-override" : ""}`}>{STEP_MODEL_CAPTION[display.source]}</span>
+                          )}
+                        </div>
+                        <div className="step-continuation-control">
                           {hasDestination ? (
+                            // "then" carries the timing: the row reads "<step>, then wait for me".
                             <div className="create-continuation-choices" role="group" aria-label={step.title}>
+                              <span className="step-then">then</span>
                               {[true, false].map((value) => (
                                 <button
                                   key={String(value)}
@@ -1440,21 +1457,6 @@ export function CreateTaskPage({
                             </div>
                           ) : (
                             <span className="create-continuation-complete">Playbook complete</span>
-                          )}
-                        </div>
-                        <div className="step-model-control" data-label="Step model / source">
-                          <ModelInput
-                            harness="vinculum"
-                            repoPath={repoPath}
-                            prefillRemembered={false}
-                            placeholder="Inherits"
-                            ariaLabel={`${step.title} model`}
-                            value={display.value}
-                            onChange={(value) => onStepModelChange(step.key, value)}
-                            onOpenPicker={() => setPicking(step.key)}
-                          />
-                          {display.source && display.source !== "task-default" && (
-                            <span className={`step-model-badge${display.source === "override" ? " is-override" : ""}`}>{STEP_MODEL_CAPTION[display.source]}</span>
                           )}
                         </div>
                       </div>

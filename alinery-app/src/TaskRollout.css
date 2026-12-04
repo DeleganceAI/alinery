@@ -365,6 +365,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.rollout-verdict {
+  font-weight: 500;
+}
+.rollout-verdict.needs-user {
+  color: var(--warning);
+}
+.rollout-verdict.failed {
+  color: var(--danger);
+}
 .rollout-preview-time {
   flex: none;
   color: var(--text-faint);
@@ -397,3 +406,9 @@
   content: attr(data-empty);
 }
 
+
+/* The question card floats in the conversation's column: indented under the step bubble on the left, clearly inside
+   the composer's edge on the right, with air above it and before the composer. */
+.rollout-composer .question-card {
+  margin: 18px 28px 22px 44px;
+}

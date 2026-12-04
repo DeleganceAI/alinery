@@ -26,7 +26,7 @@ import { RepoFileTree } from "../RepoFileTree";
 import { ReviewedCompletion } from "../ReviewedCompletion";
 import { relatedRepoKey, relatedStoredPath, sameMachine } from "../remoteRepo";
 import { revealPath } from "../revealPath";
-import { buildRollout } from "../rolloutModel";
+import { buildRollout, needsNudge } from "../rolloutModel";
 import { SessionLineage } from "../SessionLineage";
 import {
   classifySessionNotice,
@@ -2102,7 +2102,9 @@ export function TaskDetail({
                               ? ready.endpoint
                                 ? "Ready for review"
                                 : "Ready to advance"
-                              : undefined;
+                              : needsNudge(currentExecution, s.id)
+                                ? "Needs a nudge"
+                                : undefined;
                         const stepTitle = steps.find((step) => step.key === execution?.candidate.step_key)?.title ?? execution?.candidate.step_key;
                         const executionLabel = execution && !stepStatus && (terminalLabel ?? (execution.lifecycle === "running" ? null : execution.lifecycle));
                         const sessionType = s.subtask_manager

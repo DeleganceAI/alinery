@@ -1,4 +1,5 @@
-import { Clock, FastForward, Fuel, Hand, Minus, Play, Plus, Square, X } from "lucide-react";
+import { Clock, FastForward, Flag, Fuel, Hand, Minus, Play, Plus, Square, X } from "lucide-react";
+import "../TaskRollout.css";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { stepHasDestination } from "../PlaybookGraph";
@@ -224,6 +225,18 @@ export function ratePerMinute(samples: Sample[], now = samples[samples.length - 
   return span > 0 ? Math.max(0, ((samples[samples.length - 1][1] - totalAt(samples, start)) / span) * 60_000) : 0;
 }
 
+/**
+ * Each task's readings, kept while the app runs. A panel that kept its own started every visit with one reading, so the
+ * rate read 0 until the next one ten seconds later and then jumped. With the earlier readings still here, the first
+ * reading on coming back gives the rate at once: the tokens since the last visit over the time away, or over the last
+ * minute when the visit was that recent.
+ */
+// ponytail: never pruned, sixty readings a task for the app's lifetime; store them in the daemon if the history
+// should outlive the app or the map's size ever matters.
+const runSamples = new Map<string, Sample[]>();
+/** For tests: readings from one test must not set the next one's rate. */
+export const forgetRunSamples = () => runSamples.clear();
+
 /** The minute-long rate at each reading, as a line. Flat until three readings exist. */
 function Trace({ samples }: { samples: Sample[] }) {
   const rates = samples.slice(1).map(([at], index) => ratePerMinute(samples.slice(0, index + 2), at));
@@ -255,7 +268,8 @@ function Cluster({ rows, samples, rate, working, cap, spans }: { rows: SessionUs
       <div className="task-run-cluster">
         <div>
           <div className="task-run-readout">
-            <span className="task-run-speed">{compact.format(Math.round(rate))}</span>
+            {/* One reading is no rate yet: a dash while sessions work, not a 0 that reads as an idle run. */}
+            <span className="task-run-speed">{samples.length < 2 && working > 0 ? "—" : compact.format(Math.round(rate))}</span>
             <span className="task-run-meta">tokens / min</span>
           </div>
           <Trace samples={samples} />
@@ -603,9 +617,9 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
   // Read again when the run's state moves or a session's turn ends, and every ten seconds while sessions work: a
   // long turn makes many model calls and none of them moves the run's state.
   const [usage, setUsage] = useState<SessionUsage[]>([]);
-  // ponytail: readings live in this component, so the rate and its trace start over when the tab is reopened; store
-  // them in the daemon if the history should outlive the view.
-  const [samples, setSamples] = useState<Sample[]>([]);
+  const samplesKey = `${repo}\n${slug}`;
+  const [, redraw] = useState(0);
+  const samples = runSamples.get(samplesKey) ?? [];
   const [usageRead, setUsageRead] = useState(false);
   const workingCount = executions.filter((execution) => isWorking(execution, observations)).length;
   const usageKey = `${view?.revision ?? ""}:${workingCount}`;
@@ -620,7 +634,8 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
           setUsageRead(true);
           const total = rows.reduce((used, row) => used + tokensOf(row), 0);
           // Ten minutes of ten-second readings.
-          setSamples((before) => [...before, [Date.now(), total] as Sample].slice(-60));
+          runSamples.set(samplesKey, [...(runSamples.get(samplesKey) ?? []), [Date.now(), total] as Sample].slice(-60));
+          redraw((count) => count + 1);
         })
         .catch(() => {});
     read();
@@ -633,7 +648,6 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
   // biome-ignore lint/correctness/useExhaustiveDependencies: another task's totals must not show while this one's load
   useEffect(() => {
     setUsage([]);
-    setSamples([]);
     setUsageRead(false);
   }, [repo, slug]);
   // ponytail: ticks each second once there are readings, so the rate slides down between them; stop ticking a minute
@@ -701,21 +715,30 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
                       {stepTokens(step.key) > 0 && ` · ${compact.format(stepTokens(step.key))}`}
                     </span>
                   )}
-                  {!gated && <span className="task-run-meta task-run-end">Always waits for you</span>}
+                  {/* The line is the step's run, drawn as in the rollout; what sits at its end is what happens when the step ends. */}
+                  {/* ponytail: empty, working or full; the rollout's artifact fraction (TaskRollout `progress`) if this needs to be exact. */}
+                  <span className={`rollout-rule${working ? " working" : ""}`} aria-hidden="true">
+                    <span className="rollout-rule-fill" style={{ width: working ? "8%" : passes > 0 ? "100%" : 0 }} />
+                  </span>
+                  {gated ? (
+                    <StepContinuationToggle
+                      repo={repo}
+                      slug={slug}
+                      stepKey={step.key}
+                      automatic={view?.state.enabled_steps.includes(step.key) ?? false}
+                      all={all}
+                      revision={view?.revision ?? 0n}
+                      ariaLabel={`${step.title} continuation`}
+                      unavailable={unavailable}
+                      single
+                    />
+                  ) : (
+                    <span className="step-end final" role="img" aria-label="Last step: the run ends here" title="Last step: the run ends here and stays open for your review">
+                      <Flag size={16} aria-hidden="true" />
+                    </span>
+                  )}
                 </div>
-                {gated && (
-                  <StepContinuationToggle
-                    repo={repo}
-                    slug={slug}
-                    stepKey={step.key}
-                    automatic={view?.state.enabled_steps.includes(step.key) ?? false}
-                    all={all}
-                    revision={view?.revision ?? 0n}
-                    ariaLabel={`${step.title} continuation`}
-                    unavailable={unavailable}
-                  />
-                )}
-                <div className={`task-run-model${gated ? "" : " wide"}`}>
+                <div className="task-run-model">
                   {unavailable ? (
                     <span className="task-run-meta">{display.value || "Inherits"}</span>
                   ) : (

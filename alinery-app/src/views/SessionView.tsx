@@ -46,6 +46,7 @@ import {
   NEXT_TURN_THINKING_TITLE,
   needsUiReply,
   type QueueAbortCue,
+  type QueuedPanelLine,
   withoutQueued,
 } from "../chatTranscript";
 import { confirmDanger } from "../confirm";
@@ -57,6 +58,7 @@ import { MainTabs, type OpenTab, useOpenTabs } from "../MainTabs";
 import { awaitingSessionName, NameEditor, PendingSessionName, restoreNameFocus } from "../NameEditor";
 import { PaneResizer } from "../PaneResizer";
 import { PullCommentsButton } from "../PullCommentsButton";
+import { QuestionCard } from "../QuestionCard";
 import { ReviewedCompletion } from "../ReviewedCompletion";
 import { revealPath } from "../revealPath";
 import { SessionLineage } from "../SessionLineage";
@@ -164,8 +166,12 @@ export type SessionBare = {
   composerSlot: HTMLElement | null;
   /** Drawn in the composer before its prompt mark: which session the box sends to. */
   composerMark?: ReactNode;
+  /** That session's step and name, for the question card's heading. */
+  composerLabel?: string;
   /** Collapsed: one line saying what the agent is doing now, in place of the conversation. */
   preview: boolean;
+  /** Collapsed and not working: why it stopped. `text` falls back to the last thing the agent said or did. */
+  verdict?: { label: string; text?: string; needsUser?: boolean; failed?: boolean };
   onExpand: () => void;
 };
 
@@ -928,6 +934,83 @@ export function SessionView({
     }
   };
 
+  /** The question card's reply: its own message, so a draft in the composer and its attachments stay where they are. */
+  const answersSending = useRef(false);
+  const sendAnswers = async (text: string) => {
+    if (finishingStep || messageSending || answersSending.current) return;
+    answersSending.current = true; // state lags a fast second click
+    setMessageSending(true);
+    setMessageError("");
+    try {
+      const admitted = await promptSession(repoPath, id, text, undefined, chatRef.current.sessionMeta.model);
+      if (reviewKey) setInvalidatedReview(reviewKey);
+      const next =
+        admitted?.status === "queued" && admitted.submissionId !== ""
+          ? queueOptimisticLine(chatRef.current, queuedLineOf(admitted, text, []), { invokesModel: true })
+          : appendOptimisticUser(chatRef.current, text, "prompt");
+      chatRef.current = next;
+      setChat(next);
+    } catch (error) {
+      toast.error(String(error));
+      setMessageError(String(error));
+    } finally {
+      answersSending.current = false;
+      setMessageSending(false);
+    }
+  };
+
+  /** End the running turn for a Send now. Returns the queued lines the abort withdrew. */
+  const abortWithdrawingQueue = async (): Promise<QueuedPanelLine[]> => {
+    // Abort can withdraw the queue inside the coalesce window, so no frame will say it is empty. Drop the lines here.
+    // The cue is this abort's own: it is raised here and settled when the call answers, resolved or rejected.
+    // Captured before the cue is raised: a fold while the abort is in flight empties the panel, and that is the list
+    // a rejected abort must put back.
+    const held = chatRef.current.queued;
+    queueCue.current.withdrawn = true;
+    queueCue.current.settled = false;
+    try {
+      await abortSession(repoPath, id);
+    } catch (cause) {
+      // The daemon refused the abort and withdrew nothing: the lines it still holds are put back before the error.
+      setChat((current) => {
+        const next = restoreAfterRejectedAbort(queueCue.current, current, held);
+        chatRef.current = next;
+        return next;
+      });
+      throw cause;
+    } finally {
+      queueCue.current.settled = true;
+    }
+    return held;
+  };
+
+  /** A queued line's Send now: end the running turn and deliver that line first. The abort withdraws the whole queue, so the other lines are sent again behind it, in their order. */
+  const sendQueuedNow = async (submissionId: string) => {
+    const line = chatRef.current.queued.find((item) => item.id === submissionId);
+    if (!line || finishingStep || messageSending) return;
+    setMessageSending(true);
+    setMessageError("");
+    try {
+      const held = await abortWithdrawingQueue();
+      chatRef.current = withoutQueued(chatRef.current);
+      for (const item of [line, ...held.filter((other) => other.id !== line.id)]) {
+        const admitted = await promptSession(repoPath, id, item.text, undefined, chatRef.current.sessionMeta.model);
+        const next =
+          admitted?.status === "queued" && admitted.submissionId !== ""
+            ? queueOptimisticLine(chatRef.current, queuedLineOf(admitted, item.text, []), { invokesModel: true })
+            : appendOptimisticUser(chatRef.current, item.text, "prompt");
+        chatRef.current = next;
+        setChat(next);
+      }
+      if (reviewKey) setInvalidatedReview(reviewKey);
+    } catch (error) {
+      toast.error(String(error));
+      setMessageError(String(error));
+    } finally {
+      setMessageSending(false);
+    }
+  };
+
   const sendNow = async () => {
     const caption = messageDraftRef.current.body.trim();
     const attachments = messageDraftRef.current.attachments ?? [];
@@ -955,26 +1038,7 @@ export function SessionView({
         return;
       }
       const prepared = attachments.length > 0 ? await prepareChatSend(taskSlug, repoPath, caption, attachments) : null;
-      // Abort can withdraw the queue inside the coalesce window, so no frame will say it is empty. Drop the lines here.
-      // The cue is this abort's own: it is raised here and settled when the call answers, resolved or rejected.
-      // Captured before the cue is raised: a fold while the abort is in flight empties the panel, and that is the list
-      // a rejected abort must put back.
-      const held = chatRef.current.queued;
-      queueCue.current.withdrawn = true;
-      queueCue.current.settled = false;
-      try {
-        await abortSession(repoPath, id);
-      } catch (cause) {
-        // The daemon refused the abort and withdrew nothing: the lines it still holds are put back before the error.
-        setChat((current) => {
-          const next = restoreAfterRejectedAbort(queueCue.current, current, held);
-          chatRef.current = next;
-          return next;
-        });
-        throw cause;
-      } finally {
-        queueCue.current.settled = true;
-      }
+      await abortWithdrawingQueue();
       const admitted = await promptSession(repoPath, id, prepared?.message ?? caption, prepared?.images, chatRef.current.sessionMeta.model);
       if (reviewKey) setInvalidatedReview(reviewKey);
       const rowAttachments = prepared ? draftToRowAttachments(prepared.copied) : [];
@@ -1290,11 +1354,11 @@ export function SessionView({
     </InlineStatus>
   );
   const composerCanAbort = canAbortChatSession(messageReadiness);
-  const sendNowEnabled =
-    turnActive &&
-    agentState !== "waiting_for_input" &&
-    agentState !== "waiting_for_approval" &&
-    (messageDraft.body.trim().length > 0 || (messageDraft.attachments?.length ?? 0) > 0);
+  const canInterrupt = turnActive && agentState !== "waiting_for_input" && agentState !== "waiting_for_approval";
+  const sendNowEnabled = canInterrupt && (messageDraft.body.trim().length > 0 || (messageDraft.attachments?.length ?? 0) > 0);
+  // ponytail: a queued line keeps its images' names, not their bytes, so it cannot be sent again from here. Offered only
+  // while every queued line is text; carry the bytes in the queue entity if image lines need it.
+  const queuedSendNow = canInterrupt && observation?.transport === "rpc" && chat.queued.every((line) => line.images.length === 0);
   const queuedMeta = chat.queued.length;
   const canShowReview = sessionReviewOffered({
     reviewCurrent,
@@ -1785,7 +1849,17 @@ export function SessionView({
                 {bare?.preview && (
                   <button type="button" className="rollout-preview" onClick={bare.onExpand}>
                     {chatStatus === "idle" ? <IdleDot /> : <RunningIndicator />}
-                    <span className="rollout-preview-text">{workPreview(chat.entries)?.text ?? (chatStatus === "idle" ? "Idle" : "Working…")}</span>
+                    <span className="rollout-preview-text">
+                      {chatStatus === "idle" && bare.verdict ? (
+                        <>
+                          <span className={`rollout-verdict${bare.verdict.needsUser ? " needs-user" : ""}${bare.verdict.failed ? " failed" : ""}`}>{bare.verdict.label}</span>
+                          {" · "}
+                          {bare.verdict.text ?? workPreview(chat.entries)?.text ?? "no message"}
+                        </>
+                      ) : (
+                        (workPreview(chat.entries)?.text ?? (chatStatus === "idle" ? "Idle" : "Working…"))
+                      )}
+                    </span>
                     {chatStatus !== "idle" && workPreview(chat.entries)?.ms != null && (
                       <span className="rollout-preview-time">{formatDuration(workPreview(chat.entries)?.ms ?? 0)}</span>
                     )}
@@ -1859,6 +1933,17 @@ export function SessionView({
                         {showChatComposer
                           ? inComposerSlot(
                               <>
+                                {observation?.asked && rpcProcessLive ? (
+                                  <QuestionCard
+                                    key={observation.asked.id}
+                                    id={observation.asked.id}
+                                    questions={observation.asked.questions}
+                                    mark={bare?.composerMark}
+                                    asker={bare?.composerLabel}
+                                    busy={messageSending || finishingStep}
+                                    onSend={(text) => void sendAnswers(text)}
+                                  />
+                                ) : null}
                                 <ChatComposer
                                   beforePrompt={bare?.composerMark}
                                   besideSend={
@@ -1953,6 +2038,7 @@ export function SessionView({
                                   queuedCount={queuedMeta}
                                   queued={chat.queued}
                                   onRemoveQueued={removeQueued}
+                                  onSendQueuedNow={queuedSendNow ? (submissionId) => void sendQueuedNow(submissionId) : undefined}
                                 />
                                 {messageError ? <InlineStatus tone="error">{messageError}</InlineStatus> : null}
                               </>,

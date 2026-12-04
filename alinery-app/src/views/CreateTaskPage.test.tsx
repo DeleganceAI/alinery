@@ -1022,7 +1022,7 @@ describe("per-step default model", () => {
     // The task's model sits inside Steering settings, above the per-step choices.
     const steering = screen.getByRole("heading", { name: /^Steering settings/ }).parentElement as HTMLElement;
     expect(steering.contains(taskModel)).toBe(true);
-    const permission = within(steering).getByText("After each step");
+    const permission = within(steering).getByText("Then");
     expect(taskModel.compareDocumentPosition(permission) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.queryByLabelText("Model")).toBeNull();
   });

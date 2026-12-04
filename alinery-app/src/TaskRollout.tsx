@@ -1,6 +1,6 @@
 import { ArrowUpRight, ChevronDown, ChevronUp, FileText } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { defaultFocus, formatElapsed, type RolloutEntry, type RolloutRow } from "./rolloutModel";
+import { defaultFocus, formatElapsed, needsNudge, type RolloutEntry, type RolloutRow } from "./rolloutModel";
 import { hasAcknowledgedExit, observationDisplayKind } from "./sessionAttention";
 import { formatAbsolute, StatusDot } from "./shared";
 import type { SessionDisplayMeta, SessionObservation } from "./types";
@@ -61,7 +61,23 @@ export function TaskRollout({
   const [picked, setPicked] = useState("");
   const [composerSlot, setComposerSlot] = useState<HTMLElement | null>(null);
   const kindOf = (entry: RolloutEntry) => (observations[entry.session.id] ? observationDisplayKind(observations[entry.session.id]) : "loading");
-  const needsUser = (entry: RolloutEntry) => !entry.session.archived && ["waiting_for_input", "waiting_for_approval"].includes(kindOf(entry));
+  const asked = (entry: RolloutEntry) => ["waiting_for_input", "waiting_for_approval"].includes(kindOf(entry));
+  const nudge = (entry: RolloutEntry) => kindOf(entry) === "idle" && needsNudge(entry.execution, entry.session.id);
+  const needsUser = (entry: RolloutEntry) => !entry.session.archived && (asked(entry) || Boolean(entry.review) || nudge(entry));
+  /** Why a session that is not working stopped. A plain idle session with no step of its own has no verdict. */
+  const verdictOf = (entry: RolloutEntry): SessionBare["verdict"] => {
+    if (entry.review) return { label: "Review", text: entry.review, needsUser: true };
+    const state = observations[entry.session.id]?.state;
+    if (["failed", "errored"].includes(kindOf(entry))) {
+      const reason = state?.playbook.state === "failed" ? state.playbook.reason : state?.agent.state === "errored" ? state.agent.reason : "";
+      return { label: "Failed", text: reason || entry.execution?.error || undefined, failed: true };
+    }
+    if (asked(entry)) return { label: "Asked", text: observations[entry.session.id]?.wait_prompt, needsUser: true };
+    if (nudge(entry))
+      return entry.execution?.nudges_spent ? { label: "Stuck", text: "reminders used up, still not finished", needsUser: true } : { label: "Stopped", needsUser: true };
+    // An automatic step that stopped is about to be reminded by the engine: not the person's turn yet.
+    if (kindOf(entry) === "idle" && entry.execution?.owner_session_id === entry.session.id && !entry.execution.receipt_id) return { label: "Stopped" };
+  };
   const stateOf = (entry: RolloutEntry): "needs-user" | "running" | "failed" | "done" | "" => {
     const kind = kindOf(entry);
     if (needsUser(entry)) return "needs-user";
@@ -77,6 +93,15 @@ export function TaskRollout({
   const running = rows.flat().filter((entry) => entry.end == null && !entry.session.archived && entry.session.worktree);
   const target =
     running.find((entry) => entry.session.id === picked) ?? (running.length ? running.find((entry) => entry.session.id === defaultFocus(running, needsUser)) : undefined);
+
+  // A session that starts waiting on the reader takes the composer, and with it the question card; they can pick another again.
+  const waiting = running
+    .filter(needsUser)
+    .map((entry) => entry.session.id)
+    .join(",");
+  useEffect(() => {
+    if (waiting) setPicked("");
+  }, [waiting]);
 
   /** The session the composer sends to wears a ring on its bubble, wherever that bubble is drawn. */
   const bubbleState = (entry: RolloutEntry) => `${stateClass(entry)}${entry === target ? " target" : ""}`;
@@ -99,6 +124,8 @@ export function TaskRollout({
       if (stick.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(list.current);
+    // The stream itself shrinks when the box under it grows (the question card, a taller composer): keep the last line in view.
+    observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
@@ -151,6 +178,7 @@ export function TaskRollout({
             repoPath={repoPath}
             observation={observations[s.id] ?? null}
             superseded={superseded}
+            stepStatus={entry.review ? "Ready for review" : needsNudge(entry.execution, s.id) ? "Needs a nudge" : undefined}
             exitCode={s.exit_code}
             exitAcknowledged={hasAcknowledgedExit(s)}
             terminalLabel={superseded ? null : sessionTerminalLabel(s.harness, s.id, entry.execution, entry.end != null)}
@@ -165,8 +193,17 @@ export function TaskRollout({
         {/* A running session stays mounted while collapsed: its one-line preview and its composer come from it. */}
         {s.worktree && (open || live) && (
           <div className="rollout-session">
-            {renderSession(s, { composerSlot: target?.session.id === s.id ? composerSlot : null, composerMark, preview: !open, onExpand: toggle }, () =>
-              setToggled((current) => ({ ...current, [s.id]: false })),
+            {renderSession(
+              s,
+              {
+                composerSlot: target?.session.id === s.id ? composerSlot : null,
+                composerMark,
+                composerLabel: target?.session.id === s.id ? [target.title, target.session.name].filter(Boolean).join(" · ") : undefined,
+                preview: !open,
+                verdict: verdictOf(entry),
+                onExpand: toggle,
+              },
+              () => setToggled((current) => ({ ...current, [s.id]: false })),
             )}
           </div>
         )}
@@ -215,11 +252,13 @@ export function TaskRollout({
             const lead = row.find((entry) => !entry.auxiliary) ?? row[0];
             const title = row.every((entry) => entry.title === lead.title) ? lead.title : "Running together";
             const count = (state: string) => row.filter((entry) => stateOf(entry) === state).length;
+            const stopped = row.filter((entry) => verdictOf(entry)?.label === "Stopped").length;
             const summary = [
               `${row.length} agents`,
               count("done") && `${count("done")} done`,
               count("failed") && `${count("failed")} failed`,
               count("needs-user") && `${count("needs-user")} waiting on you`,
+              stopped && `${stopped} stopped`,
             ]
               .filter(Boolean)
               .join(" · ");
