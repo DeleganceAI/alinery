@@ -166,6 +166,8 @@ export type SessionBare = {
   composerMark?: ReactNode;
   /** Collapsed: one line saying what the agent is doing now, in place of the conversation. */
   preview: boolean;
+  /** Collapsed and not working: why it stopped. `text` falls back to the last thing the agent said or did. */
+  verdict?: { label: string; text?: string; needsUser?: boolean; failed?: boolean };
   onExpand: () => void;
 };
 
@@ -1785,7 +1787,17 @@ export function SessionView({
                 {bare?.preview && (
                   <button type="button" className="rollout-preview" onClick={bare.onExpand}>
                     {chatStatus === "idle" ? <IdleDot /> : <RunningIndicator />}
-                    <span className="rollout-preview-text">{workPreview(chat.entries)?.text ?? (chatStatus === "idle" ? "Idle" : "Working…")}</span>
+                    <span className="rollout-preview-text">
+                      {chatStatus === "idle" && bare.verdict ? (
+                        <>
+                          <span className={`rollout-verdict${bare.verdict.needsUser ? " needs-user" : ""}${bare.verdict.failed ? " failed" : ""}`}>{bare.verdict.label}</span>
+                          {" · "}
+                          {bare.verdict.text ?? workPreview(chat.entries)?.text ?? "no message"}
+                        </>
+                      ) : (
+                        (workPreview(chat.entries)?.text ?? (chatStatus === "idle" ? "Idle" : "Working…"))
+                      )}
+                    </span>
                     {chatStatus !== "idle" && workPreview(chat.entries)?.ms != null && (
                       <span className="rollout-preview-time">{formatDuration(workPreview(chat.entries)?.ms ?? 0)}</span>
                     )}

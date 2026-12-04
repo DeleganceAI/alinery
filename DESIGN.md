@@ -528,20 +528,22 @@ Weight is the design: it tracks what the state asks of the user, from an animati
 | Activity — warming up | Starting, Loading | Activity orb at `ORB_SPEED`, with label | Inherits text |
 | Blocked on a person | Waiting for input | Chip: glyph, label, tint, border | Accent border and glyph, `text-strong` label |
 | Blocked on a person | Waiting for approval | Chip: glyph, label, tint, border | Warning |
-| Outcome | Failed | Glyph with label, no chip | Danger |
+| Blocked on a person | Needs review: a step's work waits for the person to continue it | Chip: `Hand`, label, tint, border | Warning |
+| Blocked on a person | Needs a nudge: stopped without finishing or asking, and no reminder is coming | Chip: `Pointer`, label, tint, border | Warning |
+| Blocked on a person | Failed | Chip: glyph, label, tint, border | Danger |
 | Missing information | Unknown | Glyph with label, no chip, regular weight | Text faint |
 | Ended | Completed, Ready to advance, Idle | 8px dot with label | Success |
 | Ended | Stale, Exited | 8px dot with label | Text faint |
 | Needs review | Finished, not yet reviewed | 6px `IdleDot`, no label | Warning |
 
-Glyphs are Lucide at 14px, from `StateIcon` in `Indicators.tsx`: `MessageSquareDot`, `Hand`, `CircleX`, `CircleQuestionMark`. Stroke follows the label weight — 2 beside semibold, 1.5 beside muted `unknown`.
+Glyphs are Lucide at 14px, from `StateIcon` in `Indicators.tsx`: `MessageSquareDot`, `Hand`, `Pointer`, `CircleX`, `CircleQuestionMark`. Stroke follows the label weight — 2 beside semibold, 1.5 beside muted `unknown`.
 
 Two components own this table for the whole app: `StatusDot` for a session's own status, and `TaskRunningDot` for a task's rollup on a board or list. Every surface that shows session state — sessions list, task list, board, task detail, session view, settings — composes one of them. A new surface composes them too; it does not re-derive a marker from an observation, because that is how one view drifts out of the vocabulary.
 
 Rules:
 
 - Never animate a state that is not running. A moving indicator on stopped work reads as progress that is not happening, which is the specific failure this rule exists to prevent. Queued, idle, paused, waiting-for-input, and waiting-for-approval take a stable marker and text.
-- Only the two states blocked on a person carry a chip. Waiting for input and waiting for approval are the states a user must clear, so they get a tint and a border; a card can show one without the rest of the board shouting. Do not add chip weight to a state the user cannot act on.
+- Only the states blocked on a person carry a chip: waiting for input, waiting for approval, needs review, needs a nudge, and failed (nothing retries a failure, so it is the person's move). They get a tint and a border; a card can show one without the rest of the board shouting. The line under a rollout row says why. Do not add chip weight to a state the user cannot act on.
 - `unknown` is not a failure. An unreadable harness is missing information, so it drops out of danger entirely to text faint at regular weight. Rendering it in danger beside a genuinely failed session makes both harder to trust.
 - Finished-but-unreviewed is the one non-running state in warning. It is the only marker that asks for attention without a visible label, so its tooltip and accessible name must both say what it means.
 - Ended-well states share the success dot. Completed, ready-to-advance, and idle differ in their label, not their color; states that merely stopped — stale, exited — drop to text faint.

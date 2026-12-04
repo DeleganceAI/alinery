@@ -90,3 +90,64 @@ it("shows a preview line per running session, opens one in place, and addresses 
   fireEvent.click(screen.getByRole("button", { name: "Open name-aux" }));
   expect(screen.getByText("conversation of aux with composer")).toBeTruthy();
 });
+
+it("gives each collapsed session that is not working a verdict: review with its next step, the question asked, or stopped", () => {
+  const idle = {
+    lifecycle: { state: "live" },
+    checkpoint: {},
+    state: { process: { state: "alive" }, agent: { state: "idle" }, playbook: { state: "in_progress" }, adapter: "vinculum" },
+  };
+  const reply = executionReply([
+    executionRecord({ id: "a", owner_session_id: "review", ready: { revision: 1, endpoint: false, destinations: ["worker"], roles: [] } }),
+    executionRecord({ id: "b", owner_session_id: "ask" }),
+    executionRecord({ id: "c", owner_session_id: "stop" }),
+    executionRecord({ id: "d", owner_session_id: "soon", permission: { kind: "automatic" } }),
+    executionRecord({ id: "e", owner_session_id: "stuck", permission: { kind: "automatic" }, nudges_spent: true }),
+  ]);
+  const rows = buildRollout(
+    [
+      session("review", 100, null),
+      session("ask", 101, null),
+      session("stop", 102, null),
+      session("soon", 102, null),
+      session("stuck", 102, null),
+      session("aux", 103, null, { generic: true, phase: "" }),
+    ],
+    reply.state,
+    reply.definition.step,
+    () => true,
+  );
+  expect(rows.flat()[0].review).toBe("continues to Retained worker");
+  const { container } = render(
+    <TaskRollout
+      rows={rows}
+      observations={
+        {
+          review: idle,
+          ask: { ...idle, wait_prompt: "Per-repo or global?", state: { ...idle.state, agent: { state: "waiting_for_input", correlation_id: "q" } } },
+          stop: idle,
+          soon: idle,
+          stuck: idle,
+          aux: idle,
+        } as never
+      }
+      repoPath="/repo"
+      slug="task"
+      now={400}
+      renderSession={(s, bare) => <div>{`${s.id}: ${bare.verdict ? `${bare.verdict.label}${bare.verdict.needsUser ? "!" : ""} · ${bare.verdict.text ?? ""}` : "none"}`}</div>}
+      onOpenSession={vi.fn()}
+      onOpenArtifact={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("review: Review! · continues to Retained worker")).toBeTruthy();
+  expect(screen.getByText("ask: Asked! · Per-repo or global?")).toBeTruthy();
+  // A step that waits for the person gets no reminder, so a stop there is theirs at once; an automatic one only once its reminders are used up.
+  expect(screen.getByText("stop: Stopped! ·")).toBeTruthy();
+  expect(screen.getByText("soon: Stopped ·")).toBeTruthy();
+  expect(screen.getByText("stuck: Stuck! · reminders used up, still not finished")).toBeTruthy();
+  expect(screen.getByText("Needs review")).toBeTruthy();
+  expect(screen.getAllByText("Needs a nudge")).toHaveLength(2);
+  expect(screen.getByText("aux: none")).toBeTruthy();
+  // A step waiting for review is waiting on the person, like one that asked.
+  expect(container.querySelectorAll(".rollout-bubble.needs-user").length).toBeGreaterThanOrEqual(2);
+});

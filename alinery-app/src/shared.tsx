@@ -1195,7 +1195,7 @@ export function StatusDot({
   /** Replaces Exited when the session is stopped: recoverable, completed, or a real exit. */
   terminalLabel?: "Recoverable" | "Completed" | "Ready to advance" | "Exited" | null;
   /** The owning execution distinguishes a review request from accepted outputs awaiting shutdown. */
-  stepStatus?: "Ready for review" | "Ready to advance" | "Finishing step…";
+  stepStatus?: "Ready for review" | "Ready to advance" | "Finishing step…" | "Needs a nudge";
 }) {
   const pollKey = `${slug ?? ""}\u0000${id}`;
   const prevKind = useRef<{ key: string; kind: ObservationDisplayKind } | null>(null);
@@ -1234,7 +1234,24 @@ export function StatusDot({
         : stepStatus === "Ready for review"
           ? "Waiting for your review"
           : "Ready to continue to the next step";
-    return <StatusMarker kind="ready_to_advance" label={stepStatus} title={title} minimal={minimal} />;
+    if (stepStatus === "Needs a nudge") {
+      // Only an idle session needs one: the same step ready for review shows that instead, and a working one is working.
+      if (kind !== "idle") return <StatusMarker kind={kind} minimal={minimal} />;
+      return (
+        <span className="statusdot statusdot-badge statusdot-waiting_for_approval" title="Stopped without finishing or asking, and nothing will remind it">
+          <StateIcon state="nudge" />
+          Needs a nudge
+        </span>
+      );
+    }
+    if (stepStatus === "Finishing step…") return <StatusMarker kind="ready_to_advance" label={stepStatus} title={title} minimal={minimal} />;
+    // Waiting for the person to continue the step is blocked on them, like a question: it carries the chip.
+    return (
+      <span className="statusdot statusdot-badge statusdot-waiting_for_approval" title={title}>
+        <StateIcon state="waiting_for_approval" />
+        Needs review
+      </span>
+    );
   }
 
   // An accepted completion the user has not opened outranks the bare "Exited" word.
@@ -1315,7 +1332,7 @@ export function StatusMarker({
   if (kind === "waiting_for_input" || kind === "waiting_for_approval" || kind === "failed" || kind === "errored" || kind === "unknown") {
     const badge = kind === "errored" ? "failed" : kind;
     return (
-      <span className={`statusdot statusdot-badge statusdot-${badge}`} title={title}>
+      <span className={`statusdot statusdot-badge statusdot-${badge}${badge === "failed" ? " statusdot-chip" : ""}`} title={title}>
         <StateIcon state={badge} />
         {label}
       </span>

@@ -104,8 +104,10 @@ export interface EngineOptions {
 const WRAP_UP = 'Permission to finish granted. Complete your writes, give a brief handoff, then call the completion tool. If it reports readiness for review, remain available for follow-up requests. Finish only after acceptance.';
 
 const IDLE_REMINDER = 'Your assigned outputs are in place. If you are done, call the completion tool to submit them. If you still need an answer from the human, ask for it.';
+// The agent sorts itself: it either gets on with the step or raises a real ask, so the engine never guesses why it stopped.
+const STALL_REMINDER = 'This step runs automatically. If you were waiting for permission, you have it: finish the work, write your assigned outputs and call the completion tool. If you need a decision from the human, ask for it.';
 const IDLE_REMINDER_AFTER_MS = 30_000;
-const IDLE_REMINDER_LIMIT = 2;
+export const IDLE_REMINDER_LIMIT = 2;
 
 export class StepContinuationRefusal extends Error {
   readonly reason: 'unknown-step' | 'task-override';
@@ -123,7 +125,6 @@ export class Engine {
   readonly #stopping = new Set<string>();
   /** A fresh engine observes a full idle period before sending any reminders. */
   readonly #idleSince = new Map<string, number>();
-  readonly #remindersSent = new Map<string, number>();
   #saving: Promise<void> | null = null;
   #dirty = false;
   #saveError: unknown;
@@ -421,7 +422,7 @@ export class Engine {
     return this.#liveCap() > 0 && e.status === 'live' && !e.ready && !e.receipt && !e.pendingReviewInput && this.#automatic(e);
   }
 
-  /** An automatic step can end its turn after writing the outputs and forget to request completion. */
+  /** An automatic step can end its turn after writing the outputs and forget to request completion, or stop before writing them to ask leave it already has. */
   async #remindIfIdle(e: Execution): Promise<void> {
     const now = (this.#opts.now ?? Date.now)();
     const since = this.#idleSince.get(e.id);
@@ -429,17 +430,16 @@ export class Engine {
       this.#idleSince.set(e.id, now);
       return;
     }
-    const sent = this.#remindersSent.get(e.id) ?? 0;
-    if (sent >= IDLE_REMINDER_LIMIT || now - since < IDLE_REMINDER_AFTER_MS) return;
+    if ((e.reminders ?? 0) >= IDLE_REMINDER_LIMIT || now - since < IDLE_REMINDER_AFTER_MS) return;
     const revision = e.workRevision;
     const sessionId = e.sessionId!;
     const outputsReady = () => inspectOutputs(e.outDir, this.#step(e.step).outputs).ok;
-    if (!outputsReady()) return;
+    const ready = outputsReady();
     this.#idleSince.set(e.id, now); // A failed delivery also waits a full period before retry.
-    const eligible = () => e.sessionId === sessionId && e.workRevision === revision && this.#canRemind(e) && outputsReady();
+    const eligible = () => e.sessionId === sessionId && e.workRevision === revision && this.#canRemind(e) && outputsReady() === ready;
     try {
-      await this.#opts.harness.send(sessionId, IDLE_REMINDER, eligible);
-      this.#remindersSent.set(e.id, sent + 1);
+      await this.#opts.harness.send(sessionId, ready ? IDLE_REMINDER : STALL_REMINDER, eligible);
+      this.#append({ t: 'reminded', execId: e.id });
     } catch {
       // The session may have started work or lost its connection since the idle observation.
     }

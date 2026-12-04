@@ -365,6 +365,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.rollout-verdict {
+  font-weight: 500;
+}
+.rollout-verdict.needs-user {
+  color: var(--warning);
+}
+.rollout-verdict.failed {
+  color: var(--danger);
+}
 .rollout-preview-time {
   flex: none;
   color: var(--text-faint);
