@@ -1850,6 +1850,7 @@ main {
 .create-continuation-choices {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
 .create-continuation-choices button {
@@ -2421,7 +2422,7 @@ main {
 .step-model-head,
 .step-model-row {
   display: grid;
-  grid-template-columns: minmax(5rem, 1fr) minmax(0, 2fr) minmax(9rem, 1.5fr);
+  grid-template-columns: minmax(5rem, 1fr) minmax(9rem, 1.5fr) minmax(0, 2fr);
   gap: 8px 12px;
   align-items: center;
 }
@@ -2440,7 +2441,6 @@ main {
   gap: 3px;
   min-width: 0;
 }
-.step-continuation-control::before,
 .step-model-control::before {
   display: none;
   content: attr(data-label);
@@ -2457,7 +2457,6 @@ main {
   .create-continuation-label {
     grid-column: 1 / -1;
   }
-  .step-continuation-control::before,
   .step-model-control::before {
     display: block;
     margin-bottom: 4px;
@@ -6915,6 +6914,10 @@ button.chat-prompt-image:focus-visible {
   width: var(--control-h);
   padding-inline: 0;
 }
+.step-then {
+  color: var(--text-faint);
+  font-size: calc(12px * var(--ui-scale));
+}
 /* The task page's Run tab: status and the run-wide actions first, then one compact block per step, then limits. */
 .task-run-pane {
   flex: 1;
@@ -7147,9 +7150,9 @@ button.chat-prompt-image:focus-visible {
   gap: 8px;
   margin: 0;
   padding: 14px 12px 6px;
-  color: var(--text-strong);
+  color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
-  font-weight: 600;
+  font-weight: 500;
 }
 .task-run-heading > span {
   color: var(--text-faint);
@@ -7157,36 +7160,67 @@ button.chat-prompt-image:focus-visible {
 }
 .task-run-step {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 8px;
   align-items: center;
-  padding: 8px 12px 10px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border);
-}
-.task-run-step-title,
-.task-run-model.wide {
-  grid-column: 1 / -1;
 }
 .task-run-step-title {
   display: flex;
   align-items: center;
   gap: 6px;
   color: var(--text-strong);
+  font-weight: 600;
 }
-.task-run-end {
-  margin-left: auto;
+.task-run-step-title > .task-run-meta {
+  font-weight: 400;
 }
-/* The chosen mode reads as filled, as on the create page. */
-.task-run-step .step-continuation-mode > .btn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
+/* A step's title line: its name, its run as the rollout's line, and at the line's end what happens when it ends. A
+   waiting step's line stops at a wall; a continuing one runs into the arrows. */
+.step-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+}
+.step-end-wall {
+  width: 3px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--warning);
+}
+.step-end > .btn[aria-pressed="true"] {
+  border-color: var(--warning);
+  background: var(--warning-subtle);
+  color: var(--warning);
 }
 .task-run-model {
   min-width: 0;
 }
-.task-run-model .field-input {
-  font-size: calc(12px * var(--ui-scale));
+/* The step's name leads; its model is a caption under it, boxed only while the pointer or focus is on it. The
+   negative margin keeps the caption's text flush with the name while leaving room for that box. */
+.task-run-model .model-select {
+  margin-inline: -6px;
+}
+.task-run-model .model-select-trigger {
+  min-height: 0;
+  height: calc(22px * var(--ui-scale));
+  padding-block: 0;
+  padding-left: 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: calc(11.5px * var(--ui-scale));
+}
+.task-run-model .model-select:is(:hover, :focus-within) .model-select-trigger {
+  border-color: var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+}
+.task-run-model .model-select:not(:hover, :focus-within) :is(.model-select-caret, .model-select-clear) {
+  opacity: 0;
 }
 .task-run-checkin {
   width: 68px;
