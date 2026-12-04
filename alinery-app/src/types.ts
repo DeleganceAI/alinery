@@ -727,6 +727,8 @@ export type SemanticCheckpoint = {
 // `checkpoint` comes from meta and survives daemon restarts.
 export type SessionTransport = "pty" | "rpc";
 
+import type { AskedQuestion } from "./questionAnswers";
+
 export type SessionObservation = {
   /** Last known state from a disconnected replica. */
   stale?: boolean;
@@ -736,6 +738,8 @@ export type SessionObservation = {
   transport?: SessionTransport | null;
   /** What an attention notification calls the session: its task's name. */
   attention_label?: string;
+  /** What the agent asked through alinery_ask_user and still waits on; `id` changes with each ask. */
+  asked?: { id: string; questions: AskedQuestion[] };
 };
 
 export type ChatPart =
