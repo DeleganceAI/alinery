@@ -1,4 +1,5 @@
 import { Clock, FastForward, Fuel, Hand, Minus, Play, Plus, Square, X } from "lucide-react";
+import "../TaskRollout.css";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { stepHasDestination } from "../PlaybookGraph";
@@ -701,21 +702,31 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
                       {stepTokens(step.key) > 0 && ` · ${compact.format(stepTokens(step.key))}`}
                     </span>
                   )}
-                  {!gated && <span className="task-run-meta task-run-end">Always waits for you</span>}
+                  {/* The line is the step's run, drawn as in the rollout; what sits at its end is what happens when the step ends. */}
+                  {/* ponytail: empty, working or full; the rollout's artifact fraction (TaskRollout `progress`) if this needs to be exact. */}
+                  <span className={`rollout-rule${working ? " working" : ""}`} aria-hidden="true">
+                    <span className="rollout-rule-fill" style={{ width: working ? "8%" : passes > 0 ? "100%" : 0 }} />
+                  </span>
+                  {gated ? (
+                    <StepContinuationToggle
+                      repo={repo}
+                      slug={slug}
+                      stepKey={step.key}
+                      automatic={view?.state.enabled_steps.includes(step.key) ?? false}
+                      all={all}
+                      revision={view?.revision ?? 0n}
+                      ariaLabel={`${step.title} continuation`}
+                      unavailable={unavailable}
+                      single
+                    />
+                  ) : (
+                    <span className="step-end" role="img" aria-label="Always waits for you" title="Always waits for you">
+                      <span className="step-end-wall" aria-hidden="true" />
+                      <Hand size={16} aria-hidden="true" />
+                    </span>
+                  )}
                 </div>
-                {gated && (
-                  <StepContinuationToggle
-                    repo={repo}
-                    slug={slug}
-                    stepKey={step.key}
-                    automatic={view?.state.enabled_steps.includes(step.key) ?? false}
-                    all={all}
-                    revision={view?.revision ?? 0n}
-                    ariaLabel={`${step.title} continuation`}
-                    unavailable={unavailable}
-                  />
-                )}
-                <div className={`task-run-model${gated ? "" : " wide"}`}>
+                <div className="task-run-model">
                   {unavailable ? (
                     <span className="task-run-meta">{display.value || "Inherits"}</span>
                   ) : (

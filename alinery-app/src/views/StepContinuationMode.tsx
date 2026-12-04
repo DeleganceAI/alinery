@@ -19,11 +19,13 @@ type ToggleProps = {
   ariaLabel: string;
   /** Why the toggle cannot change now; disables it and is its title. */
   unavailable?: string;
+  /** One button showing the current choice, flipped by a click: the run panel's form, at the end of the step's line. */
+  single?: boolean;
   children?: ReactNode;
 };
 
 /** One step's wait / continue choice. It applies each time the step runs in this task. */
-export function StepContinuationToggle({ repo, slug, stepKey, automatic, all, revision, ariaLabel, unavailable, children }: ToggleProps) {
+export function StepContinuationToggle({ repo, slug, stepKey, automatic, all, revision, ariaLabel, unavailable, single, children }: ToggleProps) {
   const [saving, setSaving] = useState(false);
   const pressedAutomatic = all || automatic;
   const changeMode = async (enable: boolean) => {
@@ -38,6 +40,30 @@ export function StepContinuationToggle({ repo, slug, stepKey, automatic, all, re
     }
   };
   const disabled = all || saving || !!unavailable;
+  if (single)
+    return (
+      <fieldset className="step-continuation-mode step-end" aria-label={ariaLabel}>
+        {!pressedAutomatic && <span className="step-end-wall" aria-hidden="true" />}
+        <button
+          type="button"
+          className="btn ghost small"
+          aria-label="Wait for me"
+          aria-pressed={!pressedAutomatic}
+          title={
+            unavailable ??
+            (all
+              ? AUTO_APPROVE_ALL_WAIT_TITLE
+              : pressedAutomatic
+                ? "Continues automatically when this step’s outputs pass validation. Click to wait for you instead."
+                : "Waits for you when this step’s outputs are ready. Click to continue automatically.")
+          }
+          disabled={disabled}
+          onClick={() => void changeMode(!pressedAutomatic)}
+        >
+          {pressedAutomatic ? <FastForward size={16} aria-hidden="true" /> : <Hand size={16} aria-hidden="true" />}
+        </button>
+      </fieldset>
+    );
   return (
     <fieldset className="btn-group step-continuation-mode" aria-label={ariaLabel}>
       <button
