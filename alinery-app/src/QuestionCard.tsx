@@ -58,8 +58,10 @@ export function QuestionCard({
     }
     return at;
   });
+  // Onto the record as it stands, not as this render saw it: a handler from the last render (a focus that lands before
+  // the next question is drawn, the beat's timer) would otherwise write the previous question back.
   const set = (change: Partial<Progress>) => {
-    progress.set(id, { index, answers, row, own, ...change });
+    progress.set(id, { index, answers, row, own, ...progress.get(id), ...change });
     for (const changed of watchers) changed();
   };
   const card = useRef<HTMLElement>(null);
@@ -92,6 +94,9 @@ export function QuestionCard({
   const focusRow = (i: number, r: number) => (r === (questions[i]?.options.length ?? 0) ? ownInput : card).current?.focus();
   const go = (next: number, given = answers) => {
     if (next < 0 || next >= questions.length) return;
+    // A dot or an arrow clicked during a pick's beat wins: the beat must not then carry the card on from where it was.
+    clearTimeout(advancing.current?.timer);
+    advancing.current = undefined;
     const r = startRow(next, given);
     const kept = given[next];
     set({ index: next, answers: given, row: r, own: kept && !questions[next]?.options.some((o) => o.label === kept) ? kept : "" });
@@ -205,7 +210,12 @@ export function QuestionCard({
           disabled={busy}
           placeholder={question.options.length > 0 ? "Or type your own answer" : "Type your answer"}
           aria-label="Your own answer"
-          onFocus={() => row !== ownRow && set({ row: ownRow })}
+          onFocus={() => {
+            // go() focuses this input before the next question is drawn, so the row is read from the record, not this render.
+            const at = progress.get(id);
+            const typed = questions[at?.index ?? index]?.options.length ?? 0;
+            if (at?.row !== typed) set({ row: typed });
+          }}
           onChange={(event) => {
             // The typed text is the answer as it stands, so flipping away keeps it.
             const next = [...answers];

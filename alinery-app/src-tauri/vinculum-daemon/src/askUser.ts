@@ -45,10 +45,21 @@ export function askUserExtension(isTask: (env: unknown, conversationId: Conversa
       const questions = askedQuestions(args.questions);
       if (questions.length === 0) return { output: [{ type: "text", text: "Give at least one question with text." }], isError: true };
       // That message runs as the next turn and would leave these questions on screen, already overtaken.
-      if (await hasQueued(api.env, api.conversationId)) return { output: [{ type: "text", text: "Not shown: the user already sent a message that is waiting for you. End your turn and read it first, then ask again if you still need to." }] };
+      const overtaken = { output: [{ type: "text" as const, text: "Not shown: the user already sent a message that is waiting for you. End your turn and read it first, then ask again if you still need to." }] };
+      if (await hasQueued(api.env, api.conversationId)) return overtaken;
+      const correlationId = randomUUID();
       await api.commit(async (tx) => {
-        (await tx.doc(Attention, api.conversationId)).wait = { kind: "input", correlationId: randomUUID(), prompt: questions[0]?.question, questions };
+        (await tx.doc(Attention, api.conversationId)).wait = { kind: "input", correlationId, prompt: questions[0]?.question, questions };
       }, context);
+      // The check above and the write are two steps, and a message can arrive between them. Its sender looked for a
+      // question to clear before this one existed, so it is taken back here: one side or the other always sees both.
+      if (await hasQueued(api.env, api.conversationId)) {
+        await api.commit(async (tx) => {
+          const attention = await tx.doc(Attention, api.conversationId);
+          if (attention.wait?.correlationId === correlationId) attention.wait = null;
+        }, context);
+        return overtaken;
+      }
       return { output: [{ type: "text", text: `Shown to the user (${questions.length} question${questions.length === 1 ? "" : "s"}). End your turn now; the answers arrive as their next message.` }] };
     },
   });

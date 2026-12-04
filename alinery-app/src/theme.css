@@ -7212,8 +7212,8 @@ button.chat-prompt-image:focus-visible {
   margin-inline: -6px;
 }
 .task-run-model .model-select-trigger {
-  min-height: 0;
-  height: calc(22px * var(--ui-scale));
+  min-height: 24px;
+  height: calc(24px * var(--ui-scale));
   padding-block: 0;
   padding-left: 6px;
   border-color: transparent;
@@ -12577,9 +12577,9 @@ button.chat-path-link:focus-visible {
 .question-card-flip:hover:not(:disabled) {
   color: var(--text-strong);
 }
-/* A 16px target around an 8px dot: hollow until answered, accent where you are. */
+/* A 24px target around an 8px dot: hollow until answered, accent where you are. */
 .question-card-dot {
-  width: 16px;
+  width: 24px;
 }
 .question-card-dot::before {
   box-sizing: border-box;

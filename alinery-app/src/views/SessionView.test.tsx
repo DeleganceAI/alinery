@@ -1357,7 +1357,7 @@ describe("Vinculum session chat", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Send second queued now" }));
     await waitFor(() => expect(sessionPrompt).toHaveBeenCalledTimes(2));
     expect(sessionAbort).toHaveBeenCalledTimes(1);
-    expect(sessionPrompt.mock.calls.map((call) => call[2])).toEqual(["second queued", "first queued"]);
+    expect(sessionPrompt.mock.calls.map((call: unknown[]) => call[2])).toEqual(["second queued", "first queued"]);
   });
 
   it("a Send now whose abort call rejects puts the lines the server already held back", async () => {

@@ -1014,17 +1014,22 @@ const rawTurns: TurnControl = {
       async () => {
         if (live.get(id) !== row || row.stopping || row.process === "exited") throw new DomainError("failed_precondition", "the session owner changed");
         // Read before the submit: on an idle session the submit starts the turn, whose own new question must survive the clear.
-        const asked = row.wait?.kind === "input" ? row.wait.correlationId : undefined;
+        // From the document, not row.wait: the row follows the document through a watch and can still lack a question just asked.
+        const before = (await row.harness?.snapshot(Attention, conversation.id, context))?.wait;
+        const asked = before?.kind === "input" ? before.correlationId : undefined;
         const submission = await conversation.submit({ type: "input", content, whenBusy: "followUp", requestId }, context);
+        const record = await submission.status(context);
+        // A message queued behind a running turn answers whatever that turn has asked by now, whichever was written first;
+        // a question the turn asks after this is withdrawn by alinery_ask_user itself, which sees the message waiting.
+        const queued = record.status === "queued";
         // Any message from the user answers what alinery_ask_user asked, whether it came from the card or the composer.
         // The message is already admitted, so a failure here must not read as a failed send (the user would send twice).
         await conversation
           .commit(async (tx) => {
             const attention = await tx.doc(Attention, conversation.id);
-            if (attention.wait?.kind === "input" && attention.wait.correlationId === asked) attention.wait = null;
+            if (attention.wait?.kind === "input" && (queued || attention.wait.correlationId === asked)) attention.wait = null;
           }, context)
           .catch((error) => console.error(`clearing the wait failed for ${id}: ${error}`));
-        const record = await submission.status(context);
         return { submissionId: String(submission.id), status: record.status };
       },
       undefined,
