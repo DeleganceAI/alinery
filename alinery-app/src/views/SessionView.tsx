@@ -2121,6 +2121,19 @@ export function SessionView({
                       ))}
                   </>
                 )}
+                {/* The rollout's one box, addressed to a stopped session: recovering it is what brings the composer back. */}
+                {bare &&
+                  showPanel &&
+                  canRecoverSession &&
+                  inComposerSlot(
+                    <div className="rollout-recover">
+                      {bare.composerMark}
+                      <span className="rollout-recover-text">This session stopped. Recover it to keep going.</span>
+                      <button type="button" className="btn" disabled={completionBusy} onClick={() => void recoverSession()}>
+                        {completionBusy ? "Recovering session…" : "Recover session"}
+                      </button>
+                    </div>,
+                  )}
                 {readingHistory && vinculum && (!navHistory || !liveRpc) && !bare && (
                   <ChatComposer body="" status="idle" catalog={[]} showHints={false} readOnly onBodyChange={() => undefined} onSend={() => undefined} onAbort={() => undefined} />
                 )}

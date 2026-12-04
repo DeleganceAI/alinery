@@ -1151,6 +1151,17 @@ describe("held task sessions", () => {
     expect(startSession).not.toHaveBeenCalled();
   });
 
+  it("puts Recover in the rollout's composer box for a stopped session it is addressed to", async () => {
+    startSession.mockClear();
+    fakeBoard.set({ anyRepoTasks: [task] });
+    getTaskExecution.mockResolvedValue(executionReply([executionRecord({ owner_session_id: "session", lifecycle: "failed", receipt_id: null, shutdown_confirmed: true })]));
+    const composerSlot = document.body.appendChild(document.createElement("div"));
+    renderSession({ intent: undefined, harness: "vinculum", embedded: true, bare: { composerSlot, preview: false, onExpand: () => {} } });
+    fireEvent.click(await within(composerSlot).findByRole("button", { name: "Recover session" }));
+    await waitFor(() => expect(startSession).toHaveBeenCalledWith("/repo", "task", "session"));
+    composerSlot.remove();
+  });
+
   it("opens queued work without starting it and starts only on explicit request", async () => {
     startSession.mockClear();
     fakeBoard.set({ anyRepoTasks: [task] });

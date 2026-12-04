@@ -151,3 +151,28 @@ it("gives each collapsed session that is not working a verdict: review with its 
   // A step waiting for review is waiting on the person, like one that asked.
   expect(container.querySelectorAll(".rollout-bubble.needs-user").length).toBeGreaterThanOrEqual(2);
 });
+
+it("hands the composer to a stopped session that can be recovered while nothing runs, and back to a running one", () => {
+  const reply = executionReply([executionRecord({ owner_session_id: "lost", lifecycle: "failed", receipt_id: null })]);
+  const show = (sessions: SessionDisplayMeta[]) => (
+    <TaskRollout
+      rows={buildRollout(sessions, reply.state, reply.definition.step, (s) => s.ended_at == null)}
+      observations={{}}
+      repoPath="/repo"
+      slug="task"
+      now={400}
+      renderSession={(s, bare) => <div>{`${s.id}: ${bare.verdict?.label ?? "none"}${bare.composerSlot ? " with composer" : ""}`}</div>}
+      onOpenSession={vi.fn()}
+      onOpenArtifact={vi.fn()}
+    />
+  );
+  const { container, rerender } = render(show([session("old", 10, 20), session("lost", 100, 200)]));
+  // It waits on the person: its row is open, its bubble says so, and the box is addressed to it. A session that merely ended is not mounted.
+  expect(screen.getByText("lost: Recoverable with composer")).toBeTruthy();
+  expect(screen.queryByText(/^old:/)).toBeNull();
+  expect(container.querySelector(".rollout-bubble.needs-user.target")).toBeTruthy();
+  // A running session takes the box by default; the stopped one keeps its row.
+  rerender(show([session("old", 10, 20), session("lost", 100, 200), session("aux", 300, null, { generic: true, phase: "" })]));
+  expect(screen.getByText("lost: Recoverable")).toBeTruthy();
+  expect(screen.getByText("aux: none with composer")).toBeTruthy();
+});
