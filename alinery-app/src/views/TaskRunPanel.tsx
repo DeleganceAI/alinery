@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { stepHasDestination } from "../PlaybookGraph";
 import { isTurnActive } from "../sessionMessage";
-import { executionControlsAvailable, ModelInput } from "../shared";
+import { executionControlsAvailable, ModelInput, vinculumDefaultModel } from "../shared";
 import { setStepContinuation } from "../sync/execution";
 import { abortSession, promptSession } from "../sync/sessions";
+import { readEffectiveConfig } from "../sync/settings";
 import {
   readRunUsage,
   type SessionUsage,
@@ -569,14 +570,26 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
   const steps = view?.definition.step ?? [];
   const executions = Object.values(view?.state.executions ?? {});
   const all = view?.state.auto_approve_all === true;
-  const inheritedModel = (step: NormalizedStep) =>
+  // The Settings default model: what a step runs on when neither the playbook nor the task names one.
+  const [productModel, setProductModel] = useState("");
+  useEffect(() => {
+    let current = true;
+    readEffectiveConfig(repo)
+      .then((config) => current && setProductModel(vinculumDefaultModel(config.defaults)))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [repo]);
+  const modelDisplay = (step: NormalizedStep, override: string | undefined) =>
     stepModelDisplay({
       stepModel: step.model,
       playbookDefaultModel: view?.definition.default_model ?? "",
       taskModel: task?.launch_defaults?.model ?? "",
-      productModel: "",
-      override: undefined,
-    }).value;
+      productModel,
+      override,
+    });
+  const inheritedModel = (step: NormalizedStep) => modelDisplay(step, undefined).value;
   const changeModel = async (step: NormalizedStep, value: string) => {
     // Picking what the step already inherits clears the override, as on the create page.
     const next = value.trim() === inheritedModel(step) ? "" : value.trim();
@@ -677,13 +690,7 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
             const passes = executions.filter((execution) => execution.candidate.step_key === step.key).length;
             const working = executions.some((execution) => execution.candidate.step_key === step.key && isWorking(execution, observations));
             const gated = stepHasDestination(steps, step);
-            const display = stepModelDisplay({
-              stepModel: step.model,
-              playbookDefaultModel: view?.definition.default_model ?? "",
-              taskModel: task?.launch_defaults?.model ?? "",
-              productModel: "",
-              override: task?.step_models?.[step.key],
-            });
+            const display = modelDisplay(step, task?.step_models?.[step.key]);
             return (
               <div key={step.key} className={`task-run-step${working ? " working" : ""}`}>
                 <div className="task-run-step-title">

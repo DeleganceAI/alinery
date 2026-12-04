@@ -14,7 +14,9 @@ const spies = vi.hoisted(() => ({
   readRunUsage: vi.fn(async (): Promise<unknown[]> => []),
   abortSession: vi.fn(async () => undefined),
   promptSession: vi.fn(async () => ({ submissionId: "", status: "" })),
+  readEffectiveConfig: vi.fn(async () => ({ defaults: { harness: "vinculum", model: "" } })),
 }));
+vi.mock("../sync/settings", () => ({ readEffectiveConfig: spies.readEffectiveConfig }));
 vi.mock("../sync/sessions", () => ({ abortSession: spies.abortSession, promptSession: spies.promptSession }));
 vi.mock("../confirm", () => ({ confirmDanger: async () => true }));
 vi.mock("../sync/execution", () => ({ setStepContinuation: spies.setStepContinuation }));
@@ -114,6 +116,12 @@ describe("TaskRunPanel", () => {
     expect(screen.queryByRole("group", { name: "Review continuation" })).toBeNull();
     expect(screen.getByText("Always waits for you")).toBeDefined();
     expect(screen.getByRole("img", { name: "1 of 3 sessions working" })).toBeDefined();
+  });
+
+  it("a step with no model of its own shows the Settings default model", async () => {
+    spies.readEffectiveConfig.mockResolvedValueOnce({ defaults: { harness: "vinculum", model: "acme/default" } });
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    await waitFor(() => expect((screen.getByLabelText("Plan model") as HTMLInputElement).value).toBe("acme/default"));
   });
 
   it("says where the run waits for the person first", () => {
