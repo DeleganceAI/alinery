@@ -61,6 +61,16 @@ export function AccountMenu({
         if (next.signedOut) setStatus(SIGNED_OUT);
       })
       .catch(() => {});
+    // Fetched with the credits, not on open: rows that arrive after the menu is showing
+    // push the ones below them down, under a click already on its way.
+    ipc
+      .accountTeams()
+      .then((next) => {
+        if (gen !== generation.current) return;
+        setTeams(next);
+        onTeams?.(next);
+      })
+      .catch(() => {});
   };
 
   const hydrate = (gen: number) => {
@@ -106,18 +116,7 @@ export function AccountMenu({
 
   useEffect(() => {
     if (!open) return;
-    if (status?.signedIn) {
-      const gen = generation.current;
-      pollCredits(gen);
-      ipc
-        .accountTeams()
-        .then((next) => {
-          if (gen !== generation.current) return;
-          setTeams(next);
-          onTeams?.(next);
-        })
-        .catch(() => {});
-    }
+    if (status?.signedIn) pollCredits(generation.current);
     menu.current?.querySelector<HTMLElement>("button")?.focus();
     const onDown = (e: MouseEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
