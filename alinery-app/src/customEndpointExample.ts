@@ -80,7 +80,7 @@ Alinery runs its agents on pi (the pi-ai library). The config is one provider bl
 - \`baseUrl\` (required): http or https, no credentials in the URL.
 - \`api\` (optional): \`openai-completions\` (the default, Chat Completions) or \`openai-responses\` (the Responses API). Use responses only if the provider documents \`/v1/responses\`.
 - \`apiKey\`: sent as \`Authorization: Bearer <key>\`. Leave it out only for a local server that needs no key. It is the key itself, never an environment variable name.
-- \`authHeader\` (optional): accepted from oh-my-pi and has no effect; the key always goes in the Authorization header.
+- \`authHeader\` (optional): accepted from oh-my-pi. The key goes in \`Authorization: Bearer\` either way; \`true\` keeps that when \`headers\` also sets Authorization.
 - \`headers\` (optional): extra headers sent with every request, as a map of text values.
 - \`compat\` (optional): request quirks for every model of this provider. A model's own \`compat\` overrides it key by key.
 - \`models\` (required): 1 to 50 models. A plain id (\`- some/model\`) is allowed but then every default applies, so prefer the full form.
