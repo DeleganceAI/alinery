@@ -1667,6 +1667,7 @@ export default function App() {
                 onOpen={openBoardTask}
                 onDuplicate={(task) => duplicateTask({ repoPath: task.repo_path, sourceSlug: task.slug })}
                 onOpenActiveSession={openActiveTaskSession}
+                onOpenSession={openSessionItem}
                 registerNav={registerNav}
                 onCreate={(playbook, preset) => openCreate(playbook, preset)}
                 onReplayOnboarding={replayPlaybookGuide}

@@ -1,11 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { daemonTransport } from "../daemon/transport";
 import { CURATED_PLAYBOOK_ARCHETYPES } from "../onboarding";
 import { fakeBoard } from "../test/boardHooks";
 import { navReady, requireNav } from "../test/nav";
-import type { BoardNav, BoardTask, TaskActivitySummary } from "../types";
+import { sessionDaemon } from "../test/sessionDaemon";
+import type { BoardNav, BoardTask, SessionListItem, TaskActivitySummary } from "../types";
 import { flattenTaskRows, TaskList } from "./TaskList";
 
+let daemon = sessionDaemon();
+vi.mock("../daemon/transport", () => ({ daemonTransport: vi.fn() }));
 vi.mock("../sync/board", async (actual) => (await import("../test/boardHooks")).boardHooks(await actual()));
 vi.mock("../ipc", async () => (await import("../test/mockIpc")).mockIpc());
 
@@ -59,9 +63,34 @@ const summary = (overrides: Partial<TaskActivitySummary> = {}): TaskActivitySumm
   ...overrides,
 });
 
+const session = (over: Partial<SessionListItem> = {}): SessionListItem =>
+  ({
+    id: "s1",
+    worktree: "/w/a-task",
+    created: 1,
+    archived: false,
+    phase: "design",
+    harness: "vinculum",
+    model: "",
+    playbook: "superdevelop",
+    generic: false,
+    harness_resume_token: "",
+    semantic: {},
+    task_slug: "a-task",
+    task_name: "A task",
+    task_worktree: "/w/a-task",
+    repo_path: "/r",
+    playbook_title: "SuperDevelop",
+    step_title: "Design",
+    is_playbook_step: true,
+    ...over,
+  }) as SessionListItem;
+
 beforeEach(() => {
   window.localStorage.clear();
   fakeBoard.reset();
+  daemon = sessionDaemon();
+  vi.mocked(daemonTransport).mockImplementation((repo) => daemon.transport(repo));
 });
 
 afterEach(() => {
@@ -85,6 +114,7 @@ describe("Task List duplicate selection", () => {
         onOpen={() => {}}
         onDuplicate={onDuplicate}
         onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
         registerNav={(next) => {
           if (next) nav = next;
         }}
@@ -159,6 +189,7 @@ describe("Task List relationship projection", () => {
         onOpen={onOpen}
         onDuplicate={() => {}}
         onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
         onCreate={() => {}}
         registerNav={(next) => {
           if (next) nav = next;
@@ -178,7 +209,18 @@ describe("Task List relationship projection", () => {
 
   it("includes archived child history alongside active tasks and can hide it again", async () => {
     fakeBoard.set({ tasks: [task("parent", { created: 1 }), task("child", { parent_task: "parent", archived: true, created: 2 })] });
-    render(<TaskList repos={["/r"]} allRepos={false} onOpen={() => {}} onDuplicate={() => {}} onOpenActiveSession={() => {}} onCreate={() => {}} registerNav={() => {}} />);
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        onCreate={() => {}}
+        registerNav={() => {}}
+      />,
+    );
     await screen.findByText("PARENT");
     expect(screen.queryByText("CHILD")).toBeNull();
 
@@ -194,14 +236,36 @@ describe("Task List relationship projection", () => {
 
   it("marks a visible child whose parent is filtered out", async () => {
     fakeBoard.set({ tasks: [task("child", { parent_task: "filtered-parent" })] });
-    render(<TaskList repos={["/r"]} allRepos={false} onOpen={() => {}} onDuplicate={() => {}} onOpenActiveSession={() => {}} onCreate={() => {}} registerNav={() => {}} />);
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        onCreate={() => {}}
+        registerNav={() => {}}
+      />,
+    );
     await screen.findByText("CHILD");
     expect(screen.getByText("Child of filtered-parent")).toBeDefined();
   });
 
   it("shows a repo without a daemon connection as its banner and no rows", async () => {
     fakeBoard.set({ tasks: [task()], down: ["/r"] });
-    render(<TaskList repos={["/r"]} allRepos={false} onOpen={() => {}} onDuplicate={() => {}} onOpenActiveSession={() => {}} onCreate={() => {}} registerNav={() => {}} />);
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        onCreate={() => {}}
+        registerNav={() => {}}
+      />,
+    );
     await screen.findByText("r: no daemon connection");
     expect(document.querySelectorAll(".task-name-text")).toHaveLength(0);
     expect(screen.queryByTestId("grid-starter-gate")).toBeNull();
@@ -219,6 +283,7 @@ describe("TaskList empty", () => {
         onOpen={() => {}}
         onDuplicate={() => {}}
         onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
         registerNav={() => {}}
         onCreate={onCreate}
         onReplayOnboarding={onReplayOnboarding}
@@ -244,8 +309,18 @@ describe("TaskList empty", () => {
     fakeBoard.set({ activity: { "/r:a-task": summary() } });
     const onOpen = vi.fn();
     const onOpenActiveSession = vi.fn();
+    const onOpenSession = vi.fn();
     render(
-      <TaskList repos={["/r"]} allRepos={false} onOpen={onOpen} onDuplicate={() => {}} onOpenActiveSession={onOpenActiveSession} registerNav={() => {}} onCreate={() => {}} />,
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={onOpen}
+        onDuplicate={() => {}}
+        onOpenActiveSession={onOpenActiveSession}
+        onOpenSession={onOpenSession}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
     );
 
     const activeButton = await screen.findByRole("button", { name: "Design" });
@@ -262,7 +337,16 @@ describe("TaskList empty", () => {
     fakeBoard.set({ tasks: [task()] });
     fakeBoard.set({ activity: { "/r:a-task": summary({ status: null, active_session: null }) } });
     const { container } = render(
-      <TaskList repos={["/r"]} allRepos={false} onOpen={() => {}} onDuplicate={() => {}} onOpenActiveSession={() => {}} registerNav={() => {}} onCreate={() => {}} />,
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
     );
     await screen.findByText("A task");
     expect(container.querySelector("tbody tr td:nth-child(3)")?.textContent).toBe("—");
@@ -290,6 +374,7 @@ describe("Task List column sorting", () => {
           onOpen={onOpen}
           onDuplicate={() => {}}
           onOpenActiveSession={() => {}}
+          onOpenSession={() => {}}
           onCreate={() => {}}
           registerNav={(next) => {
             nav = next;
@@ -327,7 +412,18 @@ describe("Task List column sorting", () => {
 
   it("restores the selected column and direction after leaving and remounting the task list", async () => {
     fakeBoard.set({ tasks: [task("alpha", { created: 1, session_count: 2 }), task("beta", { created: 2, session_count: 10 })] });
-    const list = <TaskList repos={["/r"]} allRepos={false} onOpen={() => {}} onDuplicate={() => {}} onOpenActiveSession={() => {}} registerNav={() => {}} onCreate={() => {}} />;
+    const list = (
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />
+    );
     const { rerender } = render(list);
     await screen.findByText("ALPHA");
     fireEvent.click(screen.getByRole("button", { name: "Sort by Sessions" }));
@@ -350,7 +446,18 @@ describe("Task List column sorting", () => {
   it.each([null, JSON.stringify({ field: "removed-column", direction: "desc" })])("shows recently updated tasks first without a valid saved sort (%s)", async (saved) => {
     if (saved !== null) window.localStorage.setItem("alinery:task-list:sort", saved);
     fakeBoard.set({ tasks: [task("alpha", { created: 1, updated: 30 }), task("beta", { created: 2, updated: 20 }), task("legacy", { created: 25, updated: 0 })] });
-    render(<TaskList repos={["/r"]} allRepos={false} onOpen={() => {}} onDuplicate={() => {}} onOpenActiveSession={() => {}} registerNav={() => {}} onCreate={() => {}} />);
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
     await screen.findByText("ALPHA");
     expect(names()).toEqual(["ALPHA", "LEGACY", "BETA"]);
     expect(screen.getByRole("button", { name: "Sort by Updated" }).closest("th")?.getAttribute("aria-sort")).toBe("descending");
@@ -376,7 +483,18 @@ describe("Task List column sorting", () => {
       },
     });
     const onOpen = vi.fn();
-    render(<TaskList repos={["/r"]} allRepos={false} onOpen={onOpen} onDuplicate={() => {}} onOpenActiveSession={() => {}} registerNav={() => {}} onCreate={() => {}} />);
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={onOpen}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
     await screen.findByRole("button", { name: "Build" });
 
     const cases = [
@@ -420,6 +538,7 @@ describe("Task List column sorting", () => {
         onOpen={onOpen}
         onDuplicate={() => {}}
         onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
         registerNav={(next) => {
           if (next) nav = next;
         }}
@@ -465,6 +584,7 @@ describe("Task List age refresh", () => {
           onOpen={onOpen}
           onDuplicate={() => {}}
           onOpenActiveSession={() => {}}
+          onOpenSession={() => {}}
           onCreate={() => {}}
           registerNav={(next) => {
             nav = next;
@@ -522,6 +642,7 @@ describe("Task List filters", () => {
         onOpen={onOpen}
         onDuplicate={onDuplicate}
         onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
         onCreate={() => {}}
         registerNav={(next) => {
           if (next) nav = next;
@@ -598,6 +719,7 @@ describe("Task List filters", () => {
           onOpen={onOpen}
           onDuplicate={() => {}}
           onOpenActiveSession={() => {}}
+          onOpenSession={() => {}}
           onCreate={() => {}}
           registerNav={(next) => {
             nav = next;
@@ -643,5 +765,260 @@ describe("Task List filters", () => {
       cleanup();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("Task List nested sessions", () => {
+  const sessionRows = () => [...document.querySelectorAll<HTMLElement>("tbody tr.task-session-row")];
+  const sessionTitles = () => [...document.querySelectorAll(".task-session-title")].map((node) => node.textContent);
+  const rowIsSession = () => [...document.querySelectorAll("tbody tr")].map((row) => row.classList.contains("task-session-row"));
+
+  it("offers Show Sessions off by default and nests each task's sessions under it only while on", async () => {
+    fakeBoard.set({
+      tasks: [task("first", { name: "First", created: 1 }), task("second", { name: "Second", created: 2 })],
+      sessions: [
+        session({ id: "older", task_slug: "first", name: "Design the flow", created: 10, status_changed_at: 10 }),
+        session({ id: "newer", task_slug: "first", name: "Build the flow", created: 20, status_changed_at: 20 }),
+        session({ id: "third", task_slug: "second", name: "Ship the flow", created: 30, status_changed_at: 30 }),
+      ],
+    });
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    await screen.findByText("First");
+    const toggle = screen.getByRole("button", { name: "Show Sessions", pressed: false });
+    expect(sessionRows()).toHaveLength(0);
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(sessionRows()).toHaveLength(3));
+    expect(screen.getByRole("button", { name: "Show Sessions", pressed: true })).toBeDefined();
+    // Each task's sessions sit right under its own row, newest update first.
+    expect(sessionTitles()).toEqual(["Build the flow", "Design the flow", "Ship the flow"]);
+    expect(rowIsSession()).toEqual([false, true, true, false, true]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await waitFor(() => expect(sessionRows()).toHaveLength(0));
+    expect(screen.getByRole("button", { name: "Show Sessions", pressed: false })).toBeDefined();
+    expect(screen.getByText("First")).toBeDefined();
+  });
+
+  it("opens a session from its row and still opens the task from its row", async () => {
+    fakeBoard.set({
+      tasks: [task("first", { name: "First", created: 1 }), task("second", { name: "Second", created: 2 })],
+      sessions: [session({ id: "s1", task_slug: "first", name: "Design the flow" })],
+    });
+    const onOpen = vi.fn();
+    const onOpenSession = vi.fn();
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={onOpen}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={onOpenSession}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    await screen.findByText("First");
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await screen.findByText("Design the flow");
+
+    fireEvent.click(screen.getByText("Design the flow"));
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledWith(expect.objectContaining({ id: "s1", repo_path: "/r", task_slug: "first" })));
+    expect(onOpen).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("First"));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ slug: "first" })));
+    expect(onOpenSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows Include archived for archived sessions and keeps them unopenable", async () => {
+    fakeBoard.set({
+      tasks: [task("first", { name: "First", created: 1 }), task("done", { name: "Done", archived: true, created: 2 })],
+      sessions: [
+        session({ id: "live", task_slug: "first", name: "Keep me" }),
+        session({ id: "old", task_slug: "first", name: "Old attempt", archived: true }),
+        session({ id: "done-1", task_slug: "done", name: "Archived task work" }),
+      ],
+    });
+    const onOpen = vi.fn();
+    const onOpenSession = vi.fn();
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={onOpen}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={onOpenSession}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    await screen.findByText("First");
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await screen.findByText("Keep me");
+    expect(screen.queryByText("Old attempt")).toBeNull();
+    expect(screen.queryByText("Done")).toBeNull();
+    expect(screen.queryByText("Archived task work")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Include archived" }));
+    await screen.findByText("Old attempt");
+    await screen.findByText("Archived task work");
+    fireEvent.click(screen.getByText("Old attempt"));
+    expect(onOpenSession).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("leaves a task with no visible sessions without a placeholder row", async () => {
+    fakeBoard.set({
+      tasks: [task("first", { name: "First", created: 1 }), task("bare", { name: "Bare", created: 2 })],
+      sessions: [session({ id: "s1", task_slug: "first", name: "Design the flow" })],
+    });
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    await screen.findByText("First");
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await screen.findByText("Design the flow");
+    expect(sessionRows()).toHaveLength(1);
+    expect(rowIsSession()).toEqual([false, true, false]);
+    expect(screen.queryByText(/no sessions/i)).toBeNull();
+  });
+
+  it("shows the step title as the row's primary text while a session name is pending", async () => {
+    fakeBoard.set({
+      tasks: [task("first", { name: "First", created: 1 })],
+      sessions: [session({ id: "s1", task_slug: "first", name: null, step_title: "Investigate", phase: "investigate" })],
+    });
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    await screen.findByText("First");
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await waitFor(() => expect(sessionTitles()).toEqual(["Investigate"]));
+  });
+
+  it("moves keyboard selection through nested rows and opens the selected session with Enter or space", async () => {
+    fakeBoard.set({
+      tasks: [task("first", { name: "First", created: 1 }), task("second", { name: "Second", created: 2 })],
+      sessions: [session({ id: "s1", task_slug: "first", name: "Design the flow" }), session({ id: "s2", task_slug: "second", name: "Ship the flow" })],
+    });
+    const onOpen = vi.fn();
+    const onOpenSession = vi.fn();
+    let nav: BoardNav | null = null;
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={onOpen}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={onOpenSession}
+        registerNav={(next) => {
+          if (next) nav = next;
+        }}
+        onCreate={() => {}}
+      />,
+    );
+    await screen.findByText("First");
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await screen.findByText("Design the flow");
+    await navReady(() => nav);
+
+    // j/k and the arrows walk task and session rows in visible order.
+    act(() => requireNav(nav).moveRow(1));
+    expect(document.querySelector("tr.sel .task-session-title")?.textContent).toBe("Design the flow");
+    const selectedRow = document.querySelector<HTMLElement>("tr.sel");
+    expect(selectedRow).not.toBeNull();
+    if (selectedRow) fireEvent.keyDown(selectedRow, { key: "Enter" });
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledWith(expect.objectContaining({ id: "s1", task_slug: "first" })));
+    expect(onOpen).not.toHaveBeenCalled();
+
+    if (selectedRow) fireEvent.keyDown(selectedRow, { key: " " });
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledTimes(2));
+    expect(onOpen).not.toHaveBeenCalled();
+
+    // Enter through the nav action (the app's key binding) opens the session too.
+    act(() => requireNav(nav).openSelected());
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledTimes(3));
+
+    act(() => requireNav(nav).moveRow(1));
+    expect(document.querySelector("tr.sel .task-name-text")?.textContent).toBe("Second");
+    act(() => requireNav(nav).openSelected());
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ slug: "second" })));
+  });
+
+  it("keeps a task and shows the matching sessions when search matches a session", async () => {
+    fakeBoard.set({
+      tasks: [task("first", { name: "Payments epic", created: 1 }), task("other", { name: "Docs refresh", created: 2 })],
+      sessions: [
+        session({ id: "s1", task_slug: "first", name: "Fix the login flake", step_title: "Build", created: 1 }),
+        session({ id: "s2", task_slug: "first", name: "Refactor the cache", step_title: "TDD", created: 2 }),
+      ],
+    });
+    render(
+      <TaskList
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={() => {}}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    await screen.findByText("Payments epic");
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await screen.findByText("Fix the login flake");
+
+    const search = screen.getByRole("searchbox", { name: "Search tasks" });
+    fireEvent.change(search, { target: { value: "login" } });
+    expect([...document.querySelectorAll(".task-name-text")].map((node) => node.textContent)).toEqual(["Payments epic"]);
+    expect(sessionTitles()).toEqual(["Fix the login flake"]);
+    expect(screen.queryByText("Refactor the cache")).toBeNull();
+    expect(screen.queryByText("Docs refresh")).toBeNull();
+
+    // A step-title match keeps the parent the same way.
+    fireEvent.change(search, { target: { value: "tdd" } });
+    await waitFor(() => expect(sessionTitles()).toEqual(["Refactor the cache"]));
+    expect([...document.querySelectorAll(".task-name-text")].map((node) => node.textContent)).toEqual(["Payments epic"]);
+
+    // With the toggle off, search stays task-field search and no session rows render.
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    fireEvent.change(search, { target: { value: "login" } });
+    await waitFor(() => expect(sessionRows()).toHaveLength(0));
+    expect(screen.queryByText("Payments epic")).toBeNull();
+    expect(screen.getByText("No tasks match these filters.")).toBeDefined();
   });
 });

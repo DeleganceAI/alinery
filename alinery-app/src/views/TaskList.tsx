@@ -1,26 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
 import { ORB_STATE } from "../Indicators";
-import { ArchiveFilter, ListToolbar } from "../ListToolbar";
+import { ArchiveFilter, ListToolbar, SessionsToggle } from "../ListToolbar";
 import type { StarterTaskPreset } from "../onboarding";
 import { PlaybookStarterDeck } from "../PlaybookStarterDeck";
+import { DEFAULT_TASK_SESSION_SORT, hasAcknowledgedExit, orderSessionListItems, sessionListItemKey, sessionUpdatedAt, supersededSessionKeys } from "../sessionAttention";
 import {
   ArchiveTaskModal,
   EMPTY_TASK_ACTIVITY,
   EmptyState,
   formatAbsolute,
   formatAge,
+  harnessDisplayName,
   InlineStatus,
   LoadingState,
   RepoLinkNotices,
   repoName,
+  StatusDot,
+  sessionKindLabel,
   TaskActivityIndicators,
   taskKey,
   useBoardTaskActivity,
   useMinuteNow,
 } from "../shared";
-import { useRepoBoard } from "../sync/board";
-import type { BoardNav, BoardTask, PlaybookRef, TaskActivitySession, TaskActivityStatus, TaskActivitySummary } from "../types";
+import { useRepoBoard, useSessionItems } from "../sync/board";
+import { useSessionObservations } from "../sync/sessionObservation";
+import type { BoardNav, BoardTask, PlaybookRef, SessionListItem, TaskActivitySession, TaskActivityStatus, TaskActivitySummary } from "../types";
 import "./TaskList.css";
 
 export type TaskListRow = {
@@ -28,6 +33,12 @@ export type TaskListRow = {
   depth: number;
   parentHidden: boolean;
 };
+
+/** One selectable row of the table: a task, or while Show Sessions is on one session nested under its task. */
+type TaskListVisibleRow = { kind: "task"; row: TaskListRow; key: string } | { kind: "session"; item: SessionListItem; key: string };
+
+const sessionRowKey = (item: SessionListItem) => `session:${sessionListItemKey(item)}`;
+const taskSessionKey = (repoPath: string, slug: string) => `${repoPath}\u0000${slug}`;
 
 const taskNameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const STATUS_ORDER = ["waiting_for_input", "waiting_for_approval", "failed", "running", "completed"] as const;
@@ -114,6 +125,7 @@ export function TaskList({
   onDuplicate,
   registerNav,
   onOpenActiveSession,
+  onOpenSession,
   onCreate,
   onReplayOnboarding,
 }: {
@@ -124,6 +136,7 @@ export function TaskList({
   onDuplicate: (task: BoardTask) => void;
   registerNav: (n: BoardNav | null) => void;
   onOpenActiveSession: (task: BoardTask, session: TaskActivitySession) => void;
+  onOpenSession: (item: SessionListItem) => void;
   onCreate: (initialPlaybook?: PlaybookRef, initialPreset?: StarterTaskPreset) => void;
   onReplayOnboarding?: () => void;
 }) {
@@ -131,6 +144,7 @@ export function TaskList({
   const [err, setErr] = useState<ErrState>(null);
   const [pendingArchive, setPendingArchive] = useState<BoardTask | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [showSessions, setShowSessions] = useState(false);
   const board = useRepoBoard(repos);
   const loaded = board.loaded;
   const tasks = useMemo(() => board.tasks.filter((task) => showArchived || !task.archived), [board.tasks, showArchived]);
@@ -151,9 +165,41 @@ export function TaskList({
   const now = useMinuteNow();
   const summaryOf = (task: BoardTask) => activity[taskKey(task)] ?? EMPTY_TASK_ACTIVITY;
 
+  // Nested session rows come from the same streams the Sessions list reads, and only while the toggle is on.
+  // Include archived carries the same switch into the session rows, of archived tasks as well.
+  const { items: sessionItems } = useSessionItems(repos, showArchived, showSessions, showArchived);
+  const sessionRefs = useMemo(
+    () => sessionItems.filter((item) => !item.archived).map((item) => ({ repo_path: item.repo_path, task_slug: item.task_slug, id: item.id })),
+    [sessionItems],
+  );
+  const observations = useSessionObservations(sessionRefs, showSessions);
+  const superseded = useMemo(() => supersededSessionKeys(sessionItems), [sessionItems]);
+  // A task's sessions sit under its row, newest update first.
+  const sessionsByTask = useMemo(() => {
+    const byTask = new Map<string, SessionListItem[]>();
+    for (const item of sessionItems) {
+      const key = taskSessionKey(item.repo_path, item.task_slug);
+      const list = byTask.get(key) ?? [];
+      list.push(item);
+      byTask.set(key, list);
+    }
+    for (const [key, list] of byTask) byTask.set(key, orderSessionListItems(list, observations, DEFAULT_TASK_SESSION_SORT));
+    return byTask;
+  }, [sessionItems, observations]);
+
   // Filters narrow the fetched rows only; polling replaces `tasks` and the filters re-apply.
   const filtered = query.trim() !== "" || statusFilter !== "" || playbookFilter !== "";
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const taskMatchesQuery = (task: BoardTask) => {
+    const haystack = [task.name, task.branch, repoName(task.repo_path), task.playbook_title, task.playbook].join("\n").toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  };
+  // While Show Sessions is on, a session match on its name, step title, or harness/model keeps the
+  // task and shows the matching sessions under it.
+  const sessionMatchesQuery = (item: SessionListItem) => {
+    const haystack = [item.name, item.step_title, harnessDisplayName(item.harness), item.model].filter(Boolean).join("\n").toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  };
   const visibleTasks = filtered
     ? tasks.filter((task) => {
         if (statusFilter) {
@@ -161,10 +207,15 @@ export function TaskList({
           if (!observed || (observed.status ?? NO_ACTIVITY) !== statusFilter) return false;
         }
         if (playbookFilter && playbookLabel(task) !== playbookFilter) return false;
-        const haystack = [task.name, task.branch, repoName(task.repo_path), task.playbook_title, task.playbook].join("\n").toLowerCase();
-        return terms.every((term) => haystack.includes(term));
+        return taskMatchesQuery(task) || (showSessions && terms.length > 0 && (sessionsByTask.get(taskSessionKey(task.repo_path, task.slug)) ?? []).some(sessionMatchesQuery));
       })
     : tasks;
+  // A task kept by its own fields keeps its sessions as they are; one kept by a session shows the matching sessions.
+  const visibleSessionsOf = (task: BoardTask): SessionListItem[] => {
+    if (!showSessions) return [];
+    const list = sessionsByTask.get(taskSessionKey(task.repo_path, task.slug)) ?? [];
+    return terms.length === 0 || taskMatchesQuery(task) ? list : list.filter(sessionMatchesQuery);
+  };
   // Keep a chosen playbook listed even after its last task leaves, so the select never shows a value it lacks.
   const playbookOptions = [...new Set([...tasks.map(playbookLabel), ...(playbookFilter ? [playbookFilter] : [])])].sort(taskNameCollator.compare);
   const taskNames = new Map(tasks.map((task) => [lineageKey(task), task.name]));
@@ -184,6 +235,11 @@ export function TaskList({
     const compared = typeof a === "number" && typeof b === "number" ? a - b : taskNameCollator.compare(String(a), String(b));
     return (sort.direction === "asc" ? compared : -compared) || compareTaskRows(left, right);
   });
+  // While Show Sessions is on, each task's sessions sit under its row and join the keyboard row order.
+  const visibleRows: TaskListVisibleRow[] = rows.flatMap((row) => [
+    { kind: "task" as const, row, key: taskKey(row.task) },
+    ...visibleSessionsOf(row.task).map((item) => ({ kind: "session" as const, item, key: sessionRowKey(item) })),
+  ]);
   const chooseSort = (column: TaskColumn, direction: SortDirection) => {
     setSort({ column, direction });
     try {
@@ -199,11 +255,11 @@ export function TaskList({
   }, []);
 
   // Selection only ever names a visible row: when filters or a poll remove it, the first visible
-  // row takes over, so open/duplicate/archive can never reach a task the user cannot see.
-  const keptIndex = rows.findIndex((row) => taskKey(row.task) === selectedKey);
-  const selectedIndex = keptIndex >= 0 ? keptIndex : rows.length ? 0 : -1;
-  const selectedTask = selectedIndex >= 0 ? rows[selectedIndex].task : null;
-  const visibleSelectedKey = selectedTask ? taskKey(selectedTask) : "";
+  // row takes over, so open/duplicate/archive can never reach a row the user cannot see.
+  const keptIndex = visibleRows.findIndex((row) => row.key === selectedKey);
+  const selectedIndex = keptIndex >= 0 ? keptIndex : visibleRows.length ? 0 : -1;
+  const selectedRow = selectedIndex >= 0 ? visibleRows[selectedIndex] : null;
+  const visibleSelectedKey = selectedRow ? selectedRow.key : "";
   useEffect(() => {
     if (visibleSelectedKey && visibleSelectedKey !== selectedKey) setSelectedKey(visibleSelectedKey);
   }, [visibleSelectedKey, selectedKey]);
@@ -221,19 +277,29 @@ export function TaskList({
     registerNav({
       moveRow: (d) =>
         setSelectedKey((prev) => {
-          if (!rows.length) return prev;
+          if (!visibleRows.length) return prev;
           const current = Math.max(
             0,
-            rows.findIndex((row) => taskKey(row.task) === prev),
+            visibleRows.findIndex((row) => row.key === prev),
           );
-          const next = Math.max(0, Math.min(current + d, rows.length - 1));
-          return taskKey(rows[next].task);
+          const next = Math.max(0, Math.min(current + d, visibleRows.length - 1));
+          return visibleRows[next].key;
         }),
       moveCol: () => {},
-      openSelected: () => selectedTask && onOpen(selectedTask),
-      duplicateSelected: () => selectedTask && onDuplicate(selectedTask),
+      openSelected: () => {
+        if (!selectedRow) return;
+        if (selectedRow.kind === "task") {
+          onOpen(selectedRow.row.task);
+          return;
+        }
+        // An archived session (or one whose worktree is gone) is not openable, as on the Sessions list.
+        if (selectedRow.item.task_worktree && !selectedRow.item.archived) onOpenSession(selectedRow.item);
+      },
+      duplicateSelected: () => {
+        if (selectedRow?.kind === "task") onDuplicate(selectedRow.row.task);
+      },
       archiveSelected: () => {
-        if (selectedTask) setPendingArchive(selectedTask);
+        if (selectedRow?.kind === "task") setPendingArchive(selectedRow.row.task);
       },
     });
     return () => registerNav(null);
@@ -324,11 +390,13 @@ export function TaskList({
             <span aria-hidden="true">{sort.direction === "asc" ? "↑" : "↓"}</span>
           </button>
           {!allRepos && <ArchiveFilter checked={showArchived} onChange={setShowArchived} />}
+          <SessionsToggle checked={showSessions} onChange={setShowSessions} />
         </ListToolbar>
       ) : (
         <div className="collection-heading">
           {heading}
           {!allRepos && <ArchiveFilter checked={showArchived} onChange={setShowArchived} />}
+          <SessionsToggle checked={showSessions} onChange={setShowSessions} />
         </div>
       )}
       {err && (
@@ -370,7 +438,68 @@ export function TaskList({
               </tr>
             </thead>
             <tbody ref={bodyRef}>
-              {rows.map(({ task: t, depth, parentHidden }, i) => {
+              {visibleRows.map((visible, i) => {
+                if (visible.kind === "session") {
+                  const item = visible.item;
+                  const key = visible.key;
+                  const obs = observations[sessionListItemKey(item)];
+                  const openable = Boolean(item.task_worktree) && !item.archived;
+                  // The name is primary; while it is pending the step title stands in for it.
+                  const title = item.name || item.step_title || sessionKindLabel(item);
+                  const updated = sessionUpdatedAt(item);
+                  return (
+                    <tr
+                      key={key}
+                      className={`task-session-row${i === selectedIndex ? " sel" : ""}${item.archived ? " row-archived" : ""}${openable ? "" : " disabled"}`}
+                      tabIndex={i === selectedIndex ? 0 : -1}
+                      aria-current={i === selectedIndex || undefined}
+                      onFocus={() => setSelectedKey(key)}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
+                        const plainEnter = event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+                        if (event.key !== " " && !plainEnter) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (!openable) return;
+                        setSelectedKey(key);
+                        onOpenSession(item);
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setSelectedKey(key);
+                        if (openable) onOpenSession(item);
+                      }}
+                    >
+                      <td className="task-session-cell" colSpan={TASK_COLUMNS.length}>
+                        <span className="task-session-line">
+                          {item.archived ? (
+                            <span className="statusdot">Archived</span>
+                          ) : (
+                            <StatusDot
+                              id={item.id}
+                              slug={item.task_slug}
+                              repoPath={item.repo_path}
+                              observation={obs ?? null}
+                              superseded={superseded.has(sessionListItemKey(item))}
+                              exitCode={item.exit_code}
+                              exitAcknowledged={hasAcknowledgedExit(item)}
+                              notifyTransitions={false}
+                            />
+                          )}
+                          <span className="task-session-title" title={title}>
+                            {title}
+                          </span>
+                          <span className="task-session-meta">
+                            <span title={sessionKindLabel(item)}>{sessionKindLabel(item)}</span>
+                            <span title={`Agent: ${harnessDisplayName(item.harness)}${item.model ? ` · ${item.model}` : ""}`}>{harnessDisplayName(item.harness)}</span>
+                            <span title={formatAbsolute(updated)}>{formatAge(updated, now)}</span>
+                          </span>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                }
+                const { task: t, depth, parentHidden } = visible.row;
                 const updated = t.updated || t.created;
                 const summary = summaryOf(t);
                 const activeSession = summary.active_session;

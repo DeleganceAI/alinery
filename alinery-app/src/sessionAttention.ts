@@ -227,6 +227,26 @@ export function sessionListItemKey(item: SessionListItem): string {
   return `${item.repo_path}:${item.task_slug}:${item.id}`;
 }
 
+/**
+ * Row keys of the older attempts at a playbook phase the latest one superseded. The Sessions list and
+ * the Tasks nesting both resolve a superseded row to "stale" instead of its idle or exited state.
+ */
+export function supersededSessionKeys(items: ReadonlyArray<SessionListItem>): Set<string> {
+  const scopeOf = (item: SessionListItem) => `${item.repo_path}\u0000${item.task_slug}\u0000${item.playbook}\u0000${item.phase}`;
+  const latest = new Map<string, SessionListItem>();
+  for (const item of items) {
+    if (item.archived || !item.phase) continue;
+    const current = latest.get(scopeOf(item));
+    if (!current || item.created > current.created || (item.created === current.created && item.id > current.id)) latest.set(scopeOf(item), item);
+  }
+  const keys = new Set<string>();
+  for (const item of items) {
+    if (item.archived || !item.phase) continue;
+    if (latest.get(scopeOf(item))?.id !== item.id) keys.add(sessionListItemKey(item));
+  }
+  return keys;
+}
+
 export function sessionListItemComparator(
   observations: Record<string, SessionObservation>,
   sort: SessionSort = PRIORITY_SESSION_SORT,
