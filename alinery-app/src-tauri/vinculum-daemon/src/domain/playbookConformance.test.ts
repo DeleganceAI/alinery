@@ -1,6 +1,5 @@
-// The playbook conformance cases: the Rust reference (alinery-core/tests/conformance.rs `playbook`) wrote `expected.json`
-// for each case under `conformance/playbook/<case>/`, and the daemon's library and the engine's one parser must give the same answers
-// and leave the same bytes behind. `command.json` holds the steps; `input/app` is the global config dir and `input/repo` the repository.
+// The original library fixtures were recorded from Rust. Operations on a bundled definition track the current
+// package's source, parsed fields and saved bytes. Custom fixture inputs and the other answers stay fixed.
 import { fromJson } from "@bufbuild/protobuf";
 import { afterEach, expect, test } from "bun:test";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

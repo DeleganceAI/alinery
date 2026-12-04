@@ -3,7 +3,7 @@
     "artifacts/00-ticket.md": "# Fix The Bug\n\nIt crashes on start.\n",
     "execution.json": {
       "creation": "ready",
-      "definition_identity": "7dc3cb4d0abc7c75",
+      "definition_identity": "bc7862d3d56030c8",
       "enabled_steps": [],
       "launch_defaults": {
         "harness": "vinculum",

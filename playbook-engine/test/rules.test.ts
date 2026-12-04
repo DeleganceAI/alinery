@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { inspectOutputs } from '../src/accept.ts';
 import type { Launch } from '../src/harness.ts';
 import { parsePlaybookMd } from '../src/playbook-md.ts';
 import { validatePlaybook } from '../src/playbook.ts';
@@ -42,6 +43,20 @@ test('spec playbook parses, including required outputs', () => {
   const plan = result.playbook?.steps.find((s) => s.key === 'plan-slices');
   assert.equal(plan?.outputs.find((o) => o.path === 'tasks.md')?.required, true);
   assert.equal(plan?.outputs.find((o) => o.path === 'slice-*.md')?.required, undefined);
+});
+
+test('one-shot needs the implementation report and the PR note before it can finish', () => {
+  const source = readFileSync(new URL('../../alinery-app/src-tauri/playbooks/one-shot/playbook.md', import.meta.url), 'utf8');
+  const { playbook, diagnostics } = parsePlaybookMd(source);
+  assert.deepEqual(diagnostics, []);
+  const outputs = playbook!.steps[0].outputs;
+  for (const [first, second] of [['implementation-report.md', 'pr-note.md'], ['pr-note.md', 'implementation-report.md']]) {
+    const dir = taskDir().artifactsDir;
+    writeText(join(dir, first), 'Reviewable result');
+    assert.deepEqual(inspectOutputs(dir, outputs), { ok: false, problems: [`${second} is required`] });
+    writeText(join(dir, second), 'Reviewable result');
+    assert.equal(inspectOutputs(dir, outputs).ok, true);
+  }
 });
 
 test('ambiguity: two unrelated briefs for one request is reported, not guessed', async () => {

@@ -1,54 +1,9 @@
 ---
-# ═══════════════════════════════════════════════════════════════════════════════
-# CLAUDE OFFICE SKILL - PPT Visual
-# ═══════════════════════════════════════════════════════════════════════════════
-
 name: ppt-visual
 description: "Design presentation visuals and slide layouts. Create visual concepts, suggest graphics, and provide design specifications for impactful PowerPoint slides."
 version: "1.0.0"
 author: claude-office-skills
 license: MIT
-
-category: visualization
-tags:
-  - presentation
-  - powerpoint
-  - slides
-  - visual-design
-  - layout
-department: All
-
-models:
-  recommended:
-    - claude-sonnet-4
-    - claude-opus-4
-  compatible:
-    - claude-3-5-sonnet
-    - gpt-4
-    - gpt-4o
-
-mcp:
-  server: office-mcp
-  tools:
-    - create_pptx
-    - md_to_pptx
-
-capabilities:
-  - slide_layout_design
-  - visual_concept_creation
-  - icon_recommendations
-  - color_scheme_design
-  - typography_guidance
-
-languages:
-  - en
-  - zh
-
-related_skills:
-  - ai-slides
-  - md-slides
-  - image-generation
-  - chart-designer
 ---
 
 # PPT Visual Skill
