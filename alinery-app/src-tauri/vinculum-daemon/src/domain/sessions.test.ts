@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Feed } from "../sync/feed.ts";
 import { Store } from "../sync/store.ts";
 import { hasPty, killPty, startShell, writePty } from "../terminal.ts";
-import { daemonStatusKey, type LiveRow, SessionPublisher, withLive } from "./sessions.ts";
+import { askedQuestions, daemonStatusKey, type LiveRow, SessionPublisher, withLive } from "./sessions.ts";
 
 const ids: string[] = [];
 afterEach(() => {
@@ -215,4 +215,29 @@ test("daemon/_/status counts busy and waiting sessions, and leaves exited ones o
   const e = t.store.get(daemonStatusKey);
   const v = e?.value.case === "daemonStatus" ? e.value.value : undefined;
   expect([v?.liveSessions, v?.busy, v?.waitingForInput, v?.waitingForApproval]).toEqual([3, 1, 1, 1]);
+});
+
+test("a wait's questions reach the Session entity, trimmed and without blanks", async () => {
+  const questions = askedQuestions([
+    { question: " Which provider? ", options: [{ label: " GitHub " }, { label: " ", description: "dropped" }] },
+    { question: "  " },
+    { question: "Anything else?" },
+  ]);
+  expect(questions).toEqual([
+    { question: "Which provider?", options: [{ label: "GitHub", description: "" }] },
+    { question: "Anything else?", options: [] },
+  ]);
+
+  const t = rig();
+  t.meta("fix", "s1");
+  const row = t.row("fix", "s1");
+  t.rows.set("s1", row);
+  await t.feed.scan();
+  row.wait = { kind: "input", correlationId: "c1", prompt: questions[0]?.question, questions };
+  row.agent = { state: "waiting_for_input", correlation_id: "c1" };
+  t.publisher.changed("fix", "s1");
+  await settle();
+  const entity = t.store.get("session/fix/s1");
+  const wait = entity?.value.case === "session" ? entity.value.value.wait : undefined;
+  expect(wait?.questions.map((q) => [q.question, q.options.map((o) => o.label)])).toEqual([["Which provider?", ["GitHub"]], ["Anything else?", []]]);
 });

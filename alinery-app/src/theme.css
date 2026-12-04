@@ -12319,3 +12319,217 @@ button.chat-path-link:focus-visible {
 .custom-endpoint-foot {
   justify-content: flex-end;
 }
+/* The question card (QuestionCard.tsx): what an agent asked, above the composer. Accent, not warning: it waits for
+   input, not approval. */
+.question-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  outline: none;
+}
+.question-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.question-card-head .rollout-to {
+  margin: 0;
+}
+.question-card-asker {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.question-card-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.question-card-question {
+  margin: 2px 0 0;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.question-card-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* A long list of options scrolls inside the card, so the composer stays on screen. */
+  max-height: 40vh;
+  overflow-y: auto;
+  /* Room for the focused row's ring, which the scroll box would clip. */
+  padding: 4px;
+  margin: -4px;
+}
+.question-card-option,
+.question-card-own {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  outline: none;
+}
+.question-card-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease;
+}
+/* The chosen answer is filled, so it reads as chosen at a glance. */
+.question-card-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.question-card-option[aria-pressed="true"] :is(.question-card-label, .question-card-detail, .question-card-tag, kbd),
+.question-card-option[aria-pressed="true"] > svg {
+  border-color: currentColor;
+  color: var(--on-accent);
+}
+/* The focused row, the one Enter takes, is the only ring in the card (a recommendation is its tag, and where the
+   card starts). No fill, and drawn only while the card has focus, so it never looks armed when keys go elsewhere. */
+.question-card:focus-within .question-card-option[data-selected],
+.question-card:focus-within .question-card-own[data-selected],
+.question-card-option:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+/* On a chosen row the ring would vanish into the fill, so it stands off it. */
+.question-card:focus-within .question-card-option[aria-pressed="true"][data-selected],
+.question-card-option[aria-pressed="true"]:hover {
+  box-shadow:
+    0 0 0 2px var(--surface-raised),
+    0 0 0 4px var(--accent);
+}
+.question-card-option kbd {
+  flex: none;
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+.question-card-text {
+  flex: 1;
+  min-width: 0;
+}
+.question-card-label {
+  display: block;
+  color: var(--text-strong);
+}
+.question-card-tag {
+  margin-left: 8px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+}
+.question-card-detail {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.question-card-option > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.question-card-own::placeholder {
+  color: var(--text-faint);
+}
+.question-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* With the card held at its tallest question's height, a shorter one leaves its space above the foot. */
+  margin-top: auto;
+}
+.question-card-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.question-card-flip,
+.question-card-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.question-card-flip {
+  width: 24px;
+}
+.question-card-flip:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.question-card-flip:hover:not(:disabled) {
+  color: var(--text-strong);
+}
+/* A 16px target around an 8px dot: hollow until answered, accent where you are. */
+.question-card-dot {
+  width: 16px;
+}
+.question-card-dot::before {
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 50%;
+  content: "";
+}
+.question-card-dot[data-answered]::before {
+  border-color: var(--text-muted);
+  background: var(--text-muted);
+}
+.question-card-dot[aria-current]::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.question-card-dot:hover::before {
+  border-color: var(--text-strong);
+}
+.question-card-flip:focus-visible,
+.question-card-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.question-card-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-align: right;
+}

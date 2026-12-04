@@ -397,3 +397,9 @@
   content: attr(data-empty);
 }
 
+
+/* The question card floats in the conversation's column: indented under the step bubble on the left, clearly inside
+   the composer's edge on the right, with air above it and before the composer. */
+.rollout-composer .question-card {
+  margin: 18px 28px 22px 44px;
+}

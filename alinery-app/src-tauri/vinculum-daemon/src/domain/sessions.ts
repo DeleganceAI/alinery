@@ -17,10 +17,22 @@ export type LiveSession = {
   adapter: string;
   message_adapter: string;
   transport?: string;
-  wait?: null | { kind: string; correlationId: string; prompt?: string };
+  wait?: null | { kind: string; correlationId: string; prompt?: string; questions?: WaitQuestion[] };
   compactions?: { reason: string; blocking: boolean; attempt: number; retry?: { at: number; error: string } }[];
   compaction_failure?: { reason: string; error: string };
 };
+
+export type WaitQuestion = { question: string; options: { label: string; description: string; recommended?: boolean }[] };
+
+/** What alinery_ask_user stores: trimmed, with blank questions and blank options dropped. */
+export function askedQuestions(input: { question: string; options?: { label: string; description?: string; recommended?: boolean }[] }[]): WaitQuestion[] {
+  return input
+    .map((q) => ({
+      question: q.question.trim(),
+      options: (q.options ?? []).map((o) => ({ label: o.label.trim(), description: (o.description ?? "").trim(), ...(o.recommended ? { recommended: true } : {}) })).filter((o) => o.label),
+    }))
+    .filter((q) => q.question);
+}
 
 /** A Session entity with `status` and `wait` set from the live session, or cleared when there is none. */
 export function withLive(entity: Entity, live: LiveSession | undefined): Entity {
@@ -42,7 +54,7 @@ export function withLive(entity: Entity, live: LiveSession | undefined): Entity 
         compactionFailure: live.compaction_failure ? create(SessionCompactionFailureSchema, { reason: live.compaction_failure.reason, error: live.compaction_failure.error }) : undefined,
       })
     : undefined;
-  out.value.value.wait = live?.wait ? create(SessionWaitSchema, { kind: live.wait.kind, correlationId: live.wait.correlationId, prompt: live.wait.prompt }) : undefined;
+  out.value.value.wait = live?.wait ? create(SessionWaitSchema, { kind: live.wait.kind, correlationId: live.wait.correlationId, prompt: live.wait.prompt, questions: live.wait.questions ?? [] }) : undefined;
   return out;
 }
 

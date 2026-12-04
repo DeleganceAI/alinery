@@ -150,6 +150,16 @@ message SessionWait {
   string kind = 1;  // input or approval
   string correlation_id = 2;
   optional string prompt = 3;
+  repeated WaitQuestion questions = 4;  // what alinery_ask_user asked; the page draws them as a card
+}
+message WaitQuestion {
+  string question = 1;
+  repeated WaitOption options = 2;  // none: a free-text question
+}
+message WaitOption {
+  string label = 1;
+  string description = 2;
+  bool recommended = 3;  // the agent's own pick: the card rings it and starts on it
 }
 message Session {
   SessionRef ref = 1;

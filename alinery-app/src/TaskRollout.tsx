@@ -78,6 +78,15 @@ export function TaskRollout({
   const target =
     running.find((entry) => entry.session.id === picked) ?? (running.length ? running.find((entry) => entry.session.id === defaultFocus(running, needsUser)) : undefined);
 
+  // A session that starts waiting on the reader takes the composer, and with it the question card; they can pick another again.
+  const waiting = running
+    .filter(needsUser)
+    .map((entry) => entry.session.id)
+    .join(",");
+  useEffect(() => {
+    if (waiting) setPicked("");
+  }, [waiting]);
+
   /** The session the composer sends to wears a ring on its bubble, wherever that bubble is drawn. */
   const bubbleState = (entry: RolloutEntry) => `${stateClass(entry)}${entry === target ? " target" : ""}`;
   const targetRow = rows.find((row) => target && row.includes(target));
@@ -99,6 +108,8 @@ export function TaskRollout({
       if (stick.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(list.current);
+    // The stream itself shrinks when the box under it grows (the question card, a taller composer): keep the last line in view.
+    observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
@@ -165,8 +176,16 @@ export function TaskRollout({
         {/* A running session stays mounted while collapsed: its one-line preview and its composer come from it. */}
         {s.worktree && (open || live) && (
           <div className="rollout-session">
-            {renderSession(s, { composerSlot: target?.session.id === s.id ? composerSlot : null, composerMark, preview: !open, onExpand: toggle }, () =>
-              setToggled((current) => ({ ...current, [s.id]: false })),
+            {renderSession(
+              s,
+              {
+                composerSlot: target?.session.id === s.id ? composerSlot : null,
+                composerMark,
+                composerLabel: target?.session.id === s.id ? [target.title, target.session.name].filter(Boolean).join(" · ") : undefined,
+                preview: !open,
+                onExpand: toggle,
+              },
+              () => setToggled((current) => ({ ...current, [s.id]: false })),
             )}
           </div>
         )}

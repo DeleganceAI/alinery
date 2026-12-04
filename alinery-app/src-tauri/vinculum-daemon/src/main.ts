@@ -44,7 +44,8 @@ import { commitExecution, executionParser } from "./domain/executions.ts";
 import { parsers } from "./sync/parsers/index.ts";
 import { settingsParser } from "./sync/parsers/settings.ts";
 import { telemetrySender } from "./platform/telemetry.ts";
-import { SessionPublisher } from "./domain/sessions.ts";
+import { SessionPublisher, type WaitQuestion } from "./domain/sessions.ts";
+import { Attention, askUserExtension } from "./askUser.ts";
 import { runHostService } from "./hostService/serve.ts";
 import { runJobChild, runRestoreBackup } from "./jobs/child.ts";
 import { BackupHost } from "./jobs/backupHost.ts";
@@ -78,18 +79,9 @@ import appPackage from "../../../package.json" with { type: "json" };
 
 // Vinculum is the Alinery daemon. Its agent runtime is pi-durable (@earendil-works/pi-durable).
 // The same number as PROTOCOL_VERSION in alinery-core/src/protocol.rs. The app refuses a daemon that reports another.
-const PROTOCOL = 63;
+const PROTOCOL = 64;
 const context = BACKGROUND_CONTEXT;
 // 1.4.0 requires checkpointWhen. False keeps these as deltas; they are not bases.
-const Attention = defineDoc<{ wait: null | { kind: "input" | "approval"; correlationId: string; prompt?: string } }>({
-  kind: "alinery.attention",
-  version: 1,
-  scope: "conversation",
-  history: "latest",
-  fork: "initial",
-  checkpointWhen: () => false,
-  initial: () => ({ wait: null }),
-});
 const PhaseRequest = defineDoc<{ phase: string; executionId: string; nonce: string }>({
   kind: "alinery.phaseRequest",
   version: 1,
@@ -119,7 +111,7 @@ type Live = {
   compaction_failure?: { reason: string; error: string };
   stopping?: Promise<void>;
   closedControls?: Awaited<ReturnType<typeof sessionControls>>;
-  wait?: { kind: string; correlationId: string; prompt?: string };
+  wait?: { kind: string; correlationId: string; prompt?: string; questions?: WaitQuestion[] };
 };
 
 const live = new Map<string, Live>();
@@ -352,6 +344,16 @@ registry.install(codingExtension());
 registry.install(phaseExtension());
 registry.install(namingExtension());
 registry.install(renderExtension());
+// Task sessions only: a chat thread has no question card.
+const askUser = askUserExtension(
+  (env, conversationId) => Boolean(sessionForCall(env, conversationId)?.taskSlug),
+  async (env, conversationId) => {
+    const row = sessionForCall(env, conversationId);
+    const conversation = row ? await conversationFor(row) : null;
+    return Boolean(row && conversation && (await queuedNow(row, conversation)).length > 0);
+  },
+);
+registry.install(askUser.extension);
 // Chat threads only: the thread is the calling conversation's own row, so the agent never names it.
 const canvas = canvasTools({ repo, threadOf: (env, conversationId) => { const row = sessionForCall(env, conversationId); return row && !row.taskSlug ? row.id : undefined; }, refresh: (rel) => feed.refresh(rel) });
 registry.install(canvas.extension);
@@ -611,10 +613,10 @@ async function openHarness(row: Live, path: string, exists: boolean, model: stri
   return row;
 }
 
-/** The registry's tools a session does not get: a chat thread names itself another way, only a thread whose canvas the user enabled has the canvas tools, and only a chat thread proposes a task. */
+/** The registry's tools a session does not get: a chat thread names itself another way and has no question card, only a thread whose canvas the user enabled has the canvas tools, and only a chat thread proposes a task. */
 function removedTools(taskSlug: string, id: string) {
   if (taskSlug) return [...canvas.tools, proposeTaskTool];
-  return canvasEnabled(repo, id) ? [sessionNameTool] : [sessionNameTool, ...canvas.tools];
+  return canvasEnabled(repo, id) ? [sessionNameTool, askUser.tool] : [sessionNameTool, askUser.tool, ...canvas.tools];
 }
 
 // conversation.context() is the next model request. It drops assistant messages whose stop reason is error, aborted, or deferred, so a failed turn never reaches the pane. The transcript is the stored entries, plus the in-flight partial. Nested tool slots stay out.
@@ -1011,7 +1013,17 @@ const rawTurns: TurnControl = {
       id,
       async () => {
         if (live.get(id) !== row || row.stopping || row.process === "exited") throw new DomainError("failed_precondition", "the session owner changed");
+        // Read before the submit: on an idle session the submit starts the turn, whose own new question must survive the clear.
+        const asked = row.wait?.kind === "input" ? row.wait.correlationId : undefined;
         const submission = await conversation.submit({ type: "input", content, whenBusy: "followUp", requestId }, context);
+        // Any message from the user answers what alinery_ask_user asked, whether it came from the card or the composer.
+        // The message is already admitted, so a failure here must not read as a failed send (the user would send twice).
+        await conversation
+          .commit(async (tx) => {
+            const attention = await tx.doc(Attention, conversation.id);
+            if (attention.wait?.kind === "input" && attention.wait.correlationId === asked) attention.wait = null;
+          }, context)
+          .catch((error) => console.error(`clearing the wait failed for ${id}: ${error}`));
         const record = await submission.status(context);
         return { submissionId: String(submission.id), status: record.status };
       },

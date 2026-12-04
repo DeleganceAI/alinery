@@ -57,6 +57,7 @@ import { MainTabs, type OpenTab, useOpenTabs } from "../MainTabs";
 import { awaitingSessionName, NameEditor, PendingSessionName, restoreNameFocus } from "../NameEditor";
 import { PaneResizer } from "../PaneResizer";
 import { PullCommentsButton } from "../PullCommentsButton";
+import { QuestionCard } from "../QuestionCard";
 import { ReviewedCompletion } from "../ReviewedCompletion";
 import { revealPath } from "../revealPath";
 import { SessionLineage } from "../SessionLineage";
@@ -164,6 +165,8 @@ export type SessionBare = {
   composerSlot: HTMLElement | null;
   /** Drawn in the composer before its prompt mark: which session the box sends to. */
   composerMark?: ReactNode;
+  /** That session's step and name, for the question card's heading. */
+  composerLabel?: string;
   /** Collapsed: one line saying what the agent is doing now, in place of the conversation. */
   preview: boolean;
   onExpand: () => void;
@@ -924,6 +927,31 @@ export function SessionView({
       toast.error(String(error));
       setMessageError(String(error));
     } finally {
+      setMessageSending(false);
+    }
+  };
+
+  /** The question card's reply: its own message, so a draft in the composer and its attachments stay where they are. */
+  const answersSending = useRef(false);
+  const sendAnswers = async (text: string) => {
+    if (finishingStep || messageSending || answersSending.current) return;
+    answersSending.current = true; // state lags a fast second click
+    setMessageSending(true);
+    setMessageError("");
+    try {
+      const admitted = await promptSession(repoPath, id, text, undefined, chatRef.current.sessionMeta.model);
+      if (reviewKey) setInvalidatedReview(reviewKey);
+      const next =
+        admitted?.status === "queued" && admitted.submissionId !== ""
+          ? queueOptimisticLine(chatRef.current, queuedLineOf(admitted, text, []), { invokesModel: true })
+          : appendOptimisticUser(chatRef.current, text, "prompt");
+      chatRef.current = next;
+      setChat(next);
+    } catch (error) {
+      toast.error(String(error));
+      setMessageError(String(error));
+    } finally {
+      answersSending.current = false;
       setMessageSending(false);
     }
   };
@@ -1859,6 +1887,17 @@ export function SessionView({
                         {showChatComposer
                           ? inComposerSlot(
                               <>
+                                {observation?.asked && rpcProcessLive ? (
+                                  <QuestionCard
+                                    key={observation.asked.id}
+                                    id={observation.asked.id}
+                                    questions={observation.asked.questions}
+                                    mark={bare?.composerMark}
+                                    asker={bare?.composerLabel}
+                                    busy={messageSending || finishingStep}
+                                    onSend={(text) => void sendAnswers(text)}
+                                  />
+                                ) : null}
                                 <ChatComposer
                                   beforePrompt={bare?.composerMark}
                                   besideSend={
