@@ -46,6 +46,7 @@ import {
   NEXT_TURN_THINKING_TITLE,
   needsUiReply,
   type QueueAbortCue,
+  type QueuedPanelLine,
   withoutQueued,
 } from "../chatTranscript";
 import { confirmDanger } from "../confirm";
@@ -958,6 +959,58 @@ export function SessionView({
     }
   };
 
+  /** End the running turn for a Send now. Returns the queued lines the abort withdrew. */
+  const abortWithdrawingQueue = async (): Promise<QueuedPanelLine[]> => {
+    // Abort can withdraw the queue inside the coalesce window, so no frame will say it is empty. Drop the lines here.
+    // The cue is this abort's own: it is raised here and settled when the call answers, resolved or rejected.
+    // Captured before the cue is raised: a fold while the abort is in flight empties the panel, and that is the list
+    // a rejected abort must put back.
+    const held = chatRef.current.queued;
+    queueCue.current.withdrawn = true;
+    queueCue.current.settled = false;
+    try {
+      await abortSession(repoPath, id);
+    } catch (cause) {
+      // The daemon refused the abort and withdrew nothing: the lines it still holds are put back before the error.
+      setChat((current) => {
+        const next = restoreAfterRejectedAbort(queueCue.current, current, held);
+        chatRef.current = next;
+        return next;
+      });
+      throw cause;
+    } finally {
+      queueCue.current.settled = true;
+    }
+    return held;
+  };
+
+  /** A queued line's Send now: end the running turn and deliver that line first. The abort withdraws the whole queue, so the other lines are sent again behind it, in their order. */
+  const sendQueuedNow = async (submissionId: string) => {
+    const line = chatRef.current.queued.find((item) => item.id === submissionId);
+    if (!line || finishingStep || messageSending) return;
+    setMessageSending(true);
+    setMessageError("");
+    try {
+      const held = await abortWithdrawingQueue();
+      chatRef.current = withoutQueued(chatRef.current);
+      for (const item of [line, ...held.filter((other) => other.id !== line.id)]) {
+        const admitted = await promptSession(repoPath, id, item.text, undefined, chatRef.current.sessionMeta.model);
+        const next =
+          admitted?.status === "queued" && admitted.submissionId !== ""
+            ? queueOptimisticLine(chatRef.current, queuedLineOf(admitted, item.text, []), { invokesModel: true })
+            : appendOptimisticUser(chatRef.current, item.text, "prompt");
+        chatRef.current = next;
+        setChat(next);
+      }
+      if (reviewKey) setInvalidatedReview(reviewKey);
+    } catch (error) {
+      toast.error(String(error));
+      setMessageError(String(error));
+    } finally {
+      setMessageSending(false);
+    }
+  };
+
   const sendNow = async () => {
     const caption = messageDraftRef.current.body.trim();
     const attachments = messageDraftRef.current.attachments ?? [];
@@ -985,26 +1038,7 @@ export function SessionView({
         return;
       }
       const prepared = attachments.length > 0 ? await prepareChatSend(taskSlug, repoPath, caption, attachments) : null;
-      // Abort can withdraw the queue inside the coalesce window, so no frame will say it is empty. Drop the lines here.
-      // The cue is this abort's own: it is raised here and settled when the call answers, resolved or rejected.
-      // Captured before the cue is raised: a fold while the abort is in flight empties the panel, and that is the list
-      // a rejected abort must put back.
-      const held = chatRef.current.queued;
-      queueCue.current.withdrawn = true;
-      queueCue.current.settled = false;
-      try {
-        await abortSession(repoPath, id);
-      } catch (cause) {
-        // The daemon refused the abort and withdrew nothing: the lines it still holds are put back before the error.
-        setChat((current) => {
-          const next = restoreAfterRejectedAbort(queueCue.current, current, held);
-          chatRef.current = next;
-          return next;
-        });
-        throw cause;
-      } finally {
-        queueCue.current.settled = true;
-      }
+      await abortWithdrawingQueue();
       const admitted = await promptSession(repoPath, id, prepared?.message ?? caption, prepared?.images, chatRef.current.sessionMeta.model);
       if (reviewKey) setInvalidatedReview(reviewKey);
       const rowAttachments = prepared ? draftToRowAttachments(prepared.copied) : [];
@@ -1320,11 +1354,11 @@ export function SessionView({
     </InlineStatus>
   );
   const composerCanAbort = canAbortChatSession(messageReadiness);
-  const sendNowEnabled =
-    turnActive &&
-    agentState !== "waiting_for_input" &&
-    agentState !== "waiting_for_approval" &&
-    (messageDraft.body.trim().length > 0 || (messageDraft.attachments?.length ?? 0) > 0);
+  const canInterrupt = turnActive && agentState !== "waiting_for_input" && agentState !== "waiting_for_approval";
+  const sendNowEnabled = canInterrupt && (messageDraft.body.trim().length > 0 || (messageDraft.attachments?.length ?? 0) > 0);
+  // ponytail: a queued line keeps its images' names, not their bytes, so it cannot be sent again from here. Offered only
+  // while every queued line is text; carry the bytes in the queue entity if image lines need it.
+  const queuedSendNow = canInterrupt && observation?.transport === "rpc" && chat.queued.every((line) => line.images.length === 0);
   const queuedMeta = chat.queued.length;
   const canShowReview = sessionReviewOffered({
     reviewCurrent,
@@ -2004,6 +2038,7 @@ export function SessionView({
                                   queuedCount={queuedMeta}
                                   queued={chat.queued}
                                   onRemoveQueued={removeQueued}
+                                  onSendQueuedNow={queuedSendNow ? (submissionId) => void sendQueuedNow(submissionId) : undefined}
                                 />
                                 {messageError ? <InlineStatus tone="error">{messageError}</InlineStatus> : null}
                               </>,

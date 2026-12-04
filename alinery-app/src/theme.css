@@ -7386,12 +7386,13 @@ button.chat-prompt-image:focus-visible {
   font-size: 12px;
 }
 /* Accepted input waiting for delivery. Stable text only: no orb, no motion. */
+/* Quieter than the composer under it: the same corners, no raised surface, and controls that are text until hovered. */
 .queued-panel {
-  margin-bottom: 8px;
-  padding: 6px 8px;
+  margin-bottom: 6px;
+  padding: 4px 6px 4px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  font-size: calc(12px * var(--ui-scale));
 }
 .queued-panel-head {
   display: flex;
@@ -7400,22 +7401,57 @@ button.chat-prompt-image:focus-visible {
   gap: 8px;
 }
 .queued-panel-title {
-  color: var(--text-strong);
+  color: var(--text-muted);
   font-weight: 600;
+}
+.queued-panel-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.queued-panel-btn:hover:not(:disabled) {
+  color: var(--text-strong);
+  background: var(--surface-raised);
+}
+.queued-panel-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .queued-panel-list {
   list-style: none;
-  margin: 6px 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 .queued-panel-line {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  min-height: 26px;
+}
+/* One line each; the whole text is the title. The marker follows the text, and the controls sit at the row's end. */
+.queued-panel-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queued-panel-names,
+.queued-panel-marker {
+  flex: none;
+}
+.queued-panel-marker {
+  margin-right: auto;
 }
 .queued-panel-names,
 .queued-panel-marker {

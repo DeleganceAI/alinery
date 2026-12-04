@@ -33,6 +33,8 @@ export type ChatComposerProps = {
   /** Accepted input waiting for delivery, in delivery order. The panel renders only when this is non-empty. */
   queued?: QueuedPanelLine[];
   onRemoveQueued?: (id: string) => void;
+  /** End the running turn and deliver this queued line now. Absent where that is not possible. */
+  onSendQueuedNow?: (id: string) => void;
   attachments?: DraftAttachment[];
   dropping?: boolean;
   onAttach?: () => void;
@@ -68,6 +70,7 @@ export function ChatComposer({
   queuedCount,
   queued,
   onRemoveQueued,
+  onSendQueuedNow,
   attachments,
   dropping = false,
   onAttach,
@@ -235,7 +238,7 @@ export function ChatComposer({
   return (
     <div className="chat-composer">
       {palette ? <CommandList matches={matches} active={active} onPick={fill} onHover={setActive} /> : null}
-      {queued && queued.length > 0 ? <QueuedPanel items={queued} onRemove={(id) => onRemoveQueued?.(id)} /> : null}
+      {queued && queued.length > 0 ? <QueuedPanel items={queued} onRemove={(id) => onRemoveQueued?.(id)} onSendNow={onSendQueuedNow} busy={sending} /> : null}
 
       {metrics.large ? (
         <div className="session-message-large" role="status">
