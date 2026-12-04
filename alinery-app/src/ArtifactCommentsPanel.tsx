@@ -1,6 +1,8 @@
 import { MessageSquare, PanelRightClose, X } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type ArtifactComment, type ArtifactCommentAnchor, locateCommentAnchor } from "./ArtifactMarkdown";
+import { useAttachmentImageSrc } from "./AttachmentPreview";
+import { areaImageName } from "./artifactClassification";
 import { formatAbsolute, formatAge } from "./shared";
 import { usePointerDrag } from "./usePointerDrag";
 
@@ -171,7 +173,15 @@ type Props = {
   onClearPending?: () => void;
   /** Absent while the panel cannot be put away (a comment that is not autosaved is being written). */
   onClose?: () => void;
+  /** Whose attachments hold the pictures of commented areas. Without them an area shows as its text. */
+  repoPath?: string;
+  taskSlug?: string;
 };
+
+function AreaImage({ repoPath, taskSlug, name }: { repoPath: string; taskSlug: string; name: string }) {
+  const { src } = useAttachmentImageSrc(repoPath, taskSlug, name);
+  return src ? <img className="comment-thread-image" src={src} alt="The commented area" /> : <span className="comment-thread-quote-text">Area</span>;
+}
 
 /**
  * Every comment on the open artifact, beside it: one card per anchor in document order, replies one level deep, and the
@@ -197,6 +207,8 @@ export function ArtifactCommentsPanel({
   pendingReview,
   onClearPending,
   onClose,
+  repoPath,
+  taskSlug,
 }: Props) {
   const panelRef = useRef<HTMLElement>(null);
   const { resizer } = usePanelWidth(panelRef);
@@ -250,11 +262,16 @@ export function ArtifactCommentsPanel({
           const id = anchor.anchor_id;
           const writing = active?.anchor_id === id;
           const quote = (anchor.anchor_excerpt || anchor.anchor_label).replace(/\s+/g, " ").trim();
+          const image = repoPath && taskSlug ? areaImageName(anchor.anchor_excerpt) : null;
           return (
             <section key={id} data-thread={id} className={`comment-thread${writing ? " writing" : ""}${shown === id ? " shown" : ""}`}>
               <button type="button" className="comment-thread-quote" title="Show in the artifact" onClick={() => locate(id)}>
                 {anchor.anchor_kind === "region" && <span className="comment-thread-kind">Area</span>}
-                <span className="comment-thread-quote-text">{quote || "Rendered block"}</span>
+                {image && repoPath && taskSlug ? (
+                  <AreaImage repoPath={repoPath} taskSlug={taskSlug} name={image} />
+                ) : (
+                  <span className="comment-thread-quote-text">{quote || "Rendered block"}</span>
+                )}
               </button>
               {missing.has(id) && <div className="comment-thread-missing">This part of the artifact has changed.</div>}
               {entries.map((comment, index) => {

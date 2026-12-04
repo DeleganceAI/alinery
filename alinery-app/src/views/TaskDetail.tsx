@@ -76,6 +76,7 @@ import {
   readArtifactText,
   readNodeText,
   readWorktreeText,
+  saveCommentAreaImage,
   taskFileRef,
   useTaskArtifacts,
 } from "../sync/artifacts";
@@ -111,7 +112,7 @@ import { usePointerDrag } from "../usePointerDrag";
 import { useSessionSort } from "../useSessionSort";
 import { useTaskPullRequests } from "../useTaskPullRequests";
 import { isVinculumHarness, sessionTerminalLabel } from "../vinculumHarness";
-import { FileView, richPreview } from "./CanvasFiles";
+import { FileView, reviewablePreview, richPreview } from "./CanvasFiles";
 import type { SessionBare } from "./SessionView";
 import { runControlsUnavailable, TaskRunPanel, WaitAtNextStepButton } from "./TaskRunPanel";
 import { TaskSpecsPin } from "./TaskSpecsPin";
@@ -512,8 +513,10 @@ export function TaskDetail({
   const selectedArtifactTreeId = selectedArtifactNode?.id;
   // A worktree file's comments target `repo:<path>`; the daemon keeps them under the task, never in the worktree.
   const commentTarget = selectedIsRepo ? `repo:${selectedArtifact}` : selectedArtifact;
-  const canComment = selectedIsRepo ? selectedPreviewable : selectedArtifactIsDirect && !selectedArtifact.endsWith(".comments.md");
+  const canComment = selectedIsRepo ? selectedPreviewable || reviewablePreview(selectedArtifact) : selectedArtifactIsDirect && !selectedArtifact.endsWith(".comments.md");
   const commentsEnabled = canComment && Boolean(selectedArtifact);
+  // Comments need blocks to sit on: rendered markdown, or a PDF's pages. Any other rich preview (an image, a sheet) has none.
+  const commentsShown = commentsEnabled && (richPreview(selectedArtifact) ? reviewablePreview(selectedArtifact) : selectedPreviewable);
   // Comments and the waiting-for-review mark of the open artifact are rows of the task's stream: another window's change shows here with no poll.
   const artifactComments = useMemo(
     () => (commentsEnabled ? liveArtifacts.comments.filter((comment) => comment.artifact === commentTarget) : []),
@@ -726,6 +729,7 @@ export function TaskDetail({
     if (commentAnchor && selectedArtifact) persistCommentDraft(commentTarget, commentAnchor, body);
   };
 
+  const captureCommentArea = useCallback((png: Uint8Array) => saveCommentAreaImage(repoPath, slug, png), [repoPath, slug]);
   const saveCommentAt = useCallback(
     (anchor: ArtifactCommentAnchor, body: string) =>
       addComment({
@@ -1656,7 +1660,7 @@ export function TaskDetail({
                   <div className="btn-group">
                     <CopyTextButton text={openFilePath(repoPath, slug, selectedArtifact, selectedArtifactNode, selectedIsRepo ? (task?.worktree ?? "") : undefined)} label="path" />
                     {!richRef && <CopyArtifactButton text={artifactText} />}
-                    {selectedPreviewable && (
+                    {selectedPreviewable && !richRef && (
                       <>
                         <button
                           type="button"
@@ -1676,9 +1680,7 @@ export function TaskDetail({
                         </button>
                       </>
                     )}
-                    {commentsEnabled && selectedPreviewable && !richRef && (
-                      <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
-                    )}
+                    {commentsShown && <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />}
                   </div>
                 </div>
                 {artifactErr && (
@@ -1694,7 +1696,24 @@ export function TaskDetail({
                 <div className="artifact-review">
                   <div className="artifactviewer">
                     {richRef ? (
-                      <FileView repo={repoPath} ref={richRef} name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)} />
+                      <FileView
+                        repo={repoPath}
+                        ref={richRef}
+                        name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)}
+                        review={
+                          commentsShown
+                            ? {
+                                comments: artifactComments,
+                                draftAnchorIds: recoverableArtifactDraftAnchorIds,
+                                onAddComment: openArtifactComment,
+                                onQuickComment: commentsPanelShown ? undefined : saveQuickComment,
+                                onOpenThread: commentsPanel.openThread,
+                                onCaptureArea: captureCommentArea,
+                                active: commentAnchor,
+                              }
+                            : undefined
+                        }
+                      />
                     ) : !selectedPreviewable ? (
                       <CodeView path={selectedArtifact} text={artifactText} />
                     ) : artifactMode === "raw" ? (
@@ -1712,13 +1731,16 @@ export function TaskDetail({
                           onAddComment={canComment ? openArtifactComment : undefined}
                           onQuickComment={canComment && !commentsPanelShown ? saveQuickComment : undefined}
                           onOpenThread={commentsPanel.openThread}
+                          onCaptureArea={captureCommentArea}
                           onDiagramZoomOpenChange={onDiagramZoomOpenChange}
                         />
                       </article>
                     )}
                   </div>
-                  {commentsEnabled && selectedPreviewable && !richRef && commentsPanelShown && (
+                  {commentsShown && commentsPanelShown && (
                     <ArtifactCommentsPanel
+                      repoPath={repoPath}
+                      taskSlug={slug}
                       comments={artifactComments}
                       drafts={recoverableArtifactDrafts}
                       active={commentAnchor}
@@ -1864,6 +1886,7 @@ export function TaskDetail({
                           return state === "live" || state === "live_exited";
                         },
                         (path) => Boolean(findOwnedArtifactNode(artifactTree, path)),
+                        artifactPaneItems(artifactItems, "playbook").map((item) => item.name),
                       )}
                       observations={observationsById}
                       repoPath={repoPath}

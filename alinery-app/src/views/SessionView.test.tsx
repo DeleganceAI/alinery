@@ -1922,6 +1922,17 @@ describe("Vinculum session chat", () => {
     expect(screen.queryByRole("button", { name: "os.path" })).toBeNull();
   });
 
+  it("comments on a worktree markdown file under its repo: target", async () => {
+    daemon.setTranscript("session", [{ id: "a1", role: "assistant", content: [{ type: "text", text: "Wrote `/worktrees/task/README.md`." }] }]);
+    fakeArtifacts.worktreeTexts["README.md"] = "# Readme\n\nShip it.\n";
+    renderSession({ intent: "attach" });
+    fireEvent.click(await screen.findByRole("button", { name: "/worktrees/task/README.md" }));
+    fireEvent.click(await screen.findByText("Ship it."));
+    fireEvent.change(await screen.findByPlaceholderText("Add a comment for the next phase..."), { target: { value: "Which release?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
+    await waitFor(() => expect(fakeArtifacts.addComment).toHaveBeenCalledWith(expect.objectContaining({ artifact: "repo:README.md", body: "Which release?" })));
+  });
+
   it("reopens a manual step with its conversation and without a generated completion prompt", async () => {
     getTaskExecution.mockResolvedValue(executionReply([executionRecord({ owner_session_id: "session" })]));
     const first = renderSession({ intent: "attach" });

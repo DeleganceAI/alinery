@@ -10024,6 +10024,14 @@ button.chat-prompt-image:focus-visible {
   text-align: left;
   cursor: pointer;
 }
+.comment-thread-image {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
 .comment-thread-quote:hover {
   color: var(--text);
   border-left-color: var(--accent);
@@ -12033,6 +12041,17 @@ button.chat-prompt-image:focus-visible {
   flex-direction: column;
   min-height: 0;
 }
+/* In a file tab the view fills the pane and its preview scrolls; a canvas panel scrolls as a whole. */
+.artifactviewer > .canvas-file {
+  height: 100%;
+}
+.artifactviewer > .canvas-file > .canvas-file-preview {
+  overflow-y: auto;
+}
+/* The task page floats the file's buttons over the pane's top right corner: the view's own buttons stop short of them. */
+.detailmain > .task-artifact-view .canvas-file-actions {
+  padding-right: 132px;
+}
 .canvas-file-preview .canvas-table-wrap {
   margin: 0;
 }
@@ -12056,10 +12075,95 @@ button.chat-prompt-image:focus-visible {
   gap: 8px;
 }
 .canvas-pdf-page {
-  width: 100%;
-  height: auto;
+  position: relative;
   background: #fff;
   box-shadow: 0 0 0 1px var(--border);
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.canvas-pdf-page > canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* A commentable page keeps its full width: a comment's area is a percentage of exactly the page. */
+.canvas-pdf-page.commentable-md-block {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+.canvas-pdf-page.commentable-md-block.has-comments,
+.canvas-pdf-page.commentable-md-block.has-draft {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.canvas-pdf-page.commentable-md-block.comment-located {
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.canvas-pdf-page .comment-count-badge,
+.canvas-pdf-page .comment-draft-badge {
+  z-index: 2;
+}
+.canvas-pdf-page .comment-count-badge {
+  right: 2px;
+}
+/* pdf.js's text layer (its web/pdf_viewer.css, the part that lays invisible, selectable text over the drawn page). */
+.canvas-pdf-page .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+/* A page the PDF turns (/Rotate): the layer is laid out unturned, then turned with the drawing. */
+.canvas-pdf-page .textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.canvas-pdf-page .textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.canvas-pdf-page .textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.canvas-pdf-page .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.canvas-pdf-page .textLayer > :not(.markedContent),
+.canvas-pdf-page .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.canvas-pdf-page .textLayer .markedContent {
+  display: contents;
+}
+.canvas-pdf-page .textLayer span[role="img"] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+.canvas-pdf-page .textLayer ::selection {
+  background: color-mix(in srgb, var(--accent), transparent 60%);
+  color: transparent;
 }
 .canvas-sheet-tabs {
   display: flex;

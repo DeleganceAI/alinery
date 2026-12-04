@@ -63,6 +63,17 @@ it("keeps a retry and a consuming step sequential even when the earlier session 
   expect(rows.map((row) => row[0].artifacts)).toEqual([[], [{ path: "1-out.md", pending: false }], [{ path: "research/2-result-10.md", pending: true }]]);
 });
 
+it("shows the other files a step wrote into its output's folder, and none that another step owes", () => {
+  const reply = executionReply([executionRecord({ id: "one", owner_session_id: "s" })]);
+  const rows = buildRollout([session("s", 100, null)], reply.state, reply.definition.step, live(["s"]), () => true, [
+    "research/2-result-10.md",
+    "research/paper.pdf",
+    "00-ticket.md",
+    "other/notes.md",
+  ]);
+  expect(rows[0][0].artifacts.map((item) => item.path)).toEqual(["research/2-result-10.md", "research/paper.pdf"]);
+});
+
 it("treats an owed file that is already on disk as written", () => {
   const reply = executionReply([executionRecord({ owner_session_id: "s" })]);
   const rows = buildRollout([session("s", 1, null)], reply.state, reply.definition.step, live(["s"]), (path) => path === "research/2-result-10.md");
