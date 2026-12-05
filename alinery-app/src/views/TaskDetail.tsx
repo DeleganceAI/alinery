@@ -1181,7 +1181,7 @@ export function TaskDetail({
 
         {finalizedNotice && <InlineStatus tone="warning">{finalizedNotice}</InlineStatus>}
 
-        {executionView && !executionError && <ExecutionAvailabilityNotice view={executionView} />}
+        {executionView && !executionError && <ExecutionAvailabilityNotice view={executionView} repo={repoPath} />}
 
         {executionError && (
           <InlineStatus tone="error" detail={executionError}>

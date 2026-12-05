@@ -1577,7 +1577,7 @@ export function SessionView({
         <CopyTextButton text={cwd} label="worktree path" />
       </div>
       {finalizedNotice && <InlineStatus tone="warning">{finalizedNotice}</InlineStatus>}
-      {executionView && <ExecutionAvailabilityNotice view={executionView} />}
+      {executionView && <ExecutionAvailabilityNotice view={executionView} repo={repoPath} />}
       {hasTask && !navHistory && effectiveLifecycle?.state === "never_started" && (
         <div className="session-execution">
           <p>{execution?.start_requested ? "Start requested; waiting for the daemon to acquire capacity." : "This session is queued. Opening it does not start it."}</p>

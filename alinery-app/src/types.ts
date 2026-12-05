@@ -250,6 +250,7 @@ export type BackupListItem = {
 export type TelemetryPrefs = { enabled: boolean; prompted: boolean; install_id: string; endpoint: string };
 export type UpdatePrefs = { check_enabled: boolean };
 export type PowerPrefs = { keep_awake: boolean };
+export type RemotePrefs = { auto_reconnect: boolean };
 export type ExperimentalFeatures = {
   /** Legacy setting retained for compatibility; no longer affects navigation. */
   show_original_kanban?: boolean;
@@ -286,6 +287,8 @@ export type GlobalSettings = {
   updates: UpdatePrefs;
   /** Absent in app configs written before keep-awake existed. */
   power?: PowerPrefs;
+  /** Absent in app configs written before automatic reconnect could be turned off; absent is on. */
+  remote?: RemotePrefs;
   /** Optional for app configs written before experiments existed. */
   experiments?: ExperimentalFeatures;
   /** Optional for app configs written before named Grid-based views existed. */

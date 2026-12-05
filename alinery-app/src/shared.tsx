@@ -45,6 +45,7 @@ import type {
   TaskExecutionState,
   UpdateStatus,
 } from "./types";
+import { useRemoteHosts } from "./useRemoteHosts";
 import { isVinculumHarness } from "./vinculumHarness";
 import { WindowControls } from "./WindowChrome";
 
@@ -501,7 +502,8 @@ export function executionControlsAvailable(view: TaskExecutionReply | null | und
   return view?.live?.status === "available" && !view.state.history_only && !view.state.engine_unavailable;
 }
 
-export function ExecutionAvailabilityNotice({ view }: { view: TaskExecutionReply }) {
+/** `repo` is the task's repository: a remote one whose host is not connected says so here, with Reconnect. */
+export function ExecutionAvailabilityNotice({ view, repo }: { view: TaskExecutionReply; repo?: string }) {
   const { live, state } = view;
   if (live?.status === "available") {
     if (state.engine_unavailable) {
@@ -516,6 +518,7 @@ export function ExecutionAvailabilityNotice({ view }: { view: TaskExecutionReply
   return (
     <InlineStatus tone="info">
       {executionAvailabilityLabel(live)}. Showing saved progress, not confirmed live status. Execution controls are disabled until project ownership and live status are available.
+      {repo && <RemoteHostLinkStatus repo={repo} />}
       <details>
         <summary>Technical details</summary>
         <pre className="inline-status-detail">{live?.detail ?? "Owner availability could not be determined."}</pre>
@@ -1420,7 +1423,7 @@ export function useBoardTaskActivity(tasks: BoardTask[], active = true): TaskAct
 
 /** Brings a repo's daemon back on demand: a remote repo reconnects its host (which reinstalls a stale runtime and reattaches every repo on
  *  it), a local one reattaches its daemon the way opening it does. The notice clears by itself when the daemon answers again. */
-function RepoReconnectButton({ repo }: { repo: string }) {
+function RepoReconnectButton({ repo, disabled = false }: { repo: string; disabled?: boolean }) {
   const [busy, setBusy] = useState(false);
   const remote = parseRemoteRepo(repo);
   const reconnect = () => {
@@ -1428,9 +1431,33 @@ function RepoReconnectButton({ repo }: { repo: string }) {
     (remote ? ipc.remoteConnect(remote.hostId, false) : ipc.setActiveRepo(repo)).catch((error) => toast(String(error), "error")).finally(() => setBusy(false));
   };
   return (
-    <button type="button" className="btn ghost small" disabled={busy} onClick={reconnect}>
+    <button type="button" className="btn ghost small" disabled={busy || disabled} onClick={reconnect}>
       {busy ? "Reconnecting…" : "Reconnect"}
     </button>
+  );
+}
+
+/** Why a remote repo's daemon is unavailable when its ssh host is the cause: the supervisor's attempt in progress, its wait
+ *  before the next one, or a host nothing is retrying. The Reconnect button is the same connect as choosing the repo in the
+ *  switcher, so it stays offered between attempts; it is off only while an attempt runs. A connected host (a daemon
+ *  conflict, which has its own banner) shows nothing here. */
+function RemoteHostLinkStatus({ repo }: { repo: string }) {
+  const remote = parseRemoteRepo(repo);
+  const { hosts } = useRemoteHosts(remote !== null);
+  const host = remote ? hosts.find((candidate) => candidate.host_id === remote.hostId) : undefined;
+  if (!host || host.state === "connected") return null;
+  const label = host.label || host.host_id;
+  const lastError = host.error ? ` Last attempt: ${host.error}.` : "";
+  const message =
+    host.state === "connecting"
+      ? `Reconnecting to ${label}${host.phase ? `: ${host.phase}` : ""}…`
+      : host.state === "reconnecting"
+        ? `Reconnecting to ${label} automatically.${lastError}`
+        : `${label} is not connected.${lastError}`;
+  return (
+    <div className="inline-status-action">
+      <span role="status">{message}</span> <RepoReconnectButton repo={repo} disabled={host.state === "connecting"} />
+    </div>
   );
 }
 
