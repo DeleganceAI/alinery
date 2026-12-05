@@ -56,7 +56,10 @@ describe("ArtifactMarkdown draft updates", () => {
       <ArtifactMarkdown text={TEXT} comments={COMMENTS} draftAnchorIds={[]} onAddComment={onAddComment} onDiagramZoomOpenChange={onDiagramZoomOpenChange} />,
     );
 
+    // A click on a block opens nothing; Enter on it does.
     fireEvent.click(commentableBlock());
+    expect(onAddComment).not.toHaveBeenCalled();
+    fireEvent.keyDown(commentableBlock(), { key: "Enter" });
     expect(onAddComment).toHaveBeenCalledOnce();
     const anchorId = onAddComment.mock.calls[0][0].anchor_id;
 
@@ -108,7 +111,7 @@ describe("ArtifactMarkdown draft updates", () => {
     const onOpenThread = vi.fn((_anchorId: string) => {});
     const { rerender } = render(<ArtifactMarkdown text={TEXT} comments={[]} draftAnchorIds={[]} onAddComment={onAddComment} onOpenThread={onOpenThread} />);
 
-    fireEvent.click(commentableBlock());
+    fireEvent.keyDown(commentableBlock(), { key: "Enter" });
     const anchor = onAddComment.mock.calls[0][0];
     onAddComment.mockClear();
     const comment: ArtifactComment = { id: "c1", artifact: "artifact.md", ...anchor, body: "Existing review note", created_at_ms: 1 };
@@ -295,11 +298,11 @@ describe("ArtifactMarkdown mermaid leftovers", () => {
     fireEvent.mouseUp(document, { clientX: 110, clientY: 220 });
     fireEvent.click(layer);
     expect(onAddComment.mock.calls.map(([anchor]) => anchor.anchor_id)).toEqual(["region:5,5,50,50@page:2"]);
-    // A press with no drag is still a click on the page.
+    // A press with no drag is a click on the page, which opens nothing.
     fireEvent.mouseDown(layer, { button: 0, clientX: 10, clientY: 20 });
     fireEvent.mouseUp(document, { clientX: 11, clientY: 21 });
     fireEvent.click(layer);
-    expect(onAddComment).toHaveBeenLastCalledWith(expect.objectContaining({ anchor_id: "page:2" }));
+    expect(onAddComment).toHaveBeenCalledOnce();
   });
 
   it("does not leave mermaid error nodes on document.body", async () => {

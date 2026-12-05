@@ -327,7 +327,10 @@ export function TerminalDrawer({
             const up = () => {
               window.removeEventListener("pointermove", move);
               window.removeEventListener("pointerup", up);
+              document.documentElement.classList.remove("pointer-dragging");
             };
+            // As usePointerDrag: the drag selects nothing.
+            document.documentElement.classList.add("pointer-dragging");
             window.addEventListener("pointermove", move);
             window.addEventListener("pointerup", up);
           }}

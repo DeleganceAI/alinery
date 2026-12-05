@@ -147,6 +147,12 @@ body {
   cursor: default;
   user-select: none;
 }
+/* While a divider or a card is dragged (usePointerDrag), nothing under the pointer is selected. */
+.pointer-dragging,
+.pointer-dragging * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
 input,
 textarea {
   user-select: text;
@@ -9788,9 +9794,6 @@ button.chat-prompt-image:focus-visible {
 .artifact-diff-node.diff-mixed {
   background: var(--warning-subtle);
   box-shadow: inset 3px 0 0 var(--warning);
-}
-.artifact-diff-table-row.can-comment {
-  cursor: pointer;
 }
 .artifact-diff-table-row.diff-addition > th,
 .artifact-diff-table-row.diff-addition > td {

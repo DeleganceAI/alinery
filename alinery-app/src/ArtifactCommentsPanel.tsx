@@ -321,7 +321,7 @@ export function ArtifactCommentsPanel({
         {threads.length === 0 && (
           <div className="comments-panel-empty">
             <div>No comments yet.</div>
-            {onOpen && <div className="comments-panel-hint">Click a block, select text, or hold ⌥ and drag over an area.</div>}
+            {onOpen && <div className="comments-panel-hint">Select text, or hold ⌥ and drag over an area.</div>}
           </div>
         )}
         {threads.map(({ anchor, comments: entries, draft }) => {

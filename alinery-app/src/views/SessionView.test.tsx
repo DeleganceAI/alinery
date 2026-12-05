@@ -1994,7 +1994,7 @@ describe("Vinculum session chat", () => {
     fakeArtifacts.worktreeTexts["README.md"] = "# Readme\n\nShip it.\n";
     renderSession({ intent: "attach" });
     fireEvent.click(await screen.findByRole("button", { name: "/worktrees/task/README.md" }));
-    fireEvent.click(await screen.findByText("Ship it."));
+    fireEvent.keyDown(await screen.findByText("Ship it."), { key: "Enter" });
     fireEvent.change(await screen.findByPlaceholderText("Add a comment for the next phase..."), { target: { value: "Which release?" } });
     fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
     await waitFor(() => expect(fakeArtifacts.addComment).toHaveBeenCalledWith(expect.objectContaining({ artifact: "repo:README.md", body: "Which release?" })));

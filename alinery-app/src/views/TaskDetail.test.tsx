@@ -2699,7 +2699,7 @@ describe("repository files", () => {
     fireEvent.click(await repo.findByText("docs/"));
     fireEvent.click(await repo.findByRole("button", { name: "plan.md" }));
     expect(await screen.findByTitle("repo:docs/plan.review-001.md sent. The artifact has not changed yet.")).toBeDefined();
-    fireEvent.click(await screen.findByText("Ship it."));
+    fireEvent.keyDown(await screen.findByText("Ship it."), { key: "Enter" });
     fireEvent.change(await screen.findByPlaceholderText("Add a comment for the next phase..."), { target: { value: "Which release?" } });
     fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
     await waitFor(() => expect(fakeArtifacts.addComment).toHaveBeenCalledWith(expect.objectContaining({ artifact: "repo:docs/plan.md", body: "Which release?" })));

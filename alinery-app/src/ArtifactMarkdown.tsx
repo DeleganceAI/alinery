@@ -1,6 +1,6 @@
 import { Maximize2, MessageSquarePlus } from "lucide-react";
 import type { Mermaid } from "mermaid";
-import type { ComponentProps, MouseEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import type { ComponentProps, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { createContext, createElement, isValidElement, memo, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -10,9 +10,6 @@ import { APPEARANCE_EVENT } from "./appearance";
 import { DiagramZoomOverlay } from "./DiagramZoomOverlay";
 import { buildRenderedDiff, diffStatusForNode, hashText, isDiffCodeBlock, type MarkdownPositionNode, type RenderedDiff, type RenderedDiffStatus, takeChars } from "./diff";
 import { LoadingState } from "./shared";
-
-/** Delay mermaid single-click → comment so a following dblclick can cancel and open zoom (#133). */
-const MERMAID_CLICK_DELAY_MS = 280;
 
 function stripFrontmatter(markdown: string): string {
   return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trimStart();
@@ -226,11 +223,6 @@ function hasTextSelection(): boolean {
   return Boolean(selection && !selection.isCollapsed);
 }
 
-/** Set at mousedown while text is selected: that click only puts the selection away (the browser has collapsed it by `click`). */
-let clickClearsSelection = false;
-/** Set when a drag ended as an area: the click that follows it is the drag's end, not a comment on the block. */
-let areaDragged = false;
-
 type CommentableTag = "h1" | "h2" | "h3" | "h4" | "p" | "li" | "blockquote" | "pre" | "div";
 
 function textFromReactNode(node: ReactNode): string {
@@ -309,7 +301,6 @@ type DiffTableRowProps = ComponentProps<"tr"> & {
 };
 
 function DiffTableRow({ node, diff, comments, draftAnchorIds, onAddComment, className, children, ...props }: DiffTableRowProps) {
-  const { onClick: originalOnClick, ...rowProps } = props;
   const status = diffStatusForNode(node, diff);
   const statusClass = status === "context" ? "" : `diff-${status}`;
   const anchor = diffAnchorFromNode("diff-line", children, node, diff, status);
@@ -325,15 +316,6 @@ function DiffTableRow({ node, diff, comments, draftAnchorIds, onAddComment, clas
   ]
     .filter(Boolean)
     .join(" ");
-  const handleClick = (event: MouseEvent<HTMLTableRowElement>) => {
-    if (typeof originalOnClick === "function") {
-      originalOnClick(event);
-    }
-    if (!onAddComment || event.defaultPrevented || event.altKey || areaDragged || clickClearsSelection || hasTextSelection() || ignoresBlockCommentClick(event.target)) return;
-    event.stopPropagation();
-    onAddComment(anchor);
-  };
-
   const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLTableRowElement>) => {
     if (!onAddComment || (event.key !== "Enter" && event.key !== " ") || event.target !== event.currentTarget) return;
     event.preventDefault();
@@ -342,13 +324,12 @@ function DiffTableRow({ node, diff, comments, draftAnchorIds, onAddComment, clas
 
   return (
     <tr
-      {...rowProps}
+      {...props}
       className={classes}
       data-anchor-id={anchor.anchor_id}
       ref={(el) => {
         if (el) blockAnchors.set(el, anchor);
       }}
-      onClick={handleClick}
       {...(onAddComment ? { tabIndex: 0, onKeyDown: handleRowKeyDown } : {})}
     >
       {children}
@@ -510,14 +491,7 @@ type CommentableMarkdownBlockProps = {
   draftAnchorIds: string[];
   onAddComment?: (anchor: ArtifactCommentAnchor) => void;
   className?: string;
-  /** When set, single-click schedules comment after this ms; dblclick cancels (mermaid zoom). */
-  deferClickMs?: number;
-  onBlockDoubleClick?: () => void;
 } & Record<string, unknown>;
-
-function ignoresBlockCommentClick(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest("a, button, input, textarea, select, summary"));
-}
 
 export function CommentableMarkdownBlock({
   tag,
@@ -530,15 +504,11 @@ export function CommentableMarkdownBlock({
   draftAnchorIds,
   onAddComment,
   className,
-  deferClickMs,
-  onBlockDoubleClick,
   ...props
 }: CommentableMarkdownBlockProps) {
-  const { onClick: originalOnClick, ...blockProps } = props;
   const anchor = anchorOverride ?? anchorFromNode(anchorKind, anchorChildren ?? children, node);
   const matchingComments = comments.filter((comment) => commentBlockId(comment.anchor_id) === anchor.anchor_id);
   const hasDraft = draftAnchorIds.some((id) => commentBlockId(id) === anchor.anchor_id);
-  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openThread = useContext(OpenThreadContext);
   // A draft's area shows too: the box is how its writer sees what the words they are typing are about.
   const regions = [...new Set([...matchingComments.map((comment) => comment.anchor_id), ...draftAnchorIds.filter((id) => commentBlockId(id) === anchor.anchor_id)])].flatMap(
@@ -548,50 +518,13 @@ export function CommentableMarkdownBlock({
     },
   );
 
-  useEffect(() => {
-    return () => {
-      if (clickTimerRef.current != null) clearTimeout(clickTimerRef.current);
-    };
-  }, []);
-
   const classes = ["commentable-md-block", onAddComment ? "can-comment" : "", matchingComments.length > 0 ? "has-comments" : "", hasDraft ? "has-draft" : "", className]
     .filter(Boolean)
     .join(" ");
 
-  const handleBlockClick = (event: MouseEvent<HTMLElement>) => {
-    if (typeof originalOnClick === "function") {
-      (originalOnClick as (event: MouseEvent<HTMLElement>) => void)(event);
-    }
-    // A click that ends a text selection, or an Option-drag over an area, is that gesture's, not a comment on the block.
-    if (!onAddComment || event.defaultPrevented || event.altKey || areaDragged || clickClearsSelection || hasTextSelection() || ignoresBlockCommentClick(event.target)) return;
-    event.stopPropagation();
-    if (deferClickMs != null && deferClickMs > 0) {
-      if (clickTimerRef.current != null) clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = setTimeout(() => {
-        clickTimerRef.current = null;
-        onAddComment(anchor);
-      }, deferClickMs);
-      return;
-    }
-    onAddComment(anchor);
-  };
-
-  const handleBlockDoubleClick = (event: MouseEvent<HTMLElement>) => {
-    if (clickTimerRef.current != null) {
-      clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
-    // MermaidDiagram owns open-zoom on its own dblclick; wrapper only cancels scheduled comment.
-    // If onBlockDoubleClick is provided, call it (escape hatch); otherwise do nothing extra.
-    if (onBlockDoubleClick) {
-      if (ignoresBlockCommentClick(event.target)) return;
-      event.stopPropagation();
-      onBlockDoubleClick();
-    }
-  };
-
-  // Keyboard path (DESIGN.md: every playbook keyboard-only): commentable blocks
-  // are focusable and Enter/Space opens the existing composer at this anchor.
+  // A click on a block opens nothing: a comment starts from selected text or a dragged area, so reading and clicking
+  // around never raises a composer by surprise. Keyboard path (DESIGN.md: every playbook keyboard-only): commentable
+  // blocks are focusable and Enter/Space opens the composer at this anchor.
   // No role="button": markdown blocks legally contain links/buttons, and a
   // button ancestor would make that nesting invalid for AT.
   const handleBlockKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -603,14 +536,12 @@ export function CommentableMarkdownBlock({
   return createElement(
     tag,
     {
-      ...blockProps,
+      ...props,
       className: classes,
       "data-anchor-id": anchor.anchor_id,
       ref: (el: Element | null) => {
         if (el) blockAnchors.set(el, anchor);
       },
-      onClick: handleBlockClick,
-      onDoubleClick: deferClickMs != null && deferClickMs > 0 ? handleBlockDoubleClick : undefined,
       // No tooltip: one on every paragraph interrupts reading. The panel's empty state says how to comment.
       ...(onAddComment ? { tabIndex: 0, "aria-description": "Press Enter to comment", onKeyDown: handleBlockKeyDown } : {}),
     },
@@ -660,7 +591,6 @@ function MarkdownPre({ children, comments, draftAnchorIds, onAddComment, onOpenZ
           comments={comments}
           draftAnchorIds={draftAnchorIds}
           onAddComment={onAddComment}
-          deferClickMs={MERMAID_CLICK_DELAY_MS}
         >
           <MermaidDiagram chart={codeText.replace(/\n$/, "")} onOpenZoom={onOpenZoom} />
         </CommentableMarkdownBlock>
@@ -954,8 +884,6 @@ function CommentGestures({
 
     let endDrag = () => {};
     const onMouseDown = (down: DomMouseEvent) => {
-      clickClearsSelection = hasTextSelection();
-      areaDragged = false;
       // On a drawn page (a PDF) a drag that starts off its words has no text to select, and the browser would select
       // from the page's first word: there the drag is an area with no key held.
       const offText = down.target instanceof Element && down.target.matches(".textLayer");
@@ -979,7 +907,6 @@ function CommentGestures({
         const box = boxTo(event);
         const anchor = box.width < 6 && box.height < 6 ? null : regionAnchor(root, box);
         if (!anchor) return;
-        areaDragged = true;
         const block = onCaptureArea && regionBox(anchor.anchor_id) ? findBlock(root, commentBlockId(anchor.anchor_id)) : null;
         if (!block || !onCaptureArea) return onAddComment?.(anchor);
         // The picture is the comment's context; without one (nothing to draw from, or the save failed) the words stay.
