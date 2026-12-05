@@ -5,6 +5,7 @@
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CommentableMarkdownBlock, type CommentReview, CommentSurface } from "../ArtifactMarkdown";
 import { takeChars } from "../diff";
 import { errorMessage } from "./chatThreadSession";
@@ -13,6 +14,9 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 /** ponytail: pages are drawn up front; past this many the rest wait for Save a copy. Draw on scroll if decks get long. */
 const MAX_PAGES = 50;
+
+/** The zoom steps: a page's width as a share of the panel's. Past 4 a page's canvas nears WebKit's size limit. */
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 type Doc = Awaited<ReturnType<typeof pdfjs.getDocument>["promise"]>;
 /** One page drawn at a time, in order: `tail` is the last page's drawing. */
@@ -24,7 +28,23 @@ function fitTextLayer(box: HTMLElement) {
   if (base > 0 && box.clientWidth > 0) box.style.setProperty("--total-scale-factor", String(box.clientWidth / base));
 }
 
-function PdfPage({ doc, n, queue, review, onText, onError }: { doc: Doc; n: number; queue: Queue; review?: CommentReview; onText: () => void; onError: (e: unknown) => void }) {
+function PdfPage({
+  doc,
+  n,
+  queue,
+  zoom,
+  review,
+  onText,
+  onError,
+}: {
+  doc: Doc;
+  n: number;
+  queue: Queue;
+  zoom: number;
+  review?: CommentReview;
+  onText: () => void;
+  onError: (e: unknown) => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const [text, setText] = useState("");
@@ -69,7 +89,8 @@ function PdfPage({ doc, n, queue, review, onText, onError }: { doc: Doc; n: numb
       resized?.disconnect();
     };
     // `commentable`: with it the page's elements are other elements, and a new canvas is blank.
-  }, [doc, n, queue, commentable]);
+    // `zoom`: the page is drawn again at its new width, so it stays sharp; until then the old drawing is stretched.
+  }, [doc, n, queue, commentable, zoom]);
 
   const drawn: ReactNode = (
     <>
@@ -100,6 +121,63 @@ export default function CanvasPdf({ bytes, review }: { bytes: Uint8Array; review
   const [note, setNote] = useState("");
   // Counts the text layers drawn so far: saved text comments are painted on text that arrives page by page.
   const [texts, setTexts] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const viewRef = useRef<HTMLDivElement>(null);
+  // Cmd or Ctrl with the wheel zooms, as in any PDF viewer (a trackpad pinch arrives as Ctrl with the wheel where the
+  // webview reports it so). Not passive: the pane must not scroll as well.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `step` only sets state
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    let turned = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      turned += e.deltaY;
+      if (Math.abs(turned) < 40) return;
+      step(turned < 0 ? 1 : -1);
+      turned = 0;
+    };
+    view.addEventListener("wheel", onWheel, { passive: false });
+    return () => view.removeEventListener("wheel", onWheel);
+  }, []);
+  // Hold the right button and drag to move the pages: the left button already selects text or draws a comment's area.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const onDown = (down: MouseEvent) => {
+      if (down.button !== 2) return;
+      down.preventDefault();
+      // The box that scrolls the view: a file tab's preview, or the canvas panel.
+      let scroller = view.parentElement;
+      while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      if (!scroller) return;
+      const box = scroller;
+      const from = { x: down.clientX, y: down.clientY, left: box.scrollLeft, top: box.scrollTop };
+      view.classList.add("panning");
+      const move = (e: MouseEvent) => box.scrollTo(from.left - (e.clientX - from.x), from.top - (e.clientY - from.y));
+      const up = () => {
+        view.classList.remove("panning");
+        document.removeEventListener("mousemove", move);
+        document.removeEventListener("mouseup", up);
+      };
+      document.addEventListener("mousemove", move);
+      document.addEventListener("mouseup", up);
+    };
+    // A right click here only moves the pages: no menu, even over a selection.
+    const noMenu = (e: MouseEvent) => e.preventDefault();
+    // Capture: the class that stops the word under the pointer being selected is on before anything else runs.
+    view.addEventListener("mousedown", onDown, true);
+    view.addEventListener("contextmenu", noMenu);
+    return () => {
+      view.removeEventListener("mousedown", onDown, true);
+      view.removeEventListener("contextmenu", noMenu);
+    };
+  }, []);
+  // In a file view the zoom buttons join the file's own row of buttons; anywhere else they sit over the pages.
+  const [tools, setTools] = useState<Element | null>(null);
+  useEffect(() => setTools(viewRef.current?.closest(".canvas-file")?.querySelector(".canvas-file-tools") ?? null), []);
+  const step = (by: number) => setZoom((z) => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + by))] ?? 1);
   useEffect(() => {
     // pdf.js transfers the buffer to its worker: give it a copy, so the bytes stay for Save a copy.
     const task = pdfjs.getDocument({ data: bytes.slice(), enableXfa: false });
@@ -129,16 +207,31 @@ export default function CanvasPdf({ bytes, review }: { bytes: Uint8Array; review
           doc={doc}
           n={i + 1}
           queue={queue}
+          zoom={zoom}
           review={review}
           onText={() => setTexts((count) => count + 1)}
           onError={(e) => setNote(`Couldn't show this PDF: ${errorMessage(e)}`)}
         />
       ))
     : null;
+  const zoomBar = doc ? (
+    <div className="canvas-pdf-zoom">
+      <button type="button" className="btn ghost small" aria-label="Zoom out" disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>
+        −
+      </button>
+      <button type="button" className="btn ghost small" title="Back to the panel's width" disabled={zoom === 1} onClick={() => setZoom(1)}>
+        {Math.round(zoom * 100)}%
+      </button>
+      <button type="button" className="btn ghost small" aria-label="Zoom in" disabled={zoom === ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}>
+        +
+      </button>
+    </div>
+  ) : null;
   return (
-    <div className="canvas-pdf">
+    <div className="canvas-pdf" ref={viewRef}>
       {note && <p className="dim">{note}</p>}
-      <div className="canvas-pdf-pages">
+      {zoomBar && (tools ? createPortal(zoomBar, tools) : zoomBar)}
+      <div className="canvas-pdf-pages" style={{ gridTemplateColumns: `${zoom * 100}%`, justifyContent: zoom < 1 ? "center" : undefined }}>
         {review ? (
           <CommentSurface review={review} rendered={texts}>
             {pages}

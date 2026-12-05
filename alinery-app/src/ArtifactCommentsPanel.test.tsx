@@ -40,6 +40,18 @@ function panel(props: Partial<Parameters<typeof ArtifactCommentsPanel>[0]> = {})
 }
 
 describe("ArtifactCommentsPanel", () => {
+  it("keeps the text being typed itself, and hands it to the page before a save", () => {
+    const calls: string[] = [];
+    // A page that never catches up: `body` stays empty whatever is typed.
+    render(panel({ active: anchor, onBodyChange: (body) => calls.push(`body:${body}`), onSave: () => calls.push("save") }));
+    const input = screen.getByLabelText("Comment") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "Which release?" } });
+    expect(input.value).toBe("Which release?");
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
+    expect(calls).toEqual(["body:Which release?", "save"]);
+  });
+
   it("groups comments at one anchor into a thread in document order, replies oldest first", () => {
     const onOpen = vi.fn();
     render(

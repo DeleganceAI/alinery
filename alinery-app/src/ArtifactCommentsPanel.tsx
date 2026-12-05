@@ -1,10 +1,76 @@
 import { MessageSquare, PanelRightClose, X } from "lucide-react";
-import { type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type RefObject, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type ArtifactComment, type ArtifactCommentAnchor, locateCommentAnchor } from "./ArtifactMarkdown";
 import { useAttachmentImageSrc } from "./AttachmentPreview";
 import { areaImageName } from "./artifactClassification";
 import { formatAbsolute, formatAge } from "./shared";
 import { usePointerDrag } from "./usePointerDrag";
+
+type ComposerProps = {
+  body: string;
+  canSave: boolean;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  placeholder: string;
+  label: string;
+  onBodyChange: (body: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onSave: () => void;
+  onDiscard: () => void;
+};
+
+/**
+ * The comment being written, and its Save button. It keeps its own text and tells the page as a transition: the page
+ * redraws on every change of the text, and on a task with a thousand artifacts that is slower than typing. Keyed by the
+ * anchor, so `body` is only where the text starts (a draft picked up again).
+ */
+function Composer(props: ComposerProps) {
+  const [text, setText] = useState(props.body);
+  const latest = useRef(props);
+  latest.current = props;
+  // Saving reads the page's copy of the text, which may be a keystroke behind: hand it over first, then use the handlers
+  // of the page as it is after that.
+  const caughtUp = () => flushSync(() => props.onBodyChange(text));
+  return (
+    <>
+      <textarea
+        ref={props.inputRef}
+        className="field-input artifact-comment-input"
+        value={text}
+        rows={2}
+        placeholder={props.placeholder}
+        aria-label={props.label}
+        onChange={(event) => {
+          const next = event.target.value;
+          setText(next);
+          startTransition(() => props.onBodyChange(next));
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") caughtUp();
+          latest.current.onKeyDown(event);
+        }}
+      />
+      <div className="artifact-comment-actions">
+        <button
+          type="button"
+          className="btn small"
+          // The page's `canSave` is a keystroke behind; with text here and none there yet, that is all it is waiting for.
+          disabled={!text.trim() || (!props.canSave && Boolean(props.body.trim()))}
+          title="Save — ⌘↵"
+          onClick={() => {
+            caughtUp();
+            latest.current.onSave();
+          }}
+        >
+          Save comment
+        </button>
+        <button type="button" className="btn ghost small" onClick={props.onDiscard}>
+          Discard draft
+        </button>
+      </div>
+    </>
+  );
+}
 
 const OPEN_KEY = "alinery.commentsPanel";
 const WIDTH_KEY = "alinery.commentsPanelWidth";
@@ -303,24 +369,18 @@ export function ArtifactCommentsPanel({
               })}
               {writing ? (
                 <div className={`artifact-comment-composer${entries.length > 0 ? " reply" : ""}`}>
-                  <textarea
-                    ref={inputRef}
-                    className="field-input artifact-comment-input"
-                    value={body}
-                    rows={2}
+                  <Composer
+                    key={active?.anchor_id}
+                    body={body}
+                    canSave={canSave}
+                    inputRef={inputRef}
                     placeholder={entries.length > 0 ? "Reply..." : placeholder}
-                    aria-label={entries.length > 0 ? "Reply" : "Comment"}
-                    onChange={(event) => onBodyChange(event.target.value)}
+                    label={entries.length > 0 ? "Reply" : "Comment"}
+                    onBodyChange={onBodyChange}
                     onKeyDown={onKeyDown}
+                    onSave={onSave}
+                    onDiscard={onDiscard}
                   />
-                  <div className="artifact-comment-actions">
-                    <button type="button" className="btn small" disabled={!canSave} title="Save — ⌘↵" onClick={onSave}>
-                      Save comment
-                    </button>
-                    <button type="button" className="btn ghost small" onClick={onDiscard}>
-                      Discard draft
-                    </button>
-                  </div>
                 </div>
               ) : draft ? (
                 <div className="comment-thread-draft">

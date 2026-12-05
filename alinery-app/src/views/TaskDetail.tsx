@@ -759,11 +759,13 @@ export function TaskDetail({
   const saveArtifactComment = () => {
     if (!canSaveArtifactComment || !commentAnchor || !selectedArtifact) return;
     setCommentBusy(true);
+    // The composer closes at once: over ssh the save takes a moment. Until the comment lands, and if the save fails,
+    // its text is the autosaved draft in its thread.
+    setCommentAnchor(null);
+    setCommentDraft("");
     saveCommentAt(commentAnchor, trimmedCommentDraft)
       .then(() => {
         void discardCommentDraft(commentTarget, commentAnchor.anchor_id).catch(() => {});
-        setCommentAnchor(null);
-        setCommentDraft("");
       })
       .catch((e) => {
         setArtifactErr({ msg: "Couldn't save the comment.", detail: String(e) });

@@ -269,6 +269,8 @@ export function FileView({ repo, ref, name, path, size, review }: FileSource) {
             Show in folder
           </button>
         )}
+        {/* A preview's own buttons (a PDF's zoom) are drawn here, in line with the file's. */}
+        <span className="canvas-file-tools" />
       </div>
       <div className="canvas-file-preview">
         {tooBig ? (

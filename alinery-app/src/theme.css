@@ -12070,6 +12070,38 @@ button.chat-prompt-image:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* The zoom buttons stay in view over the pages as they scroll. */
+.canvas-pdf-zoom {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-bottom: 4px;
+  pointer-events: none;
+}
+.canvas-file-tools {
+  display: contents;
+}
+.canvas-file-tools > .canvas-pdf-zoom {
+  position: static;
+  margin: 0;
+}
+/* The right button is held: a drag moves the pages. */
+.canvas-pdf.panning,
+.canvas-pdf.panning * {
+  cursor: grabbing !important;
+  /* WebKit selects the word under a right click: not while it moves the pages. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.canvas-pdf-zoom > .btn {
+  background: var(--surface-raised);
+  pointer-events: auto;
+  font-variant-numeric: tabular-nums;
+}
+/* Zoomed in, the pages are wider than the view: the box that scrolls it up and down scrolls it sideways too. */
 .canvas-pdf-pages {
   display: grid;
   gap: 8px;

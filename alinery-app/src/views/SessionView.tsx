@@ -765,11 +765,12 @@ export function SessionView({
   const saveArtifactComment = () => {
     if (!canSaveArtifactComment || !commentAnchor || !selectedArtifact) return;
     setCommentBusy(true);
+    // As on the task page: the composer closes at once, and the autosaved draft holds the text until the comment lands.
+    setCommentAnchor(null);
+    setCommentDraft("");
     saveCommentAt(commentAnchor, trimmedCommentDraft)
       .then(() => {
         void discardCommentDraft(commentTarget, commentAnchor.anchor_id).catch(() => {});
-        setCommentAnchor(null);
-        setCommentDraft("");
         setCommentSendStatus("");
       })
       .catch((e) => {
