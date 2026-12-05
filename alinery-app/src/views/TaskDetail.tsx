@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowLeftRight, ChevronDown, ChevronUp, Columns2, List, ListTree, Maximize2, Network, Pencil, Square, X } from "lucide-react";
-import type { KeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArtifactCommentCount, ArtifactCommentsPanel, CommentsPanelToggle, useCommentsPanel } from "../ArtifactCommentsPanel";
@@ -774,13 +774,6 @@ export function TaskDetail({
       .finally(() => {
         setCommentBusy(false);
       });
-  };
-
-  const handleCommentKeyDown = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
-      ev.preventDefault();
-      saveArtifactComment();
-    }
   };
 
   const openArtifactComment = useCallback(
@@ -1759,7 +1752,6 @@ export function TaskDetail({
                       inputRef={commentInputRef}
                       focused={commentsPanel.focused}
                       onBodyChange={handleCommentDraftChange}
-                      onKeyDown={handleCommentKeyDown}
                       onSave={saveArtifactComment}
                       onDiscard={discardOpenCommentDraft}
                       onOpen={openArtifactComment}

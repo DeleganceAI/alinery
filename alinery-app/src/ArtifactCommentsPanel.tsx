@@ -14,7 +14,7 @@ type ComposerProps = {
   placeholder: string;
   label: string;
   onBodyChange: (body: string) => void;
-  onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   onSave: () => void;
   onDiscard: () => void;
 };
@@ -46,8 +46,20 @@ function Composer(props: ComposerProps) {
           startTransition(() => props.onBodyChange(next));
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") caughtUp();
-          latest.current.onKeyDown(event);
+          // Enter saves, as in a chat box; with Shift, Cmd or Ctrl it starts a new line. Not while an input method is
+          // composing, where Enter picks a candidate.
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return latest.current.onKeyDown?.(event);
+          if (event.shiftKey) return;
+          event.preventDefault();
+          if (event.metaKey || event.ctrlKey) {
+            const input = event.currentTarget;
+            input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
+            setText(input.value);
+            startTransition(() => props.onBodyChange(input.value));
+            return;
+          }
+          caughtUp();
+          latest.current.onSave();
         }}
       />
       <div className="artifact-comment-actions">
@@ -56,7 +68,7 @@ function Composer(props: ComposerProps) {
           className="btn small"
           // The page's `canSave` is a keystroke behind; with text here and none there yet, that is all it is waiting for.
           disabled={!text.trim() || (!props.canSave && Boolean(props.body.trim()))}
-          title="Save — ⌘↵"
+          title="Save — ↵"
           onClick={() => {
             caughtUp();
             latest.current.onSave();
@@ -226,7 +238,8 @@ type Props = {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   focused: { anchorId: string } | null;
   onBodyChange: (body: string) => void;
-  onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  /** Keys other than Enter, which saves (Escape, say). */
+  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   onSave: () => void;
   onDiscard: () => void;
   /** Starts a reply or resumes a draft at an anchor. Absent on an artifact that takes no comments. */

@@ -783,10 +783,6 @@ export function SessionView({
   };
 
   const handleCommentKeyDown = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
-      ev.preventDefault();
-      saveArtifactComment();
-    }
     // Escape hands focus back to the block that opened the composer; the draft
     // stays (autosaved) so nothing is lost.
     if (ev.key === "Escape") {

@@ -52,6 +52,21 @@ describe("ArtifactCommentsPanel", () => {
     expect(calls).toEqual(["body:Which release?", "save"]);
   });
 
+  it("saves on Enter, and starts a new line with Shift or Cmd", () => {
+    const onSave = vi.fn();
+    render(panel({ active: anchor, onSave }));
+    const input = screen.getByLabelText("Comment") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "One" } });
+    // Shift+Enter is the textarea's own new line; Cmd+Enter is put in here.
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(true);
+    input.setSelectionRange(3, 3);
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    expect(input.value).toBe("One\n");
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
   it("groups comments at one anchor into a thread in document order, replies oldest first", () => {
     const onOpen = vi.fn();
     render(
