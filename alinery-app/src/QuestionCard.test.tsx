@@ -35,4 +35,13 @@ describe("QuestionCard", () => {
     act(() => vi.runAllTimers());
     expect(screen.getByText("Ship today?")).toBeDefined();
   });
+
+  it("collapses to one line and opens again with the answer kept", () => {
+    render(<QuestionCard id="ask-collapse" questions={questions.slice(2)} busy={false} onSend={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Yes/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse question" }));
+    expect(screen.queryByRole("button", { name: /Yes/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Ship today\?/ }));
+    expect(screen.getByRole("button", { name: /Yes/ }).getAttribute("aria-pressed")).toBe("true");
+  });
 });

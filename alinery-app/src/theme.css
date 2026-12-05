@@ -12414,6 +12414,45 @@ button.chat-path-link:focus-visible {
   background: var(--surface-raised);
   outline: none;
 }
+/* Collapsed: one line, so the conversation above can be read. */
+.question-card.collapsed {
+  flex-direction: row;
+  align-items: center;
+  padding: 0 0 0 10px;
+}
+.question-card.collapsed .rollout-to {
+  margin: 0;
+}
+.question-card-expand {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 14px 7px 4px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.question-card-expand > svg {
+  flex: none;
+}
+.question-card-peek {
+  color: var(--text);
+  font-weight: 400;
+}
+/* The session tab's card is the conversation's last row (ChatPane's tail): it lines up with the journal and scrolls with it. */
+.chat-tail {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--chat-max-width, 900px);
+  margin-inline: auto;
+  padding: 0 10px;
+}
 .question-card-head {
   display: flex;
   align-items: center;

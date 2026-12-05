@@ -22,6 +22,7 @@ function ChatPaneImpl({
   turnRetry,
   wrapUpPrompt,
   deliveryNotice,
+  tail,
   compactionState,
   readImage,
   visibility = DEFAULT_CHAT_VISIBILITY,
@@ -36,6 +37,8 @@ function ChatPaneImpl({
   turnRetry?: TurnRetryControl;
   wrapUpPrompt?: WrapUpPrompt;
   deliveryNotice?: ReactNode;
+  /** Drawn after the last row, inside the scroll: the session tab's question card, which the reader can scroll away from. */
+  tail?: ReactNode;
   /** Live compaction rows from the session observation. Not part of the transcript, so a frame cannot wipe them. */
   compactionState?: { compactions: SessionCompactionLive[]; failure: { reason: string; error: string } | null };
   /** Where this pane's attached images are read back from: its chat thread's directory, or its task session's. */
@@ -47,6 +50,7 @@ function ChatPaneImpl({
   /** The first prompt of the conversation is loaded — there is nothing older to fetch. */
   atStart?: boolean;
 }) {
+  const hasTail = Boolean(tail);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(visibility.autoScroll);
   const anchor = useRef<{ id: string; top: number } | null>(null);
@@ -96,7 +100,7 @@ function ChatPaneImpl({
 
   useEffect(() => {
     scrollToEnd();
-  }, [shown, activity, deliveryNotice, compactionTail, scrollToEnd]);
+  }, [shown, activity, deliveryNotice, hasTail, compactionTail, scrollToEnd]);
 
   const requestOlder = useCallback(() => {
     const el = scroller.current;
@@ -217,6 +221,7 @@ function ChatPaneImpl({
               </li>
             ) : null}
           </ol>
+          {tail ? <div className="chat-tail">{tail}</div> : null}
         </div>
         {activity ? (
           <div className="chat-activity" role="status" data-testid="chat-activity" aria-live="polite">
