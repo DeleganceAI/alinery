@@ -1,4 +1,4 @@
-import { Archive, Check, Search, X } from "lucide-react";
+import { Archive, Check, List, Search, X } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import "./listToolbar.css";
 
@@ -92,20 +92,52 @@ export function ListToolbar({
 }
 
 export function ArchiveFilter({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
-  const Icon = checked ? Check : Archive;
+  return (
+    <CollectionPressToggle
+      checked={checked}
+      onChange={onChange}
+      label="Include archived"
+      title="Show active and archived items"
+      checkedTitle="Hide archived items"
+      OffIcon={Archive}
+    />
+  );
+}
+
+export function SessionsToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  return <CollectionPressToggle checked={checked} onChange={onChange} label="Show Sessions" title="Show each task's sessions" checkedTitle="Hide sessions" OffIcon={List} />;
+}
+
+/** The press-toggle treatment of the collection toolbars: ghost small, muted when off, accent when on. */
+function CollectionPressToggle({
+  checked,
+  onChange,
+  label,
+  title,
+  checkedTitle,
+  OffIcon,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+  title: string;
+  checkedTitle: string;
+  OffIcon: typeof Archive;
+}) {
+  const Icon = checked ? Check : OffIcon;
   return (
     <button
       type="button"
       className="btn ghost small collection-archive-toggle"
       aria-pressed={checked}
-      title={checked ? "Hide archived items" : "Show active and archived items"}
+      title={checked ? checkedTitle : title}
       onClick={() => onChange(!checked)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") event.stopPropagation();
       }}
     >
       <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
-      Include archived
+      {label}
     </button>
   );
 }

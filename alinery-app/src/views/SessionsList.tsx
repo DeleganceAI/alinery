@@ -16,6 +16,7 @@ import {
   sessionSortArrow,
   sessionStartedAt,
   sessionUpdatedAt,
+  supersededSessionKeys,
 } from "../sessionAttention";
 import {
   EmptyState,
@@ -27,6 +28,7 @@ import {
   repoName,
   SessionTimestamp,
   StatusDot,
+  sessionKindLabel,
   useMinuteNow,
 } from "../shared";
 import { useRepoBoard, useSessionItems } from "../sync/board";
@@ -39,10 +41,8 @@ import "./SessionsList.css";
 const rowKey = sessionListItemKey;
 
 function sessionTypeLabel(item: SessionListItem) {
-  if (item.subtask_manager) return "Sub-task manager";
-  if (item.is_playbook_step) return `${item.playbook_title} · ${item.step_title}`;
-  if (item.generic) return "Generic";
-  return item.step_title || item.phase || "No step";
+  // A playbook step names its playbook beside the step; the Tasks nesting shows the kind label alone.
+  return item.is_playbook_step && !item.subtask_manager ? `${item.playbook_title} · ${item.step_title}` : sessionKindLabel(item);
 }
 
 type StatusFilter = "all" | "waiting" | "running" | "failed" | "completed" | "idle" | "ended" | "not_started" | "unknown" | "archived";
@@ -177,18 +177,8 @@ export function SessionsList({
     previousKinds.current = next;
   }, [items, observations]);
 
-  const latestSessionByScope = items
-    .filter((item) => !item.archived && item.phase)
-    .reduce<Record<string, SessionListItem>>((latest, item) => {
-      const scope = `${item.repo_path}\u0000${item.task_slug}\u0000${item.playbook}\u0000${item.phase}`;
-      const current = latest[scope];
-      if (!current || item.created > current.created || (item.created === current.created && item.id > current.id)) {
-        latest[scope] = item;
-      }
-      return latest;
-    }, {});
-  const latestPhaseKeys = new Set(Object.values(latestSessionByScope).map(rowKey));
-  const isSuperseded = (item: SessionListItem) => !item.archived && !!item.phase && !latestPhaseKeys.has(rowKey(item));
+  const latestPhaseSupersessions = useMemo(() => supersededSessionKeys(items), [items]);
+  const isSuperseded = (item: SessionListItem) => latestPhaseSupersessions.has(rowKey(item));
 
   const orderedItems = orderSessionListItems(items, observations, sessionSort);
   const queryTerms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);

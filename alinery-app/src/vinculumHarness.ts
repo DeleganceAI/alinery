@@ -9,6 +9,14 @@ export function sessionIsRecoverable(harness: string, sessionId: string, executi
   return isVinculumHarness(harness) && execution?.owner_session_id === sessionId && execution.lifecycle === "failed" && !execution.receipt_id;
 }
 
+/**
+ * An ended Vinculum session that belongs to no step. Only its process is gone: the conversation reopens from the
+ * session file as it was, and no playbook work restarts.
+ */
+export function sessionIsResumable(harness: string, generic: boolean, execution: unknown, ended: boolean): boolean {
+  return isVinculumHarness(harness) && generic && ended && !execution;
+}
+
 /** Terminal word for a session that is not live. Null means the live status still applies. */
 export function sessionTerminalLabel(
   harness: string,

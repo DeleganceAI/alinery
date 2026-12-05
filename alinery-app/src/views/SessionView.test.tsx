@@ -39,6 +39,7 @@ const sessionStatus = {
 };
 const sessionArtifactReady = vi.hoisted(() => vi.fn(async () => false));
 const startSession = vi.hoisted(() => vi.fn(async () => undefined));
+const openSession = vi.hoisted(() => vi.fn(async () => undefined));
 const sessionPrompt = vi.hoisted(() => vi.fn(async (): Promise<{ submissionId: string; status: string } | undefined> => undefined));
 const sessionCompact = vi.hoisted(() => vi.fn(async () => undefined));
 const sessionRemoveQueued = vi.hoisted(() => vi.fn(async () => "REMOVED" as const));
@@ -148,6 +149,7 @@ vi.mock("../sync/sessions", async (actual) => ({
   archiveSession,
   sessionArtifactReady,
   startSession,
+  openSession,
   promptSession: sessionPrompt,
   compactSession: sessionCompact,
   removeQueuedMessage: sessionRemoveQueued,
@@ -1149,6 +1151,71 @@ describe("held task sessions", () => {
     await screen.findByRole("button", { name: "Start fresh" });
     expect(screen.queryByRole("button", { name: "Recover session" })).toBeNull();
     expect(startSession).not.toHaveBeenCalled();
+  });
+
+  it("puts Recover in the rollout's composer box for a stopped session it is addressed to", async () => {
+    startSession.mockClear();
+    fakeBoard.set({ anyRepoTasks: [task] });
+    getTaskExecution.mockResolvedValue(executionReply([executionRecord({ owner_session_id: "session", lifecycle: "failed", receipt_id: null, shutdown_confirmed: true })]));
+    const composerSlot = document.body.appendChild(document.createElement("div"));
+    // The rollout opens a session that ended as history, where no action panel is drawn.
+    const bare = { composerSlot, preview: false, onExpand: () => {} };
+    renderSession({ intent: "history", harness: "vinculum", embedded: true, bare });
+    fireEvent.click(await within(composerSlot).findByRole("button", { name: "Recover session" }));
+    await waitFor(() => expect(startSession).toHaveBeenCalledWith("/repo", "task", "session"));
+
+    cleanup();
+    openSession.mockClear();
+    const ended = {
+      id: "session",
+      created: 1,
+      started_at: 1,
+      ended_at: 2,
+      worktree: "/worktrees/task",
+      phase: "",
+      harness: "vinculum",
+      model: "",
+      playbook: "retained",
+      archived: false,
+    };
+    fakeBoard.set({ anyRepoTasks: [task], taskSessions: [{ ...ended, generic: true, harness_resume_token: "" }] });
+    getTaskExecution.mockResolvedValue(executionReply([executionRecord({ owner_session_id: "another" })]));
+    renderSession({ intent: "history", harness: "vinculum", embedded: true, bare });
+    fireEvent.click(await within(composerSlot).findByRole("button", { name: "Recover session" }));
+    await waitFor(() => expect(openSession).toHaveBeenCalledWith("/repo", expect.objectContaining({ id: "session", intent: "resume" })));
+    composerSlot.remove();
+  });
+
+  it("reopens an ended session of no step without starting any step", async () => {
+    startSession.mockClear();
+    openSession.mockClear();
+    const ended = {
+      id: "session",
+      created: 1,
+      started_at: 1,
+      worktree: "/worktrees/task",
+      phase: "",
+      harness: "vinculum",
+      model: "",
+      playbook: "retained",
+      archived: false,
+      harness_resume_token: "",
+    };
+    fakeBoard.set({ anyRepoTasks: [task], taskSessions: [{ ...ended, generic: true }] });
+    getTaskExecution.mockResolvedValue(executionReply([executionRecord({ owner_session_id: "another" })]));
+    renderSession({ intent: undefined, harness: "vinculum" });
+    fireEvent.click(await screen.findByRole("button", { name: "Recover session" }));
+    // No step was lost, so the panel keeps the plain exit and the engine is not asked to start anything.
+    expect(screen.getByText("The harness process finished.")).toBeDefined();
+    await waitFor(() => expect(openSession).toHaveBeenCalledWith("/repo", expect.objectContaining({ id: "session", taskSlug: "task", intent: "resume" })));
+    expect(startSession).not.toHaveBeenCalled();
+
+    // A step's own session that merely ended is not offered: its work belongs to the engine.
+    cleanup();
+    fakeBoard.set({ anyRepoTasks: [task], taskSessions: [{ ...ended, generic: false }] });
+    renderSession({ intent: undefined, harness: "vinculum" });
+    await screen.findByRole("button", { name: "Start fresh" });
+    expect(screen.queryByRole("button", { name: "Recover session" })).toBeNull();
   });
 
   it("opens queued work without starting it and starts only on explicit request", async () => {
