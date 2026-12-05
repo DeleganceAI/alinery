@@ -9380,6 +9380,35 @@ button.chat-prompt-image:focus-visible {
   display: flex;
   flex-direction: column;
 }
+/* Two lists stacked with a divider to drag: the upper is as tall as its rows, up to its share. */
+.stacked-lists {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.stacked-lists > .artifactlist:first-child {
+  flex: 0 1 auto;
+}
+.stacked-lists-resizer {
+  position: relative;
+  flex: 0 0 6px;
+  cursor: row-resize;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--canvas);
+  touch-action: none;
+}
+.stacked-lists-resizer::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+.stacked-lists-resizer:hover,
+.stacked-lists-resizer:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
 .artifactlist > .repo-tree {
   margin: 0 12px 12px;
   border-top: 0;

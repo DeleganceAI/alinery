@@ -28,6 +28,7 @@ import { relatedRepoKey, relatedStoredPath, sameMachine } from "../remoteRepo";
 import { revealPath } from "../revealPath";
 import { buildRollout, needsNudge } from "../rolloutModel";
 import { SessionLineage } from "../SessionLineage";
+import { StackedLists } from "../StackedLists";
 import {
   classifySessionNotice,
   DEFAULT_TASK_SESSION_SORT,
@@ -1509,74 +1510,80 @@ export function TaskDetail({
                   {displayedArtifactItems.length}/{artifactNames.length}
                 </span>
               </div>
-              <div className="artifactlist">
-                {!artifactErr && displayedArtifactItems.length === 0 && contextualArtifactTree.length === 0 && (
-                  <div className="dim">
-                    {artifactTab === "attachments" ? "No attachments." : artifactTab === "comments" ? "No comments sent yet." : "No playbook artifacts yet."}
-                  </div>
-                )}
-                {displayedArtifactItems.map((item) => {
-                  if (item.attachment && classifyAttachment(item) === "image") {
-                    return (
-                      <AttachmentPreview key={item.name} taskSlug={slug} name={item.name} repoPath={repoPath}>
-                        <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
-                      </AttachmentPreview>
-                    );
-                  }
-                  const node = findOwnedArtifactNode(artifactTree, item.name);
-                  const available = Boolean(item.attachment || node);
-                  return (
-                    // div, not <button>: the provenance badges inside are buttons themselves,
-                    // and button-in-button is invalid HTML (same pattern as SessionView).
-                    <div
-                      key={item.name}
-                      className={`artifactitem${item.attachment ? " attachment" : ""}`}
-                      title={item.name}
-                      role="button"
-                      tabIndex={available ? 0 : -1}
-                      aria-disabled={!available}
-                      onKeyDown={(e) => {
-                        if ((e.key !== "Enter" && e.key !== " ") || e.target !== e.currentTarget) return;
-                        e.preventDefault();
-                        e.currentTarget.click();
-                      }}
-                      onClick={(e) => {
-                        if (item.attachment) {
-                          revealPath(attachmentFilePath(repoPath, slug, item.name)).catch((e) => setArtifactErr({ msg: "Couldn't reveal the attachment.", detail: String(e) }));
-                          return;
-                        }
-                        if (!node) return;
-                        openArtifactTab(item.name, node, "artifact", e.detail >= 2);
-                      }}
-                    >
-                      <span className="artifactitem-name">{item.name}</span>
-                      {item.attachment && <CopyTextButton text={attachmentFilePath(repoPath, slug, item.name)} label="path" />}
-                      {!available && <span className="pill">Not yet readable</span>}
-                      <ArtifactCommentCount count={unsentByArtifact[item.name] ?? 0} />
-                      <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
-                    </div>
-                  );
-                })}
-                {contextualArtifactTree.length > 0 && (
-                  <ArtifactTree
-                    taskSlug={slug}
+              <StackedLists
+                upper={
+                  <>
+                    {!artifactErr && displayedArtifactItems.length === 0 && contextualArtifactTree.length === 0 && (
+                      <div className="dim">
+                        {artifactTab === "attachments" ? "No attachments." : artifactTab === "comments" ? "No comments sent yet." : "No playbook artifacts yet."}
+                      </div>
+                    )}
+                    {displayedArtifactItems.map((item) => {
+                      if (item.attachment && classifyAttachment(item) === "image") {
+                        return (
+                          <AttachmentPreview key={item.name} taskSlug={slug} name={item.name} repoPath={repoPath}>
+                            <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
+                          </AttachmentPreview>
+                        );
+                      }
+                      const node = findOwnedArtifactNode(artifactTree, item.name);
+                      const available = Boolean(item.attachment || node);
+                      return (
+                        // div, not <button>: the provenance badges inside are buttons themselves,
+                        // and button-in-button is invalid HTML (same pattern as SessionView).
+                        <div
+                          key={item.name}
+                          className={`artifactitem${item.attachment ? " attachment" : ""}`}
+                          title={item.name}
+                          role="button"
+                          tabIndex={available ? 0 : -1}
+                          aria-disabled={!available}
+                          onKeyDown={(e) => {
+                            if ((e.key !== "Enter" && e.key !== " ") || e.target !== e.currentTarget) return;
+                            e.preventDefault();
+                            e.currentTarget.click();
+                          }}
+                          onClick={(e) => {
+                            if (item.attachment) {
+                              revealPath(attachmentFilePath(repoPath, slug, item.name)).catch((e) => setArtifactErr({ msg: "Couldn't reveal the attachment.", detail: String(e) }));
+                              return;
+                            }
+                            if (!node) return;
+                            openArtifactTab(item.name, node, "artifact", e.detail >= 2);
+                          }}
+                        >
+                          <span className="artifactitem-name">{item.name}</span>
+                          {item.attachment && <CopyTextButton text={attachmentFilePath(repoPath, slug, item.name)} label="path" />}
+                          {!available && <span className="pill">Not yet readable</span>}
+                          <ArtifactCommentCount count={unsentByArtifact[item.name] ?? 0} />
+                          <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
+                        </div>
+                      );
+                    })}
+                    {contextualArtifactTree.length > 0 && (
+                      <ArtifactTree
+                        taskSlug={slug}
+                        repoPath={repoPath}
+                        nodes={contextualArtifactTree}
+                        selectedId={selectedArtifactTreeId}
+                        onSelect={(node, keep) => {
+                          openArtifactTab(node.label, node, "artifact", keep);
+                        }}
+                        onError={(detail) => setArtifactErr({ msg: "Couldn't open the artifact.", detail })}
+                      />
+                    )}
+                  </>
+                }
+                lower={
+                  <RepoFileTree
                     repoPath={repoPath}
-                    nodes={contextualArtifactTree}
-                    selectedId={selectedArtifactTreeId}
-                    onSelect={(node, keep) => {
-                      openArtifactTab(node.label, node, "artifact", keep);
-                    }}
-                    onError={(detail) => setArtifactErr({ msg: "Couldn't open the artifact.", detail })}
+                    taskSlug={slug}
+                    selected={selectedIsRepo ? selectedArtifact : ""}
+                    commentCounts={unsentByArtifact}
+                    onOpen={(path, keep) => openArtifactTab(path, null, "repo", keep)}
                   />
-                )}
-                <RepoFileTree
-                  repoPath={repoPath}
-                  taskSlug={slug}
-                  selected={selectedIsRepo ? selectedArtifact : ""}
-                  commentCounts={unsentByArtifact}
-                  onOpen={(path, keep) => openArtifactTab(path, null, "repo", keep)}
-                />
-              </div>
+                }
+              />
             </>
           )}
         </aside>
