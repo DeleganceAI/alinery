@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowLeftRight, ChevronDown, ChevronUp, Columns2, List, ListTree, Maximize2, Network, Pencil, Square, X } from "lucide-react";
-import type { KeyboardEvent, ReactNode, PointerEvent as ReactPointerEvent } from "react";
+import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArtifactCommentCount, ArtifactCommentsPanel, CommentsPanelToggle, useCommentsPanel } from "../ArtifactCommentsPanel";
@@ -28,6 +28,7 @@ import { relatedRepoKey, relatedStoredPath, sameMachine } from "../remoteRepo";
 import { revealPath } from "../revealPath";
 import { buildRollout, needsNudge } from "../rolloutModel";
 import { SessionLineage } from "../SessionLineage";
+import { StackedLists } from "../StackedLists";
 import {
   classifySessionNotice,
   DEFAULT_TASK_SESSION_SORT,
@@ -76,6 +77,7 @@ import {
   readArtifactText,
   readNodeText,
   readWorktreeText,
+  saveCommentAreaImage,
   taskFileRef,
   useTaskArtifacts,
 } from "../sync/artifacts";
@@ -111,7 +113,7 @@ import { usePointerDrag } from "../usePointerDrag";
 import { useSessionSort } from "../useSessionSort";
 import { useTaskPullRequests } from "../useTaskPullRequests";
 import { isVinculumHarness, sessionTerminalLabel } from "../vinculumHarness";
-import { FileView, richPreview } from "./CanvasFiles";
+import { FileView, reviewablePreview, richPreview } from "./CanvasFiles";
 import type { SessionBare } from "./SessionView";
 import { runControlsUnavailable, TaskRunPanel, WaitAtNextStepButton } from "./TaskRunPanel";
 import { TaskSpecsPin } from "./TaskSpecsPin";
@@ -512,8 +514,10 @@ export function TaskDetail({
   const selectedArtifactTreeId = selectedArtifactNode?.id;
   // A worktree file's comments target `repo:<path>`; the daemon keeps them under the task, never in the worktree.
   const commentTarget = selectedIsRepo ? `repo:${selectedArtifact}` : selectedArtifact;
-  const canComment = selectedIsRepo ? selectedPreviewable : selectedArtifactIsDirect && !selectedArtifact.endsWith(".comments.md");
+  const canComment = selectedIsRepo ? selectedPreviewable || reviewablePreview(selectedArtifact) : selectedArtifactIsDirect && !selectedArtifact.endsWith(".comments.md");
   const commentsEnabled = canComment && Boolean(selectedArtifact);
+  // Comments need blocks to sit on: rendered markdown, or a PDF's pages. Any other rich preview (an image, a sheet) has none.
+  const commentsShown = commentsEnabled && (richPreview(selectedArtifact) ? reviewablePreview(selectedArtifact) : selectedPreviewable);
   // Comments and the waiting-for-review mark of the open artifact are rows of the task's stream: another window's change shows here with no poll.
   const artifactComments = useMemo(
     () => (commentsEnabled ? liveArtifacts.comments.filter((comment) => comment.artifact === commentTarget) : []),
@@ -726,6 +730,7 @@ export function TaskDetail({
     if (commentAnchor && selectedArtifact) persistCommentDraft(commentTarget, commentAnchor, body);
   };
 
+  const captureCommentArea = useCallback((png: Uint8Array) => saveCommentAreaImage(repoPath, slug, png), [repoPath, slug]);
   const saveCommentAt = useCallback(
     (anchor: ArtifactCommentAnchor, body: string) =>
       addComment({
@@ -755,11 +760,13 @@ export function TaskDetail({
   const saveArtifactComment = () => {
     if (!canSaveArtifactComment || !commentAnchor || !selectedArtifact) return;
     setCommentBusy(true);
+    // The composer closes at once: over ssh the save takes a moment. Until the comment lands, and if the save fails,
+    // its text is the autosaved draft in its thread.
+    setCommentAnchor(null);
+    setCommentDraft("");
     saveCommentAt(commentAnchor, trimmedCommentDraft)
       .then(() => {
         void discardCommentDraft(commentTarget, commentAnchor.anchor_id).catch(() => {});
-        setCommentAnchor(null);
-        setCommentDraft("");
       })
       .catch((e) => {
         setArtifactErr({ msg: "Couldn't save the comment.", detail: String(e) });
@@ -767,13 +774,6 @@ export function TaskDetail({
       .finally(() => {
         setCommentBusy(false);
       });
-  };
-
-  const handleCommentKeyDown = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
-      ev.preventDefault();
-      saveArtifactComment();
-    }
   };
 
   const openArtifactComment = useCallback(
@@ -1503,74 +1503,80 @@ export function TaskDetail({
                   {displayedArtifactItems.length}/{artifactNames.length}
                 </span>
               </div>
-              <div className="artifactlist">
-                {!artifactErr && displayedArtifactItems.length === 0 && contextualArtifactTree.length === 0 && (
-                  <div className="dim">
-                    {artifactTab === "attachments" ? "No attachments." : artifactTab === "comments" ? "No comments sent yet." : "No playbook artifacts yet."}
-                  </div>
-                )}
-                {displayedArtifactItems.map((item) => {
-                  if (item.attachment && classifyAttachment(item) === "image") {
-                    return (
-                      <AttachmentPreview key={item.name} taskSlug={slug} name={item.name} repoPath={repoPath}>
-                        <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
-                      </AttachmentPreview>
-                    );
-                  }
-                  const node = findOwnedArtifactNode(artifactTree, item.name);
-                  const available = Boolean(item.attachment || node);
-                  return (
-                    // div, not <button>: the provenance badges inside are buttons themselves,
-                    // and button-in-button is invalid HTML (same pattern as SessionView).
-                    <div
-                      key={item.name}
-                      className={`artifactitem${item.attachment ? " attachment" : ""}`}
-                      title={item.name}
-                      role="button"
-                      tabIndex={available ? 0 : -1}
-                      aria-disabled={!available}
-                      onKeyDown={(e) => {
-                        if ((e.key !== "Enter" && e.key !== " ") || e.target !== e.currentTarget) return;
-                        e.preventDefault();
-                        e.currentTarget.click();
-                      }}
-                      onClick={(e) => {
-                        if (item.attachment) {
-                          revealPath(attachmentFilePath(repoPath, slug, item.name)).catch((e) => setArtifactErr({ msg: "Couldn't reveal the attachment.", detail: String(e) }));
-                          return;
-                        }
-                        if (!node) return;
-                        openArtifactTab(item.name, node, "artifact", e.detail >= 2);
-                      }}
-                    >
-                      <span className="artifactitem-name">{item.name}</span>
-                      {item.attachment && <CopyTextButton text={attachmentFilePath(repoPath, slug, item.name)} label="path" />}
-                      {!available && <span className="pill">Not yet readable</span>}
-                      <ArtifactCommentCount count={unsentByArtifact[item.name] ?? 0} />
-                      <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
-                    </div>
-                  );
-                })}
-                {contextualArtifactTree.length > 0 && (
-                  <ArtifactTree
-                    taskSlug={slug}
+              <StackedLists
+                upper={
+                  <>
+                    {!artifactErr && displayedArtifactItems.length === 0 && contextualArtifactTree.length === 0 && (
+                      <div className="dim">
+                        {artifactTab === "attachments" ? "No attachments." : artifactTab === "comments" ? "No comments sent yet." : "No playbook artifacts yet."}
+                      </div>
+                    )}
+                    {displayedArtifactItems.map((item) => {
+                      if (item.attachment && classifyAttachment(item) === "image") {
+                        return (
+                          <AttachmentPreview key={item.name} taskSlug={slug} name={item.name} repoPath={repoPath}>
+                            <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
+                          </AttachmentPreview>
+                        );
+                      }
+                      const node = findOwnedArtifactNode(artifactTree, item.name);
+                      const available = Boolean(item.attachment || node);
+                      return (
+                        // div, not <button>: the provenance badges inside are buttons themselves,
+                        // and button-in-button is invalid HTML (same pattern as SessionView).
+                        <div
+                          key={item.name}
+                          className={`artifactitem${item.attachment ? " attachment" : ""}`}
+                          title={item.name}
+                          role="button"
+                          tabIndex={available ? 0 : -1}
+                          aria-disabled={!available}
+                          onKeyDown={(e) => {
+                            if ((e.key !== "Enter" && e.key !== " ") || e.target !== e.currentTarget) return;
+                            e.preventDefault();
+                            e.currentTarget.click();
+                          }}
+                          onClick={(e) => {
+                            if (item.attachment) {
+                              revealPath(attachmentFilePath(repoPath, slug, item.name)).catch((e) => setArtifactErr({ msg: "Couldn't reveal the attachment.", detail: String(e) }));
+                              return;
+                            }
+                            if (!node) return;
+                            openArtifactTab(item.name, node, "artifact", e.detail >= 2);
+                          }}
+                        >
+                          <span className="artifactitem-name">{item.name}</span>
+                          {item.attachment && <CopyTextButton text={attachmentFilePath(repoPath, slug, item.name)} label="path" />}
+                          {!available && <span className="pill">Not yet readable</span>}
+                          <ArtifactCommentCount count={unsentByArtifact[item.name] ?? 0} />
+                          <ArtifactProvenanceBadges handoffs={item.handoffs} onOpenRelatedTask={onOpenRelatedTask} />
+                        </div>
+                      );
+                    })}
+                    {contextualArtifactTree.length > 0 && (
+                      <ArtifactTree
+                        taskSlug={slug}
+                        repoPath={repoPath}
+                        nodes={contextualArtifactTree}
+                        selectedId={selectedArtifactTreeId}
+                        onSelect={(node, keep) => {
+                          openArtifactTab(node.label, node, "artifact", keep);
+                        }}
+                        onError={(detail) => setArtifactErr({ msg: "Couldn't open the artifact.", detail })}
+                      />
+                    )}
+                  </>
+                }
+                lower={
+                  <RepoFileTree
                     repoPath={repoPath}
-                    nodes={contextualArtifactTree}
-                    selectedId={selectedArtifactTreeId}
-                    onSelect={(node, keep) => {
-                      openArtifactTab(node.label, node, "artifact", keep);
-                    }}
-                    onError={(detail) => setArtifactErr({ msg: "Couldn't open the artifact.", detail })}
+                    taskSlug={slug}
+                    selected={selectedIsRepo ? selectedArtifact : ""}
+                    commentCounts={unsentByArtifact}
+                    onOpen={(path, keep) => openArtifactTab(path, null, "repo", keep)}
                   />
-                )}
-                <RepoFileTree
-                  repoPath={repoPath}
-                  taskSlug={slug}
-                  selected={selectedIsRepo ? selectedArtifact : ""}
-                  commentCounts={unsentByArtifact}
-                  onOpen={(path, keep) => openArtifactTab(path, null, "repo", keep)}
-                />
-              </div>
+                }
+              />
             </>
           )}
         </aside>
@@ -1656,7 +1662,7 @@ export function TaskDetail({
                   <div className="btn-group">
                     <CopyTextButton text={openFilePath(repoPath, slug, selectedArtifact, selectedArtifactNode, selectedIsRepo ? (task?.worktree ?? "") : undefined)} label="path" />
                     {!richRef && <CopyArtifactButton text={artifactText} />}
-                    {selectedPreviewable && (
+                    {selectedPreviewable && !richRef && (
                       <>
                         <button
                           type="button"
@@ -1676,9 +1682,7 @@ export function TaskDetail({
                         </button>
                       </>
                     )}
-                    {commentsEnabled && selectedPreviewable && !richRef && (
-                      <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
-                    )}
+                    {commentsShown && <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />}
                   </div>
                 </div>
                 {artifactErr && (
@@ -1694,7 +1698,24 @@ export function TaskDetail({
                 <div className="artifact-review">
                   <div className="artifactviewer">
                     {richRef ? (
-                      <FileView repo={repoPath} ref={richRef} name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)} />
+                      <FileView
+                        repo={repoPath}
+                        ref={richRef}
+                        name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)}
+                        review={
+                          commentsShown
+                            ? {
+                                comments: artifactComments,
+                                draftAnchorIds: recoverableArtifactDraftAnchorIds,
+                                onAddComment: openArtifactComment,
+                                onQuickComment: commentsPanelShown ? undefined : saveQuickComment,
+                                onOpenThread: commentsPanel.openThread,
+                                onCaptureArea: captureCommentArea,
+                                active: commentAnchor,
+                              }
+                            : undefined
+                        }
+                      />
                     ) : !selectedPreviewable ? (
                       <CodeView path={selectedArtifact} text={artifactText} />
                     ) : artifactMode === "raw" ? (
@@ -1712,13 +1733,16 @@ export function TaskDetail({
                           onAddComment={canComment ? openArtifactComment : undefined}
                           onQuickComment={canComment && !commentsPanelShown ? saveQuickComment : undefined}
                           onOpenThread={commentsPanel.openThread}
+                          onCaptureArea={captureCommentArea}
                           onDiagramZoomOpenChange={onDiagramZoomOpenChange}
                         />
                       </article>
                     )}
                   </div>
-                  {commentsEnabled && selectedPreviewable && !richRef && commentsPanelShown && (
+                  {commentsShown && commentsPanelShown && (
                     <ArtifactCommentsPanel
+                      repoPath={repoPath}
+                      taskSlug={slug}
                       comments={artifactComments}
                       drafts={recoverableArtifactDrafts}
                       active={commentAnchor}
@@ -1728,7 +1752,6 @@ export function TaskDetail({
                       inputRef={commentInputRef}
                       focused={commentsPanel.focused}
                       onBodyChange={handleCommentDraftChange}
-                      onKeyDown={handleCommentKeyDown}
                       onSave={saveArtifactComment}
                       onDiscard={discardOpenCommentDraft}
                       onOpen={openArtifactComment}
@@ -1864,6 +1887,7 @@ export function TaskDetail({
                           return state === "live" || state === "live_exited";
                         },
                         (path) => Boolean(findOwnedArtifactNode(artifactTree, path)),
+                        artifactPaneItems(artifactItems, "playbook").map((item) => item.name),
                       )}
                       observations={observationsById}
                       repoPath={repoPath}

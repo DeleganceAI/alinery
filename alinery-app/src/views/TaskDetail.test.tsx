@@ -104,10 +104,20 @@ vi.mock("../sync/artifacts", async (actual) => (await import("../test/artifactHo
 // A PDF, office file or image tab is CanvasFiles' FileView (its own tests); here only which blob it is handed.
 vi.mock("./CanvasFiles", async (actual) => ({
   ...(await actual<typeof import("./CanvasFiles")>()),
-  FileView: ({ name, ref }: { name: string; ref: { target: { case: string; value: { path: string } } } }) => (
-    <p data-testid="file-view">
-      {name} {ref.target.case}:{ref.target.value.path}
-    </p>
+  FileView: ({ name, ref, review }: { name: string; ref: { target: { case: string; value: { path: string } } }; review?: import("../ArtifactMarkdown").CommentReview }) => (
+    <>
+      <p data-testid="file-view">
+        {name} {ref.target.case}:{ref.target.value.path}
+      </p>
+      {review && (
+        <button
+          type="button"
+          onClick={() => review.onAddComment?.({ anchor_id: "page:2", anchor_kind: "page", anchor_label: "Page 2", anchor_excerpt: "Results", line_start: 0, line_end: 0 })}
+        >
+          Comment on page 2 ({review.comments.length})
+        </button>
+      )}
+    </>
   ),
 }));
 vi.mock("../sync/board", async (actual) => (await import("../test/boardHooks")).boardHooks(await actual()));
@@ -2689,7 +2699,7 @@ describe("repository files", () => {
     fireEvent.click(await repo.findByText("docs/"));
     fireEvent.click(await repo.findByRole("button", { name: "plan.md" }));
     expect(await screen.findByTitle("repo:docs/plan.review-001.md sent. The artifact has not changed yet.")).toBeDefined();
-    fireEvent.click(await screen.findByText("Ship it."));
+    fireEvent.keyDown(await screen.findByText("Ship it."), { key: "Enter" });
     fireEvent.change(await screen.findByPlaceholderText("Add a comment for the next phase..."), { target: { value: "Which release?" } });
     fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
     await waitFor(() => expect(fakeArtifacts.addComment).toHaveBeenCalledWith(expect.objectContaining({ artifact: "repo:docs/plan.md", body: "Which release?" })));
@@ -2717,6 +2727,24 @@ describe("repository files", () => {
     fireEvent.click(await within(await screen.findByRole("region", { name: "Repository files" })).findByRole("button", { name: "deck.pptx" }));
     expect((await screen.findByTestId("file-view")).textContent).toBe("deck.pptx worktreeFile:deck.pptx");
     expect(fakeArtifacts.readWorktree).not.toHaveBeenCalledWith("/repo", "parent", "deck.pptx");
+  });
+
+  it("comments on a worktree PDF's pages under its repo: target, and not on another previewed file", async () => {
+    mocks.listWorktreeFiles.mockResolvedValueOnce({ paths: ["deck.pptx", "paper.pdf"], truncated: false });
+    await renderDetail();
+    const repo = within(await screen.findByRole("region", { name: "Repository files" }));
+    fireEvent.click(await repo.findByRole("button", { name: "paper.pdf" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Comment on page 2 (0)" }));
+    fireEvent.change(await screen.findByPlaceholderText("Add a comment for the next phase..."), { target: { value: "Cite this." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
+    await waitFor(() => expect(fakeArtifacts.addComment).toHaveBeenCalledWith(expect.objectContaining({ artifact: "repo:paper.pdf", anchorId: "page:2", body: "Cite this." })));
+    expect(await screen.findByRole("button", { name: "Comment on page 2 (1)" })).toBeDefined();
+    // A drawn page has no raw form to switch to.
+    expect(screen.queryByRole("button", { name: "Raw" })).toBeNull();
+
+    fireEvent.click(repo.getByRole("button", { name: "deck.pptx" }));
+    await waitFor(() => expect(screen.getByTestId("file-view").textContent).toBe("deck.pptx worktreeFile:deck.pptx"));
+    expect(screen.queryByRole("button", { name: /Comment on page/ })).toBeNull();
   });
 
   it("filters the tree by name", async () => {
