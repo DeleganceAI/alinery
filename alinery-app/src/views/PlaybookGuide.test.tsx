@@ -494,7 +494,7 @@ describe("Empty Grid Playbook Starter Gate", () => {
     expect(screen.queryByText("No tasks match this grid configuration.")).toBeNull();
 
     fireEvent.click(within(gate).getByRole("button", { name: /^Build a software feature/ }));
-    expect(onCreate).toHaveBeenCalledWith({ scope: "bundled", key: "superdevelop" }, undefined);
+    expect(onCreate).toHaveBeenCalledWith({ scope: "bundled", key: "superdevelop" }, expect.objectContaining({ name: "Build a new feature" }));
 
     fireEvent.click(within(gate).getByRole("button", { name: "How playbooks work" }));
     expect(onReplayOnboarding).toHaveBeenCalled();

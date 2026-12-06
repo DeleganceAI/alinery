@@ -212,6 +212,7 @@ fn appearance_defaults_sanitize_and_round_trip() {
         chat_show_copy_buttons: false,
         session_default_view: "terminal".into(),
         startup_view: "grid:custom-board".into(),
+        chat_startup_default: true,
         mode: "light".into(),
         ava_chat: std::collections::BTreeMap::from([
             ("chat_show_tools".into(), toml::Value::Boolean(true)),

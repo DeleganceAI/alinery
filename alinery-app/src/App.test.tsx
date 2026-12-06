@@ -739,7 +739,7 @@ describe("onboarding gate", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Build a software feature/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
     await screen.findByText("create playbook:superdevelop");
-    expect(screen.getByText("create preset:")).toBeTruthy();
+    expect(screen.getByText("create preset:Build a new feature")).toBeTruthy();
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
     expect(window.localStorage.getItem("alinery.onboardingStep.v1")).toBeNull();
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
@@ -751,7 +751,7 @@ describe("onboarding gate", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: /^Fix a bug/ }));
     await screen.findByText("create playbook:bug-hunting");
-    expect(screen.getByText("create preset:")).toBeTruthy();
+    expect(screen.getByText("create preset:Fix a bug")).toBeTruthy();
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
   });

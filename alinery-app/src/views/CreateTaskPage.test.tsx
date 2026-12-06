@@ -260,6 +260,22 @@ describe("provider imports", () => {
   });
 });
 
+describe("a goal picked in onboarding or on an empty board", () => {
+  it("opens the form with the goal's title and description filled in", async () => {
+    // Imported here: a top-level import loads ../ipc before its mock factory's helper exists.
+    const { ONBOARDING_GOALS } = await import("../onboarding");
+    for (const goal of ONBOARDING_GOALS) {
+      const view = render(
+        <CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} initialPlaybook={goal.reference} initialPreset={goal.preset} onCancel={() => {}} onCreated={() => {}} />,
+      );
+      await screen.findByRole("radiogroup", { name: "Choose playbook" });
+      expect(screen.getByLabelText("Task name"), goal.title).toHaveProperty("value", goal.preset.name);
+      expect(screen.getByLabelText("Description"), goal.title).toHaveProperty("value", goal.preset.description);
+      view.unmount();
+    }
+  });
+});
+
 describe("GitHub imports", () => {
   it("preserves edited fields when an import fails", async () => {
     vi.mocked(ipc.importGithubForRepo).mockRejectedValue(new Error("request failed"));

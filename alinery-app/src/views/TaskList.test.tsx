@@ -291,7 +291,7 @@ describe("TaskList empty", () => {
     const deck = within(await screen.findByTestId("grid-starter-gate"));
     expect(deck.getByRole("heading", { name: "What do you want to accomplish?" })).toBeTruthy();
     fireEvent.click(deck.getByRole("button", { name: /^Fix a bug/ }));
-    expect(onCreate).toHaveBeenLastCalledWith({ scope: "bundled", key: "bug-hunting" }, undefined);
+    expect(onCreate).toHaveBeenLastCalledWith({ scope: "bundled", key: "bug-hunting" }, expect.objectContaining({ name: "Fix a bug" }));
     fireEvent.click(deck.getByRole("button", { name: /^Make a PowerPoint/ }));
     expect(onCreate).toHaveBeenLastCalledWith({ scope: "bundled", key: "generic-session" }, expect.objectContaining({ name: "Make a PowerPoint" }));
     expect(deck.queryByRole("button", { name: "New task" })).toBeNull();

@@ -120,6 +120,10 @@ pub(crate) struct AppearancePrefs {
     pub(crate) session_default_view: String,
     #[serde(default = "default_startup_view")]
     pub(crate) startup_view: String,
+    /// Always written as true. A file without it was saved while Tasks was the default, and every
+    /// save wrote that default, so its `list` is not a choice (`migrate_startup_view`).
+    #[serde(default)]
+    pub(crate) chat_startup_default: bool,
     /// "system" | "light" | "dark" — absent in pre-reskin configs (serde default).
     #[serde(default = "default_appearance_mode")]
     pub(crate) mode: String,
@@ -166,6 +170,7 @@ impl Default for AppearancePrefs {
             chat_show_copy_buttons: true,
             session_default_view: default_session_default_view(),
             startup_view: default_startup_view(),
+            chat_startup_default: true,
             mode: default_appearance_mode(),
             ava_chat: BTreeMap::new(),
         }
@@ -339,6 +344,7 @@ pub(crate) fn sanitize_appearance(prefs: AppearancePrefs) -> AppearancePrefs {
             view if view.strip_prefix("grid:").is_some_and(|id| !id.trim().is_empty()) => view.into(),
             _ => default_startup_view(),
         },
+        chat_startup_default: true,
         mode,
         ava_chat: prefs
             .ava_chat
@@ -381,6 +387,16 @@ fn migrate_onboarded_marks(cfg: &mut AppConfig, source: &str) {
     }
 }
 
+/// Moves a file from the Tasks-default days to Chat once. A `list` saved there cannot be told
+/// from a choice, and Tasks was what nobody had to choose.
+fn migrate_startup_view(cfg: &mut AppConfig, source: &str) {
+    let raw: toml::Table = source.parse().unwrap_or_default();
+    let marked = raw.get("appearance").and_then(|a| a.get("chat_startup_default")).is_some();
+    if !marked && cfg.appearance.startup_view == "list" {
+        cfg.appearance.startup_view = default_startup_view();
+    }
+}
+
 pub(crate) fn read_existing_app_config(path: &Path) -> Result<Option<AppConfig>, String> {
     let source = match fs::read_to_string(path) {
         Ok(source) => source,
@@ -391,6 +407,7 @@ pub(crate) fn read_existing_app_config(path: &Path) -> Result<Option<AppConfig>,
         .map(sanitize_app_config)
         .map(|mut cfg| {
             migrate_onboarded_marks(&mut cfg, &source);
+            migrate_startup_view(&mut cfg, &source);
             Some(cfg)
         })
         .map_err(|error| {

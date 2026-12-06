@@ -204,7 +204,8 @@ export type OnboardingGoal = {
   detail: string;
   reference: PlaybookRef;
   playbookTitle: string;
-  preset?: TaskPreset;
+  /** The new-task form's title and description, so the form opens ready to go with blanks to fill in. */
+  preset: TaskPreset;
   /** What the chat composer starts with when the goal is picked in Chat; the person finishes the sentence. */
   ask: string;
 };
@@ -218,6 +219,11 @@ export const ONBOARDING_GOALS: OnboardingGoal[] = [
     reference: { scope: "bundled", key: "superdevelop" },
     playbookTitle: "SuperDevelop",
     ask: "Create a task with the SuperDevelop playbook to build this feature: ",
+    preset: {
+      name: "Build a new feature",
+      description:
+        "Build a new feature in this repository. The agent clarifies and investigates first, and waits for your approval before writing any code.\n\nWhat it should do:\nWho it is for:\nDone when:",
+    },
   },
   {
     title: "Fix a bug",
@@ -225,6 +231,11 @@ export const ONBOARDING_GOALS: OnboardingGoal[] = [
     reference: { scope: "bundled", key: "bug-hunting" },
     playbookTitle: "Bug Hunting",
     ask: "Create a task with the Bug Hunting playbook to fix this bug: ",
+    preset: {
+      name: "Fix a bug",
+      description:
+        "Find the root cause of a bug in this repository and fix it. The agent proposes fixes and waits for you to pick one.\n\nWhat happens:\nWhat should happen instead:\nHow to reproduce:",
+    },
   },
   {
     title: "Review code",
@@ -232,6 +243,10 @@ export const ONBOARDING_GOALS: OnboardingGoal[] = [
     reference: { scope: "bundled", key: "review" },
     playbookTitle: "Code Review",
     ask: "Create a task with the Code Review playbook to review ",
+    preset: {
+      name: "Review code",
+      description: "Review a change in this repository and write an evidence-backed review.\n\nWhat to review (commit, branch or pull request):\nWhat to focus on:",
+    },
   },
   {
     title: "Make a PowerPoint",
@@ -261,5 +276,9 @@ export const ONBOARDING_GOALS: OnboardingGoal[] = [
     reference: { scope: "bundled", key: "academic-survey" },
     playbookTitle: "Academic Survey",
     ask: "Create a task with the Academic Survey playbook to research ",
+    preset: {
+      name: "Research a topic",
+      description: "Research a topic across many sources in parallel and write one survey with citations.\n\nTopic:\nQuestions to answer:\nSources to include or avoid:",
+    },
   },
 ];
