@@ -2339,9 +2339,21 @@ pub(crate) fn worth_retrying(error: &str) -> bool {
     !(error.starts_with(HOST_KEY_UNKNOWN) || error.contains("key changed") || error.contains("authentication failed"))
 }
 
+/// An agent that will not sign may be locked for a moment after waking, or may never sign (a denied prompt, a dead
+/// agent socket), and the two look the same. So it is retried for about a quarter of an hour (5, 10, 30, then 60 s
+/// waits) and then given up, where a timeout or a dropped link is retried for as long as the host is wanted: each
+/// attempt is a login the host's sshd sees, and a filter that counts those can ban this address.
+const AGENT_UNSIGNED_LIMIT: u32 = 18;
+
+fn agent_unsigned(error: &str) -> bool {
+    error.contains("agent did not sign")
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Retry {
     attempt: u32,
+    /// Attempts in a row the agent would not sign (`AGENT_UNSIGNED_LIMIT`).
+    unsigned: u32,
     next_at: Instant,
     running: bool,
 }
@@ -2405,6 +2417,7 @@ impl RemoteManager {
             }
             let retry = retries.entry(host_id.clone()).or_insert(Retry {
                 attempt: 0,
+                unsigned: 0,
                 next_at: now + reconnect_delay(0),
                 running: false,
             });
@@ -2424,26 +2437,31 @@ impl RemoteManager {
     pub(crate) fn retry_now(&self, now: Instant) {
         for retry in self.retries.lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
             retry.attempt = 0;
+            retry.unsigned = 0;
             retry.next_at = now;
         }
     }
 
     /// Record how an automatic attempt went: success clears the backoff, a failure schedules the
-    /// next attempt, and one that retrying cannot fix stops the retries.
+    /// next attempt, and one that retrying cannot fix (or an agent that still will not sign after
+    /// `AGENT_UNSIGNED_LIMIT` attempts) stops the retries.
     pub(crate) fn reconnect_finished(&self, host_id: &str, result: &Result<(), String>, now: Instant) {
         let Err(error) = result else {
             self.retries.lock().unwrap_or_else(|e| e.into_inner()).remove(host_id);
             return;
         };
-        if !worth_retrying(error) {
+        let mut give_up = !worth_retrying(error);
+        if let Some(retry) = self.retries.lock().unwrap_or_else(|e| e.into_inner()).get_mut(host_id) {
+            retry.attempt += 1;
+            retry.unsigned = if agent_unsigned(error) { retry.unsigned + 1 } else { 0 };
+            give_up |= retry.unsigned >= AGENT_UNSIGNED_LIMIT;
+            retry.next_at = now + reconnect_delay(retry.attempt);
+            retry.running = false;
+        }
+        if give_up {
             self.unwant(host_id);
             self.set(host_id, "failed", "", Some(error.clone()));
             return;
-        }
-        if let Some(retry) = self.retries.lock().unwrap_or_else(|e| e.into_inner()).get_mut(host_id) {
-            retry.attempt += 1;
-            retry.next_at = now + reconnect_delay(retry.attempt);
-            retry.running = false;
         }
         self.set(host_id, "reconnecting", "Retrying automatically", Some(error.clone()));
     }

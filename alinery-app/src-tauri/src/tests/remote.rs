@@ -1886,9 +1886,42 @@ fn a_locked_ssh_agent_after_wake_is_retried_but_a_refused_key_is_not() {
     remotes.set("box", "failed", "", Some(DISCONNECTED.into()));
     remotes.due_reconnects(t0, true);
     assert_eq!(remotes.due_reconnects(t0 + Duration::from_secs(5), true), ["box"]);
-    remotes.reconnect_finished("box", &Err(message), t0 + Duration::from_secs(6));
+    remotes.reconnect_finished("box", &Err(message.clone()), t0 + Duration::from_secs(6));
     assert_eq!(remotes.status("box").state, "reconnecting");
     assert_eq!(remotes.due_reconnects(t0 + Duration::from_secs(16), true), ["box"]);
+
+    // An agent that never signs is given up after about a quarter of an hour, not tried once a minute for ever.
+    let mut at = t0 + Duration::from_secs(16);
+    let mut attempts = 2;
+    while remotes.status("box").state == "reconnecting" {
+        remotes.reconnect_finished("box", &Err(message.clone()), at);
+        at += Duration::from_secs(60);
+        if !remotes.due_reconnects(at, true).is_empty() {
+            attempts += 1;
+        }
+        assert!(attempts < 100, "never gave up");
+    }
+    assert_eq!(attempts, 18);
+    assert_eq!(remotes.status("box").state, "failed");
+    assert!(remotes.due_reconnects(at + Duration::from_secs(3600), true).is_empty());
+}
+
+#[test]
+fn a_timeout_between_agent_refusals_starts_their_count_over_and_a_timeout_is_never_given_up() {
+    use std::time::{Duration, Instant};
+    let unsigned = classify_ssh_failure("agent refused operation").to_string();
+    let remotes = RemoteManager::default();
+    let mut at = Instant::now();
+    remotes.want("box");
+    remotes.set("box", "failed", "", Some(DISCONNECTED.into()));
+    remotes.due_reconnects(at, true);
+    for round in 0..60 {
+        at += Duration::from_secs(60);
+        assert_eq!(remotes.due_reconnects(at, true), ["box"], "round {round}");
+        let error = if round % 10 == 9 { "ssh timed out".to_string() } else { unsigned.clone() };
+        remotes.reconnect_finished("box", &Err(error), at);
+    }
+    assert_eq!(remotes.status("box").state, "reconnecting");
 }
 
 #[test]
