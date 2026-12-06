@@ -364,6 +364,7 @@ fn log_global_diff(app_config: &Path, prev: &GlobalSettings, next: &GlobalSettin
     push_changed_quoted(&mut fields, "telemetry.endpoint", &prev.telemetry.endpoint, &next.telemetry.endpoint);
     push_changed_bool(&mut fields, "updates.check_enabled", prev.updates.check_enabled, next.updates.check_enabled);
     push_changed_bool(&mut fields, "power.keep_awake", prev.power.keep_awake, next.power.keep_awake);
+    push_changed_bool(&mut fields, "remote.auto_reconnect", prev.remote.auto_reconnect, next.remote.auto_reconnect);
     push_changed_bool(
         &mut fields,
         "experiments.show_original_kanban",

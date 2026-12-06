@@ -54,7 +54,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     parts: [
       { id: "system.updates", label: "Updates", keywords: "update version upgrade check runtime remote hosts daemon" },
       { id: "system.sessions", label: "Session service", keywords: "daemon background stop sessions restart kill live" },
-      { id: "system.misc", label: "Power and privacy", keywords: "keep awake sleep power idle telemetry analytics usage anonymous" },
+      { id: "system.misc", label: "Power and privacy", keywords: "keep awake sleep power idle reconnect ssh remote host telemetry analytics usage anonymous" },
       { id: "system.experimental", label: "Experimental", keywords: "experiments chat thread canvas grok api key xai" },
     ],
   },

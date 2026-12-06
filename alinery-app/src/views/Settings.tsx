@@ -794,6 +794,11 @@ export function Settings({
     saveGlobal({ ...global, power: { ...global.power, keep_awake: value } });
   };
 
+  const setAutoReconnect = (value: boolean) => {
+    if (!global) return;
+    saveGlobal({ ...global, remote: { ...global.remote, auto_reconnect: value } });
+  };
+
   const setShowCanvas = (value: boolean) => {
     if (!global) return;
     saveGlobal({ ...global, experiments: { ...global.experiments, show_canvas: value } }, value ? "Canvas shown" : "Canvas hidden");
@@ -2369,6 +2374,17 @@ export function Settings({
               This keeps this computer from idling. It will not prevent closing the display from putting it to sleep. The screen can still turn off. It only does this while at
               least one session is not Idle.
             </div>
+          </div>
+        }
+      />
+      <Checkbox
+        checked={global.remote?.auto_reconnect ?? true}
+        disabled={!isGlobal}
+        onChange={setAutoReconnect}
+        label={
+          <div>
+            <div>Reconnect SSH hosts automatically</div>
+            <div className="dsc">When the link to a remote repository's host drops, for example while this computer sleeps, Alinery tries to bring it back on its own.</div>
           </div>
         }
       />

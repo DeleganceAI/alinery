@@ -141,7 +141,7 @@ describe("Settings General", () => {
     expect(part("Updates").getByRole("button", { name: "Check now" })).toBeTruthy();
     expect(part("Updates").getByRole("checkbox", { name: /Check for updates/ })).toBeTruthy();
     const misc = part("Power and privacy").getAllByRole("checkbox");
-    expect(misc).toEqual([await keepAwake(), telemetry()]);
+    expect(misc).toEqual([await keepAwake(), screen.getByRole("checkbox", { name: /Reconnect SSH hosts automatically/ }), telemetry()]);
     const experimental = part("Experimental").getAllByRole("checkbox");
     expect(experimental).toHaveLength(2);
     expect(experimental[0]).toBe(part("Experimental").getByRole("checkbox", { name: /^Canvas/ }));
@@ -165,6 +165,16 @@ describe("Settings General", () => {
     await waitFor(() => expect(ipc.writeGlobalSettings).toHaveBeenCalledTimes(1));
     expect(lastWrite().power?.keep_awake).toBe(true);
     expect(lastWrite()).toEqual({ ...globalSettings, power: { keep_awake: true } });
+  });
+
+  it("reconnects SSH hosts automatically unless turned off, and writes remote.auto_reconnect", async () => {
+    renderGeneral();
+    const box = (await screen.findByRole("checkbox", { name: /Reconnect SSH hosts automatically/ })) as HTMLInputElement;
+    // An app config from before the setting has no `remote` table: that reads as on.
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(ipc.writeGlobalSettings).toHaveBeenCalledTimes(1));
+    expect(lastWrite()).toEqual({ ...globalSettings, remote: { auto_reconnect: false } });
   });
 
   it("writes telemetry from Misc", async () => {
