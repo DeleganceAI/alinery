@@ -189,6 +189,9 @@
   font: calc(12px * var(--ui-scale)) var(--font-mono);
   color: var(--text-faint);
 }
+.pb-mhead .pb-guide {
+  margin-left: auto;
+}
 .pb-hint,
 .pb-empty {
   padding: 12px 20px;

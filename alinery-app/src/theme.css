@@ -5490,6 +5490,10 @@ header:has(~ main .task-info-panel) nav.tabs {
 .chat-blank-hint {
   font-size: calc(13px * var(--ui-scale));
 }
+.chat-blank-goals {
+  width: min(100%, 760px);
+  margin-bottom: 18px;
+}
 .chat-banner-detail {
   color: var(--text-muted);
   font-family: var(--font-mono);

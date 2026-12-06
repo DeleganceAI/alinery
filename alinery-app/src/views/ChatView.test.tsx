@@ -347,6 +347,23 @@ describe("ChatView", () => {
     expect((within(dialog).getByRole("combobox") as HTMLSelectElement).value).toBe("/first");
   });
 
+  it("puts a goal's ask into the composer of the thread it starts, and nothing is sent", async () => {
+    fakeChat.set([]);
+    mocks.listChatRepos.mockResolvedValue(["/repo"]);
+    mocks.createChatThread.mockImplementation(async () => {
+      fakeChat.set([thread("s-new")]);
+      return { session: meta("s-new"), execution: null, start: "started", errors: [] };
+    });
+    render(chat());
+    expect(screen.getByText("What do you want to accomplish?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Fix a bug/ }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "New thread" })).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.getByLabelText("Message or /command")).toHaveProperty("value", "Create a task with the Bug Hunting playbook to fix this bug: "));
+    // The ask is a starting point: typing over it sticks.
+    fireEvent.change(screen.getByLabelText("Message or /command"), { target: { value: "something else" } });
+    expect(screen.getByLabelText("Message or /command")).toHaveProperty("value", "something else");
+  });
+
   it("lists archived threads and resumes immediately", async () => {
     const row = thread("s-arch", { session: meta("s-arch", { archived: true }) });
     fakeChat.set([row]);
