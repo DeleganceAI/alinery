@@ -24,6 +24,7 @@ import type { ChatTaskOffer, ChatTaskRef } from "../chat/journalRows";
 import type { ChatPrefs } from "../chat/visibility";
 import { emptyTranscript, NEXT_TURN_MODEL_TITLE, NEXT_TURN_THINKING_TITLE } from "../chatTranscript";
 import { askConfirm, confirmDanger } from "../confirm";
+import { GoalGrid } from "../GoalGrid";
 import { ORB_STATE } from "../Indicators";
 import * as ipc from "../ipc";
 import { MainTabs } from "../MainTabs";
@@ -227,6 +228,8 @@ function ChatViewBody({
     if (selectedKey) setOpenKeys((keys) => (keys.includes(selectedKey) ? keys : [...keys, selectedKey]));
   }, [selectedKey]);
   const [creating, setCreating] = useState(false);
+  // A goal picked on the blank state: its ask goes into the composer of the thread the New thread form then creates.
+  const pendingAsk = useRef<{ text: string; key: string | null } | null>(null);
   // null until the first read: the thread list waits for it rather than loading twice.
   const { repos: openRepos, error: reposError } = useOpenChatRepos(active, `${knownRepos.join("\n")}\n${linkKey}`);
   const dirs = openRepos ?? [];
@@ -449,6 +452,7 @@ function ChatViewBody({
       setCreateWorktree(false);
       setShowArchived(false);
       setSelectedKey(`${repoPath}:${reply.session.id}`);
+      if (pendingAsk.current) pendingAsk.current.key = `${repoPath}:${reply.session.id}`;
       if (reply.start === "failed") setError(reply.errors?.[0]?.message ?? "start failed");
     } catch (cause) {
       setError(errorMessage(cause));
@@ -485,10 +489,19 @@ function ChatViewBody({
     }
   }
 
-  function startThreadIn(path: string) {
+  function startThreadIn(path: string, ask?: string) {
+    pendingAsk.current = ask ? { text: ask, key: null } : null;
     setRepoPath(path);
     setCreating(true);
   }
+  // No deps: the thread's composer state appears a render or two after the thread is selected, and until then
+  // setDraft is a no-op. The ask is dropped once the draft holds it, or when another thread is opened instead.
+  useEffect(() => {
+    const ask = pendingAsk.current;
+    if (!ask?.key || !selectionKey) return;
+    if (ask.key !== selectionKey || body === ask.text) pendingAsk.current = null;
+    else chat.setDraft(ask.text);
+  });
 
   function toggleRepo(path: string) {
     setCollapsedRepos((current) => {
@@ -744,8 +757,11 @@ function ChatViewBody({
           ) : (
             <div className="chat-blank">
               <MessageSquare size={28} aria-hidden="true" />
-              <p className="chat-blank-title">No thread selected</p>
-              <p className="chat-blank-hint">Choose a thread on the left, or start a new one.</p>
+              <p className="chat-blank-title">What do you want to accomplish?</p>
+              <p className="chat-blank-hint">Pick one to ask Ava to set up the task, choose a thread on the left, or start a new one.</p>
+              <div className="chat-blank-goals">
+                <GoalGrid onPick={(goal) => startThreadIn("", goal.ask)} />
+              </div>
               <button type="button" className="btn small chat-new-btn" onClick={() => startThreadIn("")}>
                 <Plus size={14} aria-hidden="true" />
                 Start a new chat

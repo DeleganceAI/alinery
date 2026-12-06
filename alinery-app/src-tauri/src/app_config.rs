@@ -41,7 +41,7 @@ pub(crate) fn default_session_default_view() -> String {
     "chat".into()
 }
 pub(crate) fn default_startup_view() -> String {
-    "list".into()
+    "chat".into()
 }
 
 pub(crate) fn default_appearance_mode() -> String {

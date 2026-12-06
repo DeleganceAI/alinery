@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { daemonTransport } from "../daemon/transport";
-import { CURATED_PLAYBOOK_ARCHETYPES } from "../onboarding";
 import { fakeBoard } from "../test/boardHooks";
 import { navReady, requireNav } from "../test/nav";
 import { sessionDaemon } from "../test/sessionDaemon";
@@ -273,7 +272,7 @@ describe("Task List relationship projection", () => {
 });
 
 describe("TaskList empty", () => {
-  it("creates from the selected playbook or preset and offers the guide", async () => {
+  it("creates from the picked goal and offers the guide", async () => {
     const onCreate = vi.fn();
     const onReplayOnboarding = vi.fn();
     render(
@@ -290,13 +289,11 @@ describe("TaskList empty", () => {
       />,
     );
     const deck = within(await screen.findByTestId("grid-starter-gate"));
-    expect(deck.getByRole("radio", { name: "SuperDevelop" })).toHaveProperty("checked", true);
-    expect(deck.getAllByRole("radio")).toHaveLength(4);
-    fireEvent.click(deck.getByRole("radio", { name: "Bug Hunting" }));
-    fireEvent.click(deck.getByRole("button", { name: "Use playbook: Bug Hunting" }));
-    expect(onCreate).toHaveBeenLastCalledWith({ scope: "bundled", key: "bug-hunting" });
-    fireEvent.click(deck.getByRole("button", { name: "Try starter preset" }));
-    expect(onCreate).toHaveBeenLastCalledWith({ scope: "bundled", key: "bug-hunting" }, CURATED_PLAYBOOK_ARCHETYPES[1].starterPreset);
+    expect(deck.getByRole("heading", { name: "What do you want to accomplish?" })).toBeTruthy();
+    fireEvent.click(deck.getByRole("button", { name: /^Fix a bug/ }));
+    expect(onCreate).toHaveBeenLastCalledWith({ scope: "bundled", key: "bug-hunting" }, undefined);
+    fireEvent.click(deck.getByRole("button", { name: /^Make a PowerPoint/ }));
+    expect(onCreate).toHaveBeenLastCalledWith({ scope: "bundled", key: "generic-session" }, expect.objectContaining({ name: "Make a PowerPoint" }));
     expect(deck.queryByRole("button", { name: "New task" })).toBeNull();
     expect(deck.getByRole("link", { name: "Browse the Playbook Library" })).toBeDefined();
     fireEvent.click(deck.getByRole("button", { name: "How playbooks work" }));

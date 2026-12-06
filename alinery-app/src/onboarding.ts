@@ -4,15 +4,22 @@ import type { AppConfig, PlaybookRef } from "./types";
 
 export const ONBOARDING_STEP_KEY = "alinery.onboardingStep.v1";
 
-// The repository is chosen on the setup screen before onboarding opens, so the wizard starts at Models.
-export type OnboardingStepId = "models" | "overview" | "learn" | "agents" | "playbooks";
+// The repository is chosen on the setup screen before onboarding opens, so it starts at the provider.
+export type OnboardingStepId = "provider" | "goal";
 
 export const ONBOARDING_STEPS: { id: OnboardingStepId; number: string; label: string }[] = [
-  { id: "models", number: "01", label: "Models" },
-  { id: "overview", number: "02", label: "Playbooks: Overview" },
-  { id: "learn", number: "03", label: "Playbooks: Components" },
-  { id: "agents", number: "04", label: "Playbooks: Expertise" },
-  { id: "playbooks", number: "05", label: "Playbooks: Library" },
+  { id: "provider", number: "01", label: "Provider" },
+  { id: "goal", number: "02", label: "First task" },
+];
+
+/** The pages of "How playbooks work", the guide opened from the Playbooks library. */
+export type PlaybookGuideStepId = "overview" | "learn" | "agents" | "playbooks";
+
+export const PLAYBOOK_GUIDE_STEPS: { id: PlaybookGuideStepId; number: string; label: string }[] = [
+  { id: "overview", number: "01", label: "Overview" },
+  { id: "learn", number: "02", label: "Components" },
+  { id: "agents", number: "03", label: "Expertise" },
+  { id: "playbooks", number: "04", label: "Library" },
 ];
 
 /** Where an older install kept its single "onboarded" flag. Read once, by `migrateLegacyOnboarding`. */
@@ -72,18 +79,20 @@ function clearSavedOnboardingStep(): void {
   }
 }
 
+/** Steps of the wizard from before the playbook pages became their own guide; all of them came after the model choice. */
+const RETIRED_LATER_STEPS = ["overview", "learn", "agents", "playbooks", "launch"];
+
 export function readSavedOnboardingStep(): OnboardingStepId {
   try {
     const raw = localStorage.getItem(ONBOARDING_STEP_KEY);
-    // The First task step is gone; a run saved there resumes at the step that now ends onboarding.
-    if (raw === "launch") return "playbooks";
+    if (raw && RETIRED_LATER_STEPS.includes(raw)) return "goal";
     if (raw && ONBOARDING_STEPS.some((step) => step.id === raw)) {
       return raw as OnboardingStepId;
     }
   } catch {
     // Fall through to default.
   }
-  return "models";
+  return "provider";
 }
 
 export function writeSavedOnboardingStep(step: OnboardingStepId): void {
@@ -184,5 +193,73 @@ export const CURATED_PLAYBOOK_ARCHETYPES: CuratedPlaybookArchetype[] = [
       evidence: "Starter meta-playbook task.",
       ctaLabel: "Build a custom playbook",
     },
+  },
+];
+
+/** Onboarding's "What do you want to accomplish?" choices: a common job, the playbook that suits it, and a task to start from. */
+export type TaskPreset = { name: string; description: string; evidence?: string };
+
+export type OnboardingGoal = {
+  title: string;
+  detail: string;
+  reference: PlaybookRef;
+  playbookTitle: string;
+  preset?: TaskPreset;
+  /** What the chat composer starts with when the goal is picked in Chat; the person finishes the sentence. */
+  ask: string;
+};
+
+const GENERIC_SESSION: PlaybookRef = { scope: "bundled", key: "generic-session" };
+
+export const ONBOARDING_GOALS: OnboardingGoal[] = [
+  {
+    title: "Build a software feature",
+    detail: "Clarify, investigate and plan with your approval before any code is written.",
+    reference: { scope: "bundled", key: "superdevelop" },
+    playbookTitle: "SuperDevelop",
+    ask: "Create a task with the SuperDevelop playbook to build this feature: ",
+  },
+  {
+    title: "Fix a bug",
+    detail: "Find the root cause, choose a fix, then implement and verify it.",
+    reference: { scope: "bundled", key: "bug-hunting" },
+    playbookTitle: "Bug Hunting",
+    ask: "Create a task with the Bug Hunting playbook to fix this bug: ",
+  },
+  {
+    title: "Review code",
+    detail: "Check a commit or branch and get an evidence-backed review.",
+    reference: { scope: "bundled", key: "review" },
+    playbookTitle: "Code Review",
+    ask: "Create a task with the Code Review playbook to review ",
+  },
+  {
+    title: "Make a PowerPoint",
+    detail: "Describe the deck; the agent designs the slides and saves a .pptx.",
+    reference: GENERIC_SESSION,
+    playbookTitle: "Generic Session",
+    ask: "Create a task to make a PowerPoint deck (.pptx) about ",
+    preset: {
+      name: "Make a PowerPoint",
+      description: "Create a PowerPoint deck (.pptx).\n\nTopic:\nAudience:\nNumber of slides:\nLook and feel:",
+    },
+  },
+  {
+    title: "Write a document or report",
+    detail: "Turn notes or data into a Word document, PDF or spreadsheet.",
+    reference: GENERIC_SESSION,
+    playbookTitle: "Generic Session",
+    ask: "Create a task to write a Word document (.docx) about ",
+    preset: {
+      name: "Write a document",
+      description: "Write a document and save it as a Word file (.docx).\n\nSubject:\nAudience:\nSource material:",
+    },
+  },
+  {
+    title: "Research a topic",
+    detail: "Gather sources in parallel and bring them into one cited survey.",
+    reference: { scope: "bundled", key: "academic-survey" },
+    playbookTitle: "Academic Survey",
+    ask: "Create a task with the Academic Survey playbook to research ",
   },
 ];
