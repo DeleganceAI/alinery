@@ -7,6 +7,7 @@ import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CommentableMarkdownBlock, type CommentReview, CommentSurface } from "../ArtifactMarkdown";
+import { onSelectedText } from "../contextMenu";
 import { takeChars } from "../diff";
 import { errorMessage } from "./chatThreadSession";
 
@@ -146,7 +147,8 @@ export default function CanvasPdf({ bytes, review }: { bytes: Uint8Array; review
     const view = viewRef.current;
     if (!view) return;
     const onDown = (down: MouseEvent) => {
-      if (down.button !== 2) return;
+      // On the selected text the right button opens the menu (Copy, Look Up) instead.
+      if (down.button !== 2 || onSelectedText(down)) return;
       down.preventDefault();
       // The box that scrolls the view: a file tab's preview, or the canvas panel.
       let scroller = view.parentElement;
@@ -164,8 +166,10 @@ export default function CanvasPdf({ bytes, review }: { bytes: Uint8Array; review
       document.addEventListener("mousemove", move);
       document.addEventListener("mouseup", up);
     };
-    // A right click here only moves the pages: no menu, even over a selection.
-    const noMenu = (e: MouseEvent) => e.preventDefault();
+    // A right click here moves the pages: no menu, except on the selected text itself.
+    const noMenu = (e: MouseEvent) => {
+      if (!onSelectedText(e)) e.preventDefault();
+    };
     // Capture: the class that stops the word under the pointer being selected is on before anything else runs.
     view.addEventListener("mousedown", onDown, true);
     view.addEventListener("contextmenu", noMenu);

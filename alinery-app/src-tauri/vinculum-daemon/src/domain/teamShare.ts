@@ -106,7 +106,11 @@ export function isShareRel(rel: string): boolean {
   const nested = /^tasks\/[^/]+\/artifacts\/(.+)$/.exec(rel);
   if (nested === null) return TASK.test(rel);
   const name = nested[1];
-  return shareArtifactName(name) || (name.endsWith(".comments.json") && shareArtifactName(`${name.slice(0, -".comments.json".length)}.md`));
+  if (shareArtifactName(name)) return true;
+  if (!name.endsWith(".comments.json")) return false;
+  const stem = name.slice(0, -".comments.json".length);
+  // A PDF's comments keep `.pdf` in the name (`artifactCommentStem`), and a PDF is not shared: no push for them.
+  return !/\.pdf$/i.test(stem) && shareArtifactName(`${stem}.md`);
 }
 
 export function revisionOf(body: string): string {
