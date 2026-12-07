@@ -1,11 +1,20 @@
-import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { chatMaxWidthCss } from "../appearance";
 import { formatDuration } from "../chat/format";
 import { type JournalItem, journalItems, nudgeInsertionIndex } from "../chat/journalRows";
 import { PromptImageReaderContext, type PromptImageSource } from "../chat/PromptImages";
 import { collectLiveSubagents } from "../chat/subagents";
 import { ACTOR, type ChatEntry, type SessionChatStatus, type WrapUpPrompt } from "../chat/types";
-import { type ChatPrefs, chatActivityLabel, DEFAULT_CHAT_VISIBILITY, isChatEntryVisible, visibleChatEntries, workRailDefaultExpanded } from "../chat/visibility";
+import {
+  type ChatPrefs,
+  chatActivityLabel,
+  DEFAULT_CHAT_VISIBILITY,
+  isChatEntryVisible,
+  modelBeat,
+  modelQuietFor,
+  visibleChatEntries,
+  workRailDefaultExpanded,
+} from "../chat/visibility";
 import { IdleDot, RunningIndicator } from "../Indicators";
 import type { SessionCompactionLive } from "../types";
 import type { TurnRetryControl } from "../useTurnRetry";
@@ -223,14 +232,37 @@ function ChatPaneImpl({
           </ol>
           {tail ? <div className="chat-tail">{tail}</div> : null}
         </div>
-        {activity ? (
-          <div className="chat-activity" role="status" data-testid="chat-activity" aria-live="polite">
-            {status === "running" ? <RunningIndicator /> : <IdleDot />}
-            <span>{activity}</span>
-          </div>
-        ) : null}
+        {activity ? <ChatActivity label={activity} running={status === "running"} beat={modelBeat(status, transcript)} /> : null}
       </div>
     </PromptImageReaderContext.Provider>
+  );
+}
+
+/**
+ * The activity line. Its own component because it ticks once a second while the model is silent, and the journal must not
+ * re-render with it. The count is hidden from a screen reader, which would otherwise hear it every second.
+ */
+function ChatActivity({ label, running, beat }: { label: string; running: boolean; beat: string | null }) {
+  const [quiet, setQuiet] = useState({ beat, ms: 0 });
+  useEffect(() => {
+    if (beat === null) return;
+    const since = Date.now();
+    const timer = setInterval(() => setQuiet({ beat, ms: Date.now() - since }), 1000);
+    return () => clearInterval(timer);
+  }, [beat]);
+  // A count left over from the previous beat is not this one's silence.
+  const quietFor = beat !== null && quiet.beat === beat ? modelQuietFor(quiet.ms) : null;
+  return (
+    <div className="chat-activity" role="status" data-testid="chat-activity" aria-live="polite">
+      {running ? <RunningIndicator /> : <IdleDot />}
+      {quietFor ? (
+        <span>
+          Waiting for the model… <span aria-hidden="true">{quietFor}</span>
+        </span>
+      ) : (
+        <span>{label}</span>
+      )}
+    </div>
   );
 }
 

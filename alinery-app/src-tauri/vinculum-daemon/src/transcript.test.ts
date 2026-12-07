@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { WRAP_UP_NUDGE_ENTRY } from "../../../shared/wrapUpNudge.ts";
-import { appendEntryMessages, COMPACTION_ENTRY, formatTranscript, transcriptSource, type TranscriptSource, type TranscriptToolSlot } from "./transcript.ts";
+import { appendEntryMessages, COMPACTION_ENTRY, failedTurnText, formatTranscript, retryNotice, transcriptSource, type TranscriptSource, type TranscriptToolSlot } from "./transcript.ts";
 
 const SUMMARY_PREFIX = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
 const SUMMARY_SUFFIX = "\n</summary>";
@@ -231,4 +231,25 @@ test("an ordinary user entry and a wrap-up nudge stay user rows", () => {
   });
   expect(user).toEqual([{ id: "u1", role: "user", content: [{ type: "text", text: "hello" }] }]);
   expect(nudge).toEqual([{ id: "n1", role: "user", content: [{ type: "text", text: "wrap up" }], nudgeDeliveryId: "d1" }]);
+});
+
+test("a timeout is told in plain words; any other provider error stays the provider's", () => {
+  expect(retryNotice("WebSocket idle timeout after 300000ms", 1)).toBe("The model did not respond for 5 minutes. Trying again (2 of 4).");
+  expect(retryNotice("429 Too many requests", 3)).toBe("429 Too many requests. Trying again (4 of 4).");
+  expect(failedTurnText("Request timed out.")).toBe("The model did not respond for 5 minutes. If this is a local model, it may still be loading.");
+  expect(failedTurnText("401 Unauthorized")).toBe("401 Unauthorized");
+});
+
+test("a failed attempt promises another try only while Pi has one left, and only for an error Pi retries", () => {
+  const lastErrors = new Map();
+  const messages: TranscriptSource[] = [];
+  const failed = (id: number, errorMessage: string) =>
+    appendEntryMessages(messages, { id, byTaskId: "task" as never, model: [{ role: "assistant", content: [], stopReason: "error", errorMessage }] }, lastErrors);
+  for (let id = 1; id <= 4; id++) failed(id, "WebSocket idle timeout after 300000ms");
+  expect(messages.map((m) => m.retriedAttempt)).toEqual([1, 2, 3, undefined]);
+  expect(formatTranscript(messages).map((m) => m.turnError)).toEqual([1, 2, 3].map((n) => retryNotice("idle timeout", n)));
+  messages.length = 0;
+  lastErrors.clear();
+  failed(1, "400 Invalid request");
+  expect(messages[0]?.retriedAttempt).toBeUndefined();
 });

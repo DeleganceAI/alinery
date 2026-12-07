@@ -627,7 +627,8 @@ async function transcriptMessages(row: Live, conversation: Conversation): Promis
   try {
     const partial = live?.value?.generation?.message;
     if (partial && typeof partial === "object") messages.push(transcriptSource("live", partial, true));
-    else if (live?.value?.generation?.retry?.error) messages.push(transcriptSource("live", { role: "assistant", errorMessage: live.value.generation.retry.error }));
+    // The failed attempt is a stored entry too; this row stands in only when that entry lies beyond the page window.
+    else if (live?.value?.generation?.retry?.error && !messages.at(-1)?.retriedAttempt) messages.push({ ...transcriptSource("live", { role: "assistant", errorMessage: live.value.generation.retry.error }), retriedAttempt: live.value.generation.attempt });
     return { messages, tools: transcriptToolSlots(live?.value?.tools) };
   } finally {
     live?.dispose();
