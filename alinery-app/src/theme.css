@@ -4839,8 +4839,13 @@ header:has(~ main .task-info-panel) nav.tabs {
   margin-bottom: 0;
 }
 /* Tables: one rounded hairline frame, row rules only, a mono label row on a faint accent wash. */
+/* The table is its own horizontal scroller: a cell never breaks inside a word (which stacked a
+   narrow column's letters), so a table too wide for the page scrolls instead of the page. */
 .md table {
-  width: 100%;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: separate;
   border-spacing: 0;
   margin: 1.1em 0 1.5em;
@@ -4848,7 +4853,6 @@ header:has(~ main .task-info-panel) nav.tabs {
   line-height: 1.55;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  overflow: hidden;
   background: var(--surface-raised);
 }
 .md th,
@@ -4856,8 +4860,6 @@ header:has(~ main .task-info-panel) nav.tabs {
   padding: 8px 14px;
   text-align: left;
   vertical-align: top;
-  overflow-wrap: anywhere;
-  word-break: break-word;
   border-bottom: 1px solid var(--border);
 }
 .md tr:last-child > td {
