@@ -4839,13 +4839,15 @@ header:has(~ main .task-info-panel) nav.tabs {
   margin-bottom: 0;
 }
 /* Tables: one rounded hairline frame, row rules only, a mono label row on a faint accent wash. */
-/* The table is its own horizontal scroller: a cell never breaks inside a word (which stacked a
-   narrow column's letters), so a table too wide for the page scrolls instead of the page. */
+/* The table is its own scroller: a cell never breaks inside a word (which stacked a narrow
+   column's letters), so a table too wide for the page scrolls instead of the page. Its height is
+   capped so the horizontal scrollbar of a long table is on screen without scrolling to its end. */
 .md table {
   display: block;
   width: fit-content;
   max-width: 100%;
-  overflow-x: auto;
+  max-height: 70vh;
+  overflow: auto;
   border-collapse: separate;
   border-spacing: 0;
   margin: 1.1em 0 1.5em;
@@ -4871,7 +4873,10 @@ header:has(~ main .task-info-panel) nav.tabs {
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--md-label);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, transparent), var(--md-tint));
+  /* Opaque under the wash: the label row stays put while the rows scroll beneath it. */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, transparent), var(--md-tint)), var(--surface-raised);
+  position: sticky;
+  top: 0;
 }
 .md tbody tr {
   transition: background var(--dur-fast) ease;
