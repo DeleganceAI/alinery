@@ -9,6 +9,7 @@ import { useAttachmentImageSrc } from "./AttachmentPreview";
 import { APPEARANCE_EVENT } from "./appearance";
 import { DiagramZoomOverlay } from "./DiagramZoomOverlay";
 import { buildRenderedDiff, diffStatusForNode, hashText, isDiffCodeBlock, type MarkdownPositionNode, type RenderedDiff, type RenderedDiffStatus, takeChars } from "./diff";
+import { MdTable } from "./MdTable";
 import { LoadingState } from "./shared";
 
 /** Delay mermaid single-click → comment so a following dblclick can cancel and open zoom (#133). */
@@ -463,6 +464,7 @@ function RenderedDiffBlock({
           {...props}
         />
       ),
+      table: MdTable,
       tr: ({ node, ...props }) => (
         <DiffTableRow node={node as MarkdownPositionNode | undefined} diff={diff} comments={comments} draftAnchorIds={draftAnchorIds} onAddComment={onAddComment} {...props} />
       ),
@@ -1103,6 +1105,7 @@ export const ArtifactMarkdown = memo(function ArtifactMarkdown({
 
   const components = useMemo<Components>(
     () => ({
+      table: MdTable,
       h1: ({ node, ...props }) => (
         <CommentableMarkdownBlock
           tag="h1"

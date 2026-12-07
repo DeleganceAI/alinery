@@ -4839,29 +4839,32 @@ header:has(~ main .task-info-panel) nav.tabs {
   margin-bottom: 0;
 }
 /* Tables: one rounded hairline frame, row rules only, a mono label row on a faint accent wash. */
-/* The table is its own scroller: a cell never breaks inside a word (which stacked a narrow
-   column's letters), so a table too wide for the page scrolls instead of the page. Its height is
-   capped so the horizontal scrollbar of a long table is on screen without scrolling to its end. */
-.md table {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
+/* A table sits in its own scroll box (MdTable). It is laid out at its preferred width, each column
+   up to 44ch, and never breaks inside a word (which stacked a narrow column's letters), so one too
+   wide for the page scrolls sideways. The box's height is capped so the horizontal scrollbar of a
+   long table is on screen without scrolling to its end. */
+.md-table-wrap {
   max-height: 70vh;
   overflow: auto;
-  border-collapse: separate;
-  border-spacing: 0;
   margin: 1.1em 0 1.5em;
-  font-size: 0.93em;
-  line-height: 1.55;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
+}
+.md table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.93em;
+  line-height: 1.55;
 }
 .md th,
 .md td {
   padding: 8px 14px;
   text-align: left;
   vertical-align: top;
+  max-width: 44ch;
   border-bottom: 1px solid var(--border);
 }
 .md tr:last-child > td {
