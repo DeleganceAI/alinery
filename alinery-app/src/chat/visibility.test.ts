@@ -126,10 +126,10 @@ describe("chatActivityLabel", () => {
 describe("waiting for the model", () => {
   it("counts silence only while the model is the one being waited on", () => {
     const streaming: ChatEntry = { id: "1", actor: ACTOR.agent, type: "text", text: "hel", streaming: true };
-    expect(modelBeat("idle", [streaming])).toBeNull();
-    expect(modelBeat("running", [{ id: "2", actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }])).toBeNull();
-    expect(modelBeat("running", [streaming])).not.toBe(modelBeat("running", [{ ...streaming, text: "hello" }]));
-    expect(modelBeat("running", [streaming])).toBe(modelBeat("running", [{ ...streaming }]));
+    expect(modelBeat(false, [streaming])).toBeNull();
+    expect(modelBeat(true, [{ id: "2", actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }])).toBeNull();
+    expect(modelBeat(true, [streaming])).not.toBe(modelBeat(true, [{ ...streaming, text: "hello" }]));
+    expect(modelBeat(true, [streaming])).toBe(modelBeat(true, [{ ...streaming }]));
   });
 
   it("warns after fifteen seconds, with how long in plain words", () => {
