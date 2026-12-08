@@ -4839,17 +4839,36 @@ header:has(~ main .task-info-panel) nav.tabs {
   margin-bottom: 0;
 }
 /* Tables: one rounded hairline frame, row rules only, a mono label row on a faint accent wash. */
-/* A table sits in its own scroll box (MdTable). It is laid out at its preferred width, each column
-   up to 44ch, and never breaks inside a word (which stacked a narrow column's letters), so one too
-   wide for the page scrolls sideways. The box's height is capped so the horizontal scrollbar of a
-   long table is on screen without scrolling to its end. */
+/* A table (MdTable) is laid out at its preferred width, each column up to 44ch, and never breaks
+   inside a word (which stacked a narrow column's letters), so one too wide for the page scrolls
+   sideways. The frame must not clip (no overflow): that would make it the scroll container the
+   pinned scrollbar sticks to, and the bar has to stick to the document's viewer instead. */
 .md-table-wrap {
-  max-height: 70vh;
-  overflow: auto;
   margin: 1.1em 0 1.5em;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
+}
+.md-table-scroll {
+  overflow-x: auto;
+  border-radius: inherit;
+  scrollbar-width: none;
+}
+.md-table-scroll::-webkit-scrollbar {
+  display: none;
+}
+/* The table's horizontal scrollbar: at the table's foot when that is on screen, otherwise at the
+   bottom edge of the viewer. */
+.md-table-xbar {
+  position: sticky;
+  bottom: 0;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--surface-raised);
+}
+.md-table-xbar > div {
+  height: 1px;
 }
 .md table {
   width: max-content;
@@ -4876,10 +4895,7 @@ header:has(~ main .task-info-panel) nav.tabs {
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--md-label);
-  /* Opaque under the wash: the label row stays put while the rows scroll beneath it. */
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, transparent), var(--md-tint)), var(--surface-raised);
-  position: sticky;
-  top: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 9%, transparent), var(--md-tint));
 }
 .md tbody tr {
   transition: background var(--dur-fast) ease;
