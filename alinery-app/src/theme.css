@@ -4858,10 +4858,11 @@ header:has(~ main .task-info-panel) nav.tabs {
   display: none;
 }
 /* The table's horizontal scrollbar: at the table's foot when that is on screen, otherwise at the
-   bottom edge of the viewer. */
+   bottom edge of the viewer. Sticky stops at the scroller's padding, so the artifact viewer's
+   bottom gutter is taken back off. */
 .md-table-xbar {
   position: sticky;
-  bottom: 0;
+  bottom: calc(-1 * var(--artifact-gutter, 0px));
   overflow-x: scroll;
   overflow-y: hidden;
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
