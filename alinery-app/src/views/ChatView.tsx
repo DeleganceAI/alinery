@@ -515,8 +515,10 @@ function ChatViewBody({
   const openProviders = chat.setProvidersDialog;
   const taskContext = useMemo(
     () =>
-      renderTask && taskActions ? { repoPath: threadRepo, threadId, open: openTask, ...taskActions, openProviders: () => openProviders({ tab: "models", preselect: "" }) } : null,
-    [renderTask, taskActions, threadRepo, threadId, openTask, openProviders],
+      renderTask && taskActions
+        ? { repoPath: threadRepo, threadId, open: openTask, ...taskActions, openProviders: () => openProviders({ tab: "models", preselect: "" }), knownRepos }
+        : null,
+    [renderTask, taskActions, threadRepo, threadId, openTask, openProviders, knownRepos],
   );
 
   return (
