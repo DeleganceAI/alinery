@@ -9,8 +9,10 @@ import "@fontsource-variable/geist-mono";
 import "@fontsource/sora/400.css";
 import "@fontsource/sora/600.css";
 import "./theme.css";
+import { installTooltips } from "./tooltip";
 
 installGlobalErrorReports();
+installTooltips();
 
 document.addEventListener("contextmenu", (event) => {
   if (!keepsContextMenu(event.target)) event.preventDefault();
