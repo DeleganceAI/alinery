@@ -302,3 +302,16 @@ fn the_reset_moves_an_older_harness_over_to_vinculum_and_drops_its_row() {
         .contains("default_harness = \"vinculum\""));
     assert_eq!(forget_older_harness(&repo, &path).unwrap(), 0);
 }
+
+#[test]
+fn only_the_app_itself_loads_in_the_window() {
+    let stays = |url: &str| crate::stays_in_window(&tauri::Url::parse(url).unwrap());
+    assert!(stays("tauri://localhost/index.html"));
+    assert!(stays("http://tauri.localhost/"));
+    assert!(stays("http://localhost:1420/"));
+    assert!(stays("about:srcdoc"));
+    assert!(!stays("https://example.com/"));
+    assert!(!stays("https://localhost.example.com/"));
+    assert!(!stays("mailto:someone@example.com"));
+    assert!(!stays("file:///etc/passwd"));
+}
