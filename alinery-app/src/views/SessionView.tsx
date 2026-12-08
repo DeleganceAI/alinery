@@ -134,7 +134,7 @@ import type {
 } from "../types";
 import { useArtifactCommentDrafts } from "../useArtifactCommentDrafts";
 import { useArtifactPaneWidth } from "../useArtifactPaneWidth";
-import { useTurnRetry } from "../useTurnRetry";
+import { STALLED_RETRY_PROMPT, useTurnRetry } from "../useTurnRetry";
 import { useWrapUpNudge } from "../useWrapUpNudge";
 import { sessionIsRecoverable, sessionIsResumable, sessionTerminalLabel } from "../vinculumHarness";
 import { FileView, reviewablePreview, richPreview } from "./CanvasFiles";
@@ -1281,8 +1281,9 @@ export function SessionView({
     sending: messageSending,
     interrupting: messageInterrupting,
   };
-  const interruptCurrentSession = async () => {
-    if (!liveRpc || !canAbortChatSession(messageReadiness)) return;
+  /** True when the daemon stopped the turn. */
+  const interruptCurrentSession = async (): Promise<boolean> => {
+    if (!liveRpc || !canAbortChatSession(messageReadiness)) return false;
     setMessageInterrupting(true);
     setMessageError("");
     // The lines this clear drops are kept: an abort that rejects withdraws nothing, and the server still holds them.
@@ -1297,6 +1298,7 @@ export function SessionView({
         return next;
       });
       await abortSession(repoPath, id);
+      return true;
     } catch (error) {
       setMessageError(`Couldn't interrupt the session: ${String(error)}`);
       setChat((current) => {
@@ -1304,9 +1306,20 @@ export function SessionView({
         chatRef.current = next;
         return next;
       });
+      return false;
     } finally {
       queueCue.current.settled = true;
       setMessageInterrupting(false);
+    }
+  };
+
+  /** Stop a reply the model went quiet on and ask it to carry on. The draft in the composer is not touched. */
+  const retryStalledTurn = async () => {
+    if (!(await interruptCurrentSession())) return;
+    try {
+      await promptSession(repoPath, id, STALLED_RETRY_PROMPT, undefined, chatRef.current.sessionMeta.model);
+    } catch (error) {
+      setMessageError(`Couldn't try again: ${String(error)}`);
     }
   };
 
@@ -1959,6 +1972,7 @@ export function SessionView({
                             status={chatStatus}
                             compactionState={compactionState}
                             turnRetry={turnRetry}
+                            onRetryStalled={() => void retryStalledTurn()}
                             stepActivity={finishingStep ? "Finishing step…" : readyEndpoint && agentState !== "errored" ? "Ready for review" : undefined}
                             visibility={chatVisibility}
                             onLoadOlder={loadOlder}

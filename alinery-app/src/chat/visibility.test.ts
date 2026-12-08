@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACTOR, type ChatEntry, subagent } from "./types";
-import { chatActivityLabel, chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY, visibleChatEntries, workRailDefaultExpanded } from "./visibility";
+import { chatActivityLabel, chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY, modelBeat, modelQuietFor, visibleChatEntries, workRailDefaultExpanded } from "./visibility";
 
 const thinking: ChatEntry = { id: "1", actor: ACTOR.agent, type: "thinking", text: "plan" };
 const tool: ChatEntry = { id: "2", actor: ACTOR.agent, type: "tool_call", tool: "read", status: "ok" };
@@ -120,5 +120,22 @@ describe("chatActivityLabel", () => {
     expect(chatActivityLabel("running", [])).toBe("Working…");
     expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "thinking", text: "plan", streaming: true }])).toBe("Thinking…");
     expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "tool_call", tool: "read", status: "running" }])).toBe("Working…");
+  });
+});
+
+describe("waiting for the model", () => {
+  it("counts silence only while the model is the one being waited on", () => {
+    const streaming: ChatEntry = { id: "1", actor: ACTOR.agent, type: "text", text: "hel", streaming: true };
+    expect(modelBeat("idle", [streaming])).toBeNull();
+    expect(modelBeat("running", [{ id: "2", actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }])).toBeNull();
+    expect(modelBeat("running", [streaming])).not.toBe(modelBeat("running", [{ ...streaming, text: "hello" }]));
+    expect(modelBeat("running", [streaming])).toBe(modelBeat("running", [{ ...streaming }]));
+  });
+
+  it("warns after fifteen seconds, with how long in plain words", () => {
+    expect(modelQuietFor(14_000)).toBeNull();
+    expect(modelQuietFor(38_400)).toBe("38 seconds");
+    expect(modelQuietFor(65_000)).toBe("1 minute");
+    expect(modelQuietFor(185_000)).toBe("3 minutes");
   });
 });

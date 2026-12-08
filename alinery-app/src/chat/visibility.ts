@@ -126,3 +126,25 @@ export function chatActivityLabel(status: SessionChatStatus, entries: ChatEntry[
   }
   return "Working…";
 }
+
+/** How long the model may say nothing before the pane warns about it. Short: the warning costs nothing and offers a way out. */
+export const MODEL_QUIET_MS = 15_000;
+
+/**
+ * Changes whenever the turn shows a sign of life: a new row, more streamed text, a tool starting or ending.
+ * `null` while the silence is not the model's: no turn is running, or a tool call is.
+ */
+export function modelBeat(status: SessionChatStatus, entries: ChatEntry[]): string | null {
+  if (status !== "running" || entries.some((entry) => entry.type === "tool_call" && entry.status === "running")) return null;
+  const last = entries[entries.length - 1];
+  return `${entries.length}:${last?.id ?? ""}:${last && "text" in last ? last.text.length : ""}`;
+}
+
+/** How long the model has been silent, in plain words, once that is long enough to warn about. */
+export function modelQuietFor(quietMs: number): string | null {
+  if (quietMs < MODEL_QUIET_MS) return null;
+  const seconds = Math.floor(quietMs / 1000);
+  if (seconds < 60) return `${seconds} seconds`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+}
