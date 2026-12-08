@@ -50,7 +50,7 @@ import { removeQueuedMessage } from "../sync/sessions";
 import { watchSessionTranscript } from "../sync/transcript";
 import { toast } from "../toast";
 import type { ChatThread, SessionObservation } from "../types";
-import { type TurnRetryControl, useTurnRetry } from "../useTurnRetry";
+import { STALLED_RETRY_PROMPT, type TurnRetryControl, useTurnRetry } from "../useTurnRetry";
 import { getStateCommand, type ImageContent, promptCommand } from "../vinculumRpc";
 import { ChatMcpDialog } from "./ChatMcpDialog";
 import { ChatToolsDialog } from "./ChatToolsDialog";
@@ -127,6 +127,7 @@ type ChatThreadApi = {
   send: (who: symbol, override?: string) => void;
   sendNow: (who: symbol) => void;
   abort: () => void;
+  retryStalled: () => void;
   removeQueued: (submissionId: string) => void;
   reconnect: () => void;
   setDraft: (value: string) => void;
@@ -168,6 +169,7 @@ const NO_API: ChatThreadApi = {
   send: () => {},
   sendNow: () => {},
   abort: () => {},
+  retryStalled: () => {},
   removeQueued: () => {},
   reconnect: () => {},
   setDraft: () => {},
@@ -471,6 +473,8 @@ export type ChatThreadHandle = ChatThreadSnapshot & {
   send: (override?: string) => void;
   sendNow: () => void;
   abort: () => void;
+  /** Stop a reply the model went quiet on and ask it to carry on. */
+  retryStalled: () => void;
   removeQueued: (submissionId: string) => void;
   reconnect: () => void;
   setProvidersDialog: (value: { tab: ProvidersDialogTab; preselect: string } | null) => void;
@@ -568,6 +572,7 @@ export function useChatThread(thread: ChatThread | null, opts: ChatThreadOptions
       if (key) api.sendNow(subId.current);
     },
     abort: () => api.abort(),
+    retryStalled: () => api.retryStalled(),
     removeQueued: (submissionId) => api.removeQueued(submissionId),
     reconnect: () => api.reconnect(),
     setProvidersDialog: (value) => api.setProvidersDialog(value),
@@ -1138,21 +1143,37 @@ function ChatThreadController({ entry }: { entry: Entry }) {
     }
   }
 
-  function abort() {
+  /** True when the daemon stopped the turn; a refused abort says why and puts the queued lines back. */
+  async function abortTurn(): Promise<boolean> {
     // The cue is this abort's own: raised here, and settled when the call answers — resolved or rejected.
     queueCue.current.withdrawn = true;
     queueCue.current.settled = false;
     // The lines this clear drops are kept: an abort that rejects withdraws nothing, and the server still holds them.
     const held = transcriptRef.current.queued;
     updateTranscript((current) => withoutQueued(appendOptimisticAbort(current)));
-    void abortChatThread(repo, id)
-      .catch((cause: unknown) => {
-        registry.setError(String(cause));
-        updateTranscript((current) => restoreAfterRejectedAbort(queueCue.current, current, held));
-      })
-      .finally(() => {
-        queueCue.current.settled = true;
-      });
+    try {
+      await abortChatThread(repo, id);
+      return true;
+    } catch (cause) {
+      registry.setError(String(cause));
+      updateTranscript((current) => restoreAfterRejectedAbort(queueCue.current, current, held));
+      return false;
+    } finally {
+      queueCue.current.settled = true;
+    }
+  }
+
+  function abort() {
+    void abortTurn();
+  }
+
+  async function retryStalled() {
+    if (!(await abortTurn())) return;
+    try {
+      await promptChatThread(repo, id, STALLED_RETRY_PROMPT, undefined, transcriptRef.current.sessionMeta.model);
+    } catch (cause) {
+      registry.setError(errorMessage(cause));
+    }
   }
 
   const activity = chatActivity(observation, transcript);
@@ -1254,6 +1275,9 @@ function ChatThreadController({ entry }: { entry: Entry }) {
       void sendNow(who);
     },
     abort,
+    retryStalled: () => {
+      void retryStalled();
+    },
     removeQueued: (submissionId) => {
       void removeQueuedAndRestore(
         () => {

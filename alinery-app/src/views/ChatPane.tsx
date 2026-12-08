@@ -29,6 +29,7 @@ function ChatPaneImpl({
   stepActivity,
   onApprove,
   turnRetry,
+  onRetryStalled,
   wrapUpPrompt,
   deliveryNotice,
   tail,
@@ -44,6 +45,8 @@ function ChatPaneImpl({
   stepActivity?: "Ready for review" | "Finishing step…";
   onApprove?: (id: string, allow: boolean) => void;
   turnRetry?: TurnRetryControl;
+  /** Stop a reply the model went quiet on and ask it to carry on; the quiet warning offers it. */
+  onRetryStalled?: () => void;
   wrapUpPrompt?: WrapUpPrompt;
   deliveryNotice?: ReactNode;
   /** Drawn after the last row, inside the scroll: the session tab's question card, which the reader can scroll away from. */
@@ -209,6 +212,7 @@ function ChatPaneImpl({
                 )}
               </li>
             ))}
+            <ModelQuietNotice beat={modelBeat(status, transcript)} onShow={scrollToEnd} onRetry={onRetryStalled} />
             {deliveryNotice ? (
               <li className="chat-journal-item" data-node="error">
                 {deliveryNotice}
@@ -232,18 +236,26 @@ function ChatPaneImpl({
           </ol>
           {tail ? <div className="chat-tail">{tail}</div> : null}
         </div>
-        {activity ? <ChatActivity label={activity} running={status === "running"} beat={modelBeat(status, transcript)} /> : null}
+        {activity ? (
+          <div className="chat-activity" role="status" data-testid="chat-activity" aria-live="polite">
+            {status === "running" ? <RunningIndicator /> : <IdleDot />}
+            <span>{activity}</span>
+          </div>
+        ) : null}
       </div>
     </PromptImageReaderContext.Provider>
   );
 }
 
 /**
- * The activity line. Its own component because it ticks once a second while the model is silent, and the journal must not
- * re-render with it. The count is hidden from a screen reader, which would otherwise hear it every second.
+ * The warning under a reply the model has stopped writing. It is a row of the journal, where the reader is looking and where
+ * the retry and failure rows follow it, and the activity line keeps saying the turn is running. Never stored: it goes when
+ * output resumes. Its own component because it ticks once a second, and the journal must not re-render with it.
  */
-function ChatActivity({ label, running, beat }: { label: string; running: boolean; beat: string | null }) {
+function ModelQuietNotice({ beat, onShow, onRetry }: { beat: string | null; onShow: () => void; onRetry?: () => void }) {
   const [quiet, setQuiet] = useState({ beat, ms: 0 });
+  // Which beat Try again was pressed on: the button stays spent until the turn moves, which also removes this row.
+  const [retried, setRetried] = useState<string | null>(null);
   useEffect(() => {
     if (beat === null) return;
     const since = Date.now();
@@ -252,17 +264,38 @@ function ChatActivity({ label, running, beat }: { label: string; running: boolea
   }, [beat]);
   // A count left over from the previous beat is not this one's silence.
   const quietFor = beat !== null && quiet.beat === beat ? modelQuietFor(quiet.ms) : null;
+  const shown = quietFor !== null;
+  useEffect(() => {
+    if (shown) onShow();
+  }, [shown, onShow]);
+  if (!quietFor) return null;
+  const pending = retried === beat;
   return (
-    <div className="chat-activity" role="status" data-testid="chat-activity" aria-live="polite">
-      {running ? <RunningIndicator /> : <IdleDot />}
-      {quietFor ? (
-        <span>
-          Waiting for the model… <span aria-hidden="true">{quietFor}</span>
-        </span>
-      ) : (
-        <span>{label}</span>
-      )}
-    </div>
+    <li className="chat-journal-item" data-node="wait" data-testid="chat-model-quiet">
+      <div className="chat-msg">
+        <div className="chat-msg-body chat-face-warning">
+          {/* The count is hidden from a screen reader, which would otherwise hear it every second. */}
+          <p role="status">
+            No response from the model<span aria-hidden="true"> for {quietFor}</span>. It may be slow, or the connection may have dropped.
+          </p>
+          {onRetry && (
+            <div className="chat-msg-actions">
+              <button
+                type="button"
+                className="btn ghost small"
+                disabled={pending}
+                onClick={() => {
+                  setRetried(beat);
+                  onRetry();
+                }}
+              >
+                {pending ? "Trying again…" : "Try again"}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </li>
   );
 }
 

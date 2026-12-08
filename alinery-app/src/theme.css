@@ -6584,6 +6584,9 @@ header:has(~ main .task-info-panel) nav.tabs {
 .chat-face-danger {
   color: var(--danger);
 }
+.chat-face-warning {
+  color: var(--warning);
+}
 .chat-status {
   font-family: var(--font-mono);
   font-size: 12px;

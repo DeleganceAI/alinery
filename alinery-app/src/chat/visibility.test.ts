@@ -132,9 +132,10 @@ describe("waiting for the model", () => {
     expect(modelBeat("running", [streaming])).toBe(modelBeat("running", [{ ...streaming }]));
   });
 
-  it("says so after thirty seconds, with how long", () => {
-    expect(modelQuietFor(29_000)).toBeNull();
-    expect(modelQuietFor(45_000)).toBe("45s");
-    expect(modelQuietFor(125_000)).toBe("2m 5s");
+  it("warns after fifteen seconds, with how long in plain words", () => {
+    expect(modelQuietFor(14_000)).toBeNull();
+    expect(modelQuietFor(38_400)).toBe("38 seconds");
+    expect(modelQuietFor(65_000)).toBe("1 minute");
+    expect(modelQuietFor(185_000)).toBe("3 minutes");
   });
 });

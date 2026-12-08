@@ -380,23 +380,31 @@ describe("ChatPane", () => {
     expect(html).toContain("Thinking…");
   });
 
-  it("says it is waiting for the model, with how long, once a running turn has been silent for thirty seconds", () => {
+  it("warns under a reply the model went quiet on for fifteen seconds, offers Try again, and keeps saying the turn is running", () => {
     vi.useFakeTimers();
     const reply: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "text", text: "A few hundred", streaming: true };
-    const view = render(<ChatPane entries={[reply]} status="running" />);
+    const retry = vi.fn();
+    const view = render(<ChatPane entries={[reply]} status="running" onRetryStalled={retry} />);
     try {
       const strip = view.getByTestId("chat-activity");
-      act(() => void vi.advanceTimersByTime(29_000));
+      act(() => void vi.advanceTimersByTime(14_000));
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+      act(() => void vi.advanceTimersByTime(24_000));
+      expect(view.getByTestId("chat-model-quiet").querySelector("p")?.textContent).toBe(
+        "No response from the model for 38 seconds. It may be slow, or the connection may have dropped.",
+      );
       expect(strip.textContent).toBe("Working…");
-      act(() => void vi.advanceTimersByTime(16_000));
-      expect(strip.textContent).toBe("Waiting for the model… 45s");
-      // More of the reply is a sign of life: the count starts over.
-      view.rerender(<ChatPane entries={[{ ...reply, text: "A few hundred characters" }]} status="running" />);
-      expect(strip.textContent).toBe("Working…");
+      // One press: the button is spent until the turn moves.
+      fireEvent.click(view.getByRole("button", { name: "Try again" }));
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect((view.getByRole("button", { name: "Trying again…" }) as HTMLButtonElement).disabled).toBe(true);
+      // More of the reply is a sign of life: the warning goes.
+      view.rerender(<ChatPane entries={[{ ...reply, text: "A few hundred characters" }]} status="running" onRetryStalled={retry} />);
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
       // A running tool is not the model's silence.
-      view.rerender(<ChatPane entries={[{ id: "2", at, actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }]} status="running" />);
+      view.rerender(<ChatPane entries={[{ id: "2", at, actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }]} status="running" onRetryStalled={retry} />);
       act(() => void vi.advanceTimersByTime(60_000));
-      expect(strip.textContent).toBe("Working…");
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
     } finally {
       view.unmount();
       vi.useRealTimers();

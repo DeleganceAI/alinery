@@ -1,6 +1,5 @@
 import { CHAT_FONT_DEFAULT, CHAT_RAIL_FONT_DEFAULT, normalizeChatRailDensity, normalizeChatRailFontSize } from "../appearance";
 import type { AppearancePrefs, ChatMaxWidth, ChatRailDensity } from "../types";
-import { formatDuration } from "./format";
 import type { ChatEntry, SessionChatStatus } from "./types";
 
 /** Chat prefs from Settings → Chat (Journal + Density). */
@@ -128,8 +127,8 @@ export function chatActivityLabel(status: SessionChatStatus, entries: ChatEntry[
   return "Working…";
 }
 
-/** How long the model may say nothing before the pane says it is waiting. */
-export const MODEL_QUIET_MS = 30_000;
+/** How long the model may say nothing before the pane warns about it. Short: the warning costs nothing and offers a way out. */
+export const MODEL_QUIET_MS = 15_000;
 
 /**
  * Changes whenever the turn shows a sign of life: a new row, more streamed text, a tool starting or ending.
@@ -141,7 +140,11 @@ export function modelBeat(status: SessionChatStatus, entries: ChatEntry[]): stri
   return `${entries.length}:${last?.id ?? ""}:${last && "text" in last ? last.text.length : ""}`;
 }
 
-/** How long the model has been silent, once that is long enough to wonder about; the activity line shows it. Stop is in the composer the whole time. */
+/** How long the model has been silent, in plain words, once that is long enough to warn about. */
 export function modelQuietFor(quietMs: number): string | null {
-  return quietMs >= MODEL_QUIET_MS ? formatDuration(quietMs) : null;
+  if (quietMs < MODEL_QUIET_MS) return null;
+  const seconds = Math.floor(quietMs / 1000);
+  if (seconds < 60) return `${seconds} seconds`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 }
