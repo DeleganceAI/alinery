@@ -1716,7 +1716,9 @@ export default function App() {
                       setScope("active");
                     }
                     refreshBoards();
-                    const taskView: View = { kind: "task", slug: task.slug, repoPath, from: view.from, initialTask: task, created: true };
+                    // Cancel still returns to Chat, but a created proposal opens as a task's own page, like Open in Tasks.
+                    const from: View = primaryTabOf(view.from) === "chat" ? { kind: "list" } : view.from;
+                    const taskView: View = { kind: "task", slug: task.slug, repoPath, from, initialTask: task, created: true };
                     const selected = sessions.find((session) => session.id === selectedSessionId);
                     if (selected) await openTaskSession({ repoPath, taskSlug: task.slug, session: selected, intent: "attach", from: taskView });
                     else setView(taskView);
