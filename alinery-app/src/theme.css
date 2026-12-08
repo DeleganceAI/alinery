@@ -4839,25 +4839,52 @@ header:has(~ main .task-info-panel) nav.tabs {
   margin-bottom: 0;
 }
 /* Tables: one rounded hairline frame, row rules only, a mono label row on a faint accent wash. */
-.md table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
+/* A table (MdTable) is laid out at its preferred width, each column up to 44ch, and never breaks
+   inside a word (which stacked a narrow column's letters), so one too wide for the page scrolls
+   sideways. The frame must not clip (no overflow): that would make it the scroll container the
+   pinned scrollbar sticks to, and the bar has to stick to the document's viewer instead. */
+.md-table-wrap {
   margin: 1.1em 0 1.5em;
-  font-size: 0.93em;
-  line-height: 1.55;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  overflow: hidden;
   background: var(--surface-raised);
+}
+.md-table-scroll {
+  overflow-x: auto;
+  border-radius: inherit;
+  scrollbar-width: none;
+}
+.md-table-scroll::-webkit-scrollbar {
+  display: none;
+}
+/* The table's horizontal scrollbar: at the table's foot when that is on screen, otherwise at the
+   bottom edge of the viewer. Sticky stops at the scroller's padding, so the artifact viewer's
+   bottom gutter is taken back off. */
+.md-table-xbar {
+  position: sticky;
+  bottom: calc(-1 * var(--artifact-gutter, 0px));
+  overflow-x: scroll;
+  overflow-y: hidden;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--surface-raised);
+}
+.md-table-xbar > div {
+  height: 1px;
+}
+.md table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.93em;
+  line-height: 1.55;
 }
 .md th,
 .md td {
   padding: 8px 14px;
   text-align: left;
   vertical-align: top;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  max-width: 44ch;
   border-bottom: 1px solid var(--border);
 }
 .md tr:last-child > td {
