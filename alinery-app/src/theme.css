@@ -147,12 +147,6 @@ body {
   cursor: default;
   user-select: none;
 }
-/* While a divider or a card is dragged (usePointerDrag), nothing under the pointer is selected. */
-.pointer-dragging,
-.pointer-dragging * {
-  -webkit-user-select: none !important;
-  user-select: none !important;
-}
 input,
 textarea {
   user-select: text;
