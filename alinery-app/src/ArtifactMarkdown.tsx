@@ -1,6 +1,6 @@
 import { Maximize2, MessageSquarePlus } from "lucide-react";
 import type { Mermaid } from "mermaid";
-import type { ComponentProps, MouseEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
+import type { ComponentProps, KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { createContext, createElement, isValidElement, memo, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -11,9 +11,6 @@ import { DiagramZoomOverlay } from "./DiagramZoomOverlay";
 import { buildRenderedDiff, diffStatusForNode, hashText, isDiffCodeBlock, type MarkdownPositionNode, type RenderedDiff, type RenderedDiffStatus, takeChars } from "./diff";
 import { MdTable } from "./MdTable";
 import { LoadingState } from "./shared";
-
-/** Delay mermaid single-click → comment so a following dblclick can cancel and open zoom (#133). */
-const MERMAID_CLICK_DELAY_MS = 280;
 
 function stripFrontmatter(markdown: string): string {
   return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trimStart();
@@ -171,6 +168,9 @@ export type ArtifactComment = {
   author?: string | null;
 };
 
+/** Saves the picture of a dragged area and answers the excerpt that names it (`areaImageExcerpt`). */
+export type CaptureArea = (png: Uint8Array) => Promise<string>;
+
 export type ArtifactCommentAnchor = {
   anchor_id: string;
   anchor_kind: string;
@@ -223,9 +223,6 @@ function hasTextSelection(): boolean {
   const selection = typeof window === "undefined" ? null : window.getSelection();
   return Boolean(selection && !selection.isCollapsed);
 }
-
-/** Set at mousedown while text is selected: that click only puts the selection away (the browser has collapsed it by `click`). */
-let clickClearsSelection = false;
 
 type CommentableTag = "h1" | "h2" | "h3" | "h4" | "p" | "li" | "blockquote" | "pre" | "div";
 
@@ -305,7 +302,6 @@ type DiffTableRowProps = ComponentProps<"tr"> & {
 };
 
 function DiffTableRow({ node, diff, comments, draftAnchorIds, onAddComment, className, children, ...props }: DiffTableRowProps) {
-  const { onClick: originalOnClick, ...rowProps } = props;
   const status = diffStatusForNode(node, diff);
   const statusClass = status === "context" ? "" : `diff-${status}`;
   const anchor = diffAnchorFromNode("diff-line", children, node, diff, status);
@@ -321,15 +317,6 @@ function DiffTableRow({ node, diff, comments, draftAnchorIds, onAddComment, clas
   ]
     .filter(Boolean)
     .join(" ");
-  const handleClick = (event: MouseEvent<HTMLTableRowElement>) => {
-    if (typeof originalOnClick === "function") {
-      originalOnClick(event);
-    }
-    if (!onAddComment || event.defaultPrevented || event.altKey || clickClearsSelection || hasTextSelection() || ignoresBlockCommentClick(event.target)) return;
-    event.stopPropagation();
-    onAddComment(anchor);
-  };
-
   const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLTableRowElement>) => {
     if (!onAddComment || (event.key !== "Enter" && event.key !== " ") || event.target !== event.currentTarget) return;
     event.preventDefault();
@@ -338,13 +325,12 @@ function DiffTableRow({ node, diff, comments, draftAnchorIds, onAddComment, clas
 
   return (
     <tr
-      {...rowProps}
+      {...props}
       className={classes}
       data-anchor-id={anchor.anchor_id}
       ref={(el) => {
         if (el) blockAnchors.set(el, anchor);
       }}
-      onClick={handleClick}
       {...(onAddComment ? { tabIndex: 0, onKeyDown: handleRowKeyDown } : {})}
     >
       {children}
@@ -507,16 +493,9 @@ type CommentableMarkdownBlockProps = {
   draftAnchorIds: string[];
   onAddComment?: (anchor: ArtifactCommentAnchor) => void;
   className?: string;
-  /** When set, single-click schedules comment after this ms; dblclick cancels (mermaid zoom). */
-  deferClickMs?: number;
-  onBlockDoubleClick?: () => void;
 } & Record<string, unknown>;
 
-function ignoresBlockCommentClick(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(target.closest("a, button, input, textarea, select, summary"));
-}
-
-function CommentableMarkdownBlock({
+export function CommentableMarkdownBlock({
   tag,
   anchorKind,
   anchor: anchorOverride,
@@ -527,65 +506,27 @@ function CommentableMarkdownBlock({
   draftAnchorIds,
   onAddComment,
   className,
-  deferClickMs,
-  onBlockDoubleClick,
   ...props
 }: CommentableMarkdownBlockProps) {
-  const { onClick: originalOnClick, ...blockProps } = props;
   const anchor = anchorOverride ?? anchorFromNode(anchorKind, anchorChildren ?? children, node);
   const matchingComments = comments.filter((comment) => commentBlockId(comment.anchor_id) === anchor.anchor_id);
   const hasDraft = draftAnchorIds.some((id) => commentBlockId(id) === anchor.anchor_id);
-  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openThread = useContext(OpenThreadContext);
-  const regions = [...new Set(matchingComments.map((comment) => comment.anchor_id))].flatMap((id) => {
-    const box = regionBox(id);
-    return box ? [{ id, box }] : [];
-  });
-
-  useEffect(() => {
-    return () => {
-      if (clickTimerRef.current != null) clearTimeout(clickTimerRef.current);
-    };
-  }, []);
+  // A draft's area shows too: the box is how its writer sees what the words they are typing are about.
+  const regions = [...new Set([...matchingComments.map((comment) => comment.anchor_id), ...draftAnchorIds.filter((id) => commentBlockId(id) === anchor.anchor_id)])].flatMap(
+    (id) => {
+      const box = regionBox(id);
+      return box ? [{ id, box }] : [];
+    },
+  );
 
   const classes = ["commentable-md-block", onAddComment ? "can-comment" : "", matchingComments.length > 0 ? "has-comments" : "", hasDraft ? "has-draft" : "", className]
     .filter(Boolean)
     .join(" ");
 
-  const handleBlockClick = (event: MouseEvent<HTMLElement>) => {
-    if (typeof originalOnClick === "function") {
-      (originalOnClick as (event: MouseEvent<HTMLElement>) => void)(event);
-    }
-    // A click that ends a text selection, or an Option-drag over an area, is that gesture's, not a comment on the block.
-    if (!onAddComment || event.defaultPrevented || event.altKey || clickClearsSelection || hasTextSelection() || ignoresBlockCommentClick(event.target)) return;
-    event.stopPropagation();
-    if (deferClickMs != null && deferClickMs > 0) {
-      if (clickTimerRef.current != null) clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = setTimeout(() => {
-        clickTimerRef.current = null;
-        onAddComment(anchor);
-      }, deferClickMs);
-      return;
-    }
-    onAddComment(anchor);
-  };
-
-  const handleBlockDoubleClick = (event: MouseEvent<HTMLElement>) => {
-    if (clickTimerRef.current != null) {
-      clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
-    // MermaidDiagram owns open-zoom on its own dblclick; wrapper only cancels scheduled comment.
-    // If onBlockDoubleClick is provided, call it (escape hatch); otherwise do nothing extra.
-    if (onBlockDoubleClick) {
-      if (ignoresBlockCommentClick(event.target)) return;
-      event.stopPropagation();
-      onBlockDoubleClick();
-    }
-  };
-
-  // Keyboard path (DESIGN.md: every playbook keyboard-only): commentable blocks
-  // are focusable and Enter/Space opens the existing composer at this anchor.
+  // A click on a block opens nothing: a comment starts from selected text or a dragged area, so reading and clicking
+  // around never raises a composer by surprise. Keyboard path (DESIGN.md: every playbook keyboard-only): commentable
+  // blocks are focusable and Enter/Space opens the composer at this anchor.
   // No role="button": markdown blocks legally contain links/buttons, and a
   // button ancestor would make that nesting invalid for AT.
   const handleBlockKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -597,14 +538,12 @@ function CommentableMarkdownBlock({
   return createElement(
     tag,
     {
-      ...blockProps,
+      ...props,
       className: classes,
       "data-anchor-id": anchor.anchor_id,
       ref: (el: Element | null) => {
         if (el) blockAnchors.set(el, anchor);
       },
-      onClick: handleBlockClick,
-      onDoubleClick: deferClickMs != null && deferClickMs > 0 ? handleBlockDoubleClick : undefined,
       // No tooltip: one on every paragraph interrupts reading. The panel's empty state says how to comment.
       ...(onAddComment ? { tabIndex: 0, "aria-description": "Press Enter to comment", onKeyDown: handleBlockKeyDown } : {}),
     },
@@ -654,7 +593,6 @@ function MarkdownPre({ children, comments, draftAnchorIds, onAddComment, onOpenZ
           comments={comments}
           draftAnchorIds={draftAnchorIds}
           onAddComment={onAddComment}
-          deferClickMs={MERMAID_CLICK_DELAY_MS}
         >
           <MermaidDiagram chart={codeText.replace(/\n$/, "")} onOpenZoom={onOpenZoom} />
         </CommentableMarkdownBlock>
@@ -769,8 +707,18 @@ function regionAnchor(root: HTMLElement, box: Box): ArtifactCommentAnchor | null
   const first = anchors[0];
   if (!first) return null;
   if (anchors.length === 1) {
-    if (!blocks[0].querySelector("svg, img")) return first;
+    if (!blocks[0].querySelector("svg, img, canvas")) return first;
     const r = blocks[0].getBoundingClientRect();
+    // A drawn page with a text layer over it (a PDF): the words under the area, so a reader of the comment knows what it is about.
+    const words = [...blocks[0].querySelectorAll<HTMLElement>(".textLayer span")]
+      .filter((el) => {
+        const s = el.getBoundingClientRect();
+        return s.left < box.left + box.width && s.right > box.left && s.top < box.top + box.height && s.bottom > box.top;
+      })
+      .map((el) => el.textContent ?? "")
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
     const percent = (value: number, size: number) => Math.round(Math.min(100, Math.max(0, (value / size) * 100)));
     const x = percent(box.left - r.left, r.width);
     const y = percent(box.top - r.top, r.height);
@@ -781,6 +729,7 @@ function regionAnchor(root: HTMLElement, box: Box): ArtifactCommentAnchor | null
       anchor_id: `region:${x},${y},${w},${h}@${first.anchor_id}`,
       anchor_kind: "region",
       anchor_label: takeChars(`Area at ${x}%, ${y}% (${w}% × ${h}%) of ${first.anchor_label}`, 120),
+      ...(words ? { anchor_excerpt: takeChars(words, 500) } : {}),
     };
   }
   const excerpt = takeChars(anchors.map((anchor) => anchor.anchor_excerpt).join("\n"), 500);
@@ -796,6 +745,45 @@ function regionAnchor(root: HTMLElement, box: Box): ArtifactCommentAnchor | null
 }
 
 /**
+ * A picture of the dragged part of a block's drawing (a PDF page's canvas, an image, a diagram), as PNG bytes; null
+ * when the block has none or the browser will not hand its pixels over (WebKit refuses a diagram with HTML labels).
+ */
+async function areaPng(block: HTMLElement, box: Box): Promise<Uint8Array | null> {
+  const source = block.querySelector<HTMLCanvasElement | HTMLImageElement | SVGSVGElement>("canvas, img, svg");
+  if (!source) return null;
+  let made = "";
+  try {
+    const r = source.getBoundingClientRect();
+    const left = Math.max(box.left, r.left);
+    const top = Math.max(box.top, r.top);
+    const width = Math.min(box.left + box.width, r.right) - left;
+    const height = Math.min(box.top + box.height, r.bottom) - top;
+    if (width < 2 || height < 2 || r.width === 0) return null;
+    let drawn: HTMLCanvasElement | HTMLImageElement;
+    if (source instanceof SVGSVGElement) {
+      const copy = source.cloneNode(true) as SVGSVGElement;
+      copy.setAttribute("width", String(r.width * 2));
+      copy.setAttribute("height", String(r.height * 2));
+      made = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml" }));
+      drawn = new Image();
+      drawn.src = made;
+      await drawn.decode();
+    } else drawn = source;
+    const scale = (drawn instanceof HTMLImageElement ? drawn.naturalWidth : drawn.width) / r.width;
+    const out = document.createElement("canvas");
+    out.width = Math.round(width * scale);
+    out.height = Math.round(height * scale);
+    out.getContext("2d")?.drawImage(drawn, (left - r.left) * scale, (top - r.top) * scale, width * scale, height * scale, 0, 0, out.width, out.height);
+    const blob = await new Promise<Blob | null>((done) => out.toBlob(done, "image/png"));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  } catch {
+    return null;
+  } finally {
+    if (made) URL.revokeObjectURL(made);
+  }
+}
+
+/**
  * The comment gestures that are not a click on a block: select text and comment on exactly that, or hold Option and
  * drag over an area. Also paints saved text comments (CSS Custom Highlight API: no DOM is rewritten) and opens their
  * thread on a click. It renders a hidden marker as the document's last child and works on the marker's parent.
@@ -806,6 +794,7 @@ function CommentGestures({
   body,
   onAddComment,
   onQuickComment,
+  onCaptureArea,
 }: {
   comments: ArtifactComment[];
   /** The `components` map and the text: when either changes, the document's text nodes may have been replaced. */
@@ -813,6 +802,7 @@ function CommentGestures({
   body: string;
   onAddComment?: (anchor: ArtifactCommentAnchor) => void;
   onQuickComment?: (anchor: ArtifactCommentAnchor, body: string) => Promise<unknown>;
+  onCaptureArea?: CaptureArea;
 }) {
   const markerRef = useRef<HTMLSpanElement>(null);
   const openThread = useContext(OpenThreadContext);
@@ -877,7 +867,8 @@ function CommentGestures({
         anchor: {
           anchor_id: `text:${hashText(text)}.${nth}@${start.anchor_id}`,
           anchor_kind: "text",
-          anchor_label: takeChars(text, 120),
+          // A page has no line numbers: its name in the label is how a reader finds the text.
+          anchor_label: takeChars(start.anchor_kind === "page" ? `${start.anchor_label}: ${text}` : text, 120),
           anchor_excerpt: takeChars(text, 500),
           line_start: start.line_start,
           line_end: Math.max(start.line_end, end.line_end),
@@ -895,8 +886,10 @@ function CommentGestures({
 
     let endDrag = () => {};
     const onMouseDown = (down: DomMouseEvent) => {
-      clickClearsSelection = hasTextSelection();
-      if (!down.altKey || down.button !== 0) return;
+      // On a drawn page (a PDF) a drag that starts off its words has no text to select, and the browser would select
+      // from the page's first word: there the drag is an area with no key held.
+      const offText = down.target instanceof Element && down.target.matches(".textLayer");
+      if ((!down.altKey && !offText) || down.button !== 0) return;
       down.preventDefault();
       const boxTo = (event: DomMouseEvent): Box => ({
         left: Math.min(down.clientX, event.clientX),
@@ -915,7 +908,14 @@ function CommentGestures({
         endDrag();
         const box = boxTo(event);
         const anchor = box.width < 6 && box.height < 6 ? null : regionAnchor(root, box);
-        if (anchor) onAddComment?.(anchor);
+        if (!anchor) return;
+        const block = onCaptureArea && regionBox(anchor.anchor_id) ? findBlock(root, commentBlockId(anchor.anchor_id)) : null;
+        if (!block || !onCaptureArea) return onAddComment?.(anchor);
+        // The picture is the comment's context; without one (nothing to draw from, or the save failed) the words stay.
+        void areaPng(block, box)
+          .then((png) => (png ? onCaptureArea(png) : null))
+          .catch(() => null)
+          .then((excerpt) => onAddComment?.(excerpt ? { ...anchor, anchor_excerpt: excerpt } : anchor));
       };
       document.addEventListener("mousemove", move);
       document.addEventListener("mouseup", up);
@@ -951,7 +951,7 @@ function CommentGestures({
       root.removeEventListener("scroll", dismiss);
       document.removeEventListener("selectionchange", onSelectionChange);
     };
-  }, [onAddComment, openThread]);
+  }, [onAddComment, openThread, onCaptureArea]);
 
   return (
     <>
@@ -1008,6 +1008,41 @@ function CommentGestures({
   );
 }
 
+/** What a view needs to take comments on its blocks. */
+export type CommentReview = {
+  comments: ArtifactComment[];
+  draftAnchorIds: string[];
+  onAddComment?: (anchor: ArtifactCommentAnchor) => void;
+  onQuickComment?: (anchor: ArtifactCommentAnchor, body: string) => Promise<unknown>;
+  onOpenThread?: (anchorId: string) => void;
+  onCaptureArea?: CaptureArea;
+  /** The anchor a comment is being written on: its text or area stays marked while the composer has the focus. */
+  active?: ArtifactCommentAnchor | null;
+};
+
+/**
+ * The comment gestures for blocks that are not markdown (a PDF's pages, each a `CommentableMarkdownBlock`). Render it
+ * as the only child of the blocks' container; `rendered` changes when the blocks' text does.
+ */
+export function CommentSurface({ review, rendered, children }: { review: CommentReview; rendered: unknown; children: ReactNode }) {
+  const { comments, active } = review;
+  // Painted like a saved text comment; it is no thread, so only the painting reads it.
+  const marked = useMemo(() => (active?.anchor_kind === "text" ? [...comments, { ...active, id: "", artifact: "", body: "", created_at_ms: 0 }] : comments), [comments, active]);
+  return (
+    <OpenThreadContext.Provider value={review.onOpenThread}>
+      {children}
+      <CommentGestures
+        comments={marked}
+        rendered={rendered}
+        body=""
+        onAddComment={review.onAddComment}
+        onQuickComment={review.onQuickComment}
+        onCaptureArea={review.onCaptureArea}
+      />
+    </OpenThreadContext.Provider>
+  );
+}
+
 type ArtifactMarkdownProps = {
   text: string;
   /** The repo and the owner of the attachments dir plus the artifact's name relative to artifacts/, so relative images resolve. */
@@ -1023,6 +1058,8 @@ type ArtifactMarkdownProps = {
   onQuickComment?: (anchor: ArtifactCommentAnchor, body: string) => Promise<unknown>;
   /** A click on a block's comment marker, or on commented text: show that thread in the comments panel. */
   onOpenThread?: (anchorId: string) => void;
+  /** Keeps a picture of an area dragged over a diagram or an image. */
+  onCaptureArea?: CaptureArea;
   onDiagramZoomOpenChange?: (open: boolean) => void;
 };
 
@@ -1056,6 +1093,7 @@ function sameArtifactMarkdownProps(previous: ArtifactMarkdownProps, next: Artifa
     previous.onAddComment === next.onAddComment &&
     previous.onQuickComment === next.onQuickComment &&
     previous.onOpenThread === next.onOpenThread &&
+    previous.onCaptureArea === next.onCaptureArea &&
     previous.onDiagramZoomOpenChange === next.onDiagramZoomOpenChange
   );
 }
@@ -1071,6 +1109,7 @@ export const ArtifactMarkdown = memo(function ArtifactMarkdown({
   onAddComment,
   onQuickComment,
   onOpenThread,
+  onCaptureArea,
   onDiagramZoomOpenChange,
 }: ArtifactMarkdownProps) {
   const body = useMemo(() => stripFrontmatter(text), [text]);
@@ -1202,7 +1241,7 @@ export const ArtifactMarkdown = memo(function ArtifactMarkdown({
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {body}
       </ReactMarkdown>
-      <CommentGestures comments={comments} rendered={components} body={body} onAddComment={onAddComment} onQuickComment={onQuickComment} />
+      <CommentGestures comments={comments} rendered={components} body={body} onAddComment={onAddComment} onQuickComment={onQuickComment} onCaptureArea={onCaptureArea} />
       {zoomSvgHtml != null && <DiagramZoomOverlay svgHtml={zoomSvgHtml} onClose={closeDiagramZoom} />}
     </OpenThreadContext.Provider>
   );
