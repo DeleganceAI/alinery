@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft, ChevronDown, ChevronRight, Compass, Download, GitBranch, Hand, Layers, type LucideIcon, Star, Triangle, Upload, X } from "lucide-react";
+import { Activity, ArrowLeft, BookOpen, ChevronDown, ChevronRight, Compass, Download, GitBranch, Hand, Layers, type LucideIcon, Star, Triangle, Upload, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./Playbooks.css";
 import { askConfirm, confirmDanger } from "../confirm";
@@ -201,7 +201,18 @@ function RingLegend() {
   );
 }
 
-export function Playbooks({ repoPath, repos, onCreateTask }: { repoPath?: string; repos?: string[]; onCreateTask: (reference: PlaybookRef) => void }) {
+export function Playbooks({
+  repoPath,
+  repos,
+  onCreateTask,
+  onOpenGuide,
+}: {
+  repoPath?: string;
+  repos?: string[];
+  onCreateTask: (reference: PlaybookRef) => void;
+  /** Open "How playbooks work". */
+  onOpenGuide?: () => void;
+}) {
   const [catalog, setCatalog] = useState<PlaybookCatalog | null>(null);
   // The repositories the tree lists: the ones open in this window, else what the caller knows, else the active one.
   const [openRepos, setOpenRepos] = useState<string[] | null>(null);
@@ -1410,6 +1421,12 @@ export function Playbooks({ repoPath, repos, onCreateTask }: { repoPath?: string
           {visible.length} {visible.length === 1 ? "playbook" : "playbooks"}
           {!repoView && view === "all" && " · signals first"} · double-click to open
         </span>
+        {onOpenGuide && (
+          <button type="button" className="btn ghost small pb-guide" onClick={onOpenGuide}>
+            <BookOpen size={14} aria-hidden="true" />
+            How playbooks work
+          </button>
+        )}
       </header>
       {!repoPath && <p className="pb-hint">Select a repository to see its playbooks, downloads and stars.</p>}
       {view === "listings" && communitySignedIn === false && (

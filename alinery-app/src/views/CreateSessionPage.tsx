@@ -259,7 +259,7 @@ export function CreateSessionPage({
             )}
           </select>
         </label>
-        {executionView && <ExecutionAvailabilityNotice view={executionView} />}
+        {executionView && <ExecutionAvailabilityNotice view={executionView} repo={task?.repo_path} />}
         {auxiliary && (
           <label className="create-field">
             <span>Auxiliary harness</span>

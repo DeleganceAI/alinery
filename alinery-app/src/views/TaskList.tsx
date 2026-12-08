@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
 import { ORB_STATE } from "../Indicators";
 import { ArchiveFilter, ListToolbar, SessionsToggle } from "../ListToolbar";
-import type { StarterTaskPreset } from "../onboarding";
+import type { TaskPreset } from "../onboarding";
 import { PlaybookStarterDeck } from "../PlaybookStarterDeck";
 import { DEFAULT_TASK_SESSION_SORT, hasAcknowledgedExit, orderSessionListItems, sessionListItemKey, sessionUpdatedAt, supersededSessionKeys } from "../sessionAttention";
 import {
@@ -137,7 +137,7 @@ export function TaskList({
   registerNav: (n: BoardNav | null) => void;
   onOpenActiveSession: (task: BoardTask, session: TaskActivitySession) => void;
   onOpenSession: (item: SessionListItem) => void;
-  onCreate: (initialPlaybook?: PlaybookRef, initialPreset?: StarterTaskPreset) => void;
+  onCreate: (initialPlaybook?: PlaybookRef, initialPreset?: TaskPreset) => void;
   onReplayOnboarding?: () => void;
 }) {
   const [selectedKey, setSelectedKey] = useState("");

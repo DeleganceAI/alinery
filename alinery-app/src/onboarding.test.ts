@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as ipc from "./ipc";
-import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, withHostOnboarded } from "./onboarding";
+import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, ONBOARDING_GOALS, withHostOnboarded } from "./onboarding";
 import type { AppConfig } from "./types";
 
 const LEGACY = "alinery.onboardingCompleted.v1";
@@ -68,5 +69,14 @@ describe("the one-time move of the old localStorage flag", () => {
     const moved = await migrateLegacyOnboarding(config());
     expect(moved.local_onboarded).toBe(true);
     expect(window.localStorage.getItem(LEGACY)).toBe("1");
+  });
+});
+
+describe("the onboarding goals", () => {
+  it("recommends only playbooks that ship with the app", () => {
+    for (const goal of ONBOARDING_GOALS) {
+      expect(goal.reference.scope).toBe("bundled");
+      expect(existsSync(`src-tauri/playbooks/${goal.reference.key}/playbook.md`), goal.title).toBe(true);
+    }
   });
 });

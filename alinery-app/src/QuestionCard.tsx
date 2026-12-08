@@ -4,12 +4,12 @@
 //
 // The whole card can be driven from the keyboard: one row is always selected (the agent's recommendation, else the
 // first), up and down move it, Enter takes it and goes on, left and right flip between questions.
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type AskedQuestion, formatAnswers } from "./questionAnswers";
 
 /** Where the reader is in one ask. Shared by every card showing that ask (the rollout's and the session tab's), so they move together. */
-type Progress = { index: number; answers: (string | undefined)[]; row: number; own: string };
+type Progress = { index: number; answers: (string | undefined)[]; row: number; own: string; collapsed?: boolean };
 // ponytail: never pruned. An entry is a few bytes per ask and is gone on reload; keeping it also keeps the place if a send fails.
 const progress = new Map<string, Progress>();
 const watchers = new Set<() => void>();
@@ -50,7 +50,7 @@ export function QuestionCard({
       q.options.findIndex((o) => o.recommended),
     );
   };
-  const { index, answers, row, own } = useSyncExternalStore(watch, () => {
+  const { index, answers, row, own, collapsed } = useSyncExternalStore(watch, () => {
     let at = progress.get(id);
     if (!at) {
       at = { index: 0, answers: [], row: startRow(0, []), own: "" };
@@ -90,8 +90,41 @@ export function QuestionCard({
   const ownRow = question.options.length;
   const last = index === questions.length - 1;
   const answered = (i: number) => Boolean(answers[i]?.trim());
-
   const focusRow = (i: number, r: number) => (r === (questions[i]?.options.length ?? 0) ? ownInput : card).current?.focus();
+  const title = asker ? `${asker} asks` : "The agent asks";
+  const count = questions.length > 1 && (
+    <span className="question-card-count">
+      {index + 1} of {questions.length}
+    </span>
+  );
+
+  // Collapsed, the card is one line, so the conversation above it can be read; the answers so far are kept.
+  if (collapsed) {
+    return (
+      <div className="question-card collapsed">
+        {mark}
+        <button
+          type="button"
+          className="question-card-expand"
+          aria-expanded={false}
+          onClick={() => {
+            set({ collapsed: false });
+            requestAnimationFrame(() => {
+              card.current?.scrollIntoView?.({ block: "nearest" });
+              focusRow(index, row);
+            });
+          }}
+        >
+          <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+          <span className="question-card-asker">
+            {title}: <span className="question-card-peek">{question.question}</span>
+          </span>
+          {count}
+        </button>
+      </div>
+    );
+  }
+
   const go = (next: number, given = answers) => {
     if (next < 0 || next >= questions.length) return;
     // A dot or an arrow clicked during a pick's beat wins: the beat must not then carry the card on from where it was.
@@ -134,7 +167,7 @@ export function QuestionCard({
       tabIndex={-1}
       className="question-card"
       style={height ? { minHeight: height } : undefined}
-      aria-label={asker ? `${asker} asks` : "The agent asks"}
+      aria-label={title}
       onKeyDown={(event) => {
         // A key during the beat is not lost: the card moves on at once and the key is played again on the next question.
         if (advancing.current && !event.repeat) {
@@ -164,12 +197,11 @@ export function QuestionCard({
     >
       <div className="question-card-head">
         {mark}
-        <span className="question-card-asker">{asker ? `${asker} asks` : "The agent asks"}</span>
-        {questions.length > 1 && (
-          <span className="question-card-count">
-            {index + 1} of {questions.length}
-          </span>
-        )}
+        <span className="question-card-asker">{title}</span>
+        {count}
+        <button type="button" className="question-card-flip" aria-label="Collapse question" aria-expanded onClick={() => set({ collapsed: true })}>
+          <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
+        </button>
       </div>
       <p className="question-card-question" aria-live="polite">
         {question.question}

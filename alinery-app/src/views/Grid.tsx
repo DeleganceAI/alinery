@@ -1,7 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
 import { KANBAN_COLUMNS } from "../kanbanColumns";
-import type { StarterTaskPreset } from "../onboarding";
+import type { TaskPreset } from "../onboarding";
 import { PlaybookStarterDeck } from "../PlaybookStarterDeck";
 import { PullRequestIndicator } from "../PullRequestIndicator";
 import {
@@ -791,7 +791,7 @@ type GridProps = {
   registerNav: (nav: BoardNav | null) => void;
   storageKey?: string;
   initialPreset?: PresetKey;
-  onCreate?: (initialPlaybook?: PlaybookRef, initialPreset?: StarterTaskPreset) => void;
+  onCreate?: (initialPlaybook?: PlaybookRef, initialPreset?: TaskPreset) => void;
   onReplayOnboarding?: () => void;
   /** Repository whose missing live status the shell's conflict strip already reports. */
   liveStatusExplainedFor?: string;

@@ -34,7 +34,7 @@ import { ORB_SPEED } from "./Indicators";
 import * as ipc from "./ipc";
 import { LaunchSourceBar } from "./LaunchSourceBar";
 import { BrandMark } from "./Logo";
-import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, type OnboardingStepId, readSavedOnboardingStep, withHostOnboarded } from "./onboarding";
+import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, withHostOnboarded } from "./onboarding";
 import { RemoteModal, type RemoteModalEntry } from "./RemoteModal";
 import { isRemoteRepo, machineOf, parseRemoteRepo, quitLossCount, quitRows } from "./remoteRepo";
 import { setRevealRepo } from "./revealPath";
@@ -90,6 +90,7 @@ import { ChatSessionProvider } from "./views/chatThreadSession";
 import { Grid } from "./views/Grid";
 import { NotificationsList } from "./views/NotificationsList";
 import { OnboardingFlow } from "./views/OnboardingFlow";
+import { PlaybookGuide } from "./views/PlaybookGuide";
 import { Playbooks } from "./views/Playbooks";
 import { ProviderSetupDialog } from "./views/ProviderSetupDialog";
 import { focusQuickChatComposer, QuickChat } from "./views/QuickChat";
@@ -196,11 +197,11 @@ export default function App() {
   useCheckInHits(appConfig?.active_repo ?? "", (slug, hit) => {
     ipc.notifySessionAttention(`${slug} — ${hit === "time" ? "time" : "token"} check-in reached, paused for you`).catch(() => {});
   });
-  // Closed until config loads. First run (no repository) opens at Step 01; a configured
-  // install that has never completed the guide gets it once, resuming a saved step or
-  // starting at Playbooks. Finish, Skip and Esc mark completion; replay never clears it.
+  // Closed until config loads. A host that has never run onboarding gets it once, resuming a
+  // saved step. Picking a goal, Skip and Esc mark completion.
   const [onboardingOpen, setOnboardingOpen] = useState(false);
-  const [onboardingStep, setOnboardingStep] = useState<OnboardingStepId | undefined>(undefined);
+  // "How playbooks work", opened from the Playbooks library, the empty board and the command palette.
+  const [guideOpen, setGuideOpen] = useState(false);
   const [manualProviderSetup, setManualProviderSetup] = useState<{ tab: "models" | "accounts"; onPick?: (model: string) => void; preselect?: string } | null>(null);
   // The usage-sharing question never sits on top of the wizard; when it is still owed it is
   // asked shortly after onboarding finishes, and the auto provider offer waits for its answer
@@ -498,11 +499,11 @@ export default function App() {
         setAppConfig({ ...cfg, appearance: normalized });
         // With no repo the setup screen is shown instead; onboarding follows it once a repo is open.
         const wizardOpens = Boolean(cfg.active_repo) && !isHostOnboarded(cfg, cfg.active_repo);
-        setView(wizardOpens || !cfg.active_repo ? { kind: "list" } : resolveStartupView(normalized.startup_view, cfg.global));
-        if (wizardOpens) {
-          setOnboardingStep(readSavedOnboardingStep());
-          setOnboardingOpen(true);
-        }
+        // Also during onboarding and before a repository is picked: a new user lands on the startup view, Chat by default.
+        // Onboarding does not draw over Playbooks and the setup screen must not mount it, so there that startup view opens on Tasks.
+        const startup = resolveStartupView(normalized.startup_view, cfg.global);
+        setView((wizardOpens || !cfg.active_repo) && startup.kind === "playbooks" ? { kind: "list" } : startup);
+        if (wizardOpens) setOnboardingOpen(true);
         if (shouldAskTelemetryConsent(cfg.global?.telemetry)) {
           // Never on top of the wizard: the prompt is deferred until onboarding finishes.
           if (wizardOpens || !cfg.active_repo) telemetryUnpromptedRef.current = true;
@@ -804,10 +805,7 @@ export default function App() {
     setSetupTab(null);
     const hosts = await ipc.listHosts().catch(() => []);
     const entry = hosts.find((candidate) => candidate.host_id === (machineOf(key) || "local"));
-    if (entry && !entry.onboarded) {
-      setOnboardingStep(readSavedOnboardingStep());
-      setOnboardingOpen(true);
-    }
+    if (entry && !entry.onboarded) setOnboardingOpen(true);
     return true;
   };
 
@@ -1175,7 +1173,6 @@ export default function App() {
     markHostOnboarded(repo)
       .then(() => setAppConfig((latest) => (latest ? withHostOnboarded(latest, repo) : latest)))
       .catch((e) => setRepoErr(`Could not record that onboarding finished: ${e}`));
-    setOnboardingStep(undefined);
     setOnboardingOpen(false);
     if (telemetryUnpromptedRef.current) {
       telemetryUnpromptedRef.current = false;
@@ -1188,10 +1185,7 @@ export default function App() {
     }
   };
 
-  const replayPlaybookGuide = () => {
-    setOnboardingStep("overview");
-    setOnboardingOpen(true);
-  };
+  const openPlaybookGuide = () => setGuideOpen(true);
 
   const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"]) => {
     setSearchOpen(false);
@@ -1246,7 +1240,7 @@ export default function App() {
   };
 
   const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && view.kind !== "playbooks";
-  const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible;
+  const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen;
   // Avoid stuck overlayOpen after leaving task/session with zoom still flagged open.
   useEffect(() => {
     if (view.kind !== "task" && view.kind !== "session") setDiagramZoomOpen(false);
@@ -1349,7 +1343,12 @@ export default function App() {
       : []),
     action("playbooks", pi(List), "Go to Playbooks", "", () => switchTop("playbooks", { instant: true })),
     ...(showTeam ? [action("team", pi(List), "Go to Team", "", () => switchTop("team", { instant: true }))] : []),
-    action("onboarding-guide", pi(BookOpen), "Replay playbook onboarding guide", "", replayPlaybookGuide),
+    action("onboarding-guide", pi(BookOpen), "How playbooks work", "", openPlaybookGuide),
+    action("onboarding", pi(BookOpen), "Replay onboarding", "", () => {
+      // Onboarding does not draw over the Playbooks page.
+      if (view.kind === "playbooks") switchTop("list", { instant: true });
+      setOnboardingOpen(true);
+    }),
     action("appearance", pi(SunMoon), "Appearance: cycle system / light / dark", "⌘G", cycleAppearance),
     action("add-repo", pi(FolderPlus), "Add repo", "", () => openSetup()),
   ];
@@ -1497,7 +1496,12 @@ export default function App() {
                 {daemon.repo_busy ? null : content}
                 {(playbooksVisited || view.kind === "playbooks") && (
                   <div className="view playbooks-view" hidden={view.kind !== "playbooks" || daemon.repo_busy}>
-                    <Playbooks repoPath={appConfig?.active_repo || undefined} repos={appConfig?.known_repos} onCreateTask={(reference) => openCreate(reference)} />
+                    <Playbooks
+                      repoPath={appConfig?.active_repo || undefined}
+                      repos={appConfig?.known_repos}
+                      onCreateTask={(reference) => openCreate(reference)}
+                      onOpenGuide={openPlaybookGuide}
+                    />
                   </div>
                 )}
                 {(teamVisited || view.kind === "team") && (
@@ -1638,15 +1642,26 @@ export default function App() {
     <Dialog className="onboarding-overlay" ariaLabel="Alinery onboarding" onClose={completeOnboarding}>
       <OnboardingFlow
         appConfig={appConfig}
-        initialStep={onboardingStep}
         onChangeRepo={() => {
           completeOnboarding();
           openSetup();
         }}
         onOpenProviderSetup={(tab, onPick, preselect) => setManualProviderSetup({ tab, onPick, preselect })}
         onCompleteToWorkspace={completeOnboarding}
-        onOpenCreateWithPlaybook={(playbook, preset) => {
+        onPickGoal={(goal) => {
           completeOnboarding();
+          openCreate(goal.reference, goal.preset);
+        }}
+      />
+    </Dialog>
+  );
+  const guideModal = guideOpen && appConfig && (
+    <Dialog className="onboarding-overlay" ariaLabel="How playbooks work" onClose={() => setGuideOpen(false)}>
+      <PlaybookGuide
+        appConfig={appConfig}
+        onClose={() => setGuideOpen(false)}
+        onOpenCreateWithPlaybook={(playbook, preset) => {
+          setGuideOpen(false);
           openCreate(playbook, preset);
         }}
       />
@@ -1656,6 +1671,7 @@ export default function App() {
   const content = (
     <>
       {onboardingModal}
+      {guideModal}
       {view.kind !== "grid" && (
         <div key={isPrimaryTab(view.kind) ? view.kind : "nested"} className={isPrimaryTab(view.kind) ? viewFadeClass(navInstant) : undefined}>
           {view.kind === "list" && (
@@ -1670,7 +1686,7 @@ export default function App() {
                 onOpenSession={openSessionItem}
                 registerNav={registerNav}
                 onCreate={(playbook, preset) => openCreate(playbook, preset)}
-                onReplayOnboarding={replayPlaybookGuide}
+                onReplayOnboarding={openPlaybookGuide}
               />
             </div>
           )}
@@ -1846,7 +1862,7 @@ export default function App() {
               storageKey={sharedGridStorageKey(gridView.id, legacyGridScopeKey)}
               initialPreset={gridView.id === DEFAULT_GRID_VIEW_ID ? "progress" : "steps"}
               onCreate={(playbook, preset) => openCreate(playbook, preset)}
-              onReplayOnboarding={replayPlaybookGuide}
+              onReplayOnboarding={openPlaybookGuide}
               liveStatusExplainedFor={daemon.conflict?.repo}
             />
           </div>

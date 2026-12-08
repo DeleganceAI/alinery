@@ -698,6 +698,12 @@ pub(crate) fn classify_ssh_failure(text: &str) -> SshFailure {
     if text.contains("Host key verification failed") {
         return SshFailure::UnknownHostKey;
     }
+    // The host offered our key and this computer's agent would not sign: it is locked or waiting for approval, as an agent
+    // that locks on sleep (1Password, a hardware key) is right after waking. That passes once it is unlocked, so the
+    // supervisor keeps retrying it, where a host that refuses the key is given up on.
+    if text.contains("agent refused operation") || text.contains("communication with agent failed") {
+        return SshFailure::Other("this computer's ssh agent did not sign the login; it may be locked or waiting for approval".into());
+    }
     if text.contains("Permission denied") {
         return SshFailure::Other("ssh authentication failed. Alinery connects without prompts, so load your key into ssh-agent or add -i <key> to the destination".into());
     }
@@ -1726,13 +1732,13 @@ pub(crate) struct RemoteHostView {
     pub(crate) erased_sign_ins: Vec<String>,
 }
 
-fn host_view(state: &AppState, host_id: &str, host: &RemoteHost) -> RemoteHostView {
+fn host_view(state: &AppState, host_id: &str, host: &RemoteHost, auto_reconnect: bool) -> RemoteHostView {
     let status = state.remotes.status(host_id);
     RemoteHostView {
         host_id: host_id.to_string(),
         label: host.label.clone(),
         destination: host.ssh_args.join(" "),
-        gave_up: state.remotes.gave_up(host_id, &status),
+        gave_up: state.remotes.gave_up(host_id, &status, auto_reconnect),
         state: status.state,
         phase: status.phase,
         error: status.error,
@@ -1744,7 +1750,12 @@ fn host_view(state: &AppState, host_id: &str, host: &RemoteHost) -> RemoteHostVi
 }
 
 pub(crate) fn host_views<R: tauri::Runtime>(app: &AppHandle<R>, state: &AppState) -> Vec<RemoteHostView> {
-    load_app_config(app).remote_hosts.iter().map(|(id, host)| host_view(state, id, host)).collect()
+    let config = load_app_config(app);
+    config
+        .remote_hosts
+        .iter()
+        .map(|(id, host)| host_view(state, id, host, config.global.remote.auto_reconnect))
+        .collect()
 }
 
 #[tauri::command]
@@ -1877,6 +1888,7 @@ pub(crate) fn remote_add_host(app: AppHandle, state: State<'_, AppState>, destin
     let ssh_args = parse_destination(&destination)?;
     let host_id = host_id(&ssh_args);
     let mut config = load_app_config(&app);
+    let auto_reconnect = config.global.remote.auto_reconnect;
     let host = config.remote_hosts.entry(host_id.clone()).or_insert_with(|| RemoteHost {
         label: label
             .map(|label| label.trim().to_string())
@@ -1887,7 +1899,7 @@ pub(crate) fn remote_add_host(app: AppHandle, state: State<'_, AppState>, destin
         sharing: Some(RemoteSharing::default()),
         ..Default::default()
     });
-    let view = host_view(&state, &host_id, host);
+    let view = host_view(&state, &host_id, host, auto_reconnect);
     write_app_config(&app, &config)?;
     Ok(view)
 }
@@ -2105,23 +2117,54 @@ pub(crate) fn connect_and_attach<R: tauri::Runtime>(app: &AppHandle<R>, host_id:
 /// How often the supervisor looks for hosts that dropped.
 const SUPERVISOR_TICK: Duration = Duration::from_secs(1);
 
+/// Whether Settings lets the supervisor reconnect on its own (`remote.auto_reconnect`, on unless turned off).
+pub(crate) fn auto_reconnect_enabled<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
+    load_app_config(app).global.remote.auto_reconnect
+}
+
+/// True when the wall clock moved well past the monotonic one since the last tick: the computer slept. The monotonic
+/// clock (`Instant`) stops during sleep on macOS and Linux, so a backoff that was waiting would otherwise wait out its
+/// whole delay again after waking.
+pub(crate) fn slept_between(mono: Duration, wall: Duration) -> bool {
+    wall.saturating_sub(mono) > Duration::from_secs(10)
+}
+
 /// Bring back a host that was connected and dropped (network change, sleep, ssh killed). It only
 /// ever connects: it never stops a daemon or a session on the host, and it leaves a host the user
-/// disconnected alone. Backoff is `RECONNECT_DELAYS_SECS`.
+/// disconnected alone. Backoff is `RECONNECT_DELAYS_SECS`, started over when the computer wakes.
 pub(crate) fn spawn_remote_supervisor<R: tauri::Runtime>(app: AppHandle<R>) {
-    std::thread::spawn(move || loop {
-        std::thread::sleep(SUPERVISOR_TICK);
-        let Some(state) = app.try_state::<AppState>() else { continue };
-        // "Close all repos" ran: the app is on its way out and reconnecting would undo it.
-        if state.is_quitting() {
-            continue;
-        }
-        for host_id in state.remotes.due_reconnects(Instant::now()) {
-            let app = app.clone();
-            std::thread::spawn(move || {
-                let result = connect_and_attach(&app, &host_id, false);
-                app.state::<AppState>().remotes.reconnect_finished(&host_id, &result, Instant::now());
-            });
+    std::thread::spawn(move || {
+        let mut last = (Instant::now(), std::time::SystemTime::now());
+        loop {
+            std::thread::sleep(SUPERVISOR_TICK);
+            let now = (Instant::now(), std::time::SystemTime::now());
+            let woke = slept_between(now.0 - last.0, now.1.duration_since(last.1).unwrap_or_default());
+            last = now;
+            let Some(state) = app.try_state::<AppState>() else { continue };
+            // "Close all repos" ran: the app is on its way out and reconnecting would undo it.
+            if state.is_quitting() {
+                continue;
+            }
+            if woke {
+                state.remotes.retry_now(now.0);
+            }
+            for host_id in state.remotes.due_reconnects(now.0, auto_reconnect_enabled(&app)) {
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    let result = connect_and_attach(&app, &host_id, false);
+                    if let (Err(error), Ok(app_config)) = (&result, app_config_path(&app)) {
+                        alinery_core::append_exception(
+                            &app_config,
+                            &format!(
+                                "app.remote-reconnect-failed host={} err={}",
+                                alinery_core::quote_log_value(&host_id),
+                                alinery_core::quote_log_value(error)
+                            ),
+                        );
+                    }
+                    app.state::<AppState>().remotes.reconnect_finished(&host_id, &result, Instant::now());
+                });
+            }
         }
     });
 }
@@ -2296,9 +2339,21 @@ pub(crate) fn worth_retrying(error: &str) -> bool {
     !(error.starts_with(HOST_KEY_UNKNOWN) || error.contains("key changed") || error.contains("authentication failed"))
 }
 
+/// An agent that will not sign may be locked for a moment after waking, or may never sign (a denied prompt, a dead
+/// agent socket), and the two look the same. So it is retried for about a quarter of an hour (5, 10, 30, then 60 s
+/// waits) and then given up, where a timeout or a dropped link is retried for as long as the host is wanted: each
+/// attempt is a login the host's sshd sees, and a filter that counts those can ban this address.
+const AGENT_UNSIGNED_LIMIT: u32 = 18;
+
+fn agent_unsigned(error: &str) -> bool {
+    error.contains("agent did not sign")
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Retry {
     attempt: u32,
+    /// Attempts in a row the agent would not sign (`AGENT_UNSIGNED_LIMIT`).
+    unsigned: u32,
     next_at: Instant,
     running: bool,
 }
@@ -2330,11 +2385,26 @@ impl RemoteManager {
 
     /// Wanted hosts that are down and whose next attempt is due. A host seen down for the first
     /// time is marked `reconnecting` now and tried after the first delay. Marks each returned
-    /// host as running, so a slow attempt is not started twice.
-    pub(crate) fn due_reconnects(&self, now: Instant) -> Vec<String> {
+    /// host as running, so a slow attempt is not started twice. With `auto` off (Settings) nothing
+    /// is retried and a waiting host goes back to `failed`, which the UI shows as not connected.
+    pub(crate) fn due_reconnects(&self, now: Instant, auto: bool) -> Vec<String> {
         let wanted: Vec<String> = self.wanted.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
         let mut retries = self.retries.lock().unwrap_or_else(|e| e.into_inner());
         let mut due = Vec::new();
+        if !auto {
+            for host_id in wanted {
+                // An attempt in flight finishes and lands here on a later tick.
+                if retries.get(&host_id).is_some_and(|retry| retry.running) {
+                    continue;
+                }
+                retries.remove(&host_id);
+                let status = self.status(&host_id);
+                if status.state == "reconnecting" {
+                    self.set(&host_id, "failed", "", status.error.or_else(|| Some(DISCONNECTED.into())));
+                }
+            }
+            return due;
+        }
         for host_id in wanted {
             let status = self.status(&host_id);
             match status.state.as_str() {
@@ -2347,6 +2417,7 @@ impl RemoteManager {
             }
             let retry = retries.entry(host_id.clone()).or_insert(Retry {
                 attempt: 0,
+                unsigned: 0,
                 next_at: now + reconnect_delay(0),
                 running: false,
             });
@@ -2362,22 +2433,35 @@ impl RemoteManager {
         due
     }
 
+    /// The computer woke: every waiting host is tried on the next tick, with the backoff started over.
+    pub(crate) fn retry_now(&self, now: Instant) {
+        for retry in self.retries.lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
+            retry.attempt = 0;
+            retry.unsigned = 0;
+            retry.next_at = now;
+        }
+    }
+
     /// Record how an automatic attempt went: success clears the backoff, a failure schedules the
-    /// next attempt, and one that retrying cannot fix stops the retries.
+    /// next attempt, and one that retrying cannot fix (or an agent that still will not sign after
+    /// `AGENT_UNSIGNED_LIMIT` attempts) stops the retries.
     pub(crate) fn reconnect_finished(&self, host_id: &str, result: &Result<(), String>, now: Instant) {
         let Err(error) = result else {
             self.retries.lock().unwrap_or_else(|e| e.into_inner()).remove(host_id);
             return;
         };
-        if !worth_retrying(error) {
+        let mut give_up = !worth_retrying(error);
+        if let Some(retry) = self.retries.lock().unwrap_or_else(|e| e.into_inner()).get_mut(host_id) {
+            retry.attempt += 1;
+            retry.unsigned = if agent_unsigned(error) { retry.unsigned + 1 } else { 0 };
+            give_up |= retry.unsigned >= AGENT_UNSIGNED_LIMIT;
+            retry.next_at = now + reconnect_delay(retry.attempt);
+            retry.running = false;
+        }
+        if give_up {
             self.unwant(host_id);
             self.set(host_id, "failed", "", Some(error.clone()));
             return;
-        }
-        if let Some(retry) = self.retries.lock().unwrap_or_else(|e| e.into_inner()).get_mut(host_id) {
-            retry.attempt += 1;
-            retry.next_at = now + reconnect_delay(retry.attempt);
-            retry.running = false;
         }
         self.set(host_id, "reconnecting", "Retrying automatically", Some(error.clone()));
     }
@@ -2397,10 +2481,11 @@ impl RemoteManager {
         status
     }
 
-    /// A `failed` status the supervisor will not retry. A wanted host with a retryable error is only
-    /// between the drop and the next tick (or the end of an attempt and `reconnect_finished`).
-    pub(crate) fn gave_up(&self, host_id: &str, status: &RemoteStatus) -> bool {
-        status.state == "failed" && (!self.wanted.lock().unwrap_or_else(|e| e.into_inner()).contains(host_id) || !status.error.as_deref().is_none_or(worth_retrying))
+    /// A `failed` status the supervisor will not retry: `auto` is off, or the host is not wanted, or its error
+    /// is one retrying cannot fix. A wanted host with a retryable error is only between the drop and the next
+    /// tick (or the end of an attempt and `reconnect_finished`).
+    pub(crate) fn gave_up(&self, host_id: &str, status: &RemoteStatus, auto: bool) -> bool {
+        status.state == "failed" && (!auto || !self.wanted.lock().unwrap_or_else(|e| e.into_inner()).contains(host_id) || !status.error.as_deref().is_none_or(worth_retrying))
     }
 
     pub(crate) fn session(&self, host_id: &str) -> Option<std::sync::Arc<RemoteSession>> {

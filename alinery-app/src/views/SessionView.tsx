@@ -1507,6 +1507,19 @@ export function SessionView({
     ) : null;
   const awaitingName = display != null && awaitingSessionName({ ...display.session, harness: display.session.harness || harness }, observation);
 
+  // The rollout pins the card above its composer; the session tab puts it at the end of the conversation, where it scrolls away.
+  const questionCard =
+    observation?.asked && rpcProcessLive ? (
+      <QuestionCard
+        key={observation.asked.id}
+        id={observation.asked.id}
+        questions={observation.asked.questions}
+        mark={bare?.composerMark}
+        asker={bare?.composerLabel}
+        busy={messageSending || finishingStep}
+        onSend={(text) => void sendAnswers(text)}
+      />
+    ) : null;
   const inComposerSlot = (node: ReactNode) => (bare ? bare.composerSlot && createPortal(node, bare.composerSlot) : node);
 
   return (
@@ -1566,7 +1579,7 @@ export function SessionView({
         <CopyTextButton text={cwd} label="worktree path" />
       </div>
       {finalizedNotice && <InlineStatus tone="warning">{finalizedNotice}</InlineStatus>}
-      {executionView && <ExecutionAvailabilityNotice view={executionView} />}
+      {executionView && <ExecutionAvailabilityNotice view={executionView} repo={repoPath} />}
       {hasTask && !navHistory && effectiveLifecycle?.state === "never_started" && (
         <div className="session-execution">
           <p>{execution?.start_requested ? "Start requested; waiting for the daemon to acquire capacity." : "This session is queued. Opening it does not start it."}</p>
@@ -1952,22 +1965,13 @@ export function SessionView({
                             loadingOlder={loadingOlder}
                             atStart={chat.fileStart === 0}
                             readImage={readPromptImages}
+                            tail={bare || !showChatComposer ? undefined : questionCard}
                           />
                         </div>
                         {showChatComposer
                           ? inComposerSlot(
                               <>
-                                {observation?.asked && rpcProcessLive ? (
-                                  <QuestionCard
-                                    key={observation.asked.id}
-                                    id={observation.asked.id}
-                                    questions={observation.asked.questions}
-                                    mark={bare?.composerMark}
-                                    asker={bare?.composerLabel}
-                                    busy={messageSending || finishingStep}
-                                    onSend={(text) => void sendAnswers(text)}
-                                  />
-                                ) : null}
+                                {bare ? questionCard : null}
                                 <ChatComposer
                                   beforePrompt={bare?.composerMark}
                                   besideSend={

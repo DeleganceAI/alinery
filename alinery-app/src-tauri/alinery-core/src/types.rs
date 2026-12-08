@@ -661,6 +661,23 @@ pub struct PowerPrefs {
     pub keep_awake: bool,
 }
 
+fn default_auto_reconnect() -> bool {
+    true
+}
+
+/// Global-only, this computer's: whether the app's supervisor (`spawn_remote_supervisor`) brings a dropped ssh host back by itself.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RemotePrefs {
+    #[serde(default = "default_auto_reconnect")]
+    pub auto_reconnect: bool,
+}
+
+impl Default for RemotePrefs {
+    fn default() -> Self {
+        Self { auto_reconnect: true }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct ExperimentalFeatures {
@@ -869,6 +886,8 @@ pub struct GlobalSettings {
     #[serde(default)]
     pub power: PowerPrefs,
     #[serde(default)]
+    pub remote: RemotePrefs,
+    #[serde(default)]
     pub experiments: ExperimentalFeatures,
     #[serde(default = "default_grid_views")]
     pub grid_views: Vec<GridViewDefinition>,
@@ -886,6 +905,7 @@ impl Default for GlobalSettings {
             telemetry: TelemetryPrefs::default(),
             updates: UpdatePrefs::default(),
             power: PowerPrefs::default(),
+            remote: RemotePrefs::default(),
             experiments: ExperimentalFeatures::default(),
             grid_views: default_grid_views(),
         }

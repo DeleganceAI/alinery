@@ -1770,7 +1770,7 @@ fn a_key_or_login_problem_is_not_retried() {
 fn a_failed_host_is_given_up_on_only_when_nothing_will_retry_it() {
     use std::time::{Duration, Instant};
     let remotes = RemoteManager::default();
-    let gave_up = |id: &str| remotes.gave_up(id, &remotes.status(id));
+    let gave_up = |id: &str| remotes.gave_up(id, &remotes.status(id), true);
 
     // Never connected, or disconnected on purpose: a failure stays failed.
     remotes.set("box", "failed", "", Some("ssh timed out".into()));
@@ -1791,7 +1791,7 @@ fn a_failed_host_is_given_up_on_only_when_nothing_will_retry_it() {
 
     // An error retrying cannot fix is given up on: reconnect_finished unwants the host.
     let t0 = Instant::now();
-    remotes.due_reconnects(t0);
+    remotes.due_reconnects(t0, true);
     remotes.reconnect_finished("box", &Err("host key changed".into()), t0 + Duration::from_secs(5));
     assert!(gave_up("box"));
 }
@@ -1805,41 +1805,41 @@ fn a_dropped_host_is_retried_with_backoff_and_a_user_disconnect_is_left_alone() 
 
     // Never connected, or disconnected on purpose: nothing to bring back.
     remotes.set("box", "failed", "", Some("boom".into()));
-    assert!(remotes.due_reconnects(secs(100)).is_empty());
+    assert!(remotes.due_reconnects(secs(100), true).is_empty());
 
     // A host stored as connected whose channel is gone has dropped. The UI hears "reconnecting"
     // at once; the first attempt is 5 s away.
     remotes.want("box");
     remotes.set("box", "connected", "", None);
-    assert!(remotes.due_reconnects(t0).is_empty());
+    assert!(remotes.due_reconnects(t0, true).is_empty());
     let status = remotes.status("box");
     assert_eq!((status.state.as_str(), status.error.as_deref()), ("reconnecting", Some(DISCONNECTED)));
-    assert!(remotes.due_reconnects(secs(4)).is_empty());
-    assert_eq!(remotes.due_reconnects(secs(5)), ["box"]);
-    assert!(remotes.due_reconnects(secs(60)).is_empty(), "an attempt in flight is not started twice");
+    assert!(remotes.due_reconnects(secs(4), true).is_empty());
+    assert_eq!(remotes.due_reconnects(secs(5), true), ["box"]);
+    assert!(remotes.due_reconnects(secs(60), true).is_empty(), "an attempt in flight is not started twice");
 
     // It fails: next try 10 s later, with the error kept.
     remotes.reconnect_finished("box", &Err("ssh timed out".into()), secs(8));
     assert_eq!(remotes.status("box").error.as_deref(), Some("ssh timed out"));
-    assert!(remotes.due_reconnects(secs(17)).is_empty());
-    assert_eq!(remotes.due_reconnects(secs(18)), ["box"]);
+    assert!(remotes.due_reconnects(secs(17), true).is_empty());
+    assert_eq!(remotes.due_reconnects(secs(18), true), ["box"]);
 
     // It works: the backoff starts over for the next drop.
     remotes.reconnect_finished("box", &Ok(()), secs(20));
     remotes.set("box", "connected", "", None);
-    assert!(remotes.due_reconnects(secs(22)).is_empty());
-    assert_eq!(remotes.due_reconnects(secs(27)), ["box"]);
+    assert!(remotes.due_reconnects(secs(22), true).is_empty());
+    assert_eq!(remotes.due_reconnects(secs(27), true), ["box"]);
 
     // A manual connect that fails in between is shown as retrying, not as failed.
     remotes.reconnect_finished("box", &Err("ssh timed out".into()), secs(28));
     remotes.set("box", "failed", "", Some("no route".into()));
-    remotes.due_reconnects(secs(29));
+    remotes.due_reconnects(secs(29), true);
     assert_eq!(remotes.status("box").state, "reconnecting");
 
     // The user disconnects while it is down: it stays down.
     remotes.unwant("box");
     remotes.set("box", "idle", "", None);
-    assert!(remotes.due_reconnects(secs(1000)).is_empty());
+    assert!(remotes.due_reconnects(secs(1000), true).is_empty());
 }
 
 #[test]
@@ -1849,15 +1849,15 @@ fn a_failure_retrying_cannot_fix_ends_the_retries() {
     let t0 = Instant::now();
     remotes.want("box");
     remotes.set("box", "failed", "", Some(DISCONNECTED.into()));
-    remotes.due_reconnects(t0);
-    assert_eq!(remotes.due_reconnects(t0 + Duration::from_secs(5)), ["box"]);
+    remotes.due_reconnects(t0, true);
+    assert_eq!(remotes.due_reconnects(t0 + Duration::from_secs(5), true), ["box"]);
     remotes.reconnect_finished(
         "box",
         &Err("ssh authentication failed. Alinery connects without prompts".into()),
         t0 + Duration::from_secs(6),
     );
     assert_eq!(remotes.status("box").state, "failed");
-    assert!(remotes.due_reconnects(t0 + Duration::from_secs(1000)).is_empty());
+    assert!(remotes.due_reconnects(t0 + Duration::from_secs(1000), true).is_empty());
 }
 
 #[test]
@@ -1866,7 +1866,114 @@ fn a_host_that_is_mid_connect_is_not_started_again() {
     let remotes = RemoteManager::default();
     remotes.want("box");
     remotes.set("box", "connecting", "Probing", None);
-    assert!(remotes.due_reconnects(Instant::now() + Duration::from_secs(1000)).is_empty());
+    assert!(remotes.due_reconnects(Instant::now() + Duration::from_secs(1000), true).is_empty());
+}
+
+#[test]
+fn a_locked_ssh_agent_after_wake_is_retried_but_a_refused_key_is_not() {
+    // What ssh logs when the agent (1Password, a hardware key) will not sign because it is locked after sleep.
+    let locked = "sign_and_send_pubkey: signing failed for ED25519 \"id\" from agent: agent refused operation\nme@box: Permission denied (publickey).";
+    let message = classify_ssh_failure(locked).to_string();
+    assert!(message.contains("agent did not sign"), "{message}");
+    assert!(worth_retrying(&message));
+    let refused = classify_ssh_failure("me@box: Permission denied (publickey).").to_string();
+    assert!(!worth_retrying(&refused));
+
+    use std::time::{Duration, Instant};
+    let remotes = RemoteManager::default();
+    let t0 = Instant::now();
+    remotes.want("box");
+    remotes.set("box", "failed", "", Some(DISCONNECTED.into()));
+    remotes.due_reconnects(t0, true);
+    assert_eq!(remotes.due_reconnects(t0 + Duration::from_secs(5), true), ["box"]);
+    remotes.reconnect_finished("box", &Err(message.clone()), t0 + Duration::from_secs(6));
+    assert_eq!(remotes.status("box").state, "reconnecting");
+    assert_eq!(remotes.due_reconnects(t0 + Duration::from_secs(16), true), ["box"]);
+
+    // An agent that never signs is given up after about a quarter of an hour, not tried once a minute for ever.
+    let mut at = t0 + Duration::from_secs(16);
+    let mut attempts = 2;
+    while remotes.status("box").state == "reconnecting" {
+        remotes.reconnect_finished("box", &Err(message.clone()), at);
+        at += Duration::from_secs(60);
+        if !remotes.due_reconnects(at, true).is_empty() {
+            attempts += 1;
+        }
+        assert!(attempts < 100, "never gave up");
+    }
+    assert_eq!(attempts, 18);
+    assert_eq!(remotes.status("box").state, "failed");
+    assert!(remotes.due_reconnects(at + Duration::from_secs(3600), true).is_empty());
+}
+
+#[test]
+fn a_timeout_between_agent_refusals_starts_their_count_over_and_a_timeout_is_never_given_up() {
+    use std::time::{Duration, Instant};
+    let unsigned = classify_ssh_failure("agent refused operation").to_string();
+    let remotes = RemoteManager::default();
+    let mut at = Instant::now();
+    remotes.want("box");
+    remotes.set("box", "failed", "", Some(DISCONNECTED.into()));
+    remotes.due_reconnects(at, true);
+    for round in 0..60 {
+        at += Duration::from_secs(60);
+        assert_eq!(remotes.due_reconnects(at, true), ["box"], "round {round}");
+        let error = if round % 10 == 9 { "ssh timed out".to_string() } else { unsigned.clone() };
+        remotes.reconnect_finished("box", &Err(error), at);
+    }
+    assert_eq!(remotes.status("box").state, "reconnecting");
+}
+
+#[test]
+fn waking_from_sleep_retries_a_waiting_host_at_once() {
+    use std::time::{Duration, Instant};
+    assert!(slept_between(Duration::from_secs(1), Duration::from_secs(3600)));
+    assert!(!slept_between(Duration::from_secs(1), Duration::from_secs(2)));
+    // A wall clock set back is not a sleep.
+    assert!(!slept_between(Duration::from_secs(1), Duration::ZERO));
+
+    let remotes = RemoteManager::default();
+    let t0 = Instant::now();
+    let secs = |n: u64| t0 + Duration::from_secs(n);
+    remotes.want("box");
+    remotes.set("box", "failed", "", Some(DISCONNECTED.into()));
+    remotes.due_reconnects(t0, true);
+    for (attempt_at, failed_at) in [(5, 6), (16, 17), (47, 48)] {
+        assert_eq!(remotes.due_reconnects(secs(attempt_at), true), ["box"]);
+        remotes.reconnect_finished("box", &Err("ssh timed out".into()), secs(failed_at));
+    }
+    // Now 60 s away; the computer sleeps and wakes one second later on the monotonic clock.
+    assert!(remotes.due_reconnects(secs(49), true).is_empty());
+    remotes.retry_now(secs(49));
+    assert_eq!(remotes.due_reconnects(secs(49), true), ["box"]);
+    // The backoff started over: the next failure waits 10 s, not 60.
+    remotes.reconnect_finished("box", &Err("ssh timed out".into()), secs(50));
+    assert_eq!(remotes.due_reconnects(secs(60), true), ["box"]);
+}
+
+#[test]
+fn with_auto_reconnect_off_a_dropped_host_is_not_retried_and_reads_as_given_up() {
+    use std::time::{Duration, Instant};
+    let remotes = RemoteManager::default();
+    let t0 = Instant::now();
+    remotes.want("box");
+    remotes.set("box", "connected", "", None);
+    // The channel is gone: dropped. Nothing is retried and the host is not shown as reconnecting.
+    assert!(remotes.due_reconnects(t0 + Duration::from_secs(1000), false).is_empty());
+    let status = remotes.status("box");
+    assert_eq!(status.state, "failed");
+    assert!(remotes.gave_up("box", &status, false));
+    assert!(!remotes.gave_up("box", &status, true));
+
+    // Turned off while a host was waiting between attempts: it stops and reads as not connected.
+    remotes.due_reconnects(t0, true);
+    assert_eq!(remotes.status("box").state, "reconnecting");
+    assert!(remotes.due_reconnects(t0 + Duration::from_secs(5), false).is_empty());
+    assert_eq!(remotes.status("box").state, "failed");
+    // Turned back on: retried again, from the first delay.
+    remotes.due_reconnects(t0 + Duration::from_secs(10), true);
+    assert_eq!(remotes.status("box").state, "reconnecting");
+    assert_eq!(remotes.due_reconnects(t0 + Duration::from_secs(15), true), ["box"]);
 }
 
 #[test]

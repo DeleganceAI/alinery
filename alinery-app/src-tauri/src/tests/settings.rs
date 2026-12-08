@@ -166,7 +166,7 @@ fn appearance_defaults_sanitize_and_round_trip() {
     assert!(empty.appearance.chat_show_block_copy_buttons);
     assert!(empty.appearance.chat_show_copy_buttons);
     assert_eq!(empty.appearance.session_default_view, "chat");
-    assert_eq!(empty.appearance.startup_view, "list");
+    assert_eq!(empty.appearance.startup_view, "chat");
 
     let old_default = AppearancePrefs {
         accent_color: "#38459D".into(),
@@ -212,6 +212,7 @@ fn appearance_defaults_sanitize_and_round_trip() {
         chat_show_copy_buttons: false,
         session_default_view: "terminal".into(),
         startup_view: "grid:custom-board".into(),
+        chat_startup_default: true,
         mode: "light".into(),
         ava_chat: std::collections::BTreeMap::from([
             ("chat_show_tools".into(), toml::Value::Boolean(true)),
@@ -277,7 +278,7 @@ primary = "#ff00ff"
     .expect("legacy appearance parses");
     assert_eq!(legacy.accent_color, "#315bff");
     assert_eq!(legacy.mode, "dark");
-    assert_eq!(legacy.startup_view, "list");
+    assert_eq!(legacy.startup_view, "chat");
     assert!(legacy.chat_show_actor_labels);
     assert!(legacy.chat_show_agent_bubbles);
     assert!(legacy.chat_show_block_copy_buttons);
@@ -360,7 +361,7 @@ fn startup_view_sanitization() {
             startup_view: view.into(),
             ..AppearancePrefs::default()
         };
-        assert_eq!(sanitize_appearance(prefs).startup_view, "list");
+        assert_eq!(sanitize_appearance(prefs).startup_view, "chat");
     }
 }
 

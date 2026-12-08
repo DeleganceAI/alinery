@@ -31,7 +31,10 @@ export function usePointerDrag() {
       detach();
       handlers.onComplete(completeEvent);
     };
+    // A drag that outruns its handle crosses selectable text, and the webview would start selecting it.
+    const noSelect = (selectEvent: Event) => selectEvent.preventDefault();
     const detach = () => {
+      document.removeEventListener("selectstart", noSelect);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", complete);
       window.removeEventListener("pointercancel", complete);
@@ -40,6 +43,7 @@ export function usePointerDrag() {
     };
 
     detachRef.current = detach;
+    document.addEventListener("selectstart", noSelect);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", complete);
     window.addEventListener("pointercancel", complete);

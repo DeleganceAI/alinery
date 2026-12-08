@@ -200,6 +200,20 @@ fn an_old_config_with_no_repos_reads_with_neither_mark() {
 }
 
 #[test]
+fn an_old_files_tasks_startup_moves_to_chat_once_and_a_later_choice_stays() {
+    let (dir, path) = temp_app("startup-view");
+    fs::write(&path, "[appearance]\nstartup_view = 'list'\n").unwrap();
+    let mut cfg = read_existing_app_config(&path).unwrap().unwrap();
+    assert_eq!(cfg.appearance.startup_view, "chat");
+    fs::write(&path, "[appearance]\nstartup_view = 'sessions'\n").unwrap();
+    assert_eq!(read_existing_app_config(&path).unwrap().unwrap().appearance.startup_view, "sessions");
+    cfg.appearance.startup_view = "list".into();
+    crate::write_app_config_at(&path, &cfg).unwrap();
+    assert_eq!(read_existing_app_config(&path).unwrap().unwrap().appearance.startup_view, "list");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_mark_survives_a_write_and_a_read_and_is_not_migrated_again() {
     let (dir, path) = temp_app("onboarded-roundtrip");
     let mut cfg = AppConfig {

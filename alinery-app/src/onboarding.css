@@ -382,6 +382,19 @@
   gap: 10px;
   width: 100%;
 }
+/* Onboarding's first-task choices: the provider card, three to a row. */
+.onboarding-goal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.onboarding-goal-grid .onboarding-provider-card {
+  width: 100%;
+  height: 100%;
+}
 .onboarding-provider-card {
   display: grid;
   grid-template-rows: auto auto 1fr;
