@@ -132,10 +132,11 @@ export const MODEL_QUIET_MS = 15_000;
 
 /**
  * Changes whenever the turn shows a sign of life: a new row, more streamed text, a tool starting or ending.
- * `null` while the silence is not the model's: no turn is running, or a tool call is.
+ * `null` while the silence is not the model's: the agent is not busy (no turn, or a turn that waits for the person's
+ * answer or approval, which is still a running turn to the pane), or a tool call is running.
  */
-export function modelBeat(status: SessionChatStatus, entries: ChatEntry[]): string | null {
-  if (status !== "running" || entries.some((entry) => entry.type === "tool_call" && entry.status === "running")) return null;
+export function modelBeat(agentBusy: boolean, entries: ChatEntry[]): string | null {
+  if (!agentBusy || entries.some((entry) => entry.type === "tool_call" && entry.status === "running")) return null;
   const last = entries[entries.length - 1];
   return `${entries.length}:${last?.id ?? ""}:${last && "text" in last ? last.text.length : ""}`;
 }

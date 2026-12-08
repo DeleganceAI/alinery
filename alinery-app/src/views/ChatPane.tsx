@@ -30,6 +30,7 @@ function ChatPaneImpl({
   onApprove,
   turnRetry,
   onRetryStalled,
+  agentBusy = false,
   wrapUpPrompt,
   deliveryNotice,
   tail,
@@ -47,6 +48,11 @@ function ChatPaneImpl({
   turnRetry?: TurnRetryControl;
   /** Stop a reply the model went quiet on and ask it to carry on; the quiet warning offers it. */
   onRetryStalled?: () => void;
+  /**
+   * The agent is at work, as the session's observation says: not waiting for the person's answer or approval. `status` cannot
+   * tell, because a turn that waits for the person is still running. Only then is silence the model's, so only then is it warned about.
+   */
+  agentBusy?: boolean;
   wrapUpPrompt?: WrapUpPrompt;
   deliveryNotice?: ReactNode;
   /** Drawn after the last row, inside the scroll: the session tab's question card, which the reader can scroll away from. */
@@ -212,7 +218,7 @@ function ChatPaneImpl({
                 )}
               </li>
             ))}
-            <ModelQuietNotice beat={modelBeat(status, transcript)} onShow={scrollToEnd} onRetry={onRetryStalled} />
+            <ModelQuietNotice beat={modelBeat(status === "running" && agentBusy, transcript)} onShow={scrollToEnd} onRetry={onRetryStalled} />
             {deliveryNotice ? (
               <li className="chat-journal-item" data-node="error">
                 {deliveryNotice}
