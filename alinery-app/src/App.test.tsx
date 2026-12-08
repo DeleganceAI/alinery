@@ -669,6 +669,13 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
+it("shows the setup screen alone: Chat and Team, which the window frame draws, do not draw over it", async () => {
+  ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", appearance: { ...appConfig.appearance, startup_view: "chat" } });
+  render(<App />);
+  await screen.findByTestId("setup-screen");
+  expect([...document.querySelectorAll<HTMLElement>("main > .view")].filter((view) => !view.hidden)).toEqual([]);
+});
+
 it("opens Playbooks from the top tab after selecting a repository, without an intro shortcut", async () => {
   ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "" });
   render(<App />);
