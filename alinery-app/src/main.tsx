@@ -8,8 +8,10 @@ import "@fontsource-variable/geist-mono";
 import "@fontsource/sora/400.css";
 import "@fontsource/sora/600.css";
 import "./theme.css";
+import { installTooltips } from "./tooltip";
 
 installGlobalErrorReports();
+installTooltips();
 
 // Load the faces before the first paint: no flash of the fallback, and a terminal that mounts at once
 // measures its cell grid against Geist Mono. A face that fails to load leaves the fallback stack in use.

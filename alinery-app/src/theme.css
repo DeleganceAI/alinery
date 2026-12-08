@@ -3481,6 +3481,24 @@ textarea.field-input {
   min-width: 0;
   white-space: nowrap;
 }
+/* Every `title` in the app (tooltip.ts): the hover popover's surface, sized to one or two lines of text. */
+.app-tip {
+  position: fixed;
+  z-index: 2000;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  box-shadow: var(--shadow-menu);
+  font-family: var(--font-ui, inherit);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.35;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
 /* Bridges the gap above the footer, so the pointer can reach the popover's buttons without closing it. */
 .footer-status-tooltip::after {
   content: "";
