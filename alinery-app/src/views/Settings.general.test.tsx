@@ -8,6 +8,7 @@ import type { McpStatus } from "../useMcpStatus";
 
 // No `power` key: the shape of an app config written before keep-awake existed.
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,

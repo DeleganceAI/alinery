@@ -8,6 +8,15 @@ describe("matchSettings", () => {
     expect(matchSettings(SETTINGS_GROUPS, "   ")).toBeNull();
   });
 
+  it("places the custom system prompt between Providers and Playbooks and finds its keywords", () => {
+    const agents = SETTINGS_GROUPS.find((group) => group.key === "agents");
+    if (!agents) throw new Error("Agents settings group is missing");
+    expect(agents.globalOnly).toBeUndefined();
+    expect(agents.parts.map((part) => part.id)).toEqual(["agents.defaults", "agents.providers", "agents.systemPrompt", "agents.playbooks", "agents.requirements"]);
+    expect(agents.parts[2]).toMatchObject({ label: "Custom system prompt" });
+    expect(shown("prepend persona")).toEqual(["agents", "agents.systemPrompt"]);
+  });
+
   it("finds a group by a word its label does not say", () => {
     expect(shown("dark mode")).toEqual(["appearance"]);
   });

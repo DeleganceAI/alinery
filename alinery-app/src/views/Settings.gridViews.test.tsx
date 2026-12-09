@@ -9,6 +9,7 @@ const confirmDanger = vi.hoisted(() => vi.fn(async () => true));
 vi.mock("../confirm", () => ({ confirmDanger }));
 
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,

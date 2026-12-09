@@ -9,6 +9,7 @@ import type { McpStatus } from "../useMcpStatus";
 const REMOTE = "alinery+ssh://devbox/srv/app";
 
 const globalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,

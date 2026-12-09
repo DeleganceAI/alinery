@@ -7,6 +7,7 @@ import type { GlobalSettings } from "../types";
 import type { McpStatus } from "../useMcpStatus";
 
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,

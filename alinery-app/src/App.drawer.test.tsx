@@ -31,6 +31,7 @@ const appConfig: AppConfig = {
 const chatAppConfig: AppConfig = {
   ...appConfig,
   global: {
+    custom_system_prompt: "",
     notifications: {
       enabled: true,
       sound: false,

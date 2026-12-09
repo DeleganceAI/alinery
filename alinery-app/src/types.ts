@@ -277,6 +277,7 @@ export type VinculumDaemonCustomizations = { tools: string[]; servers: VinculumM
 export type SkillInstall = { name: string; exists: boolean };
 export type StagedUpdate = { version: string; app_path: string; scratch_dir: string };
 export type GlobalSettings = {
+  custom_system_prompt: string;
   notifications: NotificationPrefs;
   github: { token: string };
   defaults: HarnessChoice;
@@ -1157,6 +1158,8 @@ export type ReviewHandoffDraft = ReviewHandoffSource & {
   prompt_extra: string;
 };
 
+export type RemoteSettingsSyncFailure = { host_id: string; error: string };
+
 // A Settings group or one of its parts; `views/settingsIndex.ts` lists them in page order.
 export type SettingsSectionKey =
   | "appearance"
@@ -1167,6 +1170,7 @@ export type SettingsSectionKey =
   | "agents"
   | "agents.defaults"
   | "agents.providers"
+  | "agents.systemPrompt"
   | "agents.playbooks"
   | "agents.requirements"
   | "connections"
