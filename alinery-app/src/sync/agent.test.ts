@@ -1,9 +1,23 @@
 import { Code, ConnectError, type ServiceImpl, type Transport } from "@connectrpc/connect";
 import type { AgentService } from "alinery-proto/alinery/v1/agent_pb";
+import { McpProbeErrorKind, McpSource } from "alinery-proto/alinery/v1/agent_pb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { daemonTransport } from "../daemon/transport";
 import { cursor, daemonHarness } from "../test/daemonHarness";
-import { agentDirIsLocal, agentHost, customizationPrompt, deleteSkill, installSkill, readCustomizations, readMcpStatus, readModelRoles, writeModelRoles } from "./agent";
+import {
+  addMcpServer,
+  agentDirIsLocal,
+  agentHost,
+  customizationPrompt,
+  deleteSkill,
+  installSkill,
+  readCustomizations,
+  readMcpStatus,
+  readModelRoles,
+  removeMcpServer,
+  testMcpConnection,
+  writeModelRoles,
+} from "./agent";
 import { NoLibraryHost } from "./playbooks";
 
 vi.mock("../daemon/transport", () => ({ daemonTransport: vi.fn() }));
@@ -128,4 +142,89 @@ it("maps the MCP status of the host's daemon, leaving an absent error absent", a
     ],
   });
   expect(vi.mocked(daemonTransport)).toHaveBeenCalledWith("/a");
+});
+
+it("maps MCP source metadata and exact Add/Remove requests for both literal transports", async () => {
+  const calls: unknown[] = [];
+  serve({
+    readCustomizations: () =>
+      ({
+        items: [McpSource.PRIMARY, McpSource.DOTFILE, McpSource.CONFLICT, McpSource.UNKNOWN, McpSource.UNSPECIFIED].map((mcpSource, index) => ({
+          name: `n${index}`,
+          kind: "MCP server",
+          source: "source",
+          mcpSource,
+        })),
+      }) as never,
+    addMcpServer: (request) => {
+      calls.push(request);
+      return { name: "canonical" } as never;
+    },
+    removeMcpServer: (request) => {
+      calls.push(request);
+      return {} as never;
+    },
+  });
+  expect((await readCustomizations("/repo-a")).items.map((item) => item.mcpSource)).toEqual(["primary", "dotfile", "conflict", "unknown", undefined]);
+  expect(await addMcpServer({ name: "ignored", enabled: false, transport: "stdio", command: " cmd ", args: ["", "b"], cwd: "", env: { KEY: " value " } }, "/repo-a")).toBe(
+    "canonical",
+  );
+  expect(await addMcpServer({ name: "web", enabled: true, transport: "http", url: " url ", headers: {} }, "/repo-b")).toBe("canonical");
+  await removeMcpServer(" spaced ", "/repo-a");
+  expect(calls).toEqual([
+    expect.objectContaining({
+      server: expect.objectContaining({
+        name: "ignored",
+        enabled: false,
+        transport: expect.objectContaining({ case: "stdio", value: expect.objectContaining({ command: " cmd ", args: ["", "b"], cwd: "", env: { KEY: " value " } }) }),
+      }),
+    }),
+    expect.objectContaining({
+      server: expect.objectContaining({
+        name: "web",
+        enabled: true,
+        transport: expect.objectContaining({ case: "http", value: expect.objectContaining({ url: " url ", headers: {} }) }),
+      }),
+    }),
+    expect.objectContaining({ name: " spaced " }),
+  ]);
+  expect(vi.mocked(daemonTransport)).toHaveBeenCalledWith("/repo-b");
+});
+
+it("preserves definite MCP refusal codes through the real client seam and distinguishes unavailable delivery", async () => {
+  const definition = { name: "new", enabled: true, transport: "stdio" as const, command: "run", args: [], env: {} };
+  for (const code of [Code.AlreadyExists, Code.InvalidArgument, Code.FailedPrecondition, Code.Aborted, Code.NotFound, Code.Unavailable]) {
+    serve({
+      addMcpServer: () => {
+        throw new ConnectError("raw peer detail", code);
+      },
+    });
+    const error = await addMcpServer(definition, "/repo").then(
+      () => null,
+      (cause: unknown) => ConnectError.from(cause),
+    );
+    expect(error?.code).toBe(code);
+  }
+});
+
+it("maps every probe outcome and forwards the caller AbortSignal", async () => {
+  let signal: AbortSignal | undefined;
+  serve({
+    testMcpConnection: (_request, context) => {
+      signal = context.signal;
+      return { outcome: { case: "failed", value: { kind: McpProbeErrorKind.UNSUPPORTED_AUTHENTICATION, message: "Authentication is unsupported." } } } as never;
+    },
+  });
+  const controller = new AbortController();
+  expect(await testMcpConnection({ name: "web", enabled: true, transport: "http", url: "literal", headers: {} }, "/repo", controller.signal)).toEqual({
+    kind: "failed",
+    failure: "unsupported_authentication",
+    message: "Authentication is unsupported.",
+  });
+  expect(signal).toBeInstanceOf(AbortSignal);
+  serve({ testMcpConnection: () => ({ outcome: { case: "connected", value: { tools: ["one", "two.full"] } } }) as never });
+  expect(await testMcpConnection({ name: "probe", enabled: false, transport: "stdio", command: "x", args: [], env: {} }, "/repo")).toEqual({
+    kind: "connected",
+    tools: ["one", "two.full"],
+  });
 });
