@@ -1,7 +1,7 @@
 import { Bot, ChevronRight } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { ChatMarkdown } from "../chat/CopyMessage";
-import type { ChatTaskOffer, ChatTaskRef } from "../chat/journalRows";
+import type { ChatTaskOffer, ChatTaskRef, ChatTaskTarget } from "../chat/journalRows";
 import { PlaybookRingMark } from "../PlaybookRing";
 import { useBoardTask, useTaskActivityMap } from "../sync/board";
 import { promptChatThread } from "../sync/chat";
@@ -23,7 +23,7 @@ export const OpenChatTaskContext = createContext<{
   threadId: string;
   open: (task: ChatTaskRef) => void;
   openPage: (task: ChatTaskRef) => void;
-  openEditor: (offer: ChatTaskOffer) => void;
+  openEditor: (offer: ChatTaskOffer, target?: ChatTaskTarget) => void;
   openProviders: () => void;
   knownRepos?: string[];
 } | null>(null);
@@ -252,7 +252,7 @@ export function ChatTaskCard({ id, offer, task }: { id: string; offer: ChatTaskO
             <button type="button" className="btn ghost small" disabled={busy} onClick={revise}>
               Revise with Ava
             </button>
-            <button type="button" className="btn ghost small" disabled={busy} onClick={() => pane.openEditor(offer)}>
+            <button type="button" className="btn ghost small" disabled={busy} onClick={() => pane.openEditor(offer, { repoPath, baseRef: branches.baseRef })}>
               Open in editor
             </button>
             {model ? (

@@ -14,6 +14,9 @@ export type JournalItem =
 
 export type ChatTaskRef = { repoPath: string; slug: string; name: string };
 
+/** Where a proposed task would be created: the repository and starting branch chosen on its card. */
+export type ChatTaskTarget = { repoPath: string; baseRef: string | null };
+
 /** What a task card says: an offer the user's Create task makes and starts, or the request behind a task the agent made. */
 export type ChatTaskOffer = { name: string; description: string; playbook?: { scope: string; key: string } };
 

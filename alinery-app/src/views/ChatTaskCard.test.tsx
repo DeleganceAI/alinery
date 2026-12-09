@@ -140,11 +140,12 @@ describe("a task in the conversation", () => {
 
   it("shows the repository and starting branch it will use, and both can be changed before creating", async () => {
     const open = vi.fn();
+    const openEditor = vi.fn();
     const offer = call("alinery_propose_task", '{"name":"Dash","description":"Build it.","playbook":{"scope":"bundled","key":"superdevelop"}}');
     const items = journalItems([offer, reply("Shown to the user")], false, () => false);
     const item = items[0] as Extract<(typeof items)[number], { kind: "task" }>;
     render(
-      <OpenChatTaskContext.Provider value={context(open)}>
+      <OpenChatTaskContext.Provider value={context(open, vi.fn(), openEditor)}>
         <ChatTaskCard id={item.key} offer={item.offer} />
       </OpenChatTaskContext.Provider>,
     );
@@ -161,6 +162,9 @@ describe("a task in the conversation", () => {
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Starting branch" })).toHaveProperty("value", "refs/heads/dev"));
     expect(taskSourceBranchesForRepo).toHaveBeenLastCalledWith("/other", null);
     fireEvent.change(screen.getByRole("combobox", { name: "Starting branch" }), { target: { value: "refs/heads/main" } });
+    // The editor opens on what the card is set to, not on its own defaults.
+    fireEvent.click(screen.getByRole("button", { name: "Open in editor" }));
+    expect(openEditor).toHaveBeenCalledWith(expect.objectContaining({ name: "Dash" }), { repoPath: "/other", baseRef: "refs/heads/main" });
     await waitFor(() => expect(screen.getByRole("button", { name: "Create task" })).not.toHaveProperty("disabled", true));
     fireEvent.click(screen.getByRole("button", { name: "Create task" }));
     await waitFor(() => expect(open).toHaveBeenCalledWith({ repoPath: "/other", slug: "dash-board", name: "Dash" }));
