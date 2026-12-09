@@ -616,6 +616,341 @@ fn write_global_settings_command_does_not_rewrite_app_config() {
 }
 
 #[test]
+fn write_global_settings_refreshes_every_live_host_serially_and_collects_failures() {
+    let root = unique_attachment_temp("global-remote-refresh");
+    let remotes = std::sync::Arc::new(crate::RemoteManager::default());
+    for host_id in ["host-a", "host-b", "host-dead"] {
+        let Some(session) = super::remote::in_process_session(host_id, &root.join(host_id)) else {
+            return;
+        };
+        remotes.install_session(host_id, session);
+    }
+    remotes.session("host-dead").unwrap().channel.kill_for_test();
+    let reviewed = || crate::RemoteSharing {
+        reviewed: true,
+        ..Default::default()
+    };
+    let mut local = crate::AppConfig {
+        known_repos: vec!["alinery+ssh://host-a/srv/a".into(), "alinery+ssh://host-b/srv/b".into(), "/Users/me/private-repo".into()],
+        ..Default::default()
+    };
+    for host_id in ["host-a", "host-b", "host-dead"] {
+        local.remote_hosts.insert(
+            host_id.into(),
+            crate::RemoteHost {
+                sharing: Some(reviewed()),
+                ..Default::default()
+            },
+        );
+    }
+    local.global.custom_system_prompt = "first prompt\nwith spaces  ".into();
+    local.global.github.token = "ghp-local-only".into();
+    assert!(crate::refresh_connected_host_configs(&remotes, &local).is_empty());
+    for host_id in ["host-a", "host-b"] {
+        let path = root.join(host_id).join("app.toml");
+        let host = alinery_core::load_global_settings(&path);
+        assert_eq!(host.custom_system_prompt, local.global.custom_system_prompt);
+        assert!(!std::fs::read_to_string(path).unwrap().contains("ghp-local-only"));
+        for private in ["provider-credentials.json", "custom-providers.json", "inference.json"] {
+            assert!(!root.join(host_id).join(private).exists());
+        }
+    }
+
+    // A non-prompt global change still reaches both connected hosts; the dead channel is skipped.
+    local.global.defaults.model = "alinery/unrelated-change".into();
+    assert!(crate::refresh_connected_host_configs(&remotes, &local).is_empty());
+    for host_id in ["host-a", "host-b"] {
+        assert_eq!(
+            alinery_core::load_global_settings(&root.join(host_id).join("app.toml")).defaults.model,
+            "alinery/unrelated-change"
+        );
+    }
+
+    // An unknown-host failure is local to that host; the other host receives the next prompt.
+    local.remote_hosts.remove("host-a");
+    local.global.custom_system_prompt = "second prompt".into();
+    let failures = crate::refresh_connected_host_configs(&remotes, &local);
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].host_id, "host-a");
+    assert_eq!(
+        alinery_core::load_global_settings(&root.join("host-b").join("app.toml")).custom_system_prompt,
+        "second prompt"
+    );
+    assert_eq!(
+        alinery_core::load_global_settings(&root.join("host-a").join("app.toml")).custom_system_prompt,
+        "first prompt\nwith spaces  "
+    );
+
+    // The same per-host lock used by connect/disconnect prevents overlapping writes.
+    local.remote_hosts.insert(
+        "host-a".into(),
+        crate::RemoteHost {
+            sharing: Some(reviewed()),
+            ..Default::default()
+        },
+    );
+    local.global.custom_system_prompt = "serialized prompt".into();
+    let lock = remotes.lock("host-a");
+    let guard = lock.lock().unwrap();
+    let worker_remotes = std::sync::Arc::clone(&remotes);
+    let worker_local = local.clone();
+    let worker = std::thread::spawn(move || crate::refresh_connected_host_configs(&worker_remotes, &worker_local));
+    std::thread::sleep(std::time::Duration::from_millis(75));
+    assert_ne!(
+        alinery_core::load_global_settings(&root.join("host-a").join("app.toml")).custom_system_prompt,
+        "serialized prompt"
+    );
+    drop(guard);
+    assert!(worker.join().unwrap().is_empty());
+    for host_id in ["host-a", "host-b"] {
+        assert_eq!(
+            alinery_core::load_global_settings(&root.join(host_id).join("app.toml")).custom_system_prompt,
+            "serialized prompt"
+        );
+    }
+    drop(remotes);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn write_global_settings_awaits_a_slow_host_then_emits_one_terminal_failure_event() {
+    use tauri::{Listener, Manager};
+    let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+    context.config_mut().identifier = format!("test.alinery.global-remote-{}", uuid::Uuid::new_v4());
+    let app = tauri::test::mock_builder().manage(crate::AppState::default()).build(context).unwrap();
+    let handle = app.handle().clone();
+    let dir = handle.path().app_config_dir().unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let host_dir = dir.join("host-files");
+    let Some(session) = super::remote::in_process_session("missing-host", &host_dir) else {
+        return;
+    };
+    handle.state::<crate::AppState>().remotes.install_session("missing-host", session);
+    let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = std::sync::Arc::clone(&events);
+    let listener = handle.listen("global_settings_remote_sync", move |event| {
+        seen.lock().unwrap().push(serde_json::from_str(event.payload()).unwrap());
+    });
+    let requested = alinery_core::GlobalSettings {
+        custom_system_prompt: "local save survives host failure".into(),
+        ..alinery_core::default_global_settings()
+    };
+
+    // Local persistence completes while Save still waits behind the ordinary host lock.
+    let host_lock = handle.state::<crate::AppState>().remotes.lock("missing-host");
+    let guard = host_lock.lock().unwrap();
+    let (saved_tx, saved_rx) = std::sync::mpsc::channel();
+    let worker_handle = handle.clone();
+    let worker_requested = requested.clone();
+    let worker = std::thread::spawn(move || {
+        let saved = tauri::async_runtime::block_on(crate::write_global_settings_with(worker_handle, worker_requested)).unwrap();
+        saved_tx.send(saved).unwrap();
+    });
+    for _ in 0..200 {
+        if alinery_core::load_global_settings(&dir.join("app.toml")).custom_system_prompt == requested.custom_system_prompt {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(alinery_core::load_global_settings(&dir.join("app.toml")), requested);
+    assert!(saved_rx.recv_timeout(std::time::Duration::from_millis(100)).is_err());
+    assert!(events.lock().unwrap().is_empty());
+    drop(guard);
+
+    let saved = saved_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    worker.join().unwrap();
+    assert_eq!(saved, requested);
+    assert_eq!(
+        events.lock().unwrap().as_slice(),
+        &[serde_json::json!({
+            "failures": [{ "host_id": "missing-host", "error": "unknown remote host" }]
+        })]
+    );
+    assert!(!events.lock().unwrap().iter().any(|event| event.to_string().contains("local save survives")));
+    handle.unlisten(listener);
+    drop(app);
+    let _ = std::fs::remove_dir_all(host_dir);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn overlapping_global_saves_refresh_hosts_and_emit_completions_in_save_order() {
+    use tauri::{Listener, Manager};
+    let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+    context.config_mut().identifier = format!("test.alinery.global-ordered-{}", uuid::Uuid::new_v4());
+    let app = tauri::test::mock_builder().manage(crate::AppState::default()).build(context).unwrap();
+    let handle = app.handle().clone();
+    let dir = handle.path().app_config_dir().unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    for host_id in ["host-a-missing", "host-b-locked", "host-c-live"] {
+        let Some(session) = super::remote::in_process_session(host_id, &dir.join(host_id)) else {
+            return;
+        };
+        handle.state::<crate::AppState>().remotes.install_session(host_id, session);
+    }
+    let mut config = crate::AppConfig {
+        known_repos: vec!["alinery+ssh://host-b-locked/srv/b".into(), "alinery+ssh://host-c-live/srv/c".into()],
+        ..Default::default()
+    };
+    for host_id in ["host-b-locked", "host-c-live"] {
+        config.remote_hosts.insert(
+            host_id.into(),
+            crate::RemoteHost {
+                sharing: Some(crate::RemoteSharing {
+                    reviewed: true,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        );
+    }
+    crate::write_app_config(&handle, &config).unwrap();
+    let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = std::sync::Arc::clone(&events);
+    let listener = handle.listen("global_settings_remote_sync", move |event| {
+        seen.lock().unwrap().push(serde_json::from_str(event.payload()).unwrap());
+    });
+    let host_lock = handle.state::<crate::AppState>().remotes.lock("host-b-locked");
+    let guard = host_lock.lock().unwrap();
+    let save = |prompt: &str, model: &str| alinery_core::GlobalSettings {
+        custom_system_prompt: prompt.into(),
+        defaults: alinery_core::HarnessChoice {
+            model: model.into(),
+            ..Default::default()
+        },
+        ..alinery_core::default_global_settings()
+    };
+
+    // A waits behind an ordinary host lock. B persists locally but cannot leapfrog A
+    // on another host or return Save success before its own terminal event (both waits stay
+    // inside the bounded budget; `write_global_settings_bounded_wait_returns_success_while_a_host_is_held_past_the_budget` covers a host held longer).
+    let (saved_tx, saved_rx) = std::sync::mpsc::channel();
+    for (label, prompt, model) in [("A", "prompt A", "model-A"), ("B", "prompt B", "model-B")] {
+        let worker_handle = handle.clone();
+        let worker_save = save(prompt, model);
+        let worker_tx = saved_tx.clone();
+        std::thread::spawn(move || {
+            let saved = tauri::async_runtime::block_on(crate::write_global_settings_with(worker_handle, worker_save)).unwrap();
+            worker_tx.send((label, saved)).unwrap();
+        });
+        for _ in 0..200 {
+            if alinery_core::load_global_settings(&dir.join("app.toml")).custom_system_prompt == prompt {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(alinery_core::load_global_settings(&dir.join("app.toml")).custom_system_prompt, prompt);
+    }
+    assert!(saved_rx.recv_timeout(std::time::Duration::from_millis(100)).is_err());
+    assert!(events.lock().unwrap().is_empty());
+    drop(guard);
+    drop(saved_tx);
+
+    let first = saved_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    let second = saved_rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    let mut saved = [first, second];
+    saved.sort_by_key(|(label, _)| *label);
+    assert_eq!(saved[0].1.custom_system_prompt, "prompt A");
+    assert_eq!(saved[1].1.custom_system_prompt, "prompt B");
+    let saved_b = saved[1].1.clone();
+    let events = events.lock().unwrap();
+    assert_eq!(events.len(), 2);
+    for event in events.iter() {
+        assert_eq!(event.as_object().unwrap().keys().collect::<Vec<_>>(), ["failures"]);
+        assert_eq!(event["failures"][0]["host_id"], "host-a-missing");
+    }
+    for host_id in ["host-b-locked", "host-c-live"] {
+        let host = alinery_core::load_global_settings(&dir.join(host_id).join("app.toml"));
+        assert_eq!(host.custom_system_prompt, "prompt B");
+        assert_eq!(host.defaults.model, "model-B");
+    }
+    assert_eq!(alinery_core::load_global_settings(&dir.join("app.toml")), saved_b);
+    drop(events);
+    handle.unlisten(listener);
+    drop(app);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn write_global_settings_bounded_wait_returns_success_while_a_host_is_held_past_the_budget() {
+    use tauri::{Listener, Manager};
+    let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+    context.config_mut().identifier = format!("test.alinery.global-bounded-{}", uuid::Uuid::new_v4());
+    let app = tauri::test::mock_builder().manage(crate::AppState::default()).build(context).unwrap();
+    let handle = app.handle().clone();
+    let dir = handle.path().app_config_dir().unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let host_dir = dir.join("host-files");
+    let Some(session) = super::remote::in_process_session("locked-host", &host_dir) else {
+        return;
+    };
+    handle.state::<crate::AppState>().remotes.install_session("locked-host", session);
+    let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = std::sync::Arc::clone(&events);
+    let listener = handle.listen("global_settings_remote_sync", move |event| {
+        seen.lock().unwrap().push(serde_json::from_str(event.payload()).unwrap());
+    });
+    let requested = alinery_core::GlobalSettings {
+        custom_system_prompt: "save returns inside the budget".into(),
+        ..alinery_core::default_global_settings()
+    };
+
+    // The host lock is held for longer than the whole wait budget.
+    let host_lock = handle.state::<crate::AppState>().remotes.lock("locked-host");
+    let guard = host_lock.lock().unwrap();
+    let started = std::time::Instant::now();
+    let (saved_tx, saved_rx) = std::sync::mpsc::channel();
+    let worker_handle = handle.clone();
+    let worker_requested = requested.clone();
+    let worker = std::thread::spawn(move || {
+        let saved = tauri::async_runtime::block_on(crate::write_global_settings_with(worker_handle, worker_requested)).unwrap();
+        saved_tx.send(saved).unwrap();
+    });
+    for _ in 0..200 {
+        if alinery_core::load_global_settings(&dir.join("app.toml")).custom_system_prompt == requested.custom_system_prompt {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    // Local persistence precedes Save's return, which lands on the bounded wait while the host
+    // is still locked; the refresh has not finished, so no terminal event has been emitted yet.
+    assert_eq!(alinery_core::load_global_settings(&dir.join("app.toml")), requested);
+    let saved = saved_rx
+        .recv_timeout(std::time::Duration::from_secs(15))
+        .expect("Save must return within its bounded wait while the host lock is still held");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(13),
+        "Save waited {:?}, past its bounded wait",
+        started.elapsed()
+    );
+    assert_eq!(saved, requested);
+    assert!(events.lock().unwrap().is_empty());
+    drop(guard);
+
+    // The queued refresh still completes afterwards and still emits its terminal event.
+    let mut seen_events = Vec::new();
+    for _ in 0..500 {
+        seen_events = events.lock().unwrap().clone();
+        if !seen_events.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(
+        seen_events.as_slice(),
+        &[serde_json::json!({
+            "failures": [{ "host_id": "locked-host", "error": "unknown remote host" }]
+        })]
+    );
+    assert!(!events.lock().unwrap().iter().any(|event| event.to_string().contains("save returns inside the budget")));
+    worker.join().unwrap();
+    handle.unlisten(listener);
+    drop(app);
+    let _ = std::fs::remove_dir_all(host_dir);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn default_models_cmd_uses_binary_placeholder() {
     let f: HarnessFile = toml::from_str(DEFAULT_HARNESSES_TOML).expect("bundled default registry must parse");
     let vinculum = f.harness.iter().find(|h| h.key == "vinculum").unwrap();
