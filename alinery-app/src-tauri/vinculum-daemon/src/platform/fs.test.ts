@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "bun:test";
-import { fullSyncsIssued, mkdirOwnerOnly, writeAtomic, writeDurable, writeOwnerOnly } from "./fs.ts";
+import { fullSyncsIssued, mkdirOwnerOnly, writeAtomic, writeDurable, writeDurableGuarded, writeOwnerOnly } from "./fs.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "daemon-fs-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -35,6 +35,34 @@ test("writeDurable issues two full syncs per write: the file, then its directory
 
 test("writeDurable rejects when the directory is missing", async () => {
   await expect(writeDurable(join(dir, "missing", "x.json"), "x")).rejects.toThrow();
+});
+
+test("writeDurableGuarded checks exactly once after temp creation and preserves modes", async () => {
+  const path = join(dir, "guarded.json");
+  writeFileSync(path, "old");
+  let checks = 0;
+  await writeDurableGuarded(path, "new", 0o600, () => {
+    checks++;
+    expect(readFileSync(path, "utf8")).toBe("old");
+    expect(readdirSync(dir).some((name) => name.startsWith("guarded.json.tmp."))).toBe(true);
+  });
+  expect(checks).toBe(1);
+  expect(readFileSync(path, "utf8")).toBe("new");
+  expect(mode(path)).toBe(0o600);
+  let refused = false;
+  try {
+    await writeDurableGuarded(path, "lost", 0o640, () => {
+      throw new Error("refuse");
+    });
+  } catch (error) {
+    refused = true;
+    expect((error as Error).message).toBe("refuse");
+  }
+  expect(refused).toBe(true);
+  expect(readFileSync(path, "utf8")).toBe("new");
+  expect(readdirSync(dir).filter((name) => name.startsWith("guarded.json.tmp."))).toEqual([]);
+  await writeDurableGuarded(path, "last", mode(path), () => undefined);
+  expect(mode(path)).toBe(0o600);
 });
 
 test("writeOwnerOnly makes a 0600 file and mkdirOwnerOnly a 0700 directory", () => {

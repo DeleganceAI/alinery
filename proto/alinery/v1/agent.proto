@@ -6,7 +6,11 @@ import "alinery/v1/common.proto";
 
 // The host's agent directory: `<config>/vinculum/config/agent/` beside the app config the daemon was started with,
 // so each host has its own and the daemon on it owns it. It holds the model roles (`config.yml`), the skills, the extensions
-// and the user MCP servers a session of that host loads. Nothing here is executed: the inventory only reads names and metadata.
+// and the user MCP servers a session of that host loads. Passive inventory reads names and source metadata only;
+// explicit TestMcpConnection probes connect once without saving or registering tools, while enabled live loading stays in McpHub.
+// All mutations use the daemon-selected host's primary user mcp.json with repository-relative stdio cwd; .mcp.json and conflicts
+// are read-only. ACT mutations dedupe retries under MutationMeta, commit durably before the caller refreshes status, and return
+// no secrets, submitted definitions or raw transport diagnostics.
 service AgentService {
   rpc ReadModelRoles(ReadModelRolesRequest) returns (ReadModelRolesResponse);        // VIEW
   rpc WriteModelRoles(WriteModelRolesRequest) returns (WriteModelRolesResponse);     // ACT
@@ -25,6 +29,9 @@ service AgentService {
   // What the office skills can run on this host: each program as the agent's shell finds it, and whether its Python is the
   // one the runtime bundles.
   rpc ReadOfficeTools(ReadOfficeToolsRequest) returns (ReadOfficeToolsResponse);      // VIEW
+  rpc AddMcpServer(AddMcpServerRequest) returns (AddMcpServerResponse);               // ACT
+  rpc RemoveMcpServer(RemoveMcpServerRequest) returns (RemoveMcpServerResponse);      // ACT
+  rpc TestMcpConnection(TestMcpConnectionRequest) returns (TestMcpConnectionResponse); // ACT; no save/live registration
 }
 
 message ReadOfficeToolsRequest {}
@@ -72,7 +79,49 @@ message Customization {
   optional bool offered = 5;  // skills only: false when the model is not told about the file
   optional bool included = 6;  // skills only: one Alinery includes, not a file in the agent directory
   optional bool enabled = 7;   // skills only: the user's on/off choice (an included skill starts at its default)
+  optional McpSource mcp_source = 8; // MCP only; unspecified/unknown is read-only
 }
+
+enum McpSource {
+  MCP_SOURCE_UNSPECIFIED = 0;
+  MCP_SOURCE_PRIMARY = 1;
+  MCP_SOURCE_DOTFILE = 2;
+  MCP_SOURCE_CONFLICT = 3;
+  MCP_SOURCE_UNKNOWN = 4;
+}
+
+message McpStdioDefinition {
+  string command = 1;
+  repeated string args = 2;
+  optional string cwd = 3;
+  map<string, string> env = 4;
+}
+message McpHttpDefinition {
+  string url = 1;
+  map<string, string> headers = 2;
+}
+message McpServerDefinition {
+  string name = 1;
+  bool enabled = 2;
+  oneof transport { McpStdioDefinition stdio = 3; McpHttpDefinition http = 4; }
+}
+message AddMcpServerRequest { MutationMeta meta = 1; McpServerDefinition server = 2; }
+message AddMcpServerResponse { Applied applied = 1; string name = 2; }
+message RemoveMcpServerRequest { MutationMeta meta = 1; string name = 2; }
+message RemoveMcpServerResponse { Applied applied = 1; }
+message TestMcpConnectionRequest { McpServerDefinition server = 1; }
+message TestMcpConnectionResponse { oneof outcome { McpProbeSuccess connected = 1; McpProbeFailure failed = 2; } }
+message McpProbeSuccess { repeated string tools = 1; }
+
+enum McpProbeErrorKind {
+  MCP_PROBE_ERROR_KIND_UNSPECIFIED = 0;
+  MCP_PROBE_ERROR_KIND_LAUNCH = 1;
+  MCP_PROBE_ERROR_KIND_TIMEOUT = 2;
+  MCP_PROBE_ERROR_KIND_CONNECTION = 3;
+  MCP_PROBE_ERROR_KIND_PROTOCOL = 4;
+  MCP_PROBE_ERROR_KIND_UNSUPPORTED_AUTHENTICATION = 5;
+}
+message McpProbeFailure { McpProbeErrorKind kind = 1; string message = 2; }
 message ReadCustomizationsResponse {
   repeated Customization items = 1;
   repeated string errors = 2;

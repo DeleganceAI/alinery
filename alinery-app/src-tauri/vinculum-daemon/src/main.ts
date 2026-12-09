@@ -79,7 +79,7 @@ import appPackage from "../../../package.json" with { type: "json" };
 
 // Vinculum is the Alinery daemon. Its agent runtime is pi-durable (@earendil-works/pi-durable).
 // The same number as PROTOCOL_VERSION in alinery-core/src/protocol.rs. The app refuses a daemon that reports another.
-const PROTOCOL = 64;
+const PROTOCOL = 65;
 const context = BACKGROUND_CONTEXT;
 // 1.4.0 requires checkpointWhen. False keeps these as deltas; they are not bases.
 const PhaseRequest = defineDoc<{ phase: string; executionId: string; nonce: string }>({

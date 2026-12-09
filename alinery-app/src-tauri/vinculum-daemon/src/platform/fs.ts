@@ -4,6 +4,17 @@ import { dirname } from "node:path";
 
 let tmpSeq = 0;
 
+/** Deterministic post-rename fault injection for real-filesystem tests; never populated from an RPC. */
+export const fsTestHooks: { afterRename?: () => void } = {};
+
+/** The atomic replacement happened, but its directory sync did not complete. Callers must not claim a definite refusal. */
+export class DurableCompletionError extends Error {
+  constructor() {
+    super("The replacement occurred, but durable completion was not confirmed.");
+    this.name = "DurableCompletionError";
+  }
+}
+
 // The syncs of writeDurable run on one long-lived Worker; see fsync-worker.ts.
 let worker: Worker | undefined;
 let syncSeq = 0;
@@ -77,6 +88,26 @@ export async function writeDurable(path: string, data: string | Uint8Array, mode
   }
   renameSync(tmp, path);
   await fullSync(dirname(path));
+}
+
+/** A durable replacement with a final synchronous precondition after the temp fsync. The flock-owning
+ * caller rechecks snapshots here; arbitrary writers still retain the unavoidable check-to-rename window. */
+export async function writeDurableGuarded(path: string, data: string | Uint8Array, mode: number, beforeRename: () => void): Promise<void> {
+  const tmp = writeTemp(path, data, mode);
+  try {
+    await fullSync(tmp);
+    beforeRename();
+    renameSync(tmp, path);
+    try {
+      fsTestHooks.afterRename?.();
+      await fullSync(dirname(path));
+    } catch {
+      throw new DurableCompletionError();
+    }
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 /** 0700 directory for anything secret. */
