@@ -74,6 +74,14 @@ GitHub signs in through the browser. Linear uses OAuth PKCE with the Delegance A
 whose callback is `http://127.0.0.1:43119/oauth/linear/callback`. Set `ALINERY_LINEAR_CLIENT_ID`
 only if you use a different Linear app.
 
-## MCP server
+## Alinery machine MCP
 
-Setup, the host config, the Runtime panel's token and HTTP options, and the playbook tools are in the root [`README.md`](../README.md#mcp-server). The MCP is the daemon binary run with `--mcp` (`src-tauri/vinculum-daemon/src/mcpServer/`), one per user and computer, and `AGENTS.md` describes how it works. In a bundle, `alinery-vinculum-daemon` sits next to the Alinery executable; in dev it is under `src-tauri/target/debug/` (or `release`).
+Setup, the host config, the Runtime panel's token and HTTP options, and the playbook tools are in the root [`README.md`](../README.md#mcp-server). The machine MCP is the daemon binary run with `--mcp` (`src-tauri/vinculum-daemon/src/mcpServer/`), one per user and computer, and `AGENTS.md` describes how it works. In a bundle, `alinery-vinculum-daemon` sits next to the Alinery executable; in dev it is under `src-tauri/target/debug/` (or `release`).
+
+## Custom MCP servers for Vinculum
+
+Open **Settings → MCP server** for the server list, **Add MCP** and **Manage custom servers**. Add selects a repository/installation explicitly. That daemon writes the shared host user `mcp.json` in its Vinculum agent directory, including when the repository and command/HTTP connection are remote.
+
+Stdio entries accept a command, ordered arguments, optional working directory and environment. HTTP entries accept a URL and headers. Enabled starts on. An empty working directory uses the selected repository and a relative one resolves beneath it. Values are stored as plaintext and masked by default in the form. **Test connection** optionally launches or connects once on that host, lists tools without saving or registering them, and can be cancelled. Saving an enabled definition and the subsequent ordinary inventory/status refresh may also launch its command or connect to its endpoint on that host and register its tools. A successful Add reports **Added**, not Connected; the ordinary refresh owns live reconciliation.
+
+Only the primary `mcp.json` is writable in this workflow. `.mcp.json` entries, duplicate-name conflicts, unknown sources and the built-in `alinery` server are read-only here. Remove asks for confirmation and deletes only the selected primary custom entry. There is no in-place editor: remove and re-add to change an entry. A failed mutation or unconfirmed delivery keeps the draft and gives recovery guidance; a committed mutation with failed refresh is reported separately. Custom MCP tools belong to their configured servers and are not calls to Alinery's daemon.
