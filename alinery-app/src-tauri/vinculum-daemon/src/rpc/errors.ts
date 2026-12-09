@@ -16,10 +16,13 @@ export function metaOf(meta: MutationMeta | undefined) {
 
 const CODES: Record<string, Code> = {
   aborted: Code.Aborted,
+  already_exists: Code.AlreadyExists,
   invalid_argument: Code.InvalidArgument,
   not_found: Code.NotFound,
   permission_denied: Code.PermissionDenied,
   repo_busy: Code.Unavailable,
+  resource_exhausted: Code.ResourceExhausted,
+  unconfirmed: Code.Unknown,
   failed_precondition: Code.FailedPrecondition,
 };
 

@@ -24,17 +24,23 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
-function fixture() {
+function fixture(source = SERVER) {
   const root = mkdtempSync(join(tmpdir(), "alinery-mcp-"));
   const agent = join(root, "agent");
   mkdirSync(agent, { recursive: true });
   const script = join(root, "server.js");
-  writeFileSync(script, SERVER);
+  writeFileSync(script, source);
   const binary = join(root, "alinery-mcp");
   writeFileSync(binary, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(script)} "$@"\n`);
   chmodSync(binary, 0o755);
   return { root, agent, binary, script };
 }
+
+// Diagnostic stdout before every valid response: live stdio servers print noise, and it must not disconnect them.
+const NOISY_SERVER = `process.stdout.write("diagnostic noise\\n");${SERVER.replaceAll(
+  'process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result:',
+  'process.stdout.write("diagnostic noise\\n"); process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result:',
+)}`;
 
 describe("mcp hub", () => {
   test("registers mcp__server__tool and ignores a user server named alinery", async () => {
@@ -68,6 +74,35 @@ describe("mcp hub", () => {
       ran = false;
     }
     expect(ran).toBe(false);
+  });
+
+  test("a malformed sibling tool does not disable a live server", async () => {
+    const source = SERVER.replace(
+      'tools: [{ name: "ping", description: "Ping", inputSchema: { type: "object", properties: {} } }]',
+      'tools: [{ name: "one" }, null, { name: "two" }, 42]',
+    );
+    const { root, agent } = fixture(source);
+    writeFileSync(join(agent, "mcp.json"), JSON.stringify({ mcpServers: { demo: { command: process.execPath, args: [join(root, "server.js")] } } }));
+    const registry = createRegistry();
+    const hub = new McpHub(registry, { repo: root, appConfig: join(root, "app.toml"), agentDir: agent, builtin: false });
+    const reply = await hub.refresh();
+    const names = registry.snapshot().tools().map((entry) => entry.tool.name);
+    expect(names).toContain("mcp__demo__one");
+    expect(names).toContain("mcp__demo__two");
+    expect(reply.servers.find((server) => server.name === "demo")?.state).toBe("connected");
+    hub.close();
+  });
+
+  test("diagnostic stdout noise before valid responses does not disconnect a live server", async () => {
+    const { root, agent } = fixture(NOISY_SERVER);
+    writeFileSync(join(agent, "mcp.json"), JSON.stringify({ mcpServers: { demo: { command: process.execPath, args: [join(root, "server.js")] } } }));
+    const registry = createRegistry();
+    const hub = new McpHub(registry, { repo: root, appConfig: join(root, "app.toml"), agentDir: agent, builtin: false });
+    const reply = await hub.refresh();
+    const names = registry.snapshot().tools().map((entry) => entry.tool.name);
+    expect(names).toContain("mcp__demo__ping");
+    expect(reply.servers.find((server) => server.name === "demo")?.state).toBe("connected");
+    hub.close();
   });
 
   test("a server that exits immediately leaves the other installed", async () => {
