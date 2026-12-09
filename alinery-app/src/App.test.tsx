@@ -1036,6 +1036,14 @@ describe("startup view", () => {
     expect(screen.queryByRole("list", { name: "Playbook library" })).toBeNull();
   });
 
+  it("keeps Chat hidden behind the setup screen when no repository is selected", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", appearance: DEFAULT_APPEARANCE });
+    render(<App />);
+    await screen.findByTestId("setup-screen");
+    const chat = screen.queryByTestId("chat-view-mock");
+    expect(chat === null || (chat.dataset.active === "false" && chat.closest("[hidden]") !== null)).toBe(true);
+  });
+
   it("lands a new user on Chat once onboarding is skipped", async () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, local_onboarded: false, appearance: DEFAULT_APPEARANCE });
     render(<App />);
