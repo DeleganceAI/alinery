@@ -11970,6 +11970,13 @@ button.chat-prompt-image:focus-visible {
   margin: 8px 0 4px;
   font-size: calc(13px * var(--ui-scale));
 }
+/* The card's repository and branch pickers are the app's select (.field-select) at the
+   height of the buttons below them; .create-field > span would otherwise bold the value. */
+.chat-task .field-select select {
+  height: var(--control-h);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
 .chat-task-actions {
   display: flex;
   flex-wrap: wrap;

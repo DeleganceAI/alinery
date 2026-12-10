@@ -1,4 +1,4 @@
-import { Bot, ChevronRight } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { ChatMarkdown } from "../chat/CopyMessage";
 import type { ChatTaskOffer, ChatTaskRef, ChatTaskTarget } from "../chat/journalRows";
@@ -174,52 +174,56 @@ export function ChatTaskCard({ id, offer, task }: { id: string; offer: ChatTaskO
         <div className="create-repository-source">
           <label className="create-field">
             <span>Repository</span>
-            <select
-              className="field-input"
-              value={repoPath}
-              disabled={busy}
-              onChange={(event) => {
-                setError("");
-                setPickedRepo(event.target.value);
-                branches.refresh(true);
-              }}
-            >
-              {repoChoices.map((repo) => (
-                <option key={repo} value={repo}>
-                  {repo}
-                </option>
-              ))}
-            </select>
+            <span className="field-select">
+              <select
+                value={repoPath}
+                disabled={busy}
+                onChange={(event) => {
+                  setError("");
+                  setPickedRepo(event.target.value);
+                  branches.refresh(true);
+                }}
+              >
+                {repoChoices.map((repo) => (
+                  <option key={repo} value={repo}>
+                    {repo}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+            </span>
           </label>
           <div className="create-source-field">
             <label className="create-field">
               <span>Starting branch</span>
-              <select
-                className="field-input"
-                value={branches.baseRef ?? ""}
-                disabled={branches.loading || !!branches.error || busy}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  if (!branches.choices.options.some((option) => option.value === next)) return;
-                  branches.pickBaseRef(next);
-                }}
-              >
-                {branches.baseRef === null ? (
-                  <option value="" disabled>
-                    {branches.loading ? "Loading…" : "Choose a branch"}
-                  </option>
-                ) : null}
-                {branches.baseRef !== null && !branches.choices.options.some((option) => option.value === branches.baseRef) ? (
-                  <option value={branches.baseRef} disabled>
-                    {branches.choices.unavailableLabel}
-                  </option>
-                ) : null}
-                {branches.choices.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              <span className="field-select">
+                <select
+                  value={branches.baseRef ?? ""}
+                  disabled={branches.loading || !!branches.error || busy}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (!branches.choices.options.some((option) => option.value === next)) return;
+                    branches.pickBaseRef(next);
+                  }}
+                >
+                  {branches.baseRef === null ? (
+                    <option value="" disabled>
+                      {branches.loading ? "Loading…" : "Choose a branch"}
+                    </option>
+                  ) : null}
+                  {branches.baseRef !== null && !branches.choices.options.some((option) => option.value === branches.baseRef) ? (
+                    <option value={branches.baseRef} disabled>
+                      {branches.choices.unavailableLabel}
+                    </option>
+                  ) : null}
+                  {branches.choices.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+              </span>
             </label>
             {branches.error ? (
               <button type="button" className="btn ghost" aria-label="Retry starting branches" disabled={branches.loading || busy} onClick={() => branches.refresh(false)}>
