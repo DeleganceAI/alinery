@@ -5,10 +5,10 @@
 <meta charset="utf-8">
 <title>Playbook rollout search</title>
 <style>
-  :root { --bg:#0b0c0f; --panel:#14161b; --line:#262a33; --text:#d8dbe2; --dim:#8a90a0; --blue:#5b8cff; --green:#3fc98a; --red:#ff4d3a; --red-bg:rgb(255 77 58 / .12); --amber:#ffb347; }
+  :root { --bg:#0b0c0f; --panel:#14161b; --line:#262a33; --text:#d8dbe2; --dim:#8a90a0; --blue:#5b8cff; --green:#3fc98a; --red:#ff4d3a; --red-bg:rgb(255 77 58 / .14); }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
-  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:2; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
   h1 { font-size:14px; margin:0 8px 0 0; font-weight:600; }
   button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
   button:hover { border-color:var(--dim); }
@@ -16,35 +16,35 @@
   input[type=range] { accent-color:var(--blue); }
   #scrub { flex:1; min-width:200px; }
   label { color:var(--dim); display:flex; gap:6px; align-items:center; }
-  #banner { margin:12px 16px 0; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); min-height:44px; }
+  .hint { color:var(--dim); font-size:12px; margin:0 16px; padding-top:8px; }
+  #banner { margin:10px 16px 0; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); min-height:56px; }
   #banner.fail { border-color:var(--red); background:var(--red-bg); }
   #banner.ok { border-color:var(--green); background:rgb(63 201 138 / .1); }
   #banner b { display:block; }
-  #banner code { color:var(--dim); font-size:12px; }
-  main { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:16px; padding:12px 16px 24px; }
-  h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:0 0 8px; font-weight:600; }
-  .step { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:8px 10px; margin-bottom:8px; transition:border-color .15s, background .15s; }
-  .step.running { border-color:var(--blue); background:rgb(91 140 255 / .1); }
-  .step.finished { border-color:var(--green); }
-  .step.fail { border-color:var(--red); background:var(--red-bg); }
-  .step .top { display:flex; justify-content:space-between; gap:8px; }
-  .step .name { font-weight:600; }
-  .step .runs { color:var(--dim); font-variant-numeric:tabular-nums; }
-  .bind { font:12px ui-monospace,Menlo,monospace; color:var(--dim); margin-top:4px; display:grid; grid-template-columns:auto 1fr; gap:0 10px; }
-  .bind .from { color:var(--text); }
-  .bind .old { color:var(--red); font-weight:600; }
-  .state { font-size:11px; color:var(--dim); margin-top:4px; }
-  .state.r { color:var(--blue); } .state.d { color:var(--green); }
-  #path { font:12px ui-monospace,Menlo,monospace; border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:8px 10px; max-height:52vh; overflow:auto; }
-  #path div { padding:2px 0; border-bottom:1px solid rgb(255 255 255 / .04); }
-  #path .who { color:var(--text); } #path .what { color:var(--dim); }
-  #path .now { color:var(--blue); }
-  .stats { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:12px; }
-  .stat { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:8px 10px; }
-  .stat b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
-  .stat span { color:var(--dim); font-size:11px; }
-  #found div { padding:6px 8px; border:1px solid var(--red); background:var(--red-bg); border-radius:6px; margin-bottom:6px; cursor:pointer; }
-  .hint { color:var(--dim); font-size:12px; margin:0 16px; padding-top:8px; }
+  #stats { margin:8px 16px; color:var(--dim); display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; }
+  #stats b { color:var(--text); font-variant-numeric:tabular-nums; }
+  #found span { display:inline-block; padding:2px 8px; border:1px solid var(--red); background:var(--red-bg); color:var(--text); border-radius:6px; cursor:pointer; margin-right:6px; }
+  /* The graph: one lane per step, one box per run of it, an arrow for each file a run was given. */
+  #graph { margin:0 16px 24px; border:1px solid var(--line); border-radius:8px; background:var(--panel); overflow:auto; display:flex; }
+  #lanes { position:sticky; left:0; z-index:3; flex:none; width:170px; background:var(--panel); border-right:1px solid var(--line); }
+  #lanes div { height:64px; padding:0 10px; display:flex; align-items:center; border-bottom:1px solid var(--line); font-weight:600; font-size:12px; }
+  #canvas { position:relative; flex:1; background:repeating-linear-gradient(to bottom, transparent 0 63px, var(--line) 63px 64px); }
+  #edges { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+  #edges path { fill:none; stroke:#3d4350; stroke-width:1.3; }
+  #edges path.hl { stroke:var(--blue); stroke-width:2; }
+  #edges path.old { stroke:var(--red); stroke-width:3; }
+  #edges path.good { stroke:var(--green); stroke-width:2; stroke-dasharray:5 4; }
+  .node { position:absolute; width:160px; height:44px; padding:4px 8px; border:1px solid #3d4350; border-radius:8px; background:#1b1e25; z-index:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; }
+  .node b { display:block; font-size:12px; }
+  .node span { color:var(--dim); font:11px ui-monospace,Menlo,monospace; }
+  .node.seed { border-style:dashed; }
+  .node.running { border-color:var(--blue); background:#18233f; }
+  .node.just { border-color:var(--green); }
+  .node.newer { border-color:var(--green); border-style:dashed; border-width:2px; }
+  .node.fail { border-color:var(--red); border-width:2px; background:#3a1a17; }
+  .elabel { position:absolute; z-index:2; transform:translate(-50%,-50%); padding:1px 6px; border-radius:4px; background:var(--bg); border:1px solid var(--blue); font:11px ui-monospace,Menlo,monospace; white-space:nowrap; pointer-events:none; }
+  .elabel.old { border-color:var(--red); color:#fff; background:#5a1f19; font-weight:600; }
+  .elabel.good { border-color:var(--green); }
 </style>
 </head>
 <body>
@@ -60,35 +60,28 @@
   <input id="scrub" type="range" min="0" value="0" aria-label="Position in the search">
   <span id="pos" style="color:var(--dim);font-variant-numeric:tabular-nums"></span>
 </header>
-<p class="hint">Each box is a step of the playbook. Blue means a run of that step is in progress, green means it just finished. Under a step are the exact file copies its latest run was given, as <i>file ← the run that wrote it</i>. The search finishes one run at a time, tries every choice of what it publishes, and backs up to try the next choice.</p>
+<p class="hint">Each row is a step of the playbook. Each box is one run of that step. An arrow is a file that a run was given, from the run that wrote it. A new pass of a loop goes one column to the right. The search finishes one run at a time, tries every choice of what it publishes, and then backs up to try the next choice. Point at a box to see its files.</p>
 <div id="banner"></div>
-<main>
-  <section><h2>Steps</h2><div id="steps"></div></section>
-  <section>
-    <div class="stats">
-      <div class="stat"><b id="s-rollouts">0</b><span>rollouts finished</span></div>
-      <div class="stat"><b id="s-limit">0</b><span>longest rollout allowed this round (step runs)</span></div>
-    </div>
-    <h2>Failures found</h2><div id="found"><span style="color:var(--dim)">None so far.</span></div>
-    <h2 style="margin-top:12px">This rollout</h2><div id="path"></div>
-  </section>
-</main>
+<div id="stats"><span>Longest rollout allowed this round: <b id="s-limit">0</b> step runs</span><span>Rollouts finished: <b id="s-rollouts">0</b></span><span id="found"></span></div>
+<div id="graph"><div id="lanes"></div><div id="canvas"><svg id="edges"></svg><div id="nodes"></div></div></div>
 <script>
 const RUNS = /*DATA*/[];
 const FAIL = new Set(['stale', 'stuck', 'ambiguity']);
+const ROW = 64, CW = 190, NW = 160, NH = 44, PAD = 16;
 const $ = (id) => document.getElementById(id);
-let run, at, st, timer = null;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let run, at, st, timer = null, hover = null;
 
-const fresh = () => ({ running: new Map(), done: [], snaps: [], limit: 0, rollouts: 0, found: [], last: null, lastEnd: null });
-const snap = (s) => ({ running: new Map(s.running), done: s.done.slice() });
+const fresh = () => ({ running: new Map(), done: [], started: [], snaps: [], limit: 0, rollouts: 0, found: [], last: null });
+const snap = (s) => ({ running: new Map(s.running), done: s.done.slice(), started: s.started.slice() });
 
 function apply(s, ev, index) {
   s.last = ev;
-  if (ev.t === 'round') { s.running = new Map(); s.done = []; s.snaps = []; s.limit = ev.maxExecutions; s.rollouts = 0; }
-  else if (ev.t === 'start') s.running.set(ev.id, ev);
+  if (ev.t === 'round') { s.running = new Map(); s.done = []; s.started = []; s.snaps = []; s.limit = ev.maxExecutions; s.rollouts = 0; }
+  else if (ev.t === 'start') { s.running.set(ev.id, ev); s.started.push(ev); }
   else if (ev.t === 'finish') { s.snaps[ev.depth - 1] = snap(s); s.running.delete(ev.id); s.done.push(ev); }
-  else if (ev.t === 'back') { const b = s.snaps[ev.depth]; if (b) { s.running = new Map(b.running); s.done = b.done.slice(); } }
-  else if (ev.t === 'end') { if (ev.reason !== 'seen') s.rollouts++; s.lastEnd = ev.reason; }
+  else if (ev.t === 'back') { const b = s.snaps[ev.depth]; if (b) { s.running = new Map(b.running); s.done = b.done.slice(); s.started = b.started.slice(); } }
+  else if (ev.t === 'end') { if (ev.reason !== 'seen') s.rollouts++; }
   else if (ev.t === 'finding' && FAIL.has(ev.finding.kind)) s.found.push({ ...ev.finding, index });
 }
 function seek(to) { st = fresh(); for (at = 0; at < to; at++) apply(st, run.events[at], at); render(); }
@@ -97,38 +90,92 @@ function step() {
   const ev = run.events[at]; apply(st, ev, at); at++;
   return ev;
 }
-const who = (occ) => occ.startsWith('seed/') ? 'the task' : occ.split('/')[0];
+const src = (occ) => (occ.startsWith('seed/') ? 'seed' : occ.split('/')[0]);
 const file = (occ) => occ.slice(occ.indexOf('/') + 1);
+
+/** Where each run sits: its step's row, in the column of the runs it read from, or one further right when it read from a later step (a new pass). */
+function layout() {
+  const pos = new Map([['seed', { row: 0, col: 0 }]]), taken = new Set(['0,0']), count = {}, nth = {};
+  for (const e of st.started) {
+    const row = run.row[e.step];
+    let col = 0;
+    for (const occ of Object.values(e.inputs).flat()) { const p = pos.get(src(occ)); if (p) col = Math.max(col, p.row >= row ? p.col + 1 : p.col); }
+    while (taken.has(row + ',' + col)) col++;
+    taken.add(row + ',' + col); pos.set(e.id, { row, col });
+    nth[e.id] = count[e.step] = (count[e.step] || 0) + 1;
+  }
+  return { pos, nth };
+}
 
 function render() {
   const ev = st.last, failing = ev && ev.t === 'finding' && FAIL.has(ev.finding.kind) ? ev.finding : null;
-  // The run named first in a finding's example is the one that read the old copy; the copy it read comes after "read".
-  const bad = failing && failing.example ? failing.example.match(/^(\S+) read (\S+)/) : null;
-  $('steps').innerHTML = run.steps.map((s) => {
-    const running = [...st.running.values()].filter((e) => e.step === s.key);
-    const done = st.done.filter((e) => e.step === s.key);
-    const latest = bad && bad[1].split('#')[0] === s.key ? [...st.running.values(), ...run.starts].find((e) => e.id === bad[1]) : running[running.length - 1] || run.byId.get((done[done.length - 1] || {}).id);
-    const just = ev && ev.t === 'finish' && ev.step === s.key;
-    const cls = failing && failing.step === s.key ? 'fail' : running.length ? 'running' : just ? 'finished' : '';
-    const binds = latest ? Object.values(latest.inputs).flat().map((occ) => `<span class="${bad && occ === bad[2] ? 'old' : ''}">${file(occ)}</span><span class="from ${bad && occ === bad[2] ? 'old' : ''}">← ${who(occ)}${bad && occ === bad[2] ? '  (old copy)' : ''}</span>`).join('') : '';
-    const state = running.length ? `<div class="state r">running: ${running.map((e) => e.id).join(', ')}</div>` : just ? `<div class="state d">finished ${ev.id}, published ${ev.published.join(', ')}</div>` : '';
-    return `<div class="step ${cls}"><div class="top"><span class="name">${s.title}</span><span class="runs">${done.length} finished</span></div>${latest ? `<div class="bind">${binds}</div>` : ''}${state}</div>`;
-  }).join('');
-  $('path').innerHTML = st.done.map((e) => `<div><span class="who">${e.id}</span> <span class="what">→ ${e.published.join(', ')}</span></div>`).join('') + [...st.running.values()].map((e) => `<div class="now">${e.id} running</div>`).join('') || '<span style="color:var(--dim)">Nothing has run yet.</span>';
-  $('path').scrollTop = $('path').scrollHeight;
+  // A stale finding's example reads "X read A with B, but C was made from B": X ran on the old copy A, C is the copy it should have had.
+  const bad = failing && failing.example ? failing.example.match(/^(\S+) read (\S+) with (\S+), but (\S+) was/) : null;
+  const { pos, nth } = layout();
+  const name = (id) => (id === 'seed' ? 'the task' : `${run.title[id.split('#')[0]] || id} (run ${nth[id] || '?'})`);
+  const focus = bad ? bad[1] : hover && pos.has(hover) ? hover : ev && (ev.t === 'start' || ev.t === 'finish') ? ev.id : null;
+  const newer = bad ? src(bad[4]) : null;
+  const xy = (id) => { const p = pos.get(id); return { x: PAD + p.col * CW, y: p.row * ROW + (ROW - NH) / 2 }; };
+  const done = new Map(st.done.map((e) => [e.id, e]));
+
+  const links = new Map();
+  for (const e of st.started) for (const occ of Object.values(e.inputs).flat()) {
+    const key = src(occ) + '>' + e.id;
+    if (!links.has(key)) links.set(key, { from: src(occ), to: e.id, files: [] });
+    links.get(key).files.push(file(occ));
+  }
+  if (bad && pos.has(newer) && pos.has(bad[1])) links.set('good', { from: newer, to: bad[1], files: [file(bad[4])], good: true });
+  let paths = '', labels = '', stacked = 0;
+  for (const l of links.values()) {
+    const a = xy(l.from), b = xy(l.to), down = b.y > a.y;
+    // Down a lane or more: leave the bottom, arrive at the top, and bow left past the boxes between. Otherwise (a new pass): leave the right side, arrive at the left.
+    const bow = down && Math.abs(b.y - a.y) > ROW && Math.abs(b.x - a.x) < CW ? 115 : 0;
+    const p = down
+      ? [a.x + NW / 2, a.y + NH, a.x + NW / 2 - bow, a.y + NH + 26, b.x + NW / 2 - bow, b.y - 26, b.x + NW / 2, b.y]
+      : [a.x + NW, a.y + NH / 2, a.x + NW + 60, a.y + NH / 2, b.x - 60, b.y + NH / 2, b.x, b.y + NH / 2];
+    const old = bad && l.to === bad[1] && l.from === src(bad[2]) && !l.good;
+    const cls = l.good ? 'good' : old ? 'old' : l.to === focus || l.from === focus ? 'hl' : '';
+    const d = `<path class="${cls}" d="M${p[0]},${p[1]} C${p[2]},${p[3]} ${p[4]},${p[5]} ${p[6]},${p[7]}" marker-end="url(#arrow${cls && '-' + cls})"/>`;
+    paths = cls ? paths + d : d + paths; // highlighted arrows are drawn last, on top
+    if (cls && (l.to === focus || l.good) && (!bad || old || l.good)) { // at a failure only the two copies are named
+      const text = l.good ? `${l.files[0]} (the new copy, written later)` : old ? `${l.files.join(', ')} (old copy)` : l.files.join(', ');
+      // Three quarters of the way along and stacked above the run that was given the files, so no label covers another.
+      const on = (i) => 0.015625 * p[i] + 0.140625 * p[i + 2] + 0.421875 * p[i + 4] + 0.421875 * p[i + 6];
+      labels += `<div class="elabel ${l.good ? 'good' : old ? 'old' : ''}" style="left:${on(0)}px;top:${b.y - 14 - 20 * stacked++}px">${esc(text)}</div>`;
+    }
+  }
+  const marker = (id, color) => `<marker id="arrow${id}" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7z" style="fill:${color};stroke:none"/></marker>`;
+  $('edges').innerHTML = `<defs>${marker('', '#3d4350')}${marker('-hl', '#5b8cff')}${marker('-old', '#ff4d3a')}${marker('-good', '#3fc98a')}</defs>` + paths;
+  const seedAt = xy('seed');
+  $('nodes').innerHTML = `<div class="node seed" style="left:${seedAt.x}px;top:${seedAt.y}px"><b>Task</b><span>${esc(run.seeds)}</span></div>` + st.started.map((e) => {
+    const p = xy(e.id), fin = done.get(e.id);
+    const cls = bad && e.id === bad[1] ? 'fail' : failing && !bad && e.step === failing.step ? 'fail' : e.id === newer ? 'newer' : !fin ? 'running' : ev && ev.t === 'finish' && ev.id === e.id ? 'just' : '';
+    return `<div class="node ${cls}" data-id="${esc(e.id)}" style="left:${p.x}px;top:${p.y}px" title="${esc(name(e.id))}"><b>Run ${nth[e.id]}${fin ? '' : ' · running'}</b><span>${fin ? '→ ' + esc(fin.published.join(', ')) : '…'}</span></div>`;
+  }).join('') + labels;
+  const cols = Math.max(...[...pos.values()].map((p) => p.col)) + 1;
+  $('canvas').style.minWidth = PAD * 2 + cols * CW + 'px';
+  $('canvas').style.height = (run.steps.length + 1) * ROW + 'px';
+  // Keep the run in question on screen.
+  if (focus && focus !== hover) { const g = $('graph'), x = xy(focus).x + 170; if (x + NW + 20 > g.scrollLeft + g.clientWidth) g.scrollLeft = x + NW + 20 - g.clientWidth; else if (x - 190 < g.scrollLeft) g.scrollLeft = x - 190; }
+
   $('s-rollouts').textContent = st.rollouts; $('s-limit').textContent = st.limit;
-  $('found').innerHTML = st.found.length ? st.found.map((f) => `<div data-i="${f.index + 1}"><b>${run.title[f.step] || f.step}</b>: ${f.detail}</div>`).join('') : '<span style="color:var(--dim)">None so far.</span>';
+  $('found').innerHTML = st.found.length ? 'Failures found: ' + st.found.map((f) => `<span data-i="${f.index + 1}">${esc(run.title[f.step] || f.step)}</span>`).join('') : 'Failures found: none so far';
   $('scrub').max = run.events.length; $('scrub').value = at; $('pos').textContent = `${at} / ${run.events.length}`;
   const b = $('banner'); b.className = '';
-  if (failing) { b.className = 'fail'; b.innerHTML = `<b>Failure: “${run.title[failing.step] || failing.step}” ${failing.detail}.</b><code>${failing.example || ''}</code>`; }
-  else if (at >= run.events.length) {
+  if (failing) {
+    b.className = 'fail';
+    b.innerHTML = `<b>Failure: “${esc(run.title[failing.step] || failing.step)}” ${esc(failing.detail)}.</b>` + (bad
+      ? `${esc(name(bad[1]))} was given ${esc(file(bad[2]))} from ${esc(name(src(bad[2])))} (red arrow) together with ${esc(file(bad[3]))} from ${esc(name(src(bad[3])))}. The ${esc(file(bad[4]))} made from that ${esc(file(bad[3]))} was written later, by ${esc(name(newer))} (green dashed arrow), and the step then runs again for it.`
+      : esc(failing.example || ''));
+  } else if (at >= run.events.length) {
     const r = run.report, clean = !st.found.length;
     b.className = clean ? 'ok' : 'fail';
     b.innerHTML = `<b>${clean ? 'Search finished. Nothing found.' : `Search finished. ${st.found.length} failure${st.found.length > 1 ? 's' : ''} found.`}</b>Every rollout of up to ${r.completeTo} step runs was tried${r.truncated ? '; longer ones were not finished (state limit reached)' : ''}.`;
   } else if (ev && ev.t === 'end') b.innerHTML = `<b>${ev.reason === 'bound' ? 'Rollout reached the length limit.' : ev.reason === 'seen' ? 'Reached a state already explored.' : 'Rollout ended: nothing left to run.'}</b>Backing up to try another choice.`;
+  else if (ev && ev.t === 'back') b.innerHTML = '<b>Backed up.</b>Trying the next choice from here.';
   else if (ev && ev.t === 'round') b.innerHTML = `<b>New round.</b>Starting again from the task, allowing rollouts of up to ${ev.maxExecutions} step runs.`;
-  else if (ev && ev.t === 'finish') b.innerHTML = `<b>${ev.id} finished.</b>Published ${ev.published.join(', ')}.`;
-  else if (ev && ev.t === 'start') b.innerHTML = `<b>${ev.id} started.</b>The engine gave it the copies shown under its step.`;
+  else if (ev && ev.t === 'finish') b.innerHTML = `<b>${esc(name(ev.id))} finished.</b>Published ${esc(ev.published.join(', '))}.`;
+  else if (ev && ev.t === 'start') b.innerHTML = `<b>${esc(name(ev.id))} started.</b>The blue arrows are the files the engine gave it.`;
   else b.innerHTML = '<b>Press Play.</b>The search starts from the task with only its ticket.';
 }
 function stopPlay() { clearInterval(timer); timer = null; $('play').textContent = 'Play'; }
@@ -138,8 +185,8 @@ function play() {
   $('play').textContent = 'Pause';
   let carry = 0;
   timer = setInterval(() => {
-    const v = +$('speed').value, perTick = Math.pow(400, v / 100) / 4; // 0.25 to 100 events per 50 ms tick
-    carry += perTick;
+    carry += Math.pow(400, +$('speed').value / 100) / 4; // 0.25 to 100 events per 50 ms tick
+    if (carry < 1) return;
     while (carry >= 1) {
       carry--;
       const ev = step();
@@ -162,12 +209,13 @@ function unpack(r) {
 }
 function load(i) {
   stopPlay(); run = RUNS[i]; run.events ||= unpack(run);
-  run.starts = run.events.filter((e) => e.t === 'start'); run.byId = new Map(run.starts.map((e) => [e.id, e]));
   run.title = Object.fromEntries(run.steps.map((s) => [s.key, s.title]));
+  run.row = Object.fromEntries(run.steps.map((s, n) => [s.key, n + 1]));
+  $('lanes').innerHTML = '<div style="color:var(--dim)">Start</div>' + run.steps.map((s) => `<div>${esc(s.title)}</div>`).join('');
   [...$('tabs').children].forEach((b, n) => b.classList.toggle('on', n === i));
   seek(0);
 }
-$('tabs').innerHTML = RUNS.map((r) => `<button>${r.label}</button>`).join('');
+$('tabs').innerHTML = RUNS.map((r) => `<button>${esc(r.label)}</button>`).join('');
 [...$('tabs').children].forEach((b, i) => (b.onclick = () => load(i)));
 $('play').onclick = play;
 $('one').onclick = () => { stopPlay(); step(); render(); };
@@ -175,6 +223,8 @@ $('restart').onclick = () => { stopPlay(); seek(0); };
 $('next').onclick = () => { stopPlay(); for (let ev; (ev = step()); ) if (ev.t === 'finding' && FAIL.has(ev.finding.kind)) break; render(); };
 $('scrub').oninput = (e) => { stopPlay(); seek(+e.target.value); };
 $('found').onclick = (e) => { const d = e.target.closest('[data-i]'); if (d) { stopPlay(); seek(+d.dataset.i); } };
+$('nodes').onmouseover = (e) => { const id = e.target.closest('[data-id]')?.dataset.id || null; if (id !== hover) { hover = id; if (!timer) render(); } };
+$('nodes').onmouseleave = () => { hover = null; if (!timer) render(); };
 load(0);
 </script>
 </body>

@@ -65,7 +65,7 @@ const runs = args.map((arg) => {
   if (!report.findings.some((f) => f.kind !== 'waiting')) console.log('  nothing found');
   if (report.unreached?.length) console.log(`  not reached within the bounds: ${report.unreached.join(', ')}`);
   failed ||= report.findings.some((f) => f.kind === 'stale' || f.kind === 'stuck' || f.kind === 'ambiguity');
-  return { label: label ?? pb.title, steps: pb.steps.map((s) => ({ key: s.key, title: s.title })), events, report: { ...report, findings: undefined } };
+  return { label: label ?? pb.title, seeds: 'ticket.md', steps: pb.steps.map((s) => ({ key: s.key, title: s.title })), events, report: { ...report, findings: undefined } };
 });
 if (log) writeFileSync(log, runs[0].events.map((e) => JSON.stringify(e)).join('\n') + '\n');
 if (html) {
