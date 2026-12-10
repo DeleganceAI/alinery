@@ -16,10 +16,10 @@
    "op": "save",
    "target": {
     "scope": "global",
-    "key": "dream-developer"
+    "key": "generic-session"
    },
    "bundled": {
-    "key": "dream-developer",
+    "key": "generic-session",
     "title": "First"
    }
   },
@@ -27,10 +27,10 @@
    "op": "save",
    "target": {
     "scope": "global",
-    "key": "dream-developer"
+    "key": "generic-session"
    },
    "bundled": {
-    "key": "dream-developer",
+    "key": "generic-session",
     "title": "Second"
    }
   },
@@ -38,10 +38,10 @@
    "op": "save",
    "target": {
     "scope": "global",
-    "key": "dream-developer"
+    "key": "generic-session"
    },
    "bundled": {
-    "key": "dream-developer",
+    "key": "generic-session",
     "title": "Second"
    },
    "overwrite": true
@@ -50,10 +50,10 @@
    "op": "save",
    "target": {
     "scope": "repo",
-    "key": "dream-developer"
+    "key": "generic-session"
    },
    "bundled": {
-    "key": "dream-developer",
+    "key": "generic-session",
     "title": "Team"
    }
   },
@@ -64,7 +64,7 @@
     "key": "mismatch"
    },
    "bundled": {
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
@@ -82,7 +82,7 @@
     "key": "released"
    },
    "bundled": {
-    "key": "dream-developer",
+    "key": "generic-session",
     "set_key": "released"
    }
   },
@@ -93,7 +93,7 @@
     "key": "twin"
    },
    "bundled": {
-    "key": "dream-developer",
+    "key": "generic-session",
     "set_key": "twin"
    }
   },
@@ -109,7 +109,7 @@
    "op": "resolve",
    "reference": {
     "scope": "repo",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
@@ -119,14 +119,14 @@
    "op": "delete",
    "reference": {
     "scope": "global",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
    "op": "delete",
    "reference": {
     "scope": "global",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
@@ -161,21 +161,21 @@
    "op": "delete",
    "reference": {
     "scope": "bundled",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
    "op": "delete",
    "reference": {
     "scope": "bundled",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
    "op": "resolve",
    "reference": {
     "scope": "bundled",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {

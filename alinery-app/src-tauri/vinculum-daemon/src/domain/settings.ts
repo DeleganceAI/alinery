@@ -20,6 +20,7 @@ import defaultHarnessesToml from "../../../harnesses.default.toml" with { type: 
 import { appendException, appendInfo, quoteLogValue } from "../platform/log.ts";
 import { writeAtomic, writeDurable } from "../platform/fs.ts";
 import { DomainError } from "../platform/lock.ts";
+import { BUNDLED_PLAYBOOKS, DEFAULT_BUNDLED_PLAYBOOK, RETIRED_BUNDLED_PLAYBOOKS, currentBundledKey } from "./bundledPlaybooks.ts";
 import { type Obj, Refuse, bool, obj, present, refuse, req, str, strings, tomlParse, uint } from "../sync/parsers/serde.ts";
 
 // ---- the global tier (`app.toml`, table `[global]`) --------------------------------------------------
@@ -63,25 +64,9 @@ export const MAX_BACKUP_RETENTION = 100;
 const DEFAULT_RETENTION = 10;
 const VINCULUM = "vinculum";
 const NO_HARNESS = "no-harness";
-/** `BUNDLED_PLAYBOOKS`: a legacy `defaults.playbook = "<key>"` is bundled only for these. Retired bundled identities stay bundled, never reinterpreted as repo-scoped. */
-export const BUNDLED_PLAYBOOK_KEYS = new Set([
-  "superdevelop",
-  "dream-developer",
-  "one-shot",
-  "review",
-  "bug-hunting",
-  "free-form",
-  "generic-session",
-  "natural-planning-brainstorm",
-  "systematic-naming",
-  "primed-feature-development",
-  "systematic-evidence-review",
-  "build-playbook",
-  "academic-survey",
-  "spec",
-  "solution-exploration",
-]);
-const DEFAULT_PLAYBOOK: PlaybookRef = { scope: "bundled", key: "dream-developer" };
+/** A legacy `defaults.playbook = "<key>"` is bundled only for a key that ships or once did; any other was a repository's own. */
+const BUNDLED_PLAYBOOK_KEYS = new Set([...BUNDLED_PLAYBOOKS.map(([key]) => key), ...RETIRED_BUNDLED_PLAYBOOKS.keys()]);
+const DEFAULT_PLAYBOOK: PlaybookRef = { scope: "bundled", key: DEFAULT_BUNDLED_PLAYBOOK };
 
 const validPlaybookKey = (key: string) => /^[a-z0-9][a-z0-9-]*$/.test(key);
 const SCOPES = ["bundled", "global", "repo"] as const;
@@ -90,13 +75,14 @@ const SCOPES = ["bundled", "global", "repo"] as const;
 function playbookRef(v: unknown): PlaybookRef {
   if (typeof v === "string") {
     if (!validPlaybookKey(v)) return refuse();
-    return { scope: BUNDLED_PLAYBOOK_KEYS.has(v) ? "bundled" : "repo", key: v };
+    return BUNDLED_PLAYBOOK_KEYS.has(v) ? { scope: "bundled", key: currentBundledKey(v) } : { scope: "repo", key: v };
   }
   const o = obj(v);
   if (Object.keys(o).some((k) => k !== "scope" && k !== "key")) return refuse();
   const scope = req(o, "scope");
   if (!(SCOPES as readonly string[]).includes(scope)) return refuse();
-  return { scope: scope as PlaybookRef["scope"], key: req(o, "key") };
+  const key = req(o, "key");
+  return { scope: scope as PlaybookRef["scope"], key: scope === "bundled" ? currentBundledKey(key) : key };
 }
 
 const optStr = (o: Obj, k: string): string | undefined => (present(o, k) ? str(o, k) : undefined);

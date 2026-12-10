@@ -31,3 +31,14 @@ export const BUNDLED_PLAYBOOKS: readonly (readonly [string, string])[] = [
   ["spec", p12],
   ["solution-exploration", p13],
 ];
+
+/** The playbook a fresh install starts on, and what a settings file that names none means. */
+export const DEFAULT_BUNDLED_PLAYBOOK = "dream-developer";
+
+/**
+ * Bundled keys that no longer ship, each with the bundled playbook that replaced it. A saved default or star that
+ * names one follows the swap when it is read. alinery-core `types.rs` holds the same table for the shell.
+ */
+export const RETIRED_BUNDLED_PLAYBOOKS: ReadonlyMap<string, string> = new Map([["superdevelop", "dream-developer"]]);
+
+export const currentBundledKey = (key: string): string => RETIRED_BUNDLED_PLAYBOOKS.get(key) ?? key;

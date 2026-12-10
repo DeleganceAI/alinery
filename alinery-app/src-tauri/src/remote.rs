@@ -656,7 +656,7 @@ pub(crate) fn render_remote_app_toml(local: &AppConfig, remote_repo_paths: &[Str
         config.global.experiments.grok_api_key = local.global.experiments.grok_api_key.clone();
     }
     config.global.telemetry = local.global.telemetry.clone();
-    toml::to_string(&config).map_err(|error| format!("render remote app.toml: {error}"))
+    app_config_toml(&config).map_err(|error| format!("render remote app.toml: {error}"))
 }
 
 // ── ssh driving ────────────────────────────────────────────────────────────────────────

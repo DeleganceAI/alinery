@@ -5,28 +5,28 @@
   {
    "op": "write_file",
    "path": "outside/playbook.md",
-   "text": "+++\nversion = 2\nkey = \"dream-developer\"\ntitle = \"Out\"\ndescription = \"\"\ndefault_model = \"\"\ndefault_harness = \"\"\n[[step]]\nkey = \"run\"\ntitle = \"Run\"\nshort = \"\"\nis_coding_step = false\nauto_advance_default = false\ninputs = [{path = \"ticket.md\", mode = \"single\"}]\noutputs = [{path = \"result.md\"}]\nmodel = \"\"\nharness = \"\"\n+++\nPreamble\n<!-- alinery:step run -->\nRead {{TICKET_FILE}}.\n"
+   "text": "+++\nversion = 2\nkey = \"generic-session\"\ntitle = \"Out\"\ndescription = \"\"\ndefault_model = \"\"\ndefault_harness = \"\"\n[[step]]\nkey = \"run\"\ntitle = \"Run\"\nshort = \"\"\nis_coding_step = false\nauto_advance_default = false\ninputs = [{path = \"ticket.md\", mode = \"single\"}]\noutputs = [{path = \"result.md\"}]\nmodel = \"\"\nharness = \"\"\n+++\nPreamble\n<!-- alinery:step run -->\nRead {{TICKET_FILE}}.\n"
   },
   {
    "op": "symlink",
-   "path": "app/playbooks/dream-developer",
+   "path": "app/playbooks/generic-session",
    "target": "outside"
   },
   {
    "op": "resolve",
    "reference": {
     "scope": "global",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
    "op": "save",
    "target": {
     "scope": "global",
-    "key": "dream-developer"
+    "key": "generic-session"
    },
    "bundled": {
-    "key": "dream-developer"
+    "key": "generic-session"
    },
    "overwrite": true
   },
@@ -34,7 +34,7 @@
    "op": "delete",
    "reference": {
     "scope": "global",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
@@ -49,17 +49,17 @@
    "op": "resolve",
    "reference": {
     "scope": "repo",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
    "op": "save",
    "target": {
     "scope": "repo",
-    "key": "dream-developer"
+    "key": "generic-session"
    },
    "bundled": {
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
@@ -74,21 +74,21 @@
   },
   {
    "op": "symlink",
-   "path": "app/playbooks/.deleted-bundled-dream-developer",
+   "path": "app/playbooks/.deleted-bundled-generic-session",
    "target": "outside/playbook.md"
   },
   {
    "op": "resolve",
    "reference": {
     "scope": "bundled",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   },
   {
    "op": "delete",
    "reference": {
     "scope": "bundled",
-    "key": "dream-developer"
+    "key": "generic-session"
    }
   }
  ]

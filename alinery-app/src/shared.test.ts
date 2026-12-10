@@ -1,6 +1,7 @@
 import { act, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RECOMMENDED_PLAYBOOK } from "./recommendedPlaybook";
 import {
   attentionBody,
   finalizedSubtaskNotice,
@@ -11,7 +12,6 @@ import {
   isAllowedLaunchHarness,
   orderPlaybookCandidates,
   playbookRefKey,
-  RECOMMENDED_PLAYBOOK,
   repoName,
   SessionTimestamp,
   sameBoardTasks,
@@ -41,6 +41,7 @@ import type {
 // shared.tsx imports ipc at module scope. Before the IPC seam existed that made this file
 // unimportable in a test at all — there was no single module to stub.
 vi.mock("./ipc");
+vi.mock("./recommendedPlaybook", async () => (await import("./test/recommendedPlaybook")).recommendedPlaybookFixture());
 vi.mock("./WindowChrome", () => ({ WindowControls: () => null, useWindowFullscreen: () => false, ResizeHandles: () => null }));
 
 it("resolves nested owned artifact paths without confusing same-name references or attachments", () => {
@@ -226,7 +227,7 @@ describe("re-render comparators", () => {
       phase: "design",
       harness: "claude",
       model: "m",
-      playbook: "dream-developer",
+      playbook: "superdevelop",
       generic: false,
       artifact: "",
       handoff_artifact: "",
@@ -254,14 +255,14 @@ describe("re-render comparators", () => {
     pr_url: "",
     linear_id: "",
     github_issue: "",
-    playbook: "dream-developer",
+    playbook: "superdevelop",
     engine_version: 2,
-    playbook_ref: { scope: "bundled", key: "dream-developer" },
+    playbook_ref: { scope: "bundled", key: "superdevelop" },
     draft: false,
     auto_advance: [],
     repo_path: "/r",
     session_count: 0,
-    playbook_title: "DreamDeveloper",
+    playbook_title: "SuperDevelop",
     playbook_steps: [],
     updated: 1,
     current_phase: "design",
@@ -370,7 +371,7 @@ describe("re-render comparators", () => {
         phase: "design",
         harness: "vinculum",
         model: "m",
-        playbook: "dream-developer",
+        playbook: "superdevelop",
         generic: false,
         step_title: "Design",
       },
@@ -419,14 +420,14 @@ describe("playbook stars", () => {
   });
 
   it("defaults only fresh, readable preferences to the recommended playbook", () => {
-    expect([...starredPlaybookKeys(fresh)]).toEqual(["bundled/dream-developer"]);
+    expect([...starredPlaybookKeys(fresh)]).toEqual(["bundled/superdevelop"]);
     expect([...starredPlaybookKeys(undefined)]).toEqual([]);
     expect([...starredPlaybookKeys({ order: [custom], entries: [] })]).toEqual([]);
   });
 
   it("materializes the initial star on first edit and keeps an explicit unstar across reloads", () => {
     const saved = withPlaybookStar(fresh, custom, true);
-    expect([...starredPlaybookKeys(saved)]).toEqual(["bundled/dream-developer", "repo/custom"]);
+    expect([...starredPlaybookKeys(saved)]).toEqual(["bundled/superdevelop", "repo/custom"]);
     const unstarred = withPlaybookStar(fresh, RECOMMENDED_PLAYBOOK, false);
     expect(unstarred.entries[0].preferred).toBe(false);
     expect([...starredPlaybookKeys(structuredClone(unstarred))]).toEqual([]);
@@ -449,9 +450,9 @@ describe("playbook stars", () => {
     const candidates = [candidate(custom), candidate(a), candidate(RECOMMENDED_PLAYBOOK)];
     const saved = withPlaybookStar(fresh, a, true);
     saved.order = [custom, a, RECOMMENDED_PLAYBOOK];
-    expect(orderPlaybookCandidates(candidates, saved).map((item) => playbookRefKey(item.source.reference))).toEqual(["repo/alpha", "bundled/dream-developer", "repo/custom"]);
+    expect(orderPlaybookCandidates(candidates, saved).map((item) => playbookRefKey(item.source.reference))).toEqual(["repo/alpha", "bundled/superdevelop", "repo/custom"]);
     expect(orderPlaybookCandidates(candidates, fresh)[0].source.reference).toEqual(RECOMMENDED_PLAYBOOK);
-    expect(orderPlaybookCandidates(candidates, undefined).map((item) => playbookRefKey(item.source.reference))).toEqual(["bundled/dream-developer", "repo/alpha", "repo/custom"]);
+    expect(orderPlaybookCandidates(candidates, undefined).map((item) => playbookRefKey(item.source.reference))).toEqual(["bundled/superdevelop", "repo/alpha", "repo/custom"]);
     expect(candidates[0].source.reference).toEqual(custom);
   });
 });

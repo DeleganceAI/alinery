@@ -1,4 +1,5 @@
 import { setHostOnboarded } from "./ipc";
+import { RECOMMENDED_PLAYBOOK, RECOMMENDED_TITLE } from "./recommendedPlaybook";
 import { machineOf } from "./remoteRepo";
 import type { AppConfig, PlaybookRef } from "./types";
 
@@ -120,19 +121,20 @@ export type CuratedPlaybookArchetype = {
   starterPreset: StarterTaskPreset;
 };
 
+// The first entry, and the first goal below, are `RECOMMENDED_PLAYBOOK`: their copy describes its steps, so a swap rewrites it.
 export const CURATED_PLAYBOOK_ARCHETYPES: CuratedPlaybookArchetype[] = [
   {
-    reference: { scope: "bundled", key: "dream-developer" },
+    reference: RECOMMENDED_PLAYBOOK,
     badge: "Feature workflow",
     tagline: "Discovery (×4) → Design → Technical Research (×3) → Plan → Implement → Review (×4) → Review Report → Commit",
     patternSummary: "Turn an idea into a reviewed change, with your design and plan agreed before coding.",
     checkpointNote: "Pauses at Design (design.md), Plan (plan.md and implementation-plan.md), and Review Report (review-report.md). Approval commits locally; no step pushes.",
-    title: "DreamDeveloper",
+    title: RECOMMENDED_TITLE,
     starterPreset: {
       name: "Map architecture and improvement opportunities",
       description: "Explore this repository's architecture and propose one high-leverage improvement. Discuss the design with me before planning or touching code.",
       evidence: "Starter onboarding task — discuss the discovery findings at Design; agree the design and plan before coding.",
-      ctaLabel: "Run DreamDeveloper starter task",
+      ctaLabel: `Run ${RECOMMENDED_TITLE} starter task`,
     },
   },
   {
@@ -215,9 +217,9 @@ export const ONBOARDING_GOALS: OnboardingGoal[] = [
   {
     title: "Build a software feature",
     detail: "Explore the idea, agree a design and plan, then implement and review before you approve a local commit.",
-    reference: { scope: "bundled", key: "dream-developer" },
-    playbookTitle: "DreamDeveloper",
-    ask: "Create a task with the DreamDeveloper playbook to build this feature: ",
+    reference: RECOMMENDED_PLAYBOOK,
+    playbookTitle: RECOMMENDED_TITLE,
+    ask: `Create a task with the ${RECOMMENDED_TITLE} playbook to build this feature: `,
     preset: {
       name: "Build a new feature",
       description:

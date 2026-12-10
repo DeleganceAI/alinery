@@ -206,6 +206,7 @@ const subtaskMocks = vi.hoisted(() => ({
   discardSubtask: vi.fn(),
 }));
 vi.mock("./sync/subtasks", () => subtaskMocks);
+vi.mock("./recommendedPlaybook", async () => (await import("./test/recommendedPlaybook")).recommendedPlaybookFixture());
 
 // The task's git work is the daemon's GitService (sync/git), not ipc.
 const gitMocks = vi.hoisted(() => ({
@@ -738,7 +739,7 @@ describe("onboarding gate", () => {
     await screen.findByTestId("onboarding-step-goal");
     fireEvent.click(screen.getByRole("button", { name: /^Build a software feature/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    await screen.findByText("create playbook:dream-developer");
+    await screen.findByText("create playbook:superdevelop");
     expect(screen.getByText("create preset:Build a new feature")).toBeTruthy();
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
     expect(window.localStorage.getItem("alinery.onboardingStep.v1")).toBeNull();

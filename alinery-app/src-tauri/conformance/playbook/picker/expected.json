@@ -14,7 +14,7 @@
       "ok": {}
     },
     {
-      "text": "[[order]]\nscope = \"global\"\nkey = \"personal\"\n\n[[order]]\nscope = \"bundled\"\nkey = \"dream-developer\"\n\n[[entries]]\npreferred = true\nhidden = true\ncollapsed = false\nbadge = \"G\"\ncolor = \"#123456\"\nlast_imported_at_ms = 123\n\n[entries.reference]\nscope = \"global\"\nkey = \"personal\"\n\n[[entries]]\npreferred = true\nhidden = false\ncollapsed = true\n\n[entries.reference]\nscope = \"bundled\"\nkey = \"one-shot\"\n"
+      "text": "[[order]]\nscope = \"global\"\nkey = \"personal\"\n\n[[order]]\nscope = \"bundled\"\nkey = \"generic-session\"\n\n[[entries]]\npreferred = true\nhidden = true\ncollapsed = false\nbadge = \"G\"\ncolor = \"#123456\"\nlast_imported_at_ms = 123\n\n[entries.reference]\nscope = \"global\"\nkey = \"personal\"\n\n[[entries]]\npreferred = true\nhidden = false\ncollapsed = true\n\n[entries.reference]\nscope = \"bundled\"\nkey = \"one-shot\"\n"
     },
     {
       "ok": {
@@ -50,7 +50,7 @@
             "scope": "global"
           },
           {
-            "key": "dream-developer",
+            "key": "generic-session",
             "scope": "bundled"
           }
         ]
@@ -288,7 +288,7 @@
             "scope": "global"
           },
           {
-            "key": "dream-developer",
+            "key": "generic-session",
             "scope": "bundled"
           }
         ]
@@ -352,7 +352,7 @@
             "scope": "global"
           },
           {
-            "key": "dream-developer",
+            "key": "generic-session",
             "scope": "bundled"
           }
         ]

@@ -1,8 +1,8 @@
 {
   "files": {
-    "app/playbooks/.deleted-bundled-dream-developer": "<symlink>",
-    "app/playbooks/dream-developer": "<symlink>",
-    "outside/playbook.md": "+++\nversion = 2\nkey = \"dream-developer\"\ntitle = \"Out\"\ndescription = \"\"\ndefault_model = \"\"\ndefault_harness = \"\"\n[[step]]\nkey = \"run\"\ntitle = \"Run\"\nshort = \"\"\nis_coding_step = false\nauto_advance_default = false\ninputs = [{path = \"ticket.md\", mode = \"single\"}]\noutputs = [{path = \"result.md\"}]\nmodel = \"\"\nharness = \"\"\n+++\nPreamble\n<!-- alinery:step run -->\nRead {{TICKET_FILE}}.\n",
+    "app/playbooks/.deleted-bundled-generic-session": "<symlink>",
+    "app/playbooks/generic-session": "<symlink>",
+    "outside/playbook.md": "+++\nversion = 2\nkey = \"generic-session\"\ntitle = \"Out\"\ndescription = \"\"\ndefault_model = \"\"\ndefault_harness = \"\"\n[[step]]\nkey = \"run\"\ntitle = \"Run\"\nshort = \"\"\nis_coding_step = false\nauto_advance_default = false\ninputs = [{path = \"ticket.md\", mode = \"single\"}]\noutputs = [{path = \"result.md\"}]\nmodel = \"\"\nharness = \"\"\n+++\nPreamble\n<!-- alinery:step run -->\nRead {{TICKET_FILE}}.\n",
     "repo/.alinery/playbooks": "<symlink>"
   },
   "steps": [
@@ -11,11 +11,11 @@
     {
       "error": {
         "kind": "io",
-        "message": "<REPO>/app/playbooks/dream-developer is not a regular directory",
+        "message": "<REPO>/app/playbooks/generic-session is not a regular directory",
         "source": {
-          "path": "<REPO>/app/playbooks/dream-developer/playbook.md",
+          "path": "<REPO>/app/playbooks/generic-session/playbook.md",
           "reference": {
-            "key": "dream-developer",
+            "key": "generic-session",
             "scope": "global"
           }
         }
@@ -24,13 +24,13 @@
     {
       "error": {
         "kind": "io",
-        "message": "<REPO>/app/playbooks/dream-developer is not a regular directory"
+        "message": "<REPO>/app/playbooks/generic-session is not a regular directory"
       }
     },
     {
       "error": {
         "kind": "io",
-        "message": "<REPO>/app/playbooks/dream-developer is not a regular directory"
+        "message": "<REPO>/app/playbooks/generic-session is not a regular directory"
       }
     },
     {
@@ -224,15 +224,15 @@
               "code": "library_io",
               "field": null,
               "line": null,
-              "message": "<REPO>/app/playbooks/dream-developer is not a regular directory",
+              "message": "<REPO>/app/playbooks/generic-session is not a regular directory",
               "severity": "error"
             }
           ],
           "modified_at_ms": "MTIME",
           "source": {
-            "path": "<REPO>/app/playbooks/dream-developer/playbook.md",
+            "path": "<REPO>/app/playbooks/generic-session/playbook.md",
             "reference": {
-              "key": "dream-developer",
+              "key": "generic-session",
               "scope": "global"
             }
           },
@@ -251,9 +251,9 @@
         "kind": "io",
         "message": "<REPO>/repo/.alinery/playbooks is not a regular directory",
         "source": {
-          "path": "<REPO>/repo/.alinery/playbooks/dream-developer/playbook.md",
+          "path": "<REPO>/repo/.alinery/playbooks/generic-session/playbook.md",
           "reference": {
-            "key": "dream-developer",
+            "key": "generic-session",
             "scope": "repo"
           }
         }
@@ -278,11 +278,11 @@
     {
       "error": {
         "kind": "io",
-        "message": "<REPO>/app/playbooks/.deleted-bundled-dream-developer is not a regular file",
+        "message": "<REPO>/app/playbooks/.deleted-bundled-generic-session is not a regular file",
         "source": {
           "path": null,
           "reference": {
-            "key": "dream-developer",
+            "key": "generic-session",
             "scope": "bundled"
           }
         }
@@ -291,7 +291,7 @@
     {
       "error": {
         "kind": "io",
-        "message": "<REPO>/app/playbooks/.deleted-bundled-dream-developer is not a regular file"
+        "message": "<REPO>/app/playbooks/.deleted-bundled-generic-session is not a regular file"
       }
     }
   ]

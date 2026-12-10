@@ -44,6 +44,7 @@ vi.mock("../ipc", async () => {
 });
 // The registry and the import rules are the repository's daemon (sync/community); the network half stays on `ipc`.
 vi.mock("../sync/community", () => community);
+vi.mock("../recommendedPlaybook", async () => (await import("../test/recommendedPlaybook")).recommendedPlaybookFixture());
 // The playbook library is the daemon's PlaybookService (sync/playbooks), not ipc.
 vi.mock("../sync/playbooks", async (actual) => ({ ...(await actual<typeof import("../sync/playbooks")>()), ...mocks }));
 const definition: NormalizedPlaybook = {
@@ -224,7 +225,7 @@ async function inspect(id: string) {
 
 describe("playbook library", () => {
   it("orders the rail, counts each origin, and filters the one list by view", async () => {
-    stored[0] = entry("bundled", { key: "dream-developer", title: "DreamDeveloper" });
+    stored[0] = entry("bundled", { key: "superdevelop", title: "SuperDevelop" });
     preferencesByRepo.set("/repo", { order: [], entries: [preference("repo")] });
     render(<Playbooks repoPath="/repo" onCreateTask={onCreateTask} />);
     await rowButton("repo/review");
@@ -246,7 +247,7 @@ describe("playbook library", () => {
     fireEvent.click(railButton("Starred 1"));
     expect(libraryOrder()).toEqual(["repo/review"]);
     fireEvent.click(railButton("Alinery 1"));
-    expect(libraryOrder()).toEqual(["bundled/dream-developer"]);
+    expect(libraryOrder()).toEqual(["bundled/superdevelop"]);
     fireEvent.click(railButton("All 3"));
     expect(libraryOrder()).toHaveLength(3);
     // Nothing needs attention, so no signal is on the rail.
@@ -1140,18 +1141,18 @@ Read {{TICKET_FILE}}.
 });
 
 describe("repository starred playbooks", () => {
-  it("shows DreamDeveloper starred on a fresh repository and remembers an explicit unstar", async () => {
-    stored.push(entry("bundled", { key: "dream-developer", title: "DreamDeveloper" }));
+  it("shows SuperDevelop starred on a fresh repository and remembers an explicit unstar", async () => {
+    stored.push(entry("bundled", { key: "superdevelop", title: "SuperDevelop" }));
     const view = render(<Playbooks repoPath="/repo" onCreateTask={onCreateTask} />);
-    const star = await screen.findByRole("button", { name: "Star playbook: bundled/dream-developer" });
+    const star = await screen.findByRole("button", { name: "Star playbook: bundled/superdevelop" });
     expect(star.getAttribute("aria-pressed")).toBe("true");
     expect(mocks.savePlaybookPickerPreferences).not.toHaveBeenCalled();
     fireEvent.click(star);
     await waitFor(() => expect(star.getAttribute("aria-pressed")).toBe("false"));
-    expect(preferencesByRepo.get("/repo")?.entries).toEqual([expect.objectContaining({ reference: { scope: "bundled", key: "dream-developer" }, preferred: false })]);
+    expect(preferencesByRepo.get("/repo")?.entries).toEqual([expect.objectContaining({ reference: { scope: "bundled", key: "superdevelop" }, preferred: false })]);
     view.unmount();
     render(<Playbooks repoPath="/repo" onCreateTask={onCreateTask} />);
-    expect((await screen.findByRole("button", { name: "Star playbook: bundled/dream-developer" })).getAttribute("aria-pressed")).toBe("false");
+    expect((await screen.findByRole("button", { name: "Star playbook: bundled/superdevelop" })).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("preserves unreadable preferences until a successful reload, then retains unrelated metadata on change", async () => {

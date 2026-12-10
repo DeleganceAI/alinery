@@ -782,7 +782,6 @@ impl Default for BackupDefaults {
 
 /// The bundled playbook keys a legacy default could name (the library that held them moved to the daemon).
 const LEGACY_BUNDLED_PLAYBOOK_KEYS: &[&str] = &[
-    "superdevelop", // Retired bundled identity: never reinterpret an old setting as repo-scoped.
     "dream-developer",
     "one-shot",
     "review",
@@ -799,6 +798,17 @@ const LEGACY_BUNDLED_PLAYBOOK_KEYS: &[&str] = &[
     "solution-exploration",
 ];
 
+/// Bundled keys that no longer ship, each with the bundled playbook that replaced it, so a saved default follows the
+/// swap. The daemon's `bundledPlaybooks.ts` holds the same table; its settings test keeps the two equal.
+const RETIRED_BUNDLED_PLAYBOOKS: &[(&str, &str)] = &[("superdevelop", "dream-developer")];
+
+fn current_bundled_key(key: String) -> String {
+    match RETIRED_BUNDLED_PLAYBOOKS.iter().find(|(retired, _)| *retired == key) {
+        Some((_, replacement)) => replacement.to_string(),
+        None => key,
+    }
+}
+
 // Legacy defaults used repository registry keys, including the bundled keys copied
 // into that registry. Upgrade only settings fields: task/command PlaybookRef stays
 // strict. Reads leave files untouched; the next normal save writes scoped values.
@@ -813,20 +823,24 @@ impl SettingsPlaybookRef {
     fn into_reference<E: serde::de::Error>(self) -> Result<crate::playbook::PlaybookRef, E> {
         use crate::playbook::{valid_playbook_key, PlaybookRef, PlaybookScope};
 
-        match self {
-            Self::Scoped(reference) => Ok(reference),
+        let reference = match self {
+            Self::Scoped(reference) => reference,
             Self::Legacy(key) => {
                 if !valid_playbook_key(&key) {
                     return Err(E::custom("legacy playbook default must be a valid playbook key"));
                 }
-                let scope = if LEGACY_BUNDLED_PLAYBOOK_KEYS.contains(&key.as_str()) {
-                    PlaybookScope::Bundled
-                } else {
-                    PlaybookScope::Repo
-                };
-                Ok(PlaybookRef { scope, key })
+                let bundled = LEGACY_BUNDLED_PLAYBOOK_KEYS.contains(&key.as_str()) || RETIRED_BUNDLED_PLAYBOOKS.iter().any(|(retired, _)| *retired == key);
+                let scope = if bundled { PlaybookScope::Bundled } else { PlaybookScope::Repo };
+                PlaybookRef { scope, key }
             }
-        }
+        };
+        Ok(match reference.scope {
+            PlaybookScope::Bundled => PlaybookRef {
+                scope: PlaybookScope::Bundled,
+                key: current_bundled_key(reference.key),
+            },
+            _ => reference,
+        })
     }
 }
 
