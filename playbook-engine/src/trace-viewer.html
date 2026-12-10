@@ -60,9 +60,9 @@
   <input id="scrub" type="range" min="0" value="0" aria-label="Position in the search">
   <span id="pos" style="color:var(--dim);font-variant-numeric:tabular-nums"></span>
 </header>
-<p class="hint">Each row is a step of the playbook. Each box is one run of that step. An arrow is a file that a run was given, from the run that wrote it. A new pass of a loop goes one column to the right. The search finishes one run at a time, tries every choice of what it publishes, and then backs up to try the next choice. Point at a box to see its files.</p>
+<p class="hint">The graph shows one rollout: one task running through the playbook. Each row is a step. Each box is one agent session of that step, so a step that the loop reaches again gets another box. An arrow is a file that a session was given, from the session that wrote it. A new pass of a loop goes one column to the right. The search finishes one session at a time, tries every choice of what it publishes, and then backs up to try the next choice. Point at a box to see its files.</p>
 <div id="banner"></div>
-<div id="stats"><span>Longest rollout allowed this round: <b id="s-limit">0</b> step runs</span><span>Rollouts finished: <b id="s-rollouts">0</b></span><span id="found"></span></div>
+<div id="stats"><span>Longest rollout allowed this round: <b id="s-limit">0</b> sessions</span><span>Rollouts finished: <b id="s-rollouts">0</b></span><span id="found"></span></div>
 <div id="graph"><div id="lanes"></div><div id="canvas"><svg id="edges"></svg><div id="nodes"></div></div></div>
 <script>
 const RUNS = /*DATA*/[];
@@ -112,7 +112,7 @@ function render() {
   // A stale finding's example reads "X read A with B, but C was made from B": X ran on the old copy A, C is the copy it should have had.
   const bad = failing && failing.example ? failing.example.match(/^(\S+) read (\S+) with (\S+), but (\S+) was/) : null;
   const { pos, nth } = layout();
-  const name = (id) => (id === 'seed' ? 'the task' : `${run.title[id.split('#')[0]] || id} (run ${nth[id] || '?'})`);
+  const name = (id) => (id === 'seed' ? 'the task' : `${run.title[id.split('#')[0]] || id} (session ${nth[id] || '?'})`);
   const focus = bad ? bad[1] : hover && pos.has(hover) ? hover : ev && (ev.t === 'start' || ev.t === 'finish') ? ev.id : null;
   const newer = bad ? src(bad[4]) : null;
   const xy = (id) => { const p = pos.get(id); return { x: PAD + p.col * CW, y: p.row * ROW + (ROW - NH) / 2 }; };
@@ -150,7 +150,7 @@ function render() {
   $('nodes').innerHTML = `<div class="node seed" style="left:${seedAt.x}px;top:${seedAt.y}px"><b>Task</b><span>${esc(run.seeds)}</span></div>` + st.started.map((e) => {
     const p = xy(e.id), fin = done.get(e.id);
     const cls = bad && e.id === bad[1] ? 'fail' : failing && !bad && e.step === failing.step ? 'fail' : e.id === newer ? 'newer' : !fin ? 'running' : ev && ev.t === 'finish' && ev.id === e.id ? 'just' : '';
-    return `<div class="node ${cls}" data-id="${esc(e.id)}" style="left:${p.x}px;top:${p.y}px" title="${esc(name(e.id))}"><b>Run ${nth[e.id]}${fin ? '' : ' · running'}</b><span>${fin ? '→ ' + esc(fin.published.join(', ')) : '…'}</span></div>`;
+    return `<div class="node ${cls}" data-id="${esc(e.id)}" style="left:${p.x}px;top:${p.y}px" title="${esc(name(e.id))}"><b>Session ${nth[e.id]}${fin ? '' : ' · running'}</b><span>${fin ? '→ ' + esc(fin.published.join(', ')) : '…'}</span></div>`;
   }).join('') + labels;
   const cols = Math.max(...[...pos.values()].map((p) => p.col)) + 1;
   $('canvas').style.minWidth = PAD * 2 + cols * CW + 'px';
@@ -170,10 +170,10 @@ function render() {
   } else if (at >= run.events.length) {
     const r = run.report, clean = !st.found.length;
     b.className = clean ? 'ok' : 'fail';
-    b.innerHTML = `<b>${clean ? 'Search finished. Nothing found.' : `Search finished. ${st.found.length} failure${st.found.length > 1 ? 's' : ''} found.`}</b>Every rollout of up to ${r.completeTo} step runs was tried${r.truncated ? '; longer ones were not finished (state limit reached)' : ''}.`;
+    b.innerHTML = `<b>${clean ? 'Search finished. Nothing found.' : `Search finished. ${st.found.length} failure${st.found.length > 1 ? 's' : ''} found.`}</b>Every rollout of up to ${r.completeTo} sessions was tried${r.truncated ? '; longer ones were not finished (state limit reached)' : ''}.`;
   } else if (ev && ev.t === 'end') b.innerHTML = `<b>${ev.reason === 'bound' ? 'Rollout reached the length limit.' : ev.reason === 'seen' ? 'Reached a state already explored.' : 'Rollout ended: nothing left to run.'}</b>Backing up to try another choice.`;
   else if (ev && ev.t === 'back') b.innerHTML = '<b>Backed up.</b>Trying the next choice from here.';
-  else if (ev && ev.t === 'round') b.innerHTML = `<b>New round.</b>Starting again from the task, allowing rollouts of up to ${ev.maxExecutions} step runs.`;
+  else if (ev && ev.t === 'round') b.innerHTML = `<b>New round.</b>Starting again from the task, allowing rollouts of up to ${ev.maxExecutions} sessions.`;
   else if (ev && ev.t === 'finish') b.innerHTML = `<b>${esc(name(ev.id))} finished.</b>Published ${esc(ev.published.join(', '))}.`;
   else if (ev && ev.t === 'start') b.innerHTML = `<b>${esc(name(ev.id))} started.</b>The blue arrows are the files the engine gave it.`;
   else b.innerHTML = '<b>Press Play.</b>The search starts from the task with only its ticket.';
