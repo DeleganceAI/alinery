@@ -226,7 +226,7 @@ describe("re-render comparators", () => {
       phase: "design",
       harness: "claude",
       model: "m",
-      playbook: "superdevelop",
+      playbook: "dream-developer",
       generic: false,
       artifact: "",
       handoff_artifact: "",
@@ -254,14 +254,14 @@ describe("re-render comparators", () => {
     pr_url: "",
     linear_id: "",
     github_issue: "",
-    playbook: "superdevelop",
+    playbook: "dream-developer",
     engine_version: 2,
-    playbook_ref: { scope: "bundled", key: "superdevelop" },
+    playbook_ref: { scope: "bundled", key: "dream-developer" },
     draft: false,
     auto_advance: [],
     repo_path: "/r",
     session_count: 0,
-    playbook_title: "SuperDevelop",
+    playbook_title: "DreamDeveloper",
     playbook_steps: [],
     updated: 1,
     current_phase: "design",
@@ -370,7 +370,7 @@ describe("re-render comparators", () => {
         phase: "design",
         harness: "vinculum",
         model: "m",
-        playbook: "superdevelop",
+        playbook: "dream-developer",
         generic: false,
         step_title: "Design",
       },
@@ -419,14 +419,14 @@ describe("playbook stars", () => {
   });
 
   it("defaults only fresh, readable preferences to the recommended playbook", () => {
-    expect([...starredPlaybookKeys(fresh)]).toEqual(["bundled/superdevelop"]);
+    expect([...starredPlaybookKeys(fresh)]).toEqual(["bundled/dream-developer"]);
     expect([...starredPlaybookKeys(undefined)]).toEqual([]);
     expect([...starredPlaybookKeys({ order: [custom], entries: [] })]).toEqual([]);
   });
 
   it("materializes the initial star on first edit and keeps an explicit unstar across reloads", () => {
     const saved = withPlaybookStar(fresh, custom, true);
-    expect([...starredPlaybookKeys(saved)]).toEqual(["bundled/superdevelop", "repo/custom"]);
+    expect([...starredPlaybookKeys(saved)]).toEqual(["bundled/dream-developer", "repo/custom"]);
     const unstarred = withPlaybookStar(fresh, RECOMMENDED_PLAYBOOK, false);
     expect(unstarred.entries[0].preferred).toBe(false);
     expect([...starredPlaybookKeys(structuredClone(unstarred))]).toEqual([]);
@@ -449,9 +449,9 @@ describe("playbook stars", () => {
     const candidates = [candidate(custom), candidate(a), candidate(RECOMMENDED_PLAYBOOK)];
     const saved = withPlaybookStar(fresh, a, true);
     saved.order = [custom, a, RECOMMENDED_PLAYBOOK];
-    expect(orderPlaybookCandidates(candidates, saved).map((item) => playbookRefKey(item.source.reference))).toEqual(["repo/alpha", "bundled/superdevelop", "repo/custom"]);
+    expect(orderPlaybookCandidates(candidates, saved).map((item) => playbookRefKey(item.source.reference))).toEqual(["repo/alpha", "bundled/dream-developer", "repo/custom"]);
     expect(orderPlaybookCandidates(candidates, fresh)[0].source.reference).toEqual(RECOMMENDED_PLAYBOOK);
-    expect(orderPlaybookCandidates(candidates, undefined).map((item) => playbookRefKey(item.source.reference))).toEqual(["bundled/superdevelop", "repo/alpha", "repo/custom"]);
+    expect(orderPlaybookCandidates(candidates, undefined).map((item) => playbookRefKey(item.source.reference))).toEqual(["bundled/dream-developer", "repo/alpha", "repo/custom"]);
     expect(candidates[0].source.reference).toEqual(custom);
   });
 });

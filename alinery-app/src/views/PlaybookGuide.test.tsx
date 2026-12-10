@@ -88,7 +88,7 @@ beforeEach(() => {
       dock_badge_completions: true,
     },
     github: { token: "" },
-    defaults: { harness: "vinculum", model: "anthropic/claude-sonnet-4-5", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: true },
+    defaults: { harness: "vinculum", model: "anthropic/claude-sonnet-4-5", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: true },
     provenance: {
       github_token: "global",
       defaults: {
@@ -127,9 +127,9 @@ describe("PlaybookGuide", () => {
     playbookMock.readPlaybook.mockRejectedValueOnce(new Error("Bundled definition could not be read"));
     render(<PlaybookGuide appConfig={baseConfig} initialStep="playbooks" onClose={vi.fn()} onOpenCreateWithPlaybook={vi.fn()} />);
     const retry = await screen.findByRole("button", { name: "Retry preview" });
-    expect(screen.queryByRole("region", { name: "SuperDevelop ring" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "DreamDeveloper ring" })).toBeNull();
     fireEvent.click(retry);
-    expect(await screen.findByRole("region", { name: "SuperDevelop ring" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "DreamDeveloper ring" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Retry preview" })).toBeNull();
   });
 
@@ -149,7 +149,7 @@ describe("PlaybookGuide", () => {
     render(<PlaybookGuide {...flowProps()} initialStep="playbooks" />);
     await act(async () => {});
     await advanceDemo(2600);
-    fireEvent.click(within(screen.getByRole("region", { name: "SuperDevelop ring" })).getByRole("button", { name: "Plan" }));
+    fireEvent.click(within(screen.getByRole("region", { name: "DreamDeveloper ring" })).getByRole("button", { name: "Plan" }));
     expect(screen.getByRole("button", { name: "Resume demo" })).toBeTruthy();
     await advanceDemo(6000);
     expect(screen.getByRole("region", { name: "Plan step contract" })).toBeTruthy();
@@ -185,7 +185,7 @@ describe("PlaybookGuide", () => {
     await act(async () => {});
     await advanceDemo(2600);
     await advanceDemo(900);
-    fireEvent.click(within(screen.getByRole("region", { name: "SuperDevelop ring" })).getByRole("button", { name: "Plan" }));
+    fireEvent.click(within(screen.getByRole("region", { name: "DreamDeveloper ring" })).getByRole("button", { name: "Plan" }));
     expect(screen.getByRole("region", { name: "Plan step contract" })).toBeTruthy();
     await advanceDemo(5000);
     fireEvent.click(screen.getByRole("button", { name: "Resume demo" }));
@@ -249,7 +249,7 @@ describe("PlaybookGuide", () => {
     }
     await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "Use this playbook" }));
-    expect(props.onOpenCreateWithPlaybook).toHaveBeenCalledWith({ scope: "bundled", key: "superdevelop" });
+    expect(props.onOpenCreateWithPlaybook).toHaveBeenCalledWith({ scope: "bundled", key: "dream-developer" });
     expect(createTask).not.toHaveBeenCalled();
     expect(createSession).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -494,7 +494,7 @@ describe("Empty Grid Playbook Starter Gate", () => {
     expect(screen.queryByText("No tasks match this grid configuration.")).toBeNull();
 
     fireEvent.click(within(gate).getByRole("button", { name: /^Build a software feature/ }));
-    expect(onCreate).toHaveBeenCalledWith({ scope: "bundled", key: "superdevelop" }, expect.objectContaining({ name: "Build a new feature" }));
+    expect(onCreate).toHaveBeenCalledWith({ scope: "bundled", key: "dream-developer" }, expect.objectContaining({ name: "Build a new feature" }));
 
     fireEvent.click(within(gate).getByRole("button", { name: "How playbooks work" }));
     expect(onReplayOnboarding).toHaveBeenCalled();
@@ -515,14 +515,14 @@ describe("Empty Grid Playbook Starter Gate", () => {
       pr_url: "",
       linear_id: "",
       github_issue: "",
-      playbook: "superdevelop",
+      playbook: "dream-developer",
       engine_version: 2,
-      playbook_ref: { scope: "bundled", key: "superdevelop" },
+      playbook_ref: { scope: "bundled", key: "dream-developer" },
       draft: false,
       auto_advance: [],
       repo_path: "/Users/dev/project",
       session_count: 1,
-      playbook_title: "SuperDevelop",
+      playbook_title: "DreamDeveloper",
       playbook_steps: [{ key: "research", title: "Research" }],
       updated: 2000,
       current_phase: "done",

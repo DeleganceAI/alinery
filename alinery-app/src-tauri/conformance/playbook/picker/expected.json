@@ -14,7 +14,7 @@
       "ok": {}
     },
     {
-      "text": "[[order]]\nscope = \"global\"\nkey = \"personal\"\n\n[[order]]\nscope = \"bundled\"\nkey = \"superdevelop\"\n\n[[entries]]\npreferred = true\nhidden = true\ncollapsed = false\nbadge = \"G\"\ncolor = \"#123456\"\nlast_imported_at_ms = 123\n\n[entries.reference]\nscope = \"global\"\nkey = \"personal\"\n\n[[entries]]\npreferred = true\nhidden = false\ncollapsed = true\n\n[entries.reference]\nscope = \"bundled\"\nkey = \"one-shot\"\n"
+      "text": "[[order]]\nscope = \"global\"\nkey = \"personal\"\n\n[[order]]\nscope = \"bundled\"\nkey = \"dream-developer\"\n\n[[entries]]\npreferred = true\nhidden = true\ncollapsed = false\nbadge = \"G\"\ncolor = \"#123456\"\nlast_imported_at_ms = 123\n\n[entries.reference]\nscope = \"global\"\nkey = \"personal\"\n\n[[entries]]\npreferred = true\nhidden = false\ncollapsed = true\n\n[entries.reference]\nscope = \"bundled\"\nkey = \"one-shot\"\n"
     },
     {
       "ok": {
@@ -50,7 +50,7 @@
             "scope": "global"
           },
           {
-            "key": "superdevelop",
+            "key": "dream-developer",
             "scope": "bundled"
           }
         ]
@@ -96,6 +96,19 @@
             }
           },
           "title": "Build a New Playbook"
+        },
+        {
+          "description": "Take a user story or rough idea to a reviewed change: four discovery sessions, a design conversation with the human, three technical sessions against the agreed design, a human-reviewed plan (a readable plan plus exact change orders), one implementation, four parallel reviews, and a human verdict that loops for fixes or commits. No step pushes.",
+          "diagnostics": [],
+          "modified_at_ms": null,
+          "source": {
+            "path": null,
+            "reference": {
+              "key": "dream-developer",
+              "scope": "bundled"
+            }
+          },
+          "title": "DreamDeveloper"
         },
         {
           "description": "Perform ad-hoc task work in one human-steered session with a required inspectable result.",
@@ -202,19 +215,6 @@
           "title": "Kiro SDD"
         },
         {
-          "description": "Develop a change through Clarify, Investigate, Decide, Plan, Define Tests, Build, and Prepare Review.",
-          "diagnostics": [],
-          "modified_at_ms": null,
-          "source": {
-            "path": null,
-            "reference": {
-              "key": "superdevelop",
-              "scope": "bundled"
-            }
-          },
-          "title": "SuperDevelop"
-        },
-        {
           "description": "Approve a reproducible protocol, search and screen through independent lanes, audit a corpus with the human, extract and synthesize traceable evidence, and audit the reporting package.",
           "diagnostics": [],
           "modified_at_ms": null,
@@ -288,7 +288,7 @@
             "scope": "global"
           },
           {
-            "key": "superdevelop",
+            "key": "dream-developer",
             "scope": "bundled"
           }
         ]
@@ -352,7 +352,7 @@
             "scope": "global"
           },
           {
-            "key": "superdevelop",
+            "key": "dream-developer",
             "scope": "bundled"
           }
         ]

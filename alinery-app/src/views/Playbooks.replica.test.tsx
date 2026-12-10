@@ -31,7 +31,7 @@ const playbookRow = (scope: string, key: string, title: string): Entity =>
 it("lists the daemon's playbook rows and saves a star through the picker service", async () => {
   const saved: SavePickerRequest[] = [];
   const rows = [
-    playbookRow("bundled", "superdevelop", "SuperDevelop"),
+    playbookRow("bundled", "dream-developer", "DreamDeveloper"),
     playbookRow("repo", "review", "Review Loop"),
     entity("playbook/_/picker", { case: "playbookPicker", value: create(PlaybookPickerSchema, { order: [], entries: [] }) }),
   ];
@@ -60,12 +60,12 @@ it("lists the daemon's playbook rows and saves a star through the picker service
 
   const library = await screen.findByRole("list", { name: "Playbook library" });
   await within(library).findByText("Review Loop");
-  expect(within(library).getByText("SuperDevelop")).toBeTruthy();
+  expect(within(library).getByText("DreamDeveloper")).toBeTruthy();
 
   const star = within(library).getByRole("button", { name: "Star playbook: repo/review" });
   expect(star.getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(star);
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0].global).toBe(false);
-  expect(saved[0].entries.filter((e) => e.preferred).map((e) => `${e.reference?.scope}/${e.reference?.key}`)).toEqual(["bundled/superdevelop", "repo/review"]);
+  expect(saved[0].entries.filter((e) => e.preferred).map((e) => `${e.reference?.scope}/${e.reference?.key}`)).toEqual(["bundled/dream-developer", "repo/review"]);
 });

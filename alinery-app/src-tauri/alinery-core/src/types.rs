@@ -177,7 +177,7 @@ pub enum NormalizedSessionStatus {
 pub fn default_playbook_ref() -> crate::playbook::PlaybookRef {
     crate::playbook::PlaybookRef {
         scope: crate::playbook::PlaybookScope::Bundled,
-        key: "superdevelop".to_string(),
+        key: "dream-developer".to_string(),
     }
 }
 
@@ -782,7 +782,8 @@ impl Default for BackupDefaults {
 
 /// The bundled playbook keys a legacy default could name (the library that held them moved to the daemon).
 const LEGACY_BUNDLED_PLAYBOOK_KEYS: &[&str] = &[
-    "superdevelop",
+    "superdevelop", // Retired bundled identity: never reinterpret an old setting as repo-scoped.
+    "dream-developer",
     "one-shot",
     "review",
     "bug-hunting",

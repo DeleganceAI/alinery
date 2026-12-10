@@ -224,7 +224,7 @@ async function inspect(id: string) {
 
 describe("playbook library", () => {
   it("orders the rail, counts each origin, and filters the one list by view", async () => {
-    stored[0] = entry("bundled", { key: "superdevelop", title: "SuperDevelop" });
+    stored[0] = entry("bundled", { key: "dream-developer", title: "DreamDeveloper" });
     preferencesByRepo.set("/repo", { order: [], entries: [preference("repo")] });
     render(<Playbooks repoPath="/repo" onCreateTask={onCreateTask} />);
     await rowButton("repo/review");
@@ -246,7 +246,7 @@ describe("playbook library", () => {
     fireEvent.click(railButton("Starred 1"));
     expect(libraryOrder()).toEqual(["repo/review"]);
     fireEvent.click(railButton("Alinery 1"));
-    expect(libraryOrder()).toEqual(["bundled/superdevelop"]);
+    expect(libraryOrder()).toEqual(["bundled/dream-developer"]);
     fireEvent.click(railButton("All 3"));
     expect(libraryOrder()).toHaveLength(3);
     // Nothing needs attention, so no signal is on the rail.
@@ -1140,18 +1140,18 @@ Read {{TICKET_FILE}}.
 });
 
 describe("repository starred playbooks", () => {
-  it("shows SuperDevelop starred on a fresh repository and remembers an explicit unstar", async () => {
-    stored.push(entry("bundled", { key: "superdevelop", title: "SuperDevelop" }));
+  it("shows DreamDeveloper starred on a fresh repository and remembers an explicit unstar", async () => {
+    stored.push(entry("bundled", { key: "dream-developer", title: "DreamDeveloper" }));
     const view = render(<Playbooks repoPath="/repo" onCreateTask={onCreateTask} />);
-    const star = await screen.findByRole("button", { name: "Star playbook: bundled/superdevelop" });
+    const star = await screen.findByRole("button", { name: "Star playbook: bundled/dream-developer" });
     expect(star.getAttribute("aria-pressed")).toBe("true");
     expect(mocks.savePlaybookPickerPreferences).not.toHaveBeenCalled();
     fireEvent.click(star);
     await waitFor(() => expect(star.getAttribute("aria-pressed")).toBe("false"));
-    expect(preferencesByRepo.get("/repo")?.entries).toEqual([expect.objectContaining({ reference: { scope: "bundled", key: "superdevelop" }, preferred: false })]);
+    expect(preferencesByRepo.get("/repo")?.entries).toEqual([expect.objectContaining({ reference: { scope: "bundled", key: "dream-developer" }, preferred: false })]);
     view.unmount();
     render(<Playbooks repoPath="/repo" onCreateTask={onCreateTask} />);
-    expect((await screen.findByRole("button", { name: "Star playbook: bundled/superdevelop" })).getAttribute("aria-pressed")).toBe("false");
+    expect((await screen.findByRole("button", { name: "Star playbook: bundled/dream-developer" })).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("preserves unreadable preferences until a successful reload, then retains unrelated metadata on change", async () => {

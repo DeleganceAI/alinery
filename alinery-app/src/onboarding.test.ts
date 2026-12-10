@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as ipc from "./ipc";
-import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, ONBOARDING_GOALS, withHostOnboarded } from "./onboarding";
+import { CURATED_PLAYBOOK_ARCHETYPES, isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, ONBOARDING_GOALS, withHostOnboarded } from "./onboarding";
 import type { AppConfig } from "./types";
 
 const LEGACY = "alinery.onboardingCompleted.v1";
@@ -73,6 +73,15 @@ describe("the one-time move of the old localStorage flag", () => {
 });
 
 describe("the onboarding goals", () => {
+  it("uses bundled DreamDeveloper for the feature goal and guide", () => {
+    const feature = ONBOARDING_GOALS.find((goal) => goal.title === "Build a software feature");
+    const reference = { scope: "bundled", key: "dream-developer" };
+    expect(feature?.reference).toEqual(reference);
+    expect(feature?.playbookTitle).toBe("DreamDeveloper");
+    expect(feature?.ask).toContain("DreamDeveloper");
+    expect(CURATED_PLAYBOOK_ARCHETYPES[0].reference).toEqual(reference);
+    expect(CURATED_PLAYBOOK_ARCHETYPES[0].checkpointNote).toContain("Approval commits locally; no step pushes.");
+  });
   it("recommends only playbooks that ship with the app", () => {
     for (const goal of ONBOARDING_GOALS) {
       expect(goal.reference.scope).toBe("bundled");

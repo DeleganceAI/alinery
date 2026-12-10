@@ -88,9 +88,11 @@ test("the rows are the bundled set, the global and repo definitions, and the thr
 
 test("ReadPlaybook returns the whole definition; unknown is NOT_FOUND with the tagged error", async () => {
   const { svc } = await start();
-  const found = await svc.readPlaybook({ reference: { scope: "bundled", key: "superdevelop" } });
-  expect(found.definition?.step.map((s) => s.key)).toContain("research");
+  const found = await svc.readPlaybook({ reference: { scope: "bundled", key: "dream-developer" } });
+  expect(found.definition?.step.map((s) => s.key)).toContain("story");
   expect(found.sourceText).toContain("+++");
+  expect(found.definition?.defaultHarness).toBe("vinculum");
+  expect((await failure(svc.readPlaybook({ reference: { scope: "bundled", key: "superdevelop" } }))).code).toBe(Code.NotFound);
   const e = await failure(svc.readPlaybook({ reference: { scope: "global", key: "missing" } }));
   expect(e.code).toBe(Code.NotFound);
   expect(taggedError(e)).toMatchObject({ kind: "unknown", source: { reference: { scope: "global", key: "missing" } } });
@@ -174,7 +176,7 @@ test("a retried mutation is answered once", async () => {
 
 test("the tagged errors: bundled is read-only, a bad file is invalid with its diagnostics, a taken key is a conflict", async () => {
   const { svc } = await start();
-  const readOnly = await failure(svc.savePlaybook({ meta: meta(), target: { scope: "bundled", key: "superdevelop" }, source: PLAYBOOK("superdevelop") }));
+  const readOnly = await failure(svc.savePlaybook({ meta: meta(), target: { scope: "bundled", key: "dream-developer" }, source: PLAYBOOK("dream-developer") }));
   expect(readOnly.code).toBe(Code.PermissionDenied);
   expect(taggedError(readOnly).kind).toBe("read_only");
   const invalid = await failure(svc.savePlaybook({ meta: meta(), target: { scope: "global", key: "x" }, source: PLAYBOOK("y") }));

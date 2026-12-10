@@ -738,7 +738,7 @@ describe("onboarding gate", () => {
     await screen.findByTestId("onboarding-step-goal");
     fireEvent.click(screen.getByRole("button", { name: /^Build a software feature/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    await screen.findByText("create playbook:superdevelop");
+    await screen.findByText("create playbook:dream-developer");
     expect(screen.getByText("create preset:Build a new feature")).toBeTruthy();
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
     expect(window.localStorage.getItem("alinery.onboardingStep.v1")).toBeNull();

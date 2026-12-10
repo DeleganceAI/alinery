@@ -5,28 +5,28 @@
   {
    "op": "write_file",
    "path": "outside/playbook.md",
-   "text": "+++\nversion = 2\nkey = \"superdevelop\"\ntitle = \"Out\"\ndescription = \"\"\ndefault_model = \"\"\ndefault_harness = \"\"\n[[step]]\nkey = \"run\"\ntitle = \"Run\"\nshort = \"\"\nis_coding_step = false\nauto_advance_default = false\ninputs = [{path = \"ticket.md\", mode = \"single\"}]\noutputs = [{path = \"result.md\"}]\nmodel = \"\"\nharness = \"\"\n+++\nPreamble\n<!-- alinery:step run -->\nRead {{TICKET_FILE}}.\n"
+   "text": "+++\nversion = 2\nkey = \"dream-developer\"\ntitle = \"Out\"\ndescription = \"\"\ndefault_model = \"\"\ndefault_harness = \"\"\n[[step]]\nkey = \"run\"\ntitle = \"Run\"\nshort = \"\"\nis_coding_step = false\nauto_advance_default = false\ninputs = [{path = \"ticket.md\", mode = \"single\"}]\noutputs = [{path = \"result.md\"}]\nmodel = \"\"\nharness = \"\"\n+++\nPreamble\n<!-- alinery:step run -->\nRead {{TICKET_FILE}}.\n"
   },
   {
    "op": "symlink",
-   "path": "app/playbooks/superdevelop",
+   "path": "app/playbooks/dream-developer",
    "target": "outside"
   },
   {
    "op": "resolve",
    "reference": {
     "scope": "global",
-    "key": "superdevelop"
+    "key": "dream-developer"
    }
   },
   {
    "op": "save",
    "target": {
     "scope": "global",
-    "key": "superdevelop"
+    "key": "dream-developer"
    },
    "bundled": {
-    "key": "superdevelop"
+    "key": "dream-developer"
    },
    "overwrite": true
   },
@@ -34,7 +34,7 @@
    "op": "delete",
    "reference": {
     "scope": "global",
-    "key": "superdevelop"
+    "key": "dream-developer"
    }
   },
   {
@@ -49,17 +49,17 @@
    "op": "resolve",
    "reference": {
     "scope": "repo",
-    "key": "superdevelop"
+    "key": "dream-developer"
    }
   },
   {
    "op": "save",
    "target": {
     "scope": "repo",
-    "key": "superdevelop"
+    "key": "dream-developer"
    },
    "bundled": {
-    "key": "superdevelop"
+    "key": "dream-developer"
    }
   },
   {
@@ -74,21 +74,21 @@
   },
   {
    "op": "symlink",
-   "path": "app/playbooks/.deleted-bundled-superdevelop",
+   "path": "app/playbooks/.deleted-bundled-dream-developer",
    "target": "outside/playbook.md"
   },
   {
    "op": "resolve",
    "reference": {
     "scope": "bundled",
-    "key": "superdevelop"
+    "key": "dream-developer"
    }
   },
   {
    "op": "delete",
    "reference": {
     "scope": "bundled",
-    "key": "superdevelop"
+    "key": "dream-developer"
    }
   }
  ]

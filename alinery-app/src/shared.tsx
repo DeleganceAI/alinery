@@ -68,7 +68,7 @@ export const playbookRefKey = (reference: PlaybookRef) => `${reference.scope}/${
 export const samePlaybookRef = (left: PlaybookRef | null | undefined, right: PlaybookRef | null | undefined) =>
   left === right || (!!left && !!right && left.scope === right.scope && left.key === right.key);
 
-export const RECOMMENDED_PLAYBOOK: PlaybookRef = { scope: "bundled", key: "superdevelop" };
+export const RECOMMENDED_PLAYBOOK: PlaybookRef = { scope: "bundled", key: "dream-developer" };
 
 export function starredPlaybookKeys(preferences: PickerPreferences | undefined): Set<string> {
   if (!preferences) return new Set();

@@ -36,7 +36,7 @@ beforeEach(() => {
       dock_badge_completions: true,
     },
     github: { token: "" },
-    defaults: { harness: "vinculum", model: "anthropic/claude-sonnet-4-5", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: true },
+    defaults: { harness: "vinculum", model: "anthropic/claude-sonnet-4-5", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: true },
     provenance: {
       github_token: "global",
       defaults: {

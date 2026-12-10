@@ -33,9 +33,9 @@ const deferred = <T,>() => {
 };
 
 const sources: ScopedPlaybook[] = [
-  { scope: "bundled", key: "superdevelop", title: "SuperDevelop" },
-  { scope: "global", key: "superdevelop", title: "Global SuperDevelop" },
-  { scope: "repo", key: "superdevelop", title: "Repository SuperDevelop" },
+  { scope: "bundled", key: "dream-developer", title: "DreamDeveloper" },
+  { scope: "global", key: "dream-developer", title: "Global DreamDeveloper" },
+  { scope: "repo", key: "dream-developer", title: "Repository DreamDeveloper" },
   { scope: "bundled", key: "one-shot", title: "One-shot" },
 ].map(({ scope, key, title }) => ({
   source: { reference: { scope, key } as PlaybookRef, path: null },
@@ -101,7 +101,7 @@ const draftTask: BoardTask = {
   requested_slug: "final-task",
   repo_path: "/repo",
   playbook: "",
-  playbook_ref: { scope: "bundled", key: "superdevelop" },
+  playbook_ref: { scope: "bundled", key: "dream-developer" },
   auto_advance: [],
   draft: true,
   branch: "",
@@ -113,7 +113,7 @@ const draftTask: BoardTask = {
   linear_id: "",
   github_issue: "",
   session_count: 0,
-  playbook_title: "SuperDevelop",
+  playbook_title: "DreamDeveloper",
   playbook_steps: [],
   updated: 1,
   current_phase: "",
@@ -128,7 +128,7 @@ const readEffectiveConfig = vi.hoisted(() =>
   vi.fn(
     async () =>
       ({
-        defaults: { harness: "claude", model: "", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: true },
+        defaults: { harness: "claude", model: "", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: true },
       }) as Config,
   ),
 );
@@ -214,7 +214,7 @@ beforeEach(() => {
     },
   );
   readEffectiveConfig.mockResolvedValue({
-    defaults: { harness: "claude", model: "", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: true },
+    defaults: { harness: "claude", model: "", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: true },
   } as Config);
   taskSourceBranchesForRepo.mockReset().mockImplementation(async (_repoPath: string, selectedBaseRef?: string | null) => ({
     branches: [
@@ -370,9 +370,9 @@ describe("GitHub imports", () => {
 describe("scoped playbook selection", () => {
   it("features and virtually stars the recommended playbook without writing preferences", async () => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
-    expect(screen.getAllByRole("radio")[0]).toHaveProperty("value", "bundled/superdevelop");
-    expect(screen.getByRole("button", { name: "Unstar SuperDevelop" }).getAttribute("aria-pressed")).toBe("true");
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
+    expect(screen.getAllByRole("radio")[0]).toHaveProperty("value", "bundled/dream-developer");
+    expect(screen.getByRole("button", { name: "Unstar DreamDeveloper" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Recommended")).toBeTruthy();
     expect(screen.getAllByRole("radio")).toHaveLength(5);
     expect(screen.queryByRole("combobox", { name: "Show installed playbooks" })).toBeNull();
@@ -386,7 +386,7 @@ describe("scoped playbook selection", () => {
       saved = structuredClone(preferences);
     });
     const view = render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     fireEvent.change(screen.getByPlaceholderText("New task name…"), { target: { value: "Keep my draft" } });
     fireEvent.change(screen.getByPlaceholderText(/Describe the feature/), { target: { value: "Keep this context" } });
     fireEvent.click(screen.getByRole("button", { name: "Star One-shot" }));
@@ -395,23 +395,23 @@ describe("scoped playbook selection", () => {
       expect.objectContaining({ entries: expect.arrayContaining([expect.objectContaining({ reference: sources[3].source.reference, preferred: true })]) }),
       "/repo",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Unstar SuperDevelop" }));
-    await screen.findByRole("button", { name: "Star SuperDevelop" });
+    fireEvent.click(screen.getByRole("button", { name: "Unstar DreamDeveloper" }));
+    await screen.findByRole("button", { name: "Star DreamDeveloper" });
     expect(saved.entries).toContainEqual(expect.objectContaining({ reference: sources[0].source.reference, preferred: false }));
     expect(screen.getAllByRole("radio")[0]).toHaveProperty("value", "bundled/one-shot");
     fireEvent.focus(window);
     await waitFor(() => expect(playbookReads.listPlaybookCatalog).toHaveBeenCalledTimes(2));
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
-    expect(screen.getByRole("button", { name: "Star SuperDevelop" }).getAttribute("aria-pressed")).toBe("false");
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
+    expect(screen.getByRole("button", { name: "Star DreamDeveloper" }).getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("button", { name: "Unstar One-shot" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", true);
     expect(screen.getByPlaceholderText("New task name…")).toHaveProperty("value", "Keep my draft");
     expect(screen.getByPlaceholderText(/Describe the feature/)).toHaveProperty("value", "Keep this context");
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
     view.unmount();
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     await screen.findByRole("region", { name: "One-shot workflow preview" });
-    expect(screen.getByRole("button", { name: "Star SuperDevelop" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Star DreamDeveloper" }).getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByRole("radio", { name: /One-shot/ })).toHaveProperty("checked", true);
   });
 
@@ -423,9 +423,9 @@ describe("scoped playbook selection", () => {
     };
     vi.mocked(playbookReads.listPlaybookCatalog).mockResolvedValue(starred);
     render(<CreateTaskPage initialDraft={draftTask} activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     expect(screen.getAllByRole("radio")[0]).toHaveProperty("value", "bundled/one-shot");
-    expect(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", true);
     expect(screen.getByPlaceholderText("New task name…")).toHaveProperty("value", "Draft task");
     expect(playbookReads.savePlaybookPickerPreferences).not.toHaveBeenCalled();
   });
@@ -434,11 +434,11 @@ describe("scoped playbook selection", () => {
     const save = deferred<void>();
     vi.mocked(playbookReads.savePlaybookPickerPreferences).mockReturnValue(save.promise);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     fireEvent.click(screen.getByRole("button", { name: "Star One-shot" }));
     expect(screen.getByRole("button", { name: "Star One-shot" }).getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByRole("button", { name: "Star Global SuperDevelop" })).toHaveProperty("disabled", true);
-    fireEvent.click(screen.getByRole("button", { name: "Star Global SuperDevelop" }));
+    expect(screen.getByRole("button", { name: "Star Global DreamDeveloper" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Star Global DreamDeveloper" }));
     fireEvent.focus(window);
     expect(playbookReads.savePlaybookPickerPreferences).toHaveBeenCalledTimes(1);
     expect(playbookReads.listPlaybookCatalog).toHaveBeenCalledTimes(1);
@@ -446,18 +446,18 @@ describe("scoped playbook selection", () => {
     expect(screen.getByText(/Couldn't save starred playbooks: Error: disk full/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Star One-shot" })).toHaveProperty("disabled", false);
     expect(screen.getByRole("button", { name: "Star One-shot" }).getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", true);
   });
 
   it("does not apply a pending star save to another repository", async () => {
     const save = deferred<void>();
     vi.mocked(playbookReads.savePlaybookPickerPreferences).mockReturnValue(save.promise);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo", "/other"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     fireEvent.click(screen.getByRole("button", { name: "Star One-shot" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Repository" }), { target: { value: "/other" } });
     await waitFor(() => expect(playbookReads.listPlaybookCatalog).toHaveBeenLastCalledWith("/other"));
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     await act(async () => save.resolve());
     expect(screen.getByRole("button", { name: "Star One-shot" }).getAttribute("aria-pressed")).toBe("false");
     expect(screen.queryByRole("button", { name: "Unstar One-shot" })).toBeNull();
@@ -469,7 +469,7 @@ describe("scoped playbook selection", () => {
     invalid.diagnostics = [{ code: "picker_preferences", message: "Malformed picker preferences", line: 1, field: "preferences", severity: "error" }];
     vi.mocked(playbookReads.listPlaybookCatalog).mockResolvedValue(invalid);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     expect(screen.getByRole("button", { name: "Star One-shot" })).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "Star One-shot" }));
     expect(playbookReads.savePlaybookPickerPreferences).not.toHaveBeenCalled();
@@ -488,23 +488,23 @@ describe("scoped playbook selection", () => {
     }));
     vi.mocked(playbookReads.readPlaybook).mockResolvedValue(source);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    const preview = within(await screen.findByRole("region", { name: "SuperDevelop workflow preview" }));
+    const preview = within(await screen.findByRole("region", { name: "DreamDeveloper workflow preview" }));
     // Every step is named, not only the first few.
     const names = preview.getAllByRole("listitem").map((item) => item.textContent);
     expect(names).toHaveLength(5);
     expect(names.slice(0, 3)).toEqual(["Frame the question", "Gather sources", "Read sourcesParallel"]);
     expect(preview.getByText("5 steps · Parallel work")).toBeTruthy();
     expect(preview.getByText("Review evidence")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "SuperDevelop graph" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "DreamDeveloper graph" })).toBeNull();
     fireEvent.click(preview.getByRole("button", { name: "View workflow" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "SuperDevelop workflow" }));
-    const graph = within(dialog.getByRole("region", { name: "SuperDevelop graph" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "DreamDeveloper workflow" }));
+    const graph = within(dialog.getByRole("region", { name: "DreamDeveloper graph" }));
     expect(graph.getByRole("button", { name: "Inspect Review evidence" })).toBeTruthy();
   });
 
   it.each(["Close", "Escape"])("closes the workflow with %s while preserving the form, selection, and trigger focus", async (method) => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     const name = screen.getByPlaceholderText("New task name…");
     await waitFor(() => expect(document.activeElement).toBe(name));
     fireEvent.change(name, { target: { value: "Preserved workflow task" } });
@@ -513,26 +513,26 @@ describe("scoped playbook selection", () => {
     const trigger = screen.getByRole("button", { name: "View workflow" });
     trigger.focus();
     fireEvent.click(trigger);
-    const dialog = await screen.findByRole("dialog", { name: "SuperDevelop workflow" });
+    const dialog = await screen.findByRole("dialog", { name: "DreamDeveloper workflow" });
     if (method === "Close") fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     else {
       fireEvent.keyDown(dialog, { key: "Escape" });
       fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
     }
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "SuperDevelop workflow" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "DreamDeveloper workflow" })).toBeNull());
     expect(name).toHaveProperty("value", "Preserved workflow task");
     expect(description).toHaveProperty("value", "Keep the task context");
-    expect(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", true);
     expect(document.activeElement).toBe(trigger);
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
   });
 
   it.each(["metaKey", "ctrlKey"])("suppresses the create shortcut with %s while inspecting a workflow", async (modifier) => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     fireEvent.change(screen.getByPlaceholderText("New task name…"), { target: { value: "Inspect before creating" } });
     fireEvent.click(screen.getByRole("button", { name: "View workflow" }));
-    const dialog = await screen.findByRole("dialog", { name: "SuperDevelop workflow" });
+    const dialog = await screen.findByRole("dialog", { name: "DreamDeveloper workflow" });
     fireEvent.keyDown(dialog, { key: "Enter", [modifier]: true });
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
@@ -549,12 +549,12 @@ describe("scoped playbook selection", () => {
     if (seedPreferred) preferred.picker_preferences.entries.push({ ...preferred.picker_preferences.entries[0], reference: sources[2].source.reference });
     vi.mocked(playbookReads.listPlaybookCatalog).mockResolvedValue(preferred);
     render(<CreateTaskPage initialPlaybook={sources[2].source.reference} activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "Repository SuperDevelop workflow preview" });
-    expect(screen.getByRole("radio", { name: "Repository SuperDevelop — repo/superdevelop" })).toHaveProperty("checked", true);
-    expect(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", false);
+    await screen.findByRole("region", { name: "Repository DreamDeveloper workflow preview" });
+    expect(screen.getByRole("radio", { name: "Repository DreamDeveloper — repo/dream-developer" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", false);
     const displayedOrder = seedPreferred
-      ? ["bundled/superdevelop", "repo/superdevelop", "bundled/one-shot", "global/superdevelop", "repo/broken"]
-      : ["bundled/superdevelop", "bundled/one-shot", "global/superdevelop", "repo/broken", "repo/superdevelop"];
+      ? ["bundled/dream-developer", "repo/dream-developer", "bundled/one-shot", "global/dream-developer", "repo/broken"]
+      : ["bundled/dream-developer", "bundled/one-shot", "global/dream-developer", "repo/broken", "repo/dream-developer"];
     expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(displayedOrder);
     await act(async () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 450));
@@ -564,11 +564,11 @@ describe("scoped playbook selection", () => {
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
     expect(sessionWrites.createSession).not.toHaveBeenCalled();
     expect(sessionWrites.startSession).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" }));
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    fireEvent.click(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" }));
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(displayedOrder);
-    fireEvent.click(screen.getByRole("radio", { name: "Repository SuperDevelop — repo/superdevelop" }));
-    await screen.findByRole("region", { name: "Repository SuperDevelop workflow preview" });
+    fireEvent.click(screen.getByRole("radio", { name: "Repository DreamDeveloper — repo/dream-developer" }));
+    await screen.findByRole("region", { name: "Repository DreamDeveloper workflow preview" });
 
     fireEvent.change(screen.getByPlaceholderText("New task name…"), { target: { value: "Seeded task" } });
     fireEvent.click(screen.getByRole("button", { name: "Create task" }));
@@ -586,7 +586,7 @@ describe("scoped playbook selection", () => {
   ] as const)("blocks unavailable or invalid seed $scope/$key instead of falling back to the default", async (initialPlaybook) => {
     render(<CreateTaskPage initialPlaybook={initialPlaybook} activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     await screen.findByRole("radio", { name: /One-shot/ });
-    expect(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", false);
+    expect(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", false);
     expect(screen.queryByRole("region", { name: /workflow preview$/ })).toBeNull();
     expect(playbookReads.readPlaybook).not.toHaveBeenCalled();
     fireEvent.change(screen.getByPlaceholderText("New task name…"), { target: { value: "Blocked task" } });
@@ -637,18 +637,18 @@ describe("scoped playbook selection", () => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     await screen.findByRole("region", { name: "One-shot workflow preview" });
     const choices = () => screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
-    expect(choices()).toEqual(["bundled/one-shot", "bundled/superdevelop", "global/superdevelop", "repo/broken", "repo/superdevelop"]);
+    expect(choices()).toEqual(["bundled/one-shot", "bundled/dream-developer", "global/dream-developer", "repo/broken", "repo/dream-developer"]);
     expect(screen.getByRole("radio", { name: "One-shot — bundled/one-shot" })).toHaveProperty("checked", true);
-    fireEvent.click(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" }));
-    const preview = await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    fireEvent.click(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" }));
+    const preview = await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     expect(screen.queryByRole("region", { name: "One-shot workflow preview" })).toBeNull();
-    expect(choices()).toEqual(["bundled/one-shot", "bundled/superdevelop", "global/superdevelop", "repo/broken", "repo/superdevelop"]);
+    expect(choices()).toEqual(["bundled/one-shot", "bundled/dream-developer", "global/dream-developer", "repo/broken", "repo/dream-developer"]);
     const card = preview.closest<HTMLElement>(".playbook-picker-card");
     if (!card) throw new Error("Preview must be inside the selected card");
-    expect(within(card).getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", true);
+    expect(within(card).getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", true);
     // The description and the workflow preview stay folded until the person opens Details.
-    expect(within(card).getByRole("button", { name: "SuperDevelop details" }).getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(within(card).getByRole("button", { name: "SuperDevelop details" }));
+    expect(within(card).getByRole("button", { name: "DreamDeveloper details" }).getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(within(card).getByRole("button", { name: "DreamDeveloper details" }));
     expect(preview.closest("[data-open]")).toBeTruthy();
     expect(within(preview).getByText("Build")).toBeTruthy();
   });
@@ -662,27 +662,27 @@ describe("scoped playbook selection", () => {
     vi.mocked(playbookReads.listPlaybookCatalog).mockResolvedValue(preferred);
     const onCancel = vi.fn();
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={onCancel} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByPlaceholderText("New task name…")));
     fireEvent.change(screen.getByPlaceholderText("New task name…"), { target: { value: "Preserved draft" } });
     const description = screen.getByPlaceholderText(/Describe the feature/);
     fireEvent.change(description, { target: { value: "Keep this task description" } });
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "global/superdevelop" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "global/dream-developer" } });
     expect(screen.getAllByRole("radio")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("radio", { name: /Global SuperDevelop/ }));
-    await screen.findByRole("region", { name: "Global SuperDevelop workflow preview" });
-    expect(screen.getByRole("searchbox", { name: "Search playbooks" })).toHaveProperty("value", "global/superdevelop");
+    fireEvent.click(screen.getByRole("radio", { name: /Global DreamDeveloper/ }));
+    await screen.findByRole("region", { name: "Global DreamDeveloper workflow preview" });
+    expect(screen.getByRole("searchbox", { name: "Search playbooks" })).toHaveProperty("value", "global/dream-developer");
     expect(screen.getAllByRole("radio")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Clear playbooks search" }));
     expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search playbooks" }));
     expect(screen.getByRole("searchbox", { name: "Search playbooks" })).toHaveProperty("value", "");
     expect(screen.queryByRole("button", { name: "Clear playbooks search" })).toBeNull();
     expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual([
-      "bundled/superdevelop",
+      "bundled/dream-developer",
       "bundled/one-shot",
-      "global/superdevelop",
+      "global/dream-developer",
       "repo/broken",
-      "repo/superdevelop",
+      "repo/dream-developer",
     ]);
     expect(screen.getByPlaceholderText("New task name…")).toHaveProperty("value", "Preserved draft");
     expect(description).toHaveProperty("value", "Keep this task description");
@@ -693,15 +693,15 @@ describe("scoped playbook selection", () => {
     expect(screen.getByRole("searchbox", { name: "Search playbooks" })).toHaveProperty("value", "");
     expect(onCancel).not.toHaveBeenCalled();
     expect(screen.getAllByRole("radio")).toHaveLength(5);
-    expect(screen.getByRole("radio", { name: /Global SuperDevelop/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /Global DreamDeveloper/ })).toHaveProperty("checked", true);
   });
 
   it.each(["metaKey", "ctrlKey"])("does not create a task from the search clear button with %s+Enter", async (modifier) => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     fireEvent.change(screen.getByPlaceholderText("New task name…"), { target: { value: "Ready to create" } });
     expect(screen.getByRole("button", { name: "Create task" })).toHaveProperty("disabled", false);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "superdevelop" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "dream-developer" } });
     fireEvent.keyDown(screen.getByRole("button", { name: "Clear playbooks search" }), { key: "Enter", [modifier]: true });
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByPlaceholderText("New task name…"), { key: "Enter", [modifier]: true });
@@ -724,7 +724,7 @@ describe("scoped playbook selection", () => {
     });
     vi.mocked(communitySync.importCommunityPlaybook).mockResolvedValue({ kind: "saved", reference: sources[1].source.reference, importedVersion: 1, localSha256: "" });
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     expect(screen.queryByText("community")).toBeNull();
     expect(ipc.listCommunityPlaybooks).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "parall" } });
@@ -742,9 +742,9 @@ describe("scoped playbook selection", () => {
     await waitFor(() => expect(communitySync.importCommunityPlaybook).toHaveBeenCalledWith({ id: "pub-new", repoPath: "/repo", overwrite: false, global: true }));
     await waitFor(() => expect(playbookReads.readPlaybook).toHaveBeenCalledWith(sources[1].source.reference, "/repo"));
     // "parall" matches nothing local about it, but what was just downloaded stays listed until the search changes.
-    await waitFor(() => expect((screen.getByRole("radio", { name: /Global SuperDevelop/ }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect((screen.getByRole("radio", { name: /Global DreamDeveloper/ }) as HTMLInputElement).checked).toBe(true));
     fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "" } });
-    expect((screen.getByRole("radio", { name: /Global SuperDevelop/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("radio", { name: /Global DreamDeveloper/ }) as HTMLInputElement).checked).toBe(true);
     expect(screen.queryByText("community")).toBeNull();
   });
 
@@ -755,36 +755,36 @@ describe("scoped playbook selection", () => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     await screen.findByRole("searchbox", { name: "Search playbooks" });
     const choices = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
-    fireEvent.click(screen.getByRole("radio", { name: /Global SuperDevelop/ }));
-    await screen.findByRole("region", { name: "Global SuperDevelop workflow preview" });
+    fireEvent.click(screen.getByRole("radio", { name: /Global DreamDeveloper/ }));
+    await screen.findByRole("region", { name: "Global DreamDeveloper workflow preview" });
     expect(screen.getByRole("searchbox", { name: "Search playbooks" })).toHaveProperty("value", "");
     expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(choices);
     fireEvent.click(screen.getByRole("radio", { name: /One-shot/ }));
     await screen.findByRole("region", { name: "One-shot workflow preview" });
-    expect(screen.queryByRole("region", { name: "Global SuperDevelop workflow preview" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Global DreamDeveloper workflow preview" })).toBeNull();
     expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(choices);
     expect(screen.getByRole("radio", { name: /Broken/ })).toHaveProperty("disabled", true);
   });
 
   it.each([false, true])("refreshes on window focus without resetting the picker or accepting an unreadable source (failure: %s)", async (fails) => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     expect(screen.queryByRole("button", { name: "Refresh playbooks" })).toBeNull();
     expect(screen.getByRole("link", { name: "Browse the Playbook Library" }).getAttribute("href")).toBe("https://alinery.ai/playbooks");
     fireEvent.change(screen.getByPlaceholderText("New task name…"), { target: { value: "Preserve this draft" } });
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "global/superdevelop" } });
-    fireEvent.click(screen.getByRole("radio", { name: /Global SuperDevelop/ }));
-    await screen.findByRole("region", { name: "Global SuperDevelop workflow preview" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search playbooks" }), { target: { value: "global/dream-developer" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Global DreamDeveloper/ }));
+    await screen.findByRole("region", { name: "Global DreamDeveloper workflow preview" });
 
     const nextCatalog = deferred<PlaybookCatalog>();
     const nextSource = deferred<ScopedPlaybook>();
     vi.mocked(playbookReads.listPlaybookCatalog).mockReturnValueOnce(nextCatalog.promise);
     vi.mocked(playbookReads.readPlaybook).mockReturnValue(nextSource.promise);
     fireEvent.focus(window);
-    expect(screen.getByRole("region", { name: "Global SuperDevelop workflow preview" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Global DreamDeveloper workflow preview" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Create task" })).toHaveProperty("disabled", true);
     await act(async () => nextCatalog.resolve(structuredClone(catalog)));
-    expect(screen.getByRole("searchbox", { name: "Search playbooks" })).toHaveProperty("value", "global/superdevelop");
+    expect(screen.getByRole("searchbox", { name: "Search playbooks" })).toHaveProperty("value", "global/dream-developer");
     expect(screen.getByPlaceholderText("New task name…")).toHaveProperty("value", "Preserve this draft");
     expect(screen.getByRole("button", { name: "Create task" })).toHaveProperty("disabled", true);
 
@@ -792,38 +792,38 @@ describe("scoped playbook selection", () => {
       if (fails) nextSource.reject(new Error("Could not read updated playbook"));
       else nextSource.resolve(structuredClone(sources[1]));
     });
-    expect(screen.getByRole("radio", { name: /Global SuperDevelop/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /Global DreamDeveloper/ })).toHaveProperty("checked", true);
     expect(screen.getByRole("button", { name: "Create task" })).toHaveProperty("disabled", fails);
     if (fails) {
       expect(within(screen.getByRole("complementary", { name: "Playbook" })).getByText(/Could not read updated playbook/)).toBeTruthy();
-      expect(screen.queryByRole("region", { name: "Global SuperDevelop workflow preview" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Global DreamDeveloper workflow preview" })).toBeNull();
     } else {
-      expect(screen.getByRole("region", { name: "Global SuperDevelop workflow preview" })).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Global DreamDeveloper workflow preview" })).toBeTruthy();
     }
   });
 
   it("keeps the workflow dialog open during refresh but closes it after source failure", async () => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "View workflow" }));
-    expect(screen.getByRole("dialog", { name: "SuperDevelop workflow" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "DreamDeveloper workflow" })).toBeTruthy();
     const refreshedSource = deferred<ScopedPlaybook>();
     vi.mocked(playbookReads.readPlaybook).mockReturnValue(refreshedSource.promise);
     await act(async () => fireEvent.focus(window));
-    expect(screen.getByRole("dialog", { name: "SuperDevelop workflow" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "DreamDeveloper workflow" })).toBeTruthy();
     await act(async () => refreshedSource.reject(new Error("Could not read updated playbook")));
-    expect(screen.queryByRole("dialog", { name: "SuperDevelop workflow" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "DreamDeveloper workflow" })).toBeNull();
     expect(screen.getByRole("button", { name: "Create task" })).toHaveProperty("disabled", true);
     vi.mocked(playbookReads.readPlaybook).mockResolvedValue(structuredClone(sources[0]));
     await act(async () => fireEvent.focus(window));
-    expect(screen.getByRole("region", { name: "SuperDevelop workflow preview" })).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "SuperDevelop workflow" })).toBeNull();
+    expect(screen.getByRole("region", { name: "DreamDeveloper workflow preview" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "DreamDeveloper workflow" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "View workflow" }));
-    expect(screen.getByRole("dialog", { name: "SuperDevelop workflow" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "DreamDeveloper workflow" })).toBeTruthy();
   });
 
   it.each(["request", "diagnostics"] as const)("clears a recovered catalog error after focus refresh (%s)", async (failure) => {
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     const message = failure === "request" ? "Couldn't load repository settings." : "Some playbook sources could not be loaded.";
     if (failure === "request") {
       vi.mocked(playbookReads.listPlaybookCatalog).mockRejectedValueOnce(new Error("Temporary catalog failure"));
@@ -837,27 +837,27 @@ describe("scoped playbook selection", () => {
     await screen.findByText(message);
     fireEvent.focus(window);
     await waitFor(() => expect(screen.queryByText(message)).toBeNull());
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
   });
 
   it("retains the seed on refresh and a later user choice across catalog and repository changes", async () => {
     render(<CreateTaskPage initialPlaybook={sources[2].source.reference} activeRepo="/repo" knownRepos={["/repo", "/other"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "Repository SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "Repository DreamDeveloper workflow preview" });
     const displayedOrder = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
-    expect(displayedOrder[0]).toBe("bundled/superdevelop");
+    expect(displayedOrder[0]).toBe("bundled/dream-developer");
     fireEvent.focus(window);
-    await screen.findByRole("region", { name: "Repository SuperDevelop workflow preview" });
-    expect(screen.getByRole("radio", { name: /Repository SuperDevelop/ })).toHaveProperty("checked", true);
-    fireEvent.click(screen.getByRole("radio", { name: /Global SuperDevelop/ }));
+    await screen.findByRole("region", { name: "Repository DreamDeveloper workflow preview" });
+    expect(screen.getByRole("radio", { name: /Repository DreamDeveloper/ })).toHaveProperty("checked", true);
+    fireEvent.click(screen.getByRole("radio", { name: /Global DreamDeveloper/ }));
     await screen.findByRole("region", { name: /workflow preview$/ });
     fireEvent.focus(window);
     await waitFor(() => expect(playbookReads.listPlaybookCatalog).toHaveBeenCalledTimes(3));
     await screen.findByRole("region", { name: /workflow preview$/ });
-    expect(screen.getByRole("radio", { name: /Global SuperDevelop/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /Global DreamDeveloper/ })).toHaveProperty("checked", true);
     expect(screen.getByRole("radio", { name: /Broken/ })).toHaveProperty("disabled", true);
     fireEvent.change(screen.getByRole("combobox", { name: "Repository" }), { target: { value: "/other" } });
-    await screen.findByRole("region", { name: "Global SuperDevelop workflow preview" });
-    expect(screen.getByRole("radio", { name: /Global SuperDevelop/ })).toHaveProperty("checked", true);
+    await screen.findByRole("region", { name: "Global DreamDeveloper workflow preview" });
+    expect(screen.getByRole("radio", { name: /Global DreamDeveloper/ })).toHaveProperty("checked", true);
     expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value)).toEqual(displayedOrder);
     fireEvent.change(screen.getByPlaceholderText("New task name…"), { target: { value: "Scoped task" } });
     fireEvent.click(screen.getByRole("button", { name: "Create task" }));
@@ -865,7 +865,7 @@ describe("scoped playbook selection", () => {
     expect(taskWrites.createTaskForRepo).toHaveBeenCalledWith(
       expect.objectContaining({
         repoPath: "/other",
-        request: expect.objectContaining({ playbook: { reference: { scope: "global", key: "superdevelop" }, source: sources[1].source_text } }),
+        request: expect.objectContaining({ playbook: { reference: { scope: "global", key: "dream-developer" }, source: sources[1].source_text } }),
       }),
     );
   });
@@ -890,7 +890,7 @@ describe("scoped playbook selection", () => {
     const build = { ...original.definition.step[0], inputs: [{ path: "result.md", mode: "single" as const }], auto_advance_default: true };
     original.definition.step = [build, { ...build, key: "removed", title: "Removed" }, { ...build, key: "keep", title: "Keep" }];
     const revised = structuredClone(original);
-    revised.source_text = "revised bundled/superdevelop source\n";
+    revised.source_text = "revised bundled/dream-developer source\n";
     revised.definition.step = [build, { ...build, key: "keep", title: "Keep" }, { ...build, key: "added", title: "Added" }];
     vi.mocked(playbookReads.readPlaybook).mockResolvedValue(original);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
@@ -952,7 +952,7 @@ describe("scoped playbook selection", () => {
 describe("Vinculum model default", () => {
   it("does not prefill a leftover claude-owned model", async () => {
     readEffectiveConfig.mockResolvedValue({
-      defaults: { harness: "claude", model: "sonnet", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: true },
+      defaults: { harness: "claude", model: "sonnet", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: true },
     } as Config);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     await screen.findByRole("radiogroup", { name: "Choose playbook" });
@@ -972,7 +972,7 @@ describe("Vinculum model default", () => {
   it("preserves a configured Vinculum default for signed-in accounts", async () => {
     vi.mocked(ipc.accountStatus).mockResolvedValue({ signedIn: true, email: null, plan: null, paid: false, unavailable: false });
     readEffectiveConfig.mockResolvedValue({
-      defaults: { harness: "vinculum", model: "anthropic/claude-sonnet-4-6", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: false },
+      defaults: { harness: "vinculum", model: "anthropic/claude-sonnet-4-6", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: false },
     } as Config);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     await screen.findByRole("region", { name: /workflow preview$/ });
@@ -1229,7 +1229,7 @@ describe("per-step default model", () => {
 
   it("shows the configured vinculum model as product default only after the task model is cleared", async () => {
     readEffectiveConfig.mockResolvedValue({
-      defaults: { harness: "vinculum", model: "configured-vinculum", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: false },
+      defaults: { harness: "vinculum", model: "configured-vinculum", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: false },
     } as Config);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     const taskModel = await screen.findByLabelText("Task Default Model");
@@ -1244,7 +1244,7 @@ describe("per-step default model", () => {
 
   it("leaves a step box blank only when the whole chain is empty", async () => {
     readEffectiveConfig.mockResolvedValue({
-      defaults: { harness: "vinculum", model: "", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: false },
+      defaults: { harness: "vinculum", model: "", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: false },
     } as Config);
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
     const stepModel = (await screen.findByLabelText("Build model")) as HTMLInputElement;
@@ -1786,8 +1786,8 @@ describe("v2 task creation", () => {
       <CreateTaskPage initialDraft={draftTask} initialPlaybook={sources[2].source.reference} activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />,
     );
     await screen.findByRole("region", { name: /workflow preview$/ });
-    expect(screen.getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", true);
-    expect(screen.getByRole("radio", { name: /Repository SuperDevelop/ })).toHaveProperty("checked", false);
+    expect(screen.getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /Repository DreamDeveloper/ })).toHaveProperty("checked", false);
     fireEvent.change(screen.getByLabelText("Starting branch"), { target: { value: "refs/heads/release" } });
     fireEvent.change(screen.getByLabelText("New task branch"), { target: { value: "destination" } });
     await waitFor(() => expect(taskWrites.writeDraftForRepo).toHaveBeenCalledTimes(1));
@@ -1873,7 +1873,7 @@ describe("task creation feedback", () => {
     const onOpened = vi.fn();
     render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} onOpened={onOpened} />);
     await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
-    finishConfig({ defaults: { harness: "claude", model: "", playbook: { scope: "bundled", key: "superdevelop" }, draft_autosave: true } } as Config);
+    finishConfig({ defaults: { harness: "claude", model: "", playbook: { scope: "bundled", key: "dream-developer" }, draft_autosave: true } } as Config);
   });
 
   const startCreate = async (onCreated: (result: TargetedCreateResult) => void) => {
@@ -2513,10 +2513,10 @@ describe("page layout", () => {
     };
     try {
       render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-      await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+      await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
       const card = scrolled[scrolled.length - 1] as HTMLElement;
       expect(card.classList.contains("selected")).toBe(true);
-      expect(within(card).getByRole("radio", { name: "SuperDevelop — bundled/superdevelop" })).toHaveProperty("checked", true);
+      expect(within(card).getByRole("radio", { name: "DreamDeveloper — bundled/dream-developer" })).toHaveProperty("checked", true);
     } finally {
       // biome-ignore lint/performance/noDelete: jsdom has no scrollIntoView, so removing the stub restores it
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
@@ -2528,7 +2528,7 @@ describe("page layout", () => {
     withSteps.candidates[0].steps = structuredClone(sources[0].definition.step);
     vi.mocked(playbookReads.listPlaybookCatalog).mockResolvedValue(withSteps);
     const { container } = render(<CreateTaskPage activeRepo="/repo" knownRepos={["/repo"]} onCancel={() => {}} onCreated={() => {}} />);
-    await screen.findByRole("region", { name: "SuperDevelop workflow preview" });
+    await screen.findByRole("region", { name: "DreamDeveloper workflow preview" });
     // Only the candidate that carries a step graph gets a ring.
     expect(container.querySelectorAll(".playbook-option .playbook-ring-mark")).toHaveLength(1);
     const footer = container.querySelector("footer") as HTMLElement;

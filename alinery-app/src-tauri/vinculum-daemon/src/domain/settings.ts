@@ -63,9 +63,10 @@ export const MAX_BACKUP_RETENTION = 100;
 const DEFAULT_RETENTION = 10;
 const VINCULUM = "vinculum";
 const NO_HARNESS = "no-harness";
-/** `BUNDLED_PLAYBOOKS`: a legacy `defaults.playbook = "<key>"` is bundled only for these. A test keeps the list equal to `playbooks/`. */
+/** `BUNDLED_PLAYBOOKS`: a legacy `defaults.playbook = "<key>"` is bundled only for these. Retired bundled identities stay bundled, never reinterpreted as repo-scoped. */
 export const BUNDLED_PLAYBOOK_KEYS = new Set([
   "superdevelop",
+  "dream-developer",
   "one-shot",
   "review",
   "bug-hunting",
@@ -80,7 +81,7 @@ export const BUNDLED_PLAYBOOK_KEYS = new Set([
   "spec",
   "solution-exploration",
 ]);
-const DEFAULT_PLAYBOOK: PlaybookRef = { scope: "bundled", key: "superdevelop" };
+const DEFAULT_PLAYBOOK: PlaybookRef = { scope: "bundled", key: "dream-developer" };
 
 const validPlaybookKey = (key: string) => /^[a-z0-9][a-z0-9-]*$/.test(key);
 const SCOPES = ["bundled", "global", "repo"] as const;
