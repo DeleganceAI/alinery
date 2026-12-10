@@ -1,0 +1,181 @@
+<!doctype html>
+<!-- Replays a rollout search written by `trace-cli.ts --html`. Self-contained: the runs are embedded below. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Playbook rollout search</title>
+<style>
+  :root { --bg:#0b0c0f; --panel:#14161b; --line:#262a33; --text:#d8dbe2; --dim:#8a90a0; --blue:#5b8cff; --green:#3fc98a; --red:#ff4d3a; --red-bg:rgb(255 77 58 / .12); --amber:#ffb347; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:2; }
+  h1 { font-size:14px; margin:0 8px 0 0; font-weight:600; }
+  button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--dim); }
+  button.on { border-color:var(--blue); color:#fff; background:rgb(91 140 255 / .18); }
+  input[type=range] { accent-color:var(--blue); }
+  #scrub { flex:1; min-width:200px; }
+  label { color:var(--dim); display:flex; gap:6px; align-items:center; }
+  #banner { margin:12px 16px 0; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); min-height:44px; }
+  #banner.fail { border-color:var(--red); background:var(--red-bg); }
+  #banner.ok { border-color:var(--green); background:rgb(63 201 138 / .1); }
+  #banner b { display:block; }
+  #banner code { color:var(--dim); font-size:12px; }
+  main { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:16px; padding:12px 16px 24px; }
+  h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:0 0 8px; font-weight:600; }
+  .step { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:8px 10px; margin-bottom:8px; transition:border-color .15s, background .15s; }
+  .step.running { border-color:var(--blue); background:rgb(91 140 255 / .1); }
+  .step.finished { border-color:var(--green); }
+  .step.fail { border-color:var(--red); background:var(--red-bg); }
+  .step .top { display:flex; justify-content:space-between; gap:8px; }
+  .step .name { font-weight:600; }
+  .step .runs { color:var(--dim); font-variant-numeric:tabular-nums; }
+  .bind { font:12px ui-monospace,Menlo,monospace; color:var(--dim); margin-top:4px; display:grid; grid-template-columns:auto 1fr; gap:0 10px; }
+  .bind .from { color:var(--text); }
+  .bind .old { color:var(--red); font-weight:600; }
+  .state { font-size:11px; color:var(--dim); margin-top:4px; }
+  .state.r { color:var(--blue); } .state.d { color:var(--green); }
+  #path { font:12px ui-monospace,Menlo,monospace; border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:8px 10px; max-height:52vh; overflow:auto; }
+  #path div { padding:2px 0; border-bottom:1px solid rgb(255 255 255 / .04); }
+  #path .who { color:var(--text); } #path .what { color:var(--dim); }
+  #path .now { color:var(--blue); }
+  .stats { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-bottom:12px; }
+  .stat { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:8px 10px; }
+  .stat b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
+  .stat span { color:var(--dim); font-size:11px; }
+  #found div { padding:6px 8px; border:1px solid var(--red); background:var(--red-bg); border-radius:6px; margin-bottom:6px; cursor:pointer; }
+  .hint { color:var(--dim); font-size:12px; margin:0 16px; padding-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rollout search</h1>
+  <span id="tabs"></span>
+  <button id="play">Play</button>
+  <button id="one" title="One step forward">Step</button>
+  <button id="next" title="Run to the next failure">Next failure</button>
+  <button id="restart">Restart</button>
+  <label>Speed <input id="speed" type="range" min="0" max="100" value="35"></label>
+  <label><input id="stop" type="checkbox" checked> Stop on a failure</label>
+  <input id="scrub" type="range" min="0" value="0" aria-label="Position in the search">
+  <span id="pos" style="color:var(--dim);font-variant-numeric:tabular-nums"></span>
+</header>
+<p class="hint">Each box is a step of the playbook. Blue means a run of that step is in progress, green means it just finished. Under a step are the exact file copies its latest run was given, as <i>file ← the run that wrote it</i>. The search finishes one run at a time, tries every choice of what it publishes, and backs up to try the next choice.</p>
+<div id="banner"></div>
+<main>
+  <section><h2>Steps</h2><div id="steps"></div></section>
+  <section>
+    <div class="stats">
+      <div class="stat"><b id="s-rollouts">0</b><span>rollouts finished</span></div>
+      <div class="stat"><b id="s-limit">0</b><span>longest rollout allowed this round (step runs)</span></div>
+    </div>
+    <h2>Failures found</h2><div id="found"><span style="color:var(--dim)">None so far.</span></div>
+    <h2 style="margin-top:12px">This rollout</h2><div id="path"></div>
+  </section>
+</main>
+<script>
+const RUNS = /*DATA*/[];
+const FAIL = new Set(['stale', 'stuck', 'ambiguity']);
+const $ = (id) => document.getElementById(id);
+let run, at, st, timer = null;
+
+const fresh = () => ({ running: new Map(), done: [], snaps: [], limit: 0, rollouts: 0, found: [], last: null, lastEnd: null });
+const snap = (s) => ({ running: new Map(s.running), done: s.done.slice() });
+
+function apply(s, ev, index) {
+  s.last = ev;
+  if (ev.t === 'round') { s.running = new Map(); s.done = []; s.snaps = []; s.limit = ev.maxExecutions; s.rollouts = 0; }
+  else if (ev.t === 'start') s.running.set(ev.id, ev);
+  else if (ev.t === 'finish') { s.snaps[ev.depth - 1] = snap(s); s.running.delete(ev.id); s.done.push(ev); }
+  else if (ev.t === 'back') { const b = s.snaps[ev.depth]; if (b) { s.running = new Map(b.running); s.done = b.done.slice(); } }
+  else if (ev.t === 'end') { if (ev.reason !== 'seen') s.rollouts++; s.lastEnd = ev.reason; }
+  else if (ev.t === 'finding' && FAIL.has(ev.finding.kind)) s.found.push({ ...ev.finding, index });
+}
+function seek(to) { st = fresh(); for (at = 0; at < to; at++) apply(st, run.events[at], at); render(); }
+function step() {
+  if (at >= run.events.length) return stopPlay(), false;
+  const ev = run.events[at]; apply(st, ev, at); at++;
+  return ev;
+}
+const who = (occ) => occ.startsWith('seed/') ? 'the task' : occ.split('/')[0];
+const file = (occ) => occ.slice(occ.indexOf('/') + 1);
+
+function render() {
+  const ev = st.last, failing = ev && ev.t === 'finding' && FAIL.has(ev.finding.kind) ? ev.finding : null;
+  // The run named first in a finding's example is the one that read the old copy; the copy it read comes after "read".
+  const bad = failing && failing.example ? failing.example.match(/^(\S+) read (\S+)/) : null;
+  $('steps').innerHTML = run.steps.map((s) => {
+    const running = [...st.running.values()].filter((e) => e.step === s.key);
+    const done = st.done.filter((e) => e.step === s.key);
+    const latest = bad && bad[1].split('#')[0] === s.key ? [...st.running.values(), ...run.starts].find((e) => e.id === bad[1]) : running[running.length - 1] || run.byId.get((done[done.length - 1] || {}).id);
+    const just = ev && ev.t === 'finish' && ev.step === s.key;
+    const cls = failing && failing.step === s.key ? 'fail' : running.length ? 'running' : just ? 'finished' : '';
+    const binds = latest ? Object.values(latest.inputs).flat().map((occ) => `<span class="${bad && occ === bad[2] ? 'old' : ''}">${file(occ)}</span><span class="from ${bad && occ === bad[2] ? 'old' : ''}">← ${who(occ)}${bad && occ === bad[2] ? '  (old copy)' : ''}</span>`).join('') : '';
+    const state = running.length ? `<div class="state r">running: ${running.map((e) => e.id).join(', ')}</div>` : just ? `<div class="state d">finished ${ev.id}, published ${ev.published.join(', ')}</div>` : '';
+    return `<div class="step ${cls}"><div class="top"><span class="name">${s.title}</span><span class="runs">${done.length} finished</span></div>${latest ? `<div class="bind">${binds}</div>` : ''}${state}</div>`;
+  }).join('');
+  $('path').innerHTML = st.done.map((e) => `<div><span class="who">${e.id}</span> <span class="what">→ ${e.published.join(', ')}</span></div>`).join('') + [...st.running.values()].map((e) => `<div class="now">${e.id} running</div>`).join('') || '<span style="color:var(--dim)">Nothing has run yet.</span>';
+  $('path').scrollTop = $('path').scrollHeight;
+  $('s-rollouts').textContent = st.rollouts; $('s-limit').textContent = st.limit;
+  $('found').innerHTML = st.found.length ? st.found.map((f) => `<div data-i="${f.index + 1}"><b>${run.title[f.step] || f.step}</b>: ${f.detail}</div>`).join('') : '<span style="color:var(--dim)">None so far.</span>';
+  $('scrub').max = run.events.length; $('scrub').value = at; $('pos').textContent = `${at} / ${run.events.length}`;
+  const b = $('banner'); b.className = '';
+  if (failing) { b.className = 'fail'; b.innerHTML = `<b>Failure: “${run.title[failing.step] || failing.step}” ${failing.detail}.</b><code>${failing.example || ''}</code>`; }
+  else if (at >= run.events.length) {
+    const r = run.report, clean = !st.found.length;
+    b.className = clean ? 'ok' : 'fail';
+    b.innerHTML = `<b>${clean ? 'Search finished. Nothing found.' : `Search finished. ${st.found.length} failure${st.found.length > 1 ? 's' : ''} found.`}</b>Every rollout of up to ${r.completeTo} step runs was tried${r.truncated ? '; longer ones were not finished (state limit reached)' : ''}.`;
+  } else if (ev && ev.t === 'end') b.innerHTML = `<b>${ev.reason === 'bound' ? 'Rollout reached the length limit.' : ev.reason === 'seen' ? 'Reached a state already explored.' : 'Rollout ended: nothing left to run.'}</b>Backing up to try another choice.`;
+  else if (ev && ev.t === 'round') b.innerHTML = `<b>New round.</b>Starting again from the task, allowing rollouts of up to ${ev.maxExecutions} step runs.`;
+  else if (ev && ev.t === 'finish') b.innerHTML = `<b>${ev.id} finished.</b>Published ${ev.published.join(', ')}.`;
+  else if (ev && ev.t === 'start') b.innerHTML = `<b>${ev.id} started.</b>The engine gave it the copies shown under its step.`;
+  else b.innerHTML = '<b>Press Play.</b>The search starts from the task with only its ticket.';
+}
+function stopPlay() { clearInterval(timer); timer = null; $('play').textContent = 'Play'; }
+function play() {
+  if (timer) return stopPlay();
+  if (at >= run.events.length) seek(0);
+  $('play').textContent = 'Pause';
+  let carry = 0;
+  timer = setInterval(() => {
+    const v = +$('speed').value, perTick = Math.pow(400, v / 100) / 4; // 0.25 to 100 events per 50 ms tick
+    carry += perTick;
+    while (carry >= 1) {
+      carry--;
+      const ev = step();
+      if (!ev) break;
+      if ($('stop').checked && ev.t === 'finding' && FAIL.has(ev.finding.kind)) { stopPlay(); break; }
+    }
+    render();
+  }, 50);
+}
+/** Undo `pack` in trace-cli.ts. */
+function unpack(r) {
+  const n = (i) => r.names[i];
+  return r.packed.map((e) =>
+    e[0] === 0 ? { t: 'round', depth: 0, maxExecutions: e[1] }
+    : e[0] === 1 ? { t: 'start', depth: e[1], id: n(e[2]), step: n(e[3]), inputs: Object.fromEntries(e[4].map(([slot, ids]) => [n(slot), ids.map(n)])) }
+    : e[0] === 2 ? { t: 'finish', depth: e[1], id: n(e[2]), step: n(e[3]), published: e[4].map(n) }
+    : e[0] === 3 ? { t: 'end', depth: e[1], reason: n(e[2]) }
+    : e[0] === 4 ? { t: 'finding', depth: e[1], finding: e[2] }
+    : { t: 'back', depth: e[1] });
+}
+function load(i) {
+  stopPlay(); run = RUNS[i]; run.events ||= unpack(run);
+  run.starts = run.events.filter((e) => e.t === 'start'); run.byId = new Map(run.starts.map((e) => [e.id, e]));
+  run.title = Object.fromEntries(run.steps.map((s) => [s.key, s.title]));
+  [...$('tabs').children].forEach((b, n) => b.classList.toggle('on', n === i));
+  seek(0);
+}
+$('tabs').innerHTML = RUNS.map((r) => `<button>${r.label}</button>`).join('');
+[...$('tabs').children].forEach((b, i) => (b.onclick = () => load(i)));
+$('play').onclick = play;
+$('one').onclick = () => { stopPlay(); step(); render(); };
+$('restart').onclick = () => { stopPlay(); seek(0); };
+$('next').onclick = () => { stopPlay(); for (let ev; (ev = step()); ) if (ev.t === 'finding' && FAIL.has(ev.finding.kind)) break; render(); };
+$('scrub').oninput = (e) => { stopPlay(); seek(+e.target.value); };
+$('found').onclick = (e) => { const d = e.target.closest('[data-i]'); if (d) { stopPlay(); seek(+d.dataset.i); } };
+load(0);
+</script>
+</body>
+</html>
