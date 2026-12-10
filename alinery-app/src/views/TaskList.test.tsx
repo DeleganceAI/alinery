@@ -92,8 +92,12 @@ beforeEach(() => {
   vi.mocked(daemonTransport).mockImplementation((repo) => daemon.transport(repo));
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // Mount starts the existing TaskDetail preload; this suite owns its completion
+  // even when a test unmounts before the dependency graph finishes evaluating.
+  await import("./TaskDetail");
+  await vi.dynamicImportSettled();
   window.localStorage.clear();
   fakeBoard.reset();
   vi.clearAllMocks();
@@ -108,6 +112,10 @@ describe("Task List duplicate selection", () => {
     let nav: BoardNav | null = null;
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/repo-a", "/repo-b"]}
         allRepos
         onOpen={() => {}}
@@ -139,6 +147,112 @@ describe("Task List duplicate selection", () => {
     act(() => requireNav(nav).duplicateSelected());
     await waitFor(() => expect(onDuplicate).toHaveBeenLastCalledWith(expect.objectContaining({ slug: "same", repo_path: "/repo-b" })));
     expect(screen.queryByTitle(/Duplicate task/i)).toBeNull();
+  });
+});
+
+describe("selected row reveal", () => {
+  const props = {
+    scopeKey: "test",
+    knownRepos: ["/r"],
+    configuredHosts: {},
+    hostStates: {},
+    repos: ["/r"],
+    allRepos: false,
+    onOpen: vi.fn(),
+    onDuplicate: vi.fn(),
+    onOpenActiveSession: vi.fn(),
+    onOpenSession: vi.fn(),
+    onCreate: vi.fn(),
+  };
+  let scrolled: { element: HTMLElement; options: ScrollIntoViewOptions | boolean | undefined }[];
+  beforeEach(() => {
+    scrolled = [];
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: function (this: HTMLElement, options?: ScrollIntoViewOptions | boolean) {
+        scrolled.push({ element: this, options });
+      },
+    });
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  });
+  const expectReveal = (row: Element | null) => {
+    expect(row).not.toBeNull();
+    expect(document.querySelector("tr.sel")).toBe(row);
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0].element).toBe(row);
+    expect(scrolled[0].options).toEqual({ block: "nearest" });
+    scrolled.length = 0;
+  };
+  it("reveals each newly selected task across both tables and its nested session without moving DOM focus", async () => {
+    fakeBoard.set({ tasks: [task("a"), task("b"), task("c")], sessions: [session({ task_slug: "a", name: "Nested session" })] });
+    let nav: BoardNav | null = null;
+    render(
+      <TaskList
+        {...props}
+        registerNav={(next) => {
+          nav = next;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pin A family" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await screen.findByText("Nested session");
+    const search = screen.getByRole("searchbox");
+    search.focus();
+    scrolled.length = 0;
+    act(() => requireNav(nav).moveRow(1));
+    expectReveal(screen.getByText("Nested session").closest("tr"));
+    expect(document.activeElement).toBe(search);
+    act(() => requireNav(nav).moveRow(1));
+    expectReveal(screen.getByText("B").closest("tr"));
+    act(() => requireNav(nav).moveRow(1));
+    expectReveal(screen.getByText("C").closest("tr"));
+    act(() => requireNav(nav).moveRow(-3));
+    expectReveal(
+      within(screen.getByRole("table", { name: "Pinned task families" }))
+        .getByText("A")
+        .closest("tr"),
+    );
+    expect(document.activeElement).toBe(search);
+    act(() => fakeBoard.set({ activity: { "/r:a": summary() } }));
+    fireEvent.click(screen.getByRole("button", { name: "Sort by Name" }));
+    expect(scrolled).toEqual([]);
+    expect(document.activeElement).toBe(search);
+  });
+  it.each(["pin", "unpin"])("reveals the resolved %s destination when the selected identity moves sections", (operation) => {
+    fakeBoard.set({ tasks: [...Array.from({ length: 80 }, (_, i) => task(`ordinary-${i}`)), task("zed", { name: "Zed" })] });
+    if (operation === "unpin")
+      window.localStorage.setItem(
+        "alinery:task-list:pins",
+        JSON.stringify({ version: 1, roots: [{ repoKey: "/r", taskSlug: "zed", recognition: { taskName: "Zed", repositoryName: "r", serverLabel: "This computer" } }] }),
+      );
+    render(<TaskList {...props} registerNav={() => {}} />);
+    const source = screen.getByRole("button", { name: `${operation === "pin" ? "Pin" : "Unpin"} Zed family` });
+    act(() => source.focus()); // Focusing the nested control already selects this exact task.
+    const selectedKey = source.closest<HTMLElement>("tr")?.dataset.rowKey;
+    const scroller = document.querySelector<HTMLElement>(".task-collection-scroll");
+    expect(scroller).not.toBeNull();
+    if (scroller) scroller.scrollTop = 1000;
+    scrolled.length = 0;
+    fireEvent.click(source);
+    const destination = within(screen.getByRole("table", { name: operation === "pin" ? "Pinned task families" : "Ordinary tasks" })).getByRole("button", {
+      name: `${operation === "pin" ? "Unpin" : "Pin"} Zed family`,
+    });
+    expect(destination).not.toBe(source);
+    expect(document.activeElement).toBe(destination);
+    expect(destination.closest<HTMLElement>("tr")?.dataset.rowKey).toBe(selectedKey);
+    expect(document.querySelector("tr.sel")).toBe(destination.closest("tr"));
+    expect(scrolled).toEqual([{ element: destination, options: { block: "nearest" } }]);
+  });
+  it("reveals initial selection when rows arrive after mount", () => {
+    fakeBoard.set({ ready: false });
+    render(<TaskList {...props} registerNav={() => {}} />);
+    expect(document.querySelector("tr.sel")).toBeNull();
+    expect(scrolled).toEqual([]);
+    act(() => fakeBoard.set({ ready: true, tasks: [task("late")] }));
+    expectReveal(screen.getByText("LATE").closest("tr"));
   });
 });
 
@@ -183,6 +297,10 @@ describe("Task List relationship projection", () => {
     let nav: BoardNav | null = null;
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={onOpen}
@@ -210,6 +328,10 @@ describe("Task List relationship projection", () => {
     fakeBoard.set({ tasks: [task("parent", { created: 1 }), task("child", { parent_task: "parent", archived: true, created: 2 })] });
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -237,6 +359,10 @@ describe("Task List relationship projection", () => {
     fakeBoard.set({ tasks: [task("child", { parent_task: "filtered-parent" })] });
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -255,6 +381,10 @@ describe("Task List relationship projection", () => {
     fakeBoard.set({ tasks: [task()], down: ["/r"] });
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -277,6 +407,10 @@ describe("TaskList empty", () => {
     const onReplayOnboarding = vi.fn();
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -309,6 +443,10 @@ describe("TaskList empty", () => {
     const onOpenSession = vi.fn();
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={onOpen}
@@ -335,6 +473,10 @@ describe("TaskList empty", () => {
     fakeBoard.set({ activity: { "/r:a-task": summary({ status: null, active_session: null }) } });
     const { container } = render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -366,6 +508,10 @@ describe("Task List column sorting", () => {
       const onOpen = vi.fn();
       render(
         <TaskList
+          scopeKey="test"
+          knownRepos={["/r", "/repo-a", "/repo-b"]}
+          configuredHosts={{}}
+          hostStates={{}}
           repos={["/r"]}
           allRepos={false}
           onOpen={onOpen}
@@ -392,7 +538,7 @@ describe("Task List column sorting", () => {
         expect(names()).toEqual(["ALPHA", "BETA"]);
         expect(document.querySelector("tr.sel .task-name-text")?.textContent).toBe("BETA");
       }
-      expect([...document.querySelectorAll(".age-cell:last-child")].map((cell) => cell.textContent)).toEqual(["2m", "2m"]);
+      expect([...document.querySelectorAll(".task-col-updated.age-cell")].map((cell) => cell.textContent)).toEqual(["2m", "2m"]);
 
       fakeBoard.set({ tasks: [alpha, { ...beta, updated: epoch + 60 }] });
       await act(async () => {
@@ -411,6 +557,10 @@ describe("Task List column sorting", () => {
     fakeBoard.set({ tasks: [task("alpha", { created: 1, session_count: 2 }), task("beta", { created: 2, session_count: 10 })] });
     const list = (
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -445,6 +595,10 @@ describe("Task List column sorting", () => {
     fakeBoard.set({ tasks: [task("alpha", { created: 1, updated: 30 }), task("beta", { created: 2, updated: 20 }), task("legacy", { created: 25, updated: 0 })] });
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -482,6 +636,10 @@ describe("Task List column sorting", () => {
     const onOpen = vi.fn();
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={onOpen}
@@ -530,6 +688,10 @@ describe("Task List column sorting", () => {
     const onOpen = vi.fn();
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={onOpen}
@@ -576,6 +738,10 @@ describe("Task List age refresh", () => {
       let nav: BoardNav | null = null;
       render(
         <TaskList
+          scopeKey="test"
+          knownRepos={["/r", "/repo-a", "/repo-b"]}
+          configuredHosts={{}}
+          hostStates={{}}
           repos={["/r"]}
           allRepos={false}
           onOpen={onOpen}
@@ -634,6 +800,10 @@ describe("Task List filters", () => {
     let nav: BoardNav | null = null;
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={onOpen}
@@ -650,7 +820,7 @@ describe("Task List filters", () => {
     await navReady(() => nav);
     expect(selectedName()).toBe("Payments epic");
 
-    const search = screen.getByRole("searchbox", { name: "Search tasks" });
+    const search = screen.getByRole("searchbox", { name: "Search ordinary tasks" });
     fireEvent.change(search, { target: { value: "REFUNDS" } });
     expect(names()).toEqual(["Fix refund rounding"]);
     expect(screen.getByText("Child of Payments epic")).toBeDefined();
@@ -672,7 +842,7 @@ describe("Task List filters", () => {
 
     fireEvent.change(search, { target: { value: "no such task" } });
     expect(names()).toEqual([]);
-    expect(screen.getByText("No tasks match these filters.")).toBeDefined();
+    expect(screen.getByText("No ordinary tasks match these filters.")).toBeDefined();
     expect(screen.queryByTestId("grid-starter-gate")).toBeNull();
     onOpen.mockClear();
     onDuplicate.mockClear();
@@ -711,6 +881,10 @@ describe("Task List filters", () => {
       let nav: BoardNav | null = null;
       render(
         <TaskList
+          scopeKey="test"
+          knownRepos={["/r", "/repo-a", "/repo-b"]}
+          configuredHosts={{}}
+          hostStates={{}}
           repos={["/r"]}
           allRepos={false}
           onOpen={onOpen}
@@ -781,6 +955,10 @@ describe("Task List nested sessions", () => {
     });
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -817,6 +995,10 @@ describe("Task List nested sessions", () => {
     const onOpenSession = vi.fn();
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={onOpen}
@@ -853,6 +1035,10 @@ describe("Task List nested sessions", () => {
     const onOpenSession = vi.fn();
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={onOpen}
@@ -885,6 +1071,10 @@ describe("Task List nested sessions", () => {
     });
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -910,6 +1100,10 @@ describe("Task List nested sessions", () => {
     });
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -935,6 +1129,10 @@ describe("Task List nested sessions", () => {
     let nav: BoardNav | null = null;
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={onOpen}
@@ -985,6 +1183,10 @@ describe("Task List nested sessions", () => {
     });
     render(
       <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
         repos={["/r"]}
         allRepos={false}
         onOpen={() => {}}
@@ -999,7 +1201,7 @@ describe("Task List nested sessions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
     await screen.findByText("Fix the login flake");
 
-    const search = screen.getByRole("searchbox", { name: "Search tasks" });
+    const search = screen.getByRole("searchbox", { name: "Search ordinary tasks" });
     fireEvent.change(search, { target: { value: "login" } });
     expect([...document.querySelectorAll(".task-name-text")].map((node) => node.textContent)).toEqual(["Payments epic"]);
     expect(sessionTitles()).toEqual(["Fix the login flake"]);
@@ -1016,6 +1218,215 @@ describe("Task List nested sessions", () => {
     fireEvent.change(search, { target: { value: "login" } });
     await waitFor(() => expect(sessionRows()).toHaveLength(0));
     expect(screen.queryByText("Payments epic")).toBeNull();
-    expect(screen.getByText("No tasks match these filters.")).toBeDefined();
+    expect(screen.getByText("No ordinary tasks match these filters.")).toBeDefined();
   });
+});
+
+describe("nested task control keys", () => {
+  it("never opens the task for Space on an active-session button", async () => {
+    fakeBoard.set({ tasks: [task()], activity: { "/r:a-task": summary() } });
+    const onOpen = vi.fn();
+    render(
+      <TaskList
+        scopeKey="test"
+        knownRepos={["/r", "/repo-a", "/repo-b"]}
+        configuredHosts={{}}
+        hostStates={{}}
+        repos={["/r"]}
+        allRepos={false}
+        onOpen={onOpen}
+        onDuplicate={() => {}}
+        onOpenActiveSession={() => {}}
+        onOpenSession={() => {}}
+        registerNav={() => {}}
+        onCreate={() => {}}
+      />,
+    );
+    const button = await screen.findByRole("button", { name: "Design" });
+    fireEvent.keyDown(button, { key: " " });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("personal pinned families", () => {
+  const props = {
+    scopeKey: "one",
+    repos: ["/r"],
+    knownRepos: ["/r", "/other"],
+    configuredHosts: {},
+    hostStates: {},
+    allRepos: false,
+    onOpen: vi.fn(),
+    onDuplicate: vi.fn(),
+    onOpenActiveSession: vi.fn(),
+    onOpenSession: vi.fn(),
+    registerNav: () => {},
+    onCreate: () => {},
+  };
+  it("moves the complete displayed family, carries expansion, ignores ordinary filters and keeps archived descendants", () => {
+    fakeBoard.set({
+      tasks: [
+        task("root"),
+        task("child", { parent_task: "root", created: 2 }),
+        task("leaf", { parent_task: "child", archived: true, created: 3 }),
+        task("orphan", { parent_task: "absent" }),
+      ],
+    });
+    const { rerender } = render(<TaskList {...props} />);
+    expect(screen.queryByRole("button", { name: "Pin ORPHAN family" })).toBeNull();
+    const pin = screen.getByRole("button", { name: "Pin ROOT family" });
+    pin.focus();
+    fireEvent.click(pin);
+    const pinned = screen.getByRole("table", { name: "Pinned task families" });
+    expect([...pinned.querySelectorAll(".task-name-text")].map((n) => n.textContent)).toEqual(["ROOT", "CHILD", "LEAF"]);
+    expect(screen.getByRole("button", { name: "Unpin ROOT family" })).toBe(document.activeElement);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "no match" } });
+    expect(within(pinned).getByText("LEAF")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse ROOT children" }));
+    expect(within(pinned).queryByText("CHILD")).toBeNull();
+    rerender(<TaskList {...props} scopeKey="two" repos={["/other"]} />);
+    expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
+    expect(screen.getByRole("button", { name: "Expand ROOT children" })).toBeDefined();
+    expect(screen.queryByTestId("grid-starter-gate")).toBeNull();
+    expect(screen.getByText("No ordinary tasks in this repository scope.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Unpin ROOT family" }));
+    expect(screen.queryByRole("table", { name: "Pinned task families" })).toBeNull();
+  });
+  it("cold-restores collapsed and leaves a missing/removed shortcut recognizable and removable", () => {
+    window.localStorage.setItem(
+      "alinery:task-list:pins",
+      JSON.stringify({
+        version: 1,
+        roots: [{ repoKey: "/removed", taskSlug: "root", recognition: { taskName: "Remember me", repositoryName: "Old repo", serverLabel: "Old server" } }],
+      }),
+    );
+    render(<TaskList {...props} />);
+    expect(screen.getByText("Remember me")).toBeDefined();
+    expect(screen.getByText("Unavailable")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+    expect(screen.queryByTestId("grid-starter-gate")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Unpin Remember me family" }));
+    expect(screen.queryByText("Pinned")).toBeNull();
+  });
+  it("rechecks visibility at archive confirmation and refuses a no-longer-current target", () => {
+    fakeBoard.set({ tasks: [task("root")] });
+    let nav: BoardNav | null = null;
+    render(
+      <TaskList
+        {...props}
+        registerNav={(next) => {
+          nav = next;
+        }}
+      />,
+    );
+    act(() => requireNav(nav).archiveSelected());
+    expect(screen.getByRole("alertdialog", { name: "Archive task" })).toBeDefined();
+    act(() => fakeBoard.set({ down: ["/r"] }));
+    fireEvent.click(screen.getByRole("button", { name: /^Archive task$/ }));
+    expect(screen.getByText("Archive cancelled: this task is no longer available in the list.")).toBeDefined();
+  });
+  it("unpins under exclusion into visible navigation rather than keeping a hidden action target", () => {
+    fakeBoard.set({ tasks: [task("root"), task("other", { name: "Other visible" })] });
+    let nav: BoardNav | null = null;
+    const onOpen = vi.fn();
+    render(
+      <TaskList
+        {...props}
+        onOpen={onOpen}
+        registerNav={(next) => {
+          nav = next;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pin ROOT family" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Other visible" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unpin ROOT family" }));
+    act(() => requireNav(nav).openSelected());
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ slug: "other" }));
+    expect(document.activeElement?.closest("tr")?.textContent).toContain("Other visible");
+  });
+});
+
+it("persists only one keyboard drop, never previews or cancellation, and blocks registered task actions throughout", () => {
+  fakeBoard.set({ tasks: [task("a"), task("b")] });
+  let nav: BoardNav | null = null;
+  const onOpen = vi.fn();
+  const onDuplicate = vi.fn();
+  render(
+    <TaskList
+      scopeKey="test"
+      knownRepos={["/r"]}
+      configuredHosts={{}}
+      hostStates={{}}
+      repos={["/r"]}
+      allRepos={false}
+      onOpen={onOpen}
+      onDuplicate={onDuplicate}
+      onOpenActiveSession={() => {}}
+      onOpenSession={() => {}}
+      onCreate={() => {}}
+      registerNav={(next) => {
+        nav = next;
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Pin A family" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pin B family" }));
+  const save = vi.spyOn(Storage.prototype, "setItem");
+  save.mockClear();
+  const handle = screen.getByRole("button", { name: "Reorder A family" });
+  fireEvent.keyDown(handle, { key: " " });
+  fireEvent.keyDown(handle, { key: "ArrowDown" });
+  act(() => {
+    requireNav(nav).openSelected();
+    requireNav(nav).duplicateSelected();
+    requireNav(nav).archiveSelected();
+  });
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(onDuplicate).not.toHaveBeenCalled();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.keyDown(handle, { key: "Escape" });
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.keyDown(handle, { key: " " });
+  fireEvent.keyDown(handle, { key: "ArrowDown" });
+  fireEvent.keyDown(handle, { key: " " });
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(window.localStorage.getItem("alinery:task-list:pins") ?? "null").roots.map((r: { taskSlug: string }) => r.taskSlug)).toEqual(["b", "a"]);
+  save.mockRestore();
+});
+
+it("renders two named semantic tables with complete metadata, section-specific headers and ordinary-only sorts/counts", () => {
+  fakeBoard.set({ tasks: [task("root"), task("ordinary")] });
+  render(
+    <TaskList
+      scopeKey="test"
+      knownRepos={["/r"]}
+      configuredHosts={{}}
+      hostStates={{}}
+      repos={["/r"]}
+      allRepos={false}
+      onOpen={() => {}}
+      onDuplicate={() => {}}
+      onOpenActiveSession={() => {}}
+      onOpenSession={() => {}}
+      onCreate={() => {}}
+      registerNav={() => {}}
+    />,
+  );
+  expect(screen.queryByText("Pinned")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Pin ROOT family" }));
+  const pinned = screen.getByRole("table", { name: "Pinned task families" });
+  const ordinary = screen.getByRole("table", { name: "Ordinary tasks" });
+  expect(within(pinned).queryByRole("button", { name: /^Sort by/ })).toBeNull();
+  expect(ordinary.querySelectorAll("th")).toHaveLength(9);
+  const ids = [...document.querySelectorAll("th")].map((n) => n.id);
+  expect(new Set(ids).size).toBe(18);
+  for (const table of [pinned, ordinary]) for (const cell of table.querySelectorAll("td")) expect(table.querySelector(`[id="${cell.getAttribute("headers")}"]`)).toBeTruthy();
+  expect(pinned.querySelector(".task-compact-meta")?.textContent).toMatch(/Playbook:.*Sessions:.*Created:.*Updated:/);
+  expect(pinned.querySelector(".task-compact-location")?.textContent).toContain("Server: This computer");
+  expect(screen.getByRole("combobox", { name: "Sort" }).querySelectorAll("option")).toHaveLength(9);
+  expect(screen.getByText("1 ordinary tasks")).toBeDefined();
+  expect(screen.getByRole("searchbox", { name: "Search ordinary tasks" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Include archived" }).title).toContain("pinned tasks remain visible");
 });

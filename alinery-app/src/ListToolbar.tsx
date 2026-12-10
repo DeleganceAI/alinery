@@ -1,5 +1,5 @@
 import { Archive, Check, List, Search, X } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 import "./listToolbar.css";
 
 export function CollectionSearch({ label, query, onQueryChange, className }: { label: string; query: string; onQueryChange: (value: string) => void; className?: string }) {
@@ -53,8 +53,14 @@ export function ListToolbar({
   filtered,
   onReset,
   children,
+  scopeDescription,
+  countLabel,
+  searchLabel,
 }: {
   label: string;
+  scopeDescription?: string;
+  countLabel?: string;
+  searchLabel?: string;
   heading?: ReactNode;
   query: string;
   onQueryChange: (value: string) => void;
@@ -64,10 +70,12 @@ export function ListToolbar({
   onReset: () => void;
   children?: ReactNode;
 }) {
+  const descriptionId = useId();
   return (
     <search
       className="collection-toolbar"
-      aria-label={`Filter ${label.toLowerCase()}`}
+      aria-label={`Filter ${(searchLabel ?? label).toLowerCase()}`}
+      aria-describedby={scopeDescription ? descriptionId : undefined}
       onKeyDown={(event) => {
         // Filter navigation/confirmation stays local; global command shortcuts still reach App.
         const control = (event.target as HTMLElement).closest("select,button");
@@ -75,7 +83,12 @@ export function ListToolbar({
       }}
     >
       {heading && <div className="collection-heading">{heading}</div>}
-      <CollectionSearch label={label} query={query} onQueryChange={onQueryChange} />
+      {scopeDescription && (
+        <p className="collection-scope-description" id={descriptionId}>
+          {scopeDescription}
+        </p>
+      )}
+      <CollectionSearch label={searchLabel ?? label} query={query} onQueryChange={onQueryChange} />
       <div className="collection-filters">{children}</div>
       <div className="collection-results">
         {filtered && (
@@ -84,24 +97,25 @@ export function ListToolbar({
           </button>
         )}
         <span className="collection-count" role="status" aria-live="polite" aria-atomic="true">
-          {filtered ? `${shown} of ${total}` : total} {total === 1 ? label.toLowerCase().replace(/s$/, "") : label.toLowerCase()}
+          {filtered ? `${shown} of ${total}` : total} {countLabel ?? (total === 1 ? label.toLowerCase().replace(/s$/, "") : label.toLowerCase())}
         </span>
       </div>
     </search>
   );
 }
 
-export function ArchiveFilter({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <CollectionPressToggle
-      checked={checked}
-      onChange={onChange}
-      label="Include archived"
-      title="Show active and archived items"
-      checkedTitle="Hide archived items"
-      OffIcon={Archive}
-    />
-  );
+export function ArchiveFilter({
+  checked,
+  onChange,
+  title = "Show active and archived items",
+  checkedTitle = "Hide archived items",
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  title?: string;
+  checkedTitle?: string;
+}) {
+  return <CollectionPressToggle checked={checked} onChange={onChange} label="Include archived" title={title} checkedTitle={checkedTitle} OffIcon={Archive} />;
 }
 
 export function SessionsToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {

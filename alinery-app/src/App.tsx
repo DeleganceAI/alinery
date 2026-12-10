@@ -227,7 +227,7 @@ export default function App() {
   }, [appConfig?.active_repo, onboardingOpen, consentPending]);
   const [repoErr, setRepoErr] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  // The repos a board shows: every known repo in "all" scope, else the active one; each has its own stream.
+  // Ordinary board scope: every known repo in "all", else active. Tasks may also retain configured pinned-repo reads.
   const boardRepos = useMemo(
     () => (scope === "all" ? [...new Set(appConfig?.known_repos ?? [])] : appConfig?.active_repo ? [appConfig.active_repo] : []),
     [scope, appConfig?.known_repos, appConfig?.active_repo],
@@ -1677,7 +1677,10 @@ export default function App() {
           {view.kind === "list" && (
             <div className="view">
               <TaskList
-                key={`list:${repoKey}`}
+                scopeKey={repoKey}
+                knownRepos={[...new Set([...appConfig.known_repos, ...(appConfig.active_repo ? [appConfig.active_repo] : [])])]}
+                configuredHosts={appConfig.remote_hosts ?? {}}
+                hostStates={remoteStates}
                 allRepos={scope === "all"}
                 repos={boardRepos}
                 onOpen={openBoardTask}
