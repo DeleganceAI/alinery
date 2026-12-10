@@ -11,6 +11,7 @@ import { IdleDot, ORB_SPEED, ORB_STATE, RunningIndicator, StateIcon } from "./In
 import * as ipc from "./ipc";
 import { BrandMark } from "./Logo";
 import { deriveModelRows } from "./modelFavorites";
+import { playbookWarnings } from "./playbookLibrary";
 import { parseRemoteRepo, repoDisplayPath } from "./remoteRepo";
 import { type ObservationDisplayKind, observationDisplayKind, sessionDisplayKind } from "./sessionAttention";
 import { useTaskActivityMap } from "./sync/board";
@@ -28,6 +29,7 @@ import type {
   ExecutionRecord,
   GridViewDefinition,
   LifecycleState,
+  NormalizedStep,
   PickerPreferences,
   PlaybookCandidate,
   PlaybookRef,
@@ -446,6 +448,17 @@ export function LoadingState({ label, state = "working" }: { label: string; stat
       <ThinkingOrb state={state} speed={state === ORB_STATE ? ORB_SPEED : undefined} size={20} aria-hidden="true" />
       <span>{label}</span>
     </div>
+  );
+}
+
+/** A playbook's warnings (`playbookWarnings`), for every place one is listed, opened, edited or previewed. */
+export function PlaybookWarnings({ steps }: { steps: NormalizedStep[] | undefined }) {
+  const warnings = playbookWarnings(steps);
+  if (!warnings.length) return null;
+  return (
+    <InlineStatus tone="warning" detail={warnings.join("\n\n")}>
+      This playbook can run a step more than once in a loop. It still runs.
+    </InlineStatus>
   );
 }
 

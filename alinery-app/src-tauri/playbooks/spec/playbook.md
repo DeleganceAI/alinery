@@ -79,7 +79,7 @@ auto_advance_default = true
 key = "review"
 title = "Review"
 short = "review"
-inputs = [{ path = "current-slice.md", mode = "single" }, { path = "impl-report.md", mode = "single" }, { path = "requirements.md", mode = "single" }, { path = "design.md", mode = "single" }]
+inputs = [{ path = "impl-report.md", mode = "single" }, { path = "requirements.md", mode = "single" }, { path = "design.md", mode = "single" }]
 outputs = [{ path = "review.md" }]
 model = ""
 harness = ""
@@ -90,7 +90,7 @@ auto_advance_default = true
 key = "validate"
 title = "Validate"
 short = "validate"
-inputs = [{ path = "next-slice.md", mode = "single" }, { path = "tasks.md", mode = "single" }, { path = "review.md", mode = "single" }, { path = "requirements.md", mode = "single" }, { path = "design.md", mode = "single" }]
+inputs = [{ path = "tasks.md", mode = "single" }, { path = "review.md", mode = "single" }, { path = "requirements.md", mode = "single" }, { path = "design.md", mode = "single" }]
 outputs = [{ path = "next-slice.md" }, { path = "validation-report.md" }]
 model = ""
 harness = ""
@@ -229,7 +229,7 @@ Additional user instructions:
 
 # Next Slice
 
-Read the assigned `next-slice.md` and the assigned `tasks.md`. Write `current-slice.md` for exactly one slice. Do not read the original task ticket. It is the whole request, not a slice.
+Read the assigned `next-slice.md` and the assigned `tasks.md`. Write `current-slice.md` for exactly one slice, and record in it the exact path of the `next-slice.md` you were assigned so later steps open that same ledger. Do not read the original task ticket. It is the whole request, not a slice.
 
 If the ledger contains `supersedes: slice-<id>.md` and a full replacement slice body, copy that body. That field names the original slice file the repair replaces, and the repair wins over both that file and the `tasks.md` entry. Otherwise the ledger names a slice id and `supersedes: none`: copy that slice from the assigned `tasks.md`. If the ledger names no id, stop and ask. Do not guess a slice from the original request, and do not copy the first embedded slice unless the ledger names that id.
 
@@ -258,7 +258,7 @@ Additional user instructions:
 
 Read the assigned `current-slice.md`, requirements, design, and `tasks.md`. Implement only that slice. Touch only repository paths named in its `_Boundary:`. Run the test the slice names. When the slice asks for a new behavior, write the failing test first, then make it pass.
 
-Write `impl-report.md` with a diff summary, the tests run and their results, the requirement ids claimed, whether the diff stayed inside `_Boundary:`, and notes later slices must see.
+Write `impl-report.md` with a diff summary, the tests run and their results, the requirement ids claimed, whether the diff stayed inside `_Boundary:`, notes later slices must see, and the exact paths of the `current-slice.md` you were assigned and of the ledger it records.
 
 Do not start another slice, commit, or edit an artifact that was not assigned.
 
@@ -283,9 +283,9 @@ Additional user instructions:
 
 # Review
 
-Read the assigned slice, implementation report, requirements, and design. Do not modify the repository.
+Read the assigned implementation report, requirements, and design, then open the slice at the exact path the report records. That is the slice this report implemented; never choose a slice by filename or recency. Do not modify the repository.
 
-Write `review.md`. Judge spec compliance, boundary fit, and RED-phase evidence when the slice required a failing test first. Copy the report's notes for later slices into the review. Either accept, or reject with one full replacement slice using the same annotations: id, requirement ids, `_Boundary:`, `_Depends:`, and the proving test.
+Write `review.md`. Judge spec compliance, boundary fit, and RED-phase evidence when the slice required a failing test first. Copy the report's notes for later slices into the review, with the exact slice and ledger paths the report records. Either accept, or reject with one full replacement slice using the same annotations: id, requirement ids, `_Boundary:`, `_Depends:`, and the proving test.
 
 Do not write `slice-*.md` or `next-slice.md`.
 
@@ -310,9 +310,9 @@ Additional user instructions:
 
 # Validate
 
-Read the assigned `next-slice.md`, `tasks.md`, review, requirements, and design. The assigned ledger already names a slice id, including on the first pass. This step writes the next ledger at its assigned `next-slice.md` path. That ledger is for the next slice, not a rewrite of the original request. When you write one, include the slice id to bind next, `supersedes: slice-<id>.md` when the ledger carries a replacement body (otherwise `supersedes: none`), the full slice body when it is not just the next index entry, the completed slice ids, the attempt count for the active slice, and the implementation notes from the review.
+Read the assigned `tasks.md`, review, requirements, and design, then open the ledger at the exact path the review records. That is the ledger this slice was bound from; never choose a ledger by filename or recency, and ask the human if the review records none. That ledger already names a slice id, including on the first pass. This step writes the next ledger at its assigned `next-slice.md` path. That ledger is for the next slice, not a rewrite of the original request. When you write one, include the slice id to bind next, `supersedes: slice-<id>.md` when the ledger carries a replacement body (otherwise `supersedes: none`), the full slice body when it is not just the next index entry, the completed slice ids, the attempt count for the active slice, and the implementation notes from the review.
 
-The assigned ledger's attempt count is the number of rejections already sent back for this slice. A ledger from plan-slices has none.
+That ledger's attempt count is the number of rejections already sent back for this slice. A ledger from plan-slices has none.
 
 - The review rejects this slice and the ledger does not already record a rejection of it: write the repair ledger, with the replacement slice from the review, `supersedes: slice-<id>.md` for that slice, and attempt count 1, then complete.
 - The review rejects this slice again: do not write a ledger. Explain the repeated rejection and ask the human.

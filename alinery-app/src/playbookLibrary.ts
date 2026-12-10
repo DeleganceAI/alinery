@@ -1,6 +1,11 @@
 // One library, one status vocabulary. Each playbook answers three questions: where it came from (origin), where it
 // lives (range), and whether it matches the community copy (state). The Playbooks page reads only this.
-import type { CommunityImportRow, CommunitySummary, DownloadStatusRow, PlaybookCandidate, PlaybookRef, PublicationLink } from "./types";
+import { loopInputWarnings } from "playbook-engine/src/playbook.ts";
+import type { CommunityImportRow, CommunitySummary, DownloadStatusRow, NormalizedStep, PlaybookCandidate, PlaybookRef, PublicationLink } from "./types";
+
+/** What a playbook that parses should still be told (the engine's `loopInputWarnings`). Worked out from the step graph
+ *  wherever a playbook is shown, never stored, so it follows every change to the file. */
+export const playbookWarnings = (steps: NormalizedStep[] | undefined): string[] => (steps ? loopInputWarnings({ steps }).map((w) => w.message) : []);
 
 // A playbook's provenance on this disk: shipped with the app, written here (global or in a repo), committed to a repo's
 // alinery/playbooks, your published listing with no copy here, or a community download.

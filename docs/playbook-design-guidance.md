@@ -169,6 +169,14 @@ A fixed requirements artifact may remain outside the loop when it genuinely appl
 
 The validator accepts the side-branch shape; parser acceptance alone does not prove freshness. Prefer the complete-loop pattern rather than relying on inferred freshness obligations for arbitrary downstream side branches. This warning does not waive branch/pass isolation on shared-request paths or move occurrence selection into prompts or filenames.
 
+### A step in a loop reads the file made last
+
+A step that has only `single` inputs starts as soon as each input has an accepted file. Inside a loop, two of its inputs can be remade at different times, one from the other. The first new one then starts the step with the old copy of the other, and the step runs again when the second arrives (issue #307). The engine does not hold the step back: which copies belong together is the author's to declare.
+
+Give such a step the loop file that is made last. Its writer records the exact assigned paths of what it read, and the step opens the earlier files through those paths. Files one step writes together, and files no loop remakes, may sit beside it.
+
+The engine's `loopInputWarnings` reports this shape as a warning, not an error: the playbook still runs. The app works it out from the step graph wherever a playbook is listed, opened, edited, previewed or picked, and the MCP playbook tools return it as `warnings`. It covers steps with only `single` inputs. No bundled playbook may warn (`playbook-engine/test/loop-inputs.test.ts`).
+
 ### Artifact-triggered loop entry
 
 This is the agreed loop design: a new accepted artifact occurrence requests another execution. Rewrites and filename numbering do not.

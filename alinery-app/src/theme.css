@@ -2179,6 +2179,10 @@ main {
   color: var(--text-muted);
   font-size: calc(11px * var(--ui-scale));
 }
+.playbook-option-warning {
+  color: var(--warning);
+  font-size: calc(11px * var(--ui-scale));
+}
 .playbook-option-title {
   color: var(--text-strong);
   font-size: calc(16px * var(--ui-scale));

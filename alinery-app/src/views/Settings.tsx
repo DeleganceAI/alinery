@@ -54,7 +54,7 @@ import { ORB_STATE } from "../Indicators";
 import * as ipc from "../ipc";
 import { NumberField } from "../NumberField";
 import { isRemoteRepo } from "../remoteRepo";
-import { Checkbox, EmptyState, InlineStatus, LoadingState, ModelInput, playbookRefKey, repoName, samePlaybookRef, vinculumDefaultModel } from "../shared";
+import { Checkbox, EmptyState, InlineStatus, LoadingState, ModelInput, PlaybookWarnings, playbookRefKey, repoName, samePlaybookRef, vinculumDefaultModel } from "../shared";
 import { startupViewOptions } from "../startupView";
 import { useLiveSessionsByRepo } from "../sync/hooks";
 import { type McpStatus as MachineMcpStatus, McpState, machineMcpStatus } from "../sync/mcp";
@@ -1339,6 +1339,7 @@ export function Settings({
             {diagnostic.message}
           </InlineStatus>
         ))}
+        <PlaybookWarnings steps={selected?.steps} />
       </>
     );
   };

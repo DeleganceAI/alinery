@@ -43,7 +43,7 @@ auto_advance_default = true
 key = "check"
 title = "Check the Exploration"
 short = "check"
-inputs = [{ path = "problem-brief.md", mode = "single" }, { path = "solution-design.md", mode = "single" }, { path = "implementation-plan.md", mode = "single" }]
+inputs = [{ path = "problem-brief.md", mode = "single" }, { path = "implementation-plan.md", mode = "single" }]
 outputs = [{ path = "exploration-record.md" }, { path = "loop-decision.md" }, { path = "design-request.md" }, { path = "synthesis-request.md" }]
 model = ""
 harness = ""
@@ -78,11 +78,11 @@ Propose one concrete solution grounded in the codebase. Use previous discoveries
 
 <!-- alinery:step plan -->
 
-Independently investigate what implementing this solution would require and what makes it difficult. Write `implementation-plan.md`, retaining references to the design and prior findings. Do not implement the solution or estimate duration.
+Independently investigate what implementing this solution would require and what makes it difficult. Write `implementation-plan.md`, retaining references to the design and prior findings, and record the exact path of the `solution-design.md` you were assigned. Do not implement the solution or estimate duration.
 
 <!-- alinery:step check -->
 
-Assess what we learned and decide whether another solution is worth exploring, without routine human approval or a hard iteration limit. Write the cumulative `exploration-record.md` and your reasoning in `loop-decision.md`.
+Read the assigned plan, then open the design at the exact path the plan records; never choose a design by filename or recency. Assess what we learned and decide whether another solution is worth exploring, without routine human approval or a hard iteration limit. Write the cumulative `exploration-record.md` and your reasoning in `loop-decision.md`.
 
 Write either `design-request.md` to continue or `synthesis-request.md` to compare the findings, never both. Carry the accumulated findings, human feedback and references in that request.
 

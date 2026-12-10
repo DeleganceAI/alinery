@@ -8,6 +8,7 @@ import { PlaybookGraph, stepHasDestination } from "../PlaybookGraph";
 import { PlaybookLibraryLink } from "../PlaybookLibraryLink";
 import { PlaybookRingMark, placeholderSteps } from "../PlaybookRing";
 import { type PastedImage, stagePastedImages } from "../pastedImages";
+import { playbookWarnings } from "../playbookLibrary";
 import {
   Checkbox,
   Dialog,
@@ -1574,6 +1575,7 @@ export function CreateTaskPage({
                           {item.diagnostics.map((diagnostic) => (
                             <span key={`${diagnostic.code}:${diagnostic.field}:${diagnostic.line}:${diagnostic.message}`}>{diagnostic.message}</span>
                           ))}
+                          {playbookWarnings(cardSteps).length > 0 && <span className="playbook-option-warning">Warning: can run a step more than once in a loop.</span>}
                         </span>
                         <span aria-hidden="true" className="playbook-option-indicator" />
                       </label>

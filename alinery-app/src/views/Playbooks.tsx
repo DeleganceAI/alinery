@@ -1,4 +1,21 @@
-import { Activity, ArrowLeft, BookOpen, ChevronDown, ChevronRight, Compass, Download, GitBranch, Hand, Layers, type LucideIcon, Star, Triangle, Upload, X } from "lucide-react";
+import {
+  Activity,
+  ArrowLeft,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Compass,
+  Download,
+  GitBranch,
+  Hand,
+  Layers,
+  type LucideIcon,
+  Star,
+  Triangle,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./Playbooks.css";
 import { askConfirm, confirmDanger } from "../confirm";
@@ -7,8 +24,8 @@ import * as ipc from "../ipc";
 import { PlaybookGraph } from "../PlaybookGraph";
 import { PlaybookRing, PlaybookRingMark, placeholderSteps, RingReadout, readsEach } from "../PlaybookRing";
 import { PlaybookSourceEditor } from "../PlaybookSourceEditor";
-import { type LibraryRow, libraryRows, lineDiff, originLabel, SIGNAL_STATES, statusOf } from "../playbookLibrary";
-import { Checkbox, Dialog, InlineStatus, LoadingState, playbookRefKey, repoName, samePlaybookRef, starredPlaybookKeys, withPlaybookStar } from "../shared";
+import { type LibraryRow, libraryRows, lineDiff, originLabel, playbookWarnings, SIGNAL_STATES, statusOf } from "../playbookLibrary";
+import { Checkbox, Dialog, InlineStatus, LoadingState, PlaybookWarnings, playbookRefKey, repoName, samePlaybookRef, starredPlaybookKeys, withPlaybookStar } from "../shared";
 import * as community from "../sync/community";
 import {
   deletePlaybookSource,
@@ -249,6 +266,8 @@ export function Playbooks({
   const [query, setQuery] = useState("");
   const [showImport, setShowImport] = useState(false);
   const [diagnostics, setDiagnostics] = useState<PlaybookValidationError[]>([]);
+  // The steps of the source as last validated; cleared with the diagnostics when the text changes.
+  const [checkedSteps, setCheckedSteps] = useState<NormalizedStep[]>();
   const [error, setError] = useState("");
   const [catalogError, setCatalogError] = useState("");
   const [preferenceError, setPreferenceError] = useState("");
@@ -288,7 +307,7 @@ export function Playbooks({
   } | null>(null);
   // null = closed. Opened before the fetch so the click is never silent; source stays
   // empty until the document arrives.
-  const [preview, setPreview] = useState<{ name: string; source: string; error: string } | null>(null);
+  const [preview, setPreview] = useState<{ name: string; source: string; error: string; steps?: NormalizedStep[] } | null>(null);
   const [attest, setAttest] = useState(false);
   const [publishLabel, setPublishLabel] = useState("");
   const [showPublishLabel, setShowPublishLabel] = useState(false);
@@ -512,6 +531,7 @@ export function Playbooks({
     setSelected(value);
     setSource(value.source_text);
     setDiagnostics([]);
+    setCheckedSteps(value.definition.step);
     setOpen(true);
   };
   const load = async (reference: PlaybookRef, owner: string | undefined = repoPath) => {
@@ -548,6 +568,7 @@ export function Playbooks({
       setScope(owner ? "repo" : "global");
       setKey(kind === "copy" ? `${checked?.definition?.key || "playbook"}-copy` : checked?.definition?.key || (kind === "new" ? "new-playbook" : "imported-playbook"));
       setDiagnostics(checked?.diagnostics || []);
+      setCheckedSteps(checked?.definition?.step);
       setShowImport(false);
     } catch (e) {
       setError(errorText(e));
@@ -558,6 +579,7 @@ export function Playbooks({
   const validate = async () => {
     const checked = await validatePlaybookSource(source);
     setDiagnostics(checked.diagnostics);
+    setCheckedSteps(checked.definition?.step);
     return checked.definition;
   };
   const save = async () => {
@@ -755,7 +777,11 @@ export function Playbooks({
       openSignup(() => previewPublication(id, name));
       return;
     }
-    setPreview(result.kind === "failed" ? { name, source: "", error: result.message } : { name, source: result.source, error: "" });
+    if (result.kind === "failed") return setPreview({ name, source: "", error: result.message });
+    setPreview({ name, source: result.source, error: "" });
+    // The preview is worth showing even when no daemon can read its steps.
+    const steps = (await validatePlaybookSource(result.source).catch(() => null))?.definition?.step;
+    if (steps) setPreview((shown) => (shown?.source === result.source ? { ...shown, steps } : shown));
   };
   const importPublication = async (owner: string | undefined, id: string, overwrite: boolean, global = false) => {
     if (!owner) return;
@@ -1367,6 +1393,7 @@ export function Playbooks({
             {item.field ? ` · ${item.field}` : ""}
           </p>
         ))}
+        <PlaybookWarnings steps={row.candidate?.steps} />
         <Track nodes={lineage(row)} />
         {steps && (
           <div>
@@ -1481,7 +1508,14 @@ export function Playbooks({
               >
                 <PlaybookRingMark steps={stepsOf(row)} />
                 <span className="pb-name">
-                  <b>{row.title}</b>
+                  <b>
+                    {row.title}
+                    {playbookWarnings(row.candidate?.steps).length > 0 && (
+                      <span className="pb-warn" role="img" aria-label="Warning: can run a step more than once in a loop" title="Can run a step more than once in a loop">
+                        <TriangleAlert size={12} strokeWidth={2} aria-hidden="true" />
+                      </span>
+                    )}
+                  </b>
                   <small>{row.description || row.reference?.key}</small>
                 </span>
                 <span className="pb-origin">{originLabel(row.origin)}</span>
@@ -1881,7 +1915,10 @@ export function Playbooks({
               {preview.error ? (
                 <InlineStatus tone="error">{preview.error}</InlineStatus>
               ) : preview.source ? (
-                <pre className="playbook-preview">{preview.source}</pre>
+                <>
+                  <PlaybookWarnings steps={preview.steps} />
+                  <pre className="playbook-preview">{preview.source}</pre>
+                </>
               ) : (
                 <LoadingState label="Loading published playbook" state={ORB_STATE} />
               )}
@@ -2082,6 +2119,7 @@ export function Playbooks({
                     onChange={(value) => {
                       setSource(value);
                       setDiagnostics([]);
+                      setCheckedSteps(undefined);
                       setNotice("");
                     }}
                     readOnly={readOnly}
@@ -2099,6 +2137,7 @@ export function Playbooks({
                   ))}
                 </ul>
               )}
+              <PlaybookWarnings steps={checkedSteps} />
             </div>
             <footer className="playbooks-savebar">
               <span role="status">{busy ? "Working…" : notice || (dirty ? "Unsaved changes" : readOnly ? "Read-only" : "Saved definition")}</span>
