@@ -1320,7 +1320,7 @@ describe("DEL-722 block-local streaming", () => {
       .map((part) => Boolean("streaming" in part && part.streaming)),
     rows: state.entries
       .filter((entry) => !entry.id.startsWith("f:") && (entry.type === "thinking" || entry.type === "text" || entry.type === "tool_call"))
-      .map((entry) => (entry.type === "tool_call" ? entry.status === "running" : Boolean("streaming" in entry && entry.streaming))),
+      .map((entry) => (entry.type === "tool_call" ? entry.status === "generating" : Boolean("streaming" in entry && entry.streaming))),
   });
   const expectActivity = (state: ChatTranscriptState, expected: boolean[], label?: string) => {
     expect.soft(activity(state), label).toEqual({ message: expected, rows: expected });
@@ -1419,7 +1419,7 @@ describe("DEL-722 block-local streaming", () => {
     expect.soft(state.entries.find((entry) => entry.type === "tool_call")).toMatchObject({
       toolId: "call-1",
       args: '{"path":"source.ts"}',
-      status: "ok",
+      status: "unconfirmed",
     });
     const alias = content.map((part) => (part.type === "toolCall" ? { ...part, type: "tool_call" } : part));
     state = applyRpcLine(state, update(alias, "toolcall_delta", 2));
@@ -1593,7 +1593,7 @@ describe("DEL-722 block-local streaming", () => {
     expect.soft(state.entries).toMatchObject([
       { type: "thinking", text: "Working it out" },
       { type: "text", text: "The answer" },
-      { type: "tool_call", toolId: "call-1", args: '{"path":"source.ts"}', status: "ok" },
+      { type: "tool_call", toolId: "call-1", args: '{"path":"source.ts"}', status: stopReason === "aborted" ? "aborted" : "unconfirmed" },
     ]);
     expect.soft(state.messages[0].content).toMatchObject([content[0], content[1], { type: "toolCall", id: "call-1", args: { path: "source.ts" } }]);
     const thinking = state.entries.find((entry) => entry.type === "thinking");
@@ -1628,7 +1628,9 @@ describe("DEL-722 block-local streaming", () => {
     expectActivity(state, [false, false, false]);
     expect.soft(state.entries.slice(0, live.entries.length).map(({ id, at }) => ({ id, at }))).toEqual(identities);
     expect.soft(state.entries.find((entry) => entry.type === "thinking")).toMatchObject({ text: "Working it out" });
-    expect.soft(state.entries.find((entry) => entry.type === "tool_call")).toMatchObject({ args: '{"path":"source.ts"}', status: "ok" });
+    expect
+      .soft(state.entries.find((entry) => entry.type === "tool_call"))
+      .toMatchObject({ args: '{"path":"source.ts"}', status: stopReason === "aborted" ? "aborted" : "unconfirmed" });
     const thinking = state.entries.find((entry) => entry.type === "thinking");
     expect.soft(Boolean(thinking?.type === "thinking" && thinking.aborted)).toBe(stopReason === "aborted");
     const repeated = applyRpcLine(state, { type, stopReason });
@@ -1963,7 +1965,7 @@ describe("applyVinculumTranscript", () => {
     const state = applyVinculumTranscript(reply);
     expect(state.entries.map((entry) => entry.type)).toEqual(["prompt", "thinking", "redacted_thinking", "text", "tool_call"]);
     expect(state.entries[1]).toMatchObject({ id: "f:live:thinking:0", type: "thinking", text: "plan", streaming: true });
-    expect(state.entries[4]).toMatchObject({ id: "f:live:tool:c1", type: "tool_call", tool: "read", status: "running", args: '{"path":"a.ts"}' });
+    expect(state.entries[4]).toMatchObject({ id: "f:live:tool:c1", type: "tool_call", tool: "read", status: "generating", args: '{"path":"a.ts"}' });
     const ids = state.entries.map((entry) => entry.id);
 
     const grown = applyVinculumTranscript([
@@ -2052,5 +2054,44 @@ describe("compaction hydration", () => {
     expect(state.entries.filter((entry) => entry.type === "prompt")).toHaveLength(1);
     expect(state.entries.some((entry) => entry.type === "prompt" && "attachments" in entry)).toBe(false);
     expect(JSON.stringify(compaction)).not.toContain("attachments");
+  });
+});
+
+describe("tool-call evidence across snapshots and pages", () => {
+  const call = { id: "a", role: "assistant", content: [{ type: "toolCall", id: "c", name: "write", arguments: {} }] };
+  const result = { id: "r", role: "toolResult", toolCallId: "c", content: [{ type: "text", text: "done" }] };
+
+  it("resolves coalesced final frames without prior state and gives active IDs precedence over generation", () => {
+    expect(applyVinculumTranscript([call, result]).entries[0]).toMatchObject({ status: "ok" });
+    expect(applyVinculumTranscript([{ ...call, streaming: true, runningToolIds: ["c"] }]).entries[0]).toMatchObject({ status: "running" });
+    const missingId = { ...call, streaming: true, runningToolIds: ["c"], content: [{ type: "toolCall", name: "write", arguments: {} }] };
+    expect(applyVinculumTranscript([missingId]).entries[0]).toMatchObject({ status: "generating" });
+    expect(applyVinculumTranscript([{ ...call, turnError: "generation failed" }]).entries).toMatchObject([{ status: "unconfirmed" }, { type: "error", text: "generation failed" }]);
+    expect(applyVinculumTranscript([]).entries).toEqual([]);
+  });
+
+  it("stays neutral with only the call page, then resolves the loaded result and call across a page seam", () => {
+    const a = mapHydratedMessage(call, "a");
+    const r = mapHydratedMessage(result, "r");
+    if (!a || !r) throw new Error("Invalid call/result fixture");
+    const onlyCall = applyFilePage(emptyTranscript(), { start: 1, messages: [a] }, "initial");
+    expect(onlyCall.entries[0]).toMatchObject({ status: "unconfirmed" });
+    const lateResult = applyRpcLine(onlyCall, { type: "message_end", message: result });
+    expect(lateResult.entries[0]).toMatchObject({ status: "ok" });
+    const onlyResult = applyFilePage(emptyTranscript(), { start: 1, messages: [r] }, "initial");
+    const loaded = applyFilePage(onlyResult, { start: 0, messages: [a] }, "older");
+    expect(loaded.entries[0]).toMatchObject({ status: "ok", toolId: "c" });
+    expect(loaded.entries).toEqual(applyVinculumTranscript([call, result]).entries);
+  });
+
+  it("confirms a legacy streamed call only on its result and does not resurrect generation on rehydration", () => {
+    let state = applyRpcLine(emptyTranscript(), { type: "message_update", message: call, assistantMessageEvent: { type: "toolcall_start", contentIndex: 0 } });
+    expect(state.entries[0]).toMatchObject({ status: "generating" });
+    state = applyRpcLine(state, { type: "message_end", message: result });
+    expect(state.entries[0]).toMatchObject({ status: "ok" });
+    state = applyRpcLine(state, { type: "agent_end", stopReason: "aborted" });
+    expect(state.entries[0]).toMatchObject({ status: "ok" });
+    const hydrated = applyFilePage(emptyTranscript(), { start: 0, messages: state.messages }, "initial");
+    expect(hydrated.entries[0]).toMatchObject({ status: "ok" });
   });
 });
