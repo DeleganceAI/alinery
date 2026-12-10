@@ -122,7 +122,8 @@ export function chatActivityLabel(status: SessionChatStatus, entries: ChatEntry[
     const entry = entries[i];
     if (entry.type === "thinking" && entry.streaming && !entry.aborted) return "Thinking…";
     if (entry.type === "text" && entry.streaming) return "Working…";
-    if (entry.type === "tool_call" && entry.status === "running") return "Working…";
+    if (entry.type === "tool_call" && entry.status === "generating") return "Generating arguments…";
+    if (entry.type === "tool_call" && entry.status === "running") return "Tool active…";
   }
   return "Working…";
 }
@@ -138,7 +139,11 @@ export const MODEL_QUIET_MS = 15_000;
 export function modelBeat(agentBusy: boolean, entries: ChatEntry[]): string | null {
   if (!agentBusy || entries.some((entry) => entry.type === "tool_call" && entry.status === "running")) return null;
   const last = entries[entries.length - 1];
-  return `${entries.length}:${last?.id ?? ""}:${last && "text" in last ? last.text.length : ""}`;
+  let progress = "";
+  for (const entry of entries) {
+    if (entry.type === "tool_call" && entry.status === "generating") progress += `${entry.id}:${entry.args?.length ?? 0}:${entry.target ?? ""};`;
+  }
+  return `${progress}:${entries.length}:${last?.id ?? ""}:${last && "text" in last ? last.text.length : ""}`;
 }
 
 /** How long the model has been silent, in plain words, once that is long enough to warn about. */

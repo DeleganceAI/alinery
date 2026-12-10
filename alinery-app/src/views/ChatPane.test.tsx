@@ -622,3 +622,15 @@ describe("DEL-722 block-local streaming", () => {
     }
   });
 });
+
+it("shares the generating tool presentation while honoring tool visibility preferences", () => {
+  const entries = applyVinculumTranscript([{ id: "live", role: "assistant", streaming: true, content: [{ type: "toolCall", id: "c", name: "write", arguments: {} }] }]).entries;
+  const shown = pane(entries, { ...DEFAULT_CHAT_VISIBILITY, showTools: true, expandTools: true }, "running");
+  expect(shown).toContain("Generating call");
+  expect(shown).toContain("Generating arguments");
+  expect(shown).not.toContain("{}");
+  const hidden = pane(entries, { ...DEFAULT_CHAT_VISIBILITY, showTools: false }, "running");
+  expect(hidden).not.toContain("chat-work-line");
+  // Activity copy follows visible entries too: hidden tool details do not leak through the footer.
+  expect(hidden).toContain("Working…");
+});

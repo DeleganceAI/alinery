@@ -7,7 +7,7 @@
 
 import { parseFileTrailers, type UserRowAttachment } from "./chat/attachments";
 import { parseSlash } from "./chat/commands";
-import { explodeAssistantParts } from "./chat/journal";
+import { explodeAssistantParts, resolveToolCallStatuses } from "./chat/journal";
 import { ACTOR, type ChatCommand, type ChatEntry, type CommandSource, type QueuedLine, type SubagentStatus, subagent } from "./chat/types";
 import type { ChatMessage, ChatPart } from "./types";
 import { transportLimitMessage } from "./vinculumRpc";
@@ -364,7 +364,7 @@ function syncLiveAssistant(state: ChatTranscriptState, content: ChatPart[], stop
   const after = firstLiveIndex === -1 ? [] : live.slice(firstLiveIndex).filter((e) => !oldLiveIds.has(e.id));
   const used = new Set(stamped.map((e) => e.id));
   const liveAssistantKeys = Object.fromEntries(Object.entries(keys).filter(([, id]) => used.has(id)));
-  return { ...state, messages, entries: [...committed, ...before, ...stamped, ...after], liveAssistantKeys, entrySeq };
+  return { ...state, messages, entries: [...committed, ...resolveToolCallStatuses([...before, ...stamped, ...after])], liveAssistantKeys, entrySeq };
 }
 
 function mapCommands(raw: unknown): ChatCommand[] {
@@ -570,7 +570,7 @@ function hydrateEntries(messages: ChatMessage[]): { entries: ChatEntry[]; entryS
       }
     }
   }
-  return { entries, entrySeq, liveAssistantKeys: {} };
+  return { entries: resolveToolCallStatuses(entries), entrySeq, liveAssistantKeys: {} };
 }
 
 /**
@@ -629,10 +629,12 @@ function vinculumChatMessage(message: VinculumMessage, index: number): ChatMessa
   if (message.streaming && mapped.role === "toolResult") mapped.streaming = true;
   if (message.at) mapped.at = message.at;
   const running = new Set(message.runningToolIds ?? []);
-  if (!message.streaming && running.size === 0) return mapped;
   mapped.content = mapped.content.map((part) => {
-    if (message.streaming && (part.type === "thinking" || part.type === "text" || part.type === "toolCall")) return { ...part, streaming: true };
-    if (part.type === "toolCall" && part.id && running.has(part.id)) return { ...part, streaming: true };
+    if (part.type === "toolCall") {
+      const toolPhase = part.id && running.has(part.id) ? "tool_round" : message.streaming ? "generating" : "unconfirmed";
+      return { ...part, toolPhase };
+    }
+    if (message.streaming && (part.type === "thinking" || part.type === "text")) return { ...part, streaming: true };
     return part;
   });
   return mapped;
@@ -812,7 +814,7 @@ export function applyFilePage(state: ChatTranscriptState, page: { start: number;
   return {
     ...state,
     messages,
-    entries: [...hydrated.entries, ...live],
+    entries: resolveToolCallStatuses([...hydrated.entries, ...live]),
     entrySeq: Math.max(state.entrySeq, hydrated.entrySeq),
     liveStart: hydrated.entries.length,
     fileStart: page.start,
@@ -930,8 +932,8 @@ function finalizeLiveAssistant(state: ChatTranscriptState, stopReason?: string):
       finalized = { ...row, streaming: false, aborted: row.aborted || stopReason === "aborted" || undefined };
     } else if (row.type === "text" && row.streaming) {
       finalized = { ...row, streaming: false };
-    } else if (row.type === "tool_call" && row.status === "running") {
-      finalized = { ...row, status: "ok" };
+    } else if (row.type === "tool_call" && (row.status === "running" || row.status === "generating" || row.status === "unconfirmed")) {
+      finalized = { ...row, status: stopReason === "aborted" ? "aborted" : "unconfirmed" };
     }
     if (finalized !== row) {
       if (entries === state.entries) entries = entries.slice();
@@ -942,14 +944,16 @@ function finalizeLiveAssistant(state: ChatTranscriptState, stopReason?: string):
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
     if (message?.role !== "assistant") continue;
-    if (message.rowId === undefined && message.content.some((part) => "streaming" in part && part.streaming)) {
-      const content = message.content.map((part) => ("streaming" in part && part.streaming ? { ...part, streaming: false } : part));
+    if (message.rowId === undefined) {
+      const content = message.content.map((part) =>
+        part.type === "toolCall" ? { ...part, streaming: false, toolPhase: "unconfirmed" as const } : "streaming" in part && part.streaming ? { ...part, streaming: false } : part,
+      );
       messages = messages.slice();
-      messages[i] = { ...message, content };
+      messages[i] = { ...message, content, ...(stopReason === "aborted" ? { stopReason } : {}) };
     }
     break;
   }
-  return { ...state, entries, messages, assistantActivity: {} };
+  return { ...state, entries: [...entries.slice(0, state.liveStart), ...resolveToolCallStatuses(entries.slice(state.liveStart))], messages, assistantActivity: {} };
 }
 
 function openTurn(state: ChatTranscriptState): ChatTranscriptState {
@@ -1272,7 +1276,20 @@ export function applyRpcLine(state: ChatTranscriptState, value: unknown): ChatTr
     if (message.role === "toolResult") {
       const result = event.type === "message_end" ? mapHydratedMessage(message) : null;
       if (!result || (result.toolCallId && state.messages.some((m) => m.role === "toolResult" && m.toolCallId === result.toolCallId))) return state;
-      return appendEntry({ ...state, messages: [...state.messages, result] }, { ...toolResultEntry(result), at: Date.now() });
+      const next = appendEntry({ ...state, messages: [...state.messages, result] }, { ...toolResultEntry(result), at: Date.now() });
+      let start = result.toolCallId ? state.liveStart : 0;
+      // A late legacy result can answer a call on the loaded side of the seam. Include that context only
+      // when the result arrives; token updates still project just the live tail. ID-less history needs FIFO context.
+      if (result.toolCallId) {
+        for (let i = next.entries.length - 1; i >= 0; i--) {
+          const entry = next.entries[i];
+          if (entry.type === "tool_call" && entry.toolId === result.toolCallId) {
+            start = Math.min(start, i);
+            break;
+          }
+        }
+      }
+      return { ...next, entries: [...next.entries.slice(0, start), ...resolveToolCallStatuses(next.entries.slice(start))] };
     }
     const role = message.role === "user" || message.role === "assistant" ? message.role : null;
     const content = mapContent(message.content);

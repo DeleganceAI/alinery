@@ -751,7 +751,8 @@ export type ChatPart =
   | { type: "thinking"; thinking: string; streaming?: boolean }
   | { type: "redactedThinking" }
   | { type: "text"; text: string; streaming?: boolean }
-  | { type: "toolCall"; id?: string; name?: string; args?: unknown; streaming?: boolean }
+  // Frontend-only lifecycle evidence; never a provider/protobuf or persisted transcript field.
+  | { type: "toolCall"; id?: string; name?: string; args?: unknown; streaming?: boolean; toolPhase?: "generating" | "tool_round" | "unconfirmed" }
   | { type: "toolResult"; body?: string }
   | { type: "image"; mimeType: string; data?: string; name?: string };
 
