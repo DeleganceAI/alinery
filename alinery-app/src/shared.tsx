@@ -469,7 +469,8 @@ export function PlaybookWarnings({ steps, name }: { steps: NormalizedStep[] | un
         </button>
       }
     >
-      <strong>This playbook has a loop problem.</strong> A step can run twice, and the first run can use out-of-date work. The playbook still runs, but it can waste a session.
+      <strong>This playbook has a loop problem.</strong> A step can run twice, and one of the runs uses out-of-date work. Each run can then start its own next pass, so the playbook
+      does the same work twice from that point on. The playbook still runs.
       {warnings.map((warning) => (
         <p key={warning}>{warning}</p>
       ))}
