@@ -3352,6 +3352,23 @@ textarea.field-input {
   color: var(--success);
   background: var(--success-subtle);
 }
+/* The action that ends a review pause — the composer's `Continue to …` / `Finish step` —
+   answers the Needs review chip, so it wears that chip's warning family (tint, border,
+   label) and the ring hand's color instead of the accent primary. Everything about the
+   pause reads in one yellow/brown, and the way out of it wears it too. */
+.btn.reviewed-completion {
+  border-color: var(--warning);
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+.btn.reviewed-completion:hover:not(:disabled) {
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 20%, transparent);
+  color: var(--warning);
+}
+.btn.reviewed-completion:active:not(:disabled) {
+  background: color-mix(in srgb, var(--warning) 30%, transparent);
+}
 
 .launch-source-bar {
   flex: 0 0 auto;
