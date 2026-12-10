@@ -73,3 +73,33 @@ test("a repo target refuses paths out of the worktree", async () => {
     expect([bad, code(() => addComment(repo, slug, bad, input))]).toEqual([bad, "invalid_argument"]);
   }
 });
+
+test("a PDF's comments stay apart from its source's, name their page, and tell the agent to rebuild", async () => {
+  const { repo, slug, worktree } = await fixture();
+  writeFileSync(join(worktree, "docs", "plan.pdf"), Buffer.from([0x25, 0x50, 0x44, 0x46, 0xff, 0xfe, 0x00, 0x01]));
+  addComment(repo, slug, "repo:docs/plan.md", input);
+  addComment(repo, slug, "repo:docs/plan.pdf", { anchor_id: "text:ab12.0@page:3", anchor_kind: "text", anchor_label: "Page 3: Ship it.", anchor_excerpt: "Ship it.", line_start: 0, line_end: 0, body: "Cite this." });
+  expect(loadComments(repo, slug, "repo:docs/plan.md").map((c) => c.body)).toEqual(["Which release?"]);
+  expect(loadComments(repo, slug, "repo:docs/plan.pdf").map((c) => c.body)).toEqual(["Cite this."]);
+  expect(existsSync(join(repoCommentsDir(repo, slug), "docs", "plan.pdf.comments.json"))).toBe(true);
+
+  const prompt = prepareCommentsPrompt(repo, slug, ["repo:docs/plan.pdf"]);
+  expect(prompt.text).toContain("change its source and build it again");
+  const review = readFileSync(join(repoCommentsDir(repo, slug), "docs", "plan.pdf.comments.md"), "utf8");
+  expect(review).toContain("- Page: 3\n");
+  // An area comment's picture is named by its full path, where the agent can open it.
+  addComment(repo, slug, "repo:docs/plan.pdf", { anchor_id: "region:1,2,3,4@page:3", anchor_kind: "region", anchor_label: "Area of Page 3", anchor_excerpt: "![area](attachments/comment-area-1.png)", line_start: 0, line_end: 0, body: "Bigger." });
+  prepareCommentsPrompt(repo, slug, ["repo:docs/plan.pdf"]);
+  expect(readFileSync(join(repoCommentsDir(repo, slug), "docs", "plan.pdf.comments.md"), "utf8")).toContain(`\`${join(repo, ".alinery", "tasks", slug, "artifacts", "attachments", "comment-area-1.png")}\``);
+  // A later comment on an earlier page is read first.
+  addComment(repo, slug, "repo:docs/plan.pdf", { anchor_id: "page:1", anchor_kind: "page", anchor_label: "Page 1", anchor_excerpt: "Plan", line_start: 0, line_end: 0, body: "Title?" });
+  expect(loadComments(repo, slug, "repo:docs/plan.pdf").map((c) => c.body)).toEqual(["Title?", "Cite this.", "Bigger."]);
+  expect(review).not.toContain("Lines:");
+  expect(prepareCommentsPrompt(repo, slug, ["repo:docs/plan.md"]).text).not.toContain("build it again");
+
+  // The PDF is built again: the mark that a review waits on it clears.
+  const sent = archiveComments(repo, slug, "repo:docs/plan.pdf");
+  expect(pendingStatus(repo, slug, "repo:docs/plan.pdf")).toEqual({ artifact: "repo:docs/plan.pdf", review: sent });
+  writeFileSync(join(worktree, "docs", "plan.pdf"), Buffer.from([0x25, 0x50, 0x44, 0x46, 0xff, 0xfd, 0x00, 0x01]));
+  expect(pendingStatus(repo, slug, "repo:docs/plan.pdf")).toBeUndefined();
+});

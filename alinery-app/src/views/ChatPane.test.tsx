@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ACTOR, type ChatEntry, subagent, type WrapUpPrompt } from "../chat/types";
@@ -378,6 +378,37 @@ describe("ChatPane", () => {
     const html = pane([{ id: "1", at, actor: ACTOR.agent, type: "thinking", text: "plan", streaming: true }], { ...DEFAULT_CHAT_VISIBILITY, showThinking: true }, "running");
     expect(html).toContain('data-testid="chat-activity"');
     expect(html).toContain("Thinking…");
+  });
+
+  it("warns under a reply the model went quiet on for fifteen seconds, offers Try again, and keeps saying the turn is running", () => {
+    vi.useFakeTimers();
+    const reply: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "text", text: "A few hundred", streaming: true };
+    const retry = vi.fn();
+    const view = render(<ChatPane entries={[reply]} status="running" onRetryStalled={retry} />);
+    try {
+      const strip = view.getByTestId("chat-activity");
+      act(() => void vi.advanceTimersByTime(14_000));
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+      act(() => void vi.advanceTimersByTime(24_000));
+      expect(view.getByTestId("chat-model-quiet").querySelector("p")?.textContent).toBe(
+        "No response from the model for 38 seconds. It may be slow, or the connection may have dropped.",
+      );
+      expect(strip.textContent).toBe("Working…");
+      // One press: the button is spent until the turn moves.
+      fireEvent.click(view.getByRole("button", { name: "Try again" }));
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect((view.getByRole("button", { name: "Trying again…" }) as HTMLButtonElement).disabled).toBe(true);
+      // More of the reply is a sign of life: the warning goes.
+      view.rerender(<ChatPane entries={[{ ...reply, text: "A few hundred characters" }]} status="running" onRetryStalled={retry} />);
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+      // A running tool is not the model's silence.
+      view.rerender(<ChatPane entries={[{ id: "2", at, actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }]} status="running" onRetryStalled={retry} />);
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 
   it("switches from a static review marker to the activity orb when the agent starts working again", () => {

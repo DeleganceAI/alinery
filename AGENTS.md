@@ -260,6 +260,8 @@ These run from `scripts/check.sh`. Source guards also run under `--quick`; the b
 
 `remote-sshd/` is not a gate: it is the Docker sshd the live remote tests run against (see Remote repositories).
 
+`scripts/mock-model.ts` is not a gate either: `bun scripts/mock-model.ts` serves a fake OpenAI-compatible endpoint whose models stall, time out or fail on purpose, for seeing how a session shows a quiet model, a retried attempt and a failed turn. Its header has the custom-provider config.
+
 Signing, CDN, droplet, and `install.sh` prompt tests are **not** in this repo.
 
 ## Docs

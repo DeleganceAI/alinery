@@ -6,6 +6,7 @@ import { useRepoTasks } from "./sync/board";
 import { sessionObservationKey, useSessionObservations } from "./sync/sessionObservation";
 import { writeTerminal } from "./sync/terminal";
 import type { RepoScope, View } from "./types";
+import { usePointerDrag } from "./usePointerDrag";
 
 export const DRAWER_MIN_WIDTH = 260;
 export const DRAWER_MAX_SCREEN_FRACTION = 0.6;
@@ -146,6 +147,7 @@ export function TerminalDrawer({
   /** The focused chat thread's directory, reported by the Chat view; used while that view is the one on screen. */
   chatCwd?: string;
 }) {
+  const drag = usePointerDrag();
   const [home, setHome] = useState("");
   // The task rows come from the active repo's stream, so the target is known as soon as the view is.
   const tasks = useRepoTasks(activeRepo) ?? [];
@@ -321,15 +323,7 @@ export function TerminalDrawer({
           onPointerDown={(ev) => {
             const startX = ev.clientX;
             const startWidth = width;
-            const move = (moveEv: PointerEvent) => {
-              onWidthChange(clampDrawerWidth(startWidth + moveEv.clientX - startX));
-            };
-            const up = () => {
-              window.removeEventListener("pointermove", move);
-              window.removeEventListener("pointerup", up);
-            };
-            window.addEventListener("pointermove", move);
-            window.addEventListener("pointerup", up);
+            drag.start(ev, { onMove: (moveEv) => onWidthChange(clampDrawerWidth(startWidth + moveEv.clientX - startX)), onComplete: () => {} });
           }}
         />
       )}

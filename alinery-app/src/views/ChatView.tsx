@@ -754,6 +754,7 @@ function ChatViewBody({
               atStart={transcript.fileStart === 0}
               compactionState={compactionState}
               turnRetry={chat.turnRetry}
+              onRetryStalled={chat.retryStalled}
               readImage={readThreadImages}
             />
           ) : (

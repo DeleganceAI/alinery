@@ -1398,6 +1398,9 @@ export default function App() {
       })),
   ];
 
+  // The setup screen replaces every view. Team and Chat are drawn by `chrome` itself, so they are told, or they draw over it.
+  const settingUp = Boolean(appConfig && shouldShowSetup(appConfig, remoteHosts.hosts));
+
   const chrome = (content: ReactNode, header?: ReactNode) => (
     <ChatSessionProvider>
       <>
@@ -1506,16 +1509,16 @@ export default function App() {
                   </div>
                 )}
                 {(teamVisited || view.kind === "team") && (
-                  <div className="view" hidden={view.kind !== "team" || daemon.repo_busy}>
-                    <TeamView active={view.kind === "team" && !daemon.repo_busy} appearance={appearance} onAppearanceChange={onAppearanceChange} />
+                  <div className="view" hidden={view.kind !== "team" || daemon.repo_busy || settingUp}>
+                    <TeamView active={view.kind === "team" && !daemon.repo_busy && !settingUp} appearance={appearance} onAppearanceChange={onAppearanceChange} />
                   </div>
                 )}
                 {/* Kept mounted once visited, like Playbooks: the open thread, per-thread drafts and the
                 reading position survive a trip to Tasks or Settings. Hidden, it stops polling. */}
                 {(chatVisited || view.kind === "chat") && (
-                  <div className="view" hidden={view.kind !== "chat" || daemon.repo_busy}>
+                  <div className="view" hidden={view.kind !== "chat" || daemon.repo_busy || settingUp}>
                     <ChatView
-                      active={view.kind === "chat" && !daemon.repo_busy}
+                      active={view.kind === "chat" && !daemon.repo_busy && !settingUp}
                       terminalFontSize={appearance.terminal_font_size}
                       visibility={chatViewVisibility}
                       knownRepos={appConfig?.known_repos}

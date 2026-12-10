@@ -5,6 +5,7 @@ import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { MdTable } from "../MdTable";
 
 // Read the Markdown tree, not the DOM: nested copy controls must never enter copied text.
 function markdownText(node: Element | ElementContent): string {
@@ -54,6 +55,7 @@ export function ChatMarkdown({ text, showBlockCopyButtons = true, preserveLineBr
           </button>
         );
       },
+      table: MdTable,
       pre: ({ node, children, ...props }) =>
         showBlockCopyButtons ? (
           <div className="chat-copyable-block">
