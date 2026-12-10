@@ -173,7 +173,13 @@ The validator accepts the side-branch shape; parser acceptance alone does not pr
 
 A step that has only `single` inputs starts as soon as each input has an accepted file. Inside a loop, two of its inputs can be remade at different times, one from the other. The first new one then starts the step with the old copy of the other, and the step runs again when the second arrives (issue #307). The engine does not hold the step back: which copies belong together is the author's to declare.
 
-Give such a step the loop file that is made last. Its writer records the exact assigned paths of what it read, and the step opens the earlier files through those paths. Files one step writes together, and files no loop remakes, may sit beside it.
+This is fixed in the structure, not in prompts. Common fixes:
+
+- Remove an input the step does not need, or give it only the loop file made last, whose writer includes what the step needs.
+- Have one step write both files, so they arrive together.
+- Move a file that does not change between passes out of the loop.
+- For parallel branches, have them write into one collection and read it in one merge step with `complete`.
+- Reorder or merge steps so each reads from the step before it.
 
 The engine's `loopInputWarnings` reports this shape as a warning, not an error: the playbook still runs. The app shows it in red with a button that copies a fix prompt for the author's AI (`playbookFixPrompt`). The app works it out from the step graph wherever a playbook is listed, opened, edited, previewed or picked, and the MCP playbook tools return it as `warnings`. It covers steps with only `single` inputs. No bundled playbook may warn (`playbook-engine/test/loop-inputs.test.ts`).
 
