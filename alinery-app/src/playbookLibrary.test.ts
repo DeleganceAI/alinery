@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { libraryRows, lineDiff, originLabel, playbookWarnings, SIGNAL_STATES, statusOf } from "./playbookLibrary";
+import { libraryRows, lineDiff, originLabel, playbookFixPrompt, playbookWarnings, SIGNAL_STATES, statusOf } from "./playbookLibrary";
 import type { CommunityImportRow, CommunitySummary, DownloadStatusRow, PlaybookCandidate } from "./types";
 
 const candidate = (scope: "bundled" | "global" | "repo", key: string, broken = false, body_sha256?: string, path: string | null = null): PlaybookCandidate => ({
@@ -197,5 +197,10 @@ describe("playbookWarnings", () => {
   it("says nothing for the file made last, or for a row with no steps", () => {
     expect(playbookWarnings(loop(["draft.md"]))).toEqual([]);
     expect(playbookWarnings(undefined)).toEqual([]);
+  });
+  it("writes a fix prompt that names the playbook and each problem", () => {
+    const prompt = playbookFixPrompt("Survey", ["problem one"]);
+    expect(prompt).toContain('my Alinery playbook "Survey"');
+    expect(prompt).toContain("- problem one");
   });
 });

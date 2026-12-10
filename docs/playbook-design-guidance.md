@@ -175,7 +175,7 @@ A step that has only `single` inputs starts as soon as each input has an accepte
 
 Give such a step the loop file that is made last. Its writer records the exact assigned paths of what it read, and the step opens the earlier files through those paths. Files one step writes together, and files no loop remakes, may sit beside it.
 
-The engine's `loopInputWarnings` reports this shape as a warning, not an error: the playbook still runs. The app works it out from the step graph wherever a playbook is listed, opened, edited, previewed or picked, and the MCP playbook tools return it as `warnings`. It covers steps with only `single` inputs. No bundled playbook may warn (`playbook-engine/test/loop-inputs.test.ts`).
+The engine's `loopInputWarnings` reports this shape as a warning, not an error: the playbook still runs. The app shows it in red with a button that copies a fix prompt for the author's AI (`playbookFixPrompt`). The app works it out from the step graph wherever a playbook is listed, opened, edited, previewed or picked, and the MCP playbook tools return it as `warnings`. It covers steps with only `single` inputs. No bundled playbook may warn (`playbook-engine/test/loop-inputs.test.ts`).
 
 ### Artifact-triggered loop entry
 

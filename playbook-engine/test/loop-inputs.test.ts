@@ -54,7 +54,7 @@ function run(pb: Playbook, order: string[], writes: Record<string, string[]>, pa
 test('a step reading a file and the file made from it, inside a loop, is warned and does run twice', () => {
   const pb = survey(['brief.md', 'evidence.md', 'draft.md']);
   assert.deepEqual(warned(pb), ['decide']);
-  assert.match(loopInputWarnings(pb)[0].message, /evidence\.md, draft\.md/);
+  assert.match(loopInputWarnings(pb)[0].message, /evidence\.md and draft\.md/);
   // `decide` is offered once the evidence lands and again once the draft does: asking twice per pass shows both.
   const counts = run(pb, ['frame', 'gather', 'decide', 'draft', 'decide'], { frame: ['brief.md'], gather: ['evidence.md'], draft: ['draft.md'], decide: ['ticket.md'] }, 3);
   assert.ok(counts.decide > counts.draft, `decide ran ${counts.decide} times for ${counts.draft} drafts`);

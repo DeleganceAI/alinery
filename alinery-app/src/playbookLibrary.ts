@@ -7,6 +7,24 @@ import type { CommunityImportRow, CommunitySummary, DownloadStatusRow, Normalize
  *  wherever a playbook is shown, never stored, so it follows every change to the file. */
 export const playbookWarnings = (steps: NormalizedStep[] | undefined): string[] => (steps ? loopInputWarnings({ steps }).map((w) => w.message) : []);
 
+/** What Copy fix prompt puts on the clipboard: everything an outside AI needs to repair the playbook's warned steps. */
+export const playbookFixPrompt = (name: string | undefined, warnings: string[]): string =>
+  [
+    `Please fix a problem in my Alinery playbook${name ? ` "${name}"` : ""}.`,
+    "",
+    "The problem:",
+    ...warnings.map((w) => `- ${w}`),
+    "",
+    "Why it happens: Alinery starts a step as soon as each of its inputs has a file. Inside a loop the files named above are rewritten at different times, so the step starts once with a mix of new and old files, and then starts again when the rest arrive.",
+    "",
+    "How to fix each step listed:",
+    "1. Of the files named, keep only the one that is written last in the loop. Remove the others from the step's `inputs`. Files written by the same step as the kept one, and files no loop rewrites, can stay.",
+    "2. In the prompt of the step that writes the kept file, tell it to record in that file the exact paths of the inputs it was assigned.",
+    "3. In the fixed step's prompt, tell it to open the removed files through the exact paths recorded in the kept file, never by filename or by which is newest.",
+    "",
+    "Change nothing else. If you have the Alinery MCP tools, read the playbook with alinery_read_playbook and save it with alinery_save_playbook. The reply lists `warnings` until the problem is gone.",
+  ].join("\n");
+
 // A playbook's provenance on this disk: shipped with the app, written here (global or in a repo), committed to a repo's
 // alinery/playbooks, your published listing with no copy here, or a community download.
 export type Origin =

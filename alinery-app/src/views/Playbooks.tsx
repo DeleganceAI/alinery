@@ -1393,7 +1393,7 @@ export function Playbooks({
             {item.field ? ` · ${item.field}` : ""}
           </p>
         ))}
-        <PlaybookWarnings steps={row.candidate?.steps} />
+        <PlaybookWarnings steps={row.candidate?.steps} name={row.title} />
         <Track nodes={lineage(row)} />
         {steps && (
           <div>
@@ -1511,7 +1511,7 @@ export function Playbooks({
                   <b>
                     {row.title}
                     {playbookWarnings(row.candidate?.steps).length > 0 && (
-                      <span className="pb-warn" role="img" aria-label="Warning: can run a step more than once in a loop" title="Can run a step more than once in a loop">
+                      <span className="pb-warn" role="img" aria-label="Problem: can run a step twice in a loop" title="Loop problem: can run a step twice">
                         <TriangleAlert size={12} strokeWidth={2} aria-hidden="true" />
                       </span>
                     )}
@@ -1916,7 +1916,7 @@ export function Playbooks({
                 <InlineStatus tone="error">{preview.error}</InlineStatus>
               ) : preview.source ? (
                 <>
-                  <PlaybookWarnings steps={preview.steps} />
+                  <PlaybookWarnings steps={preview.steps} name={preview.name} />
                   <pre className="playbook-preview">{preview.source}</pre>
                 </>
               ) : (

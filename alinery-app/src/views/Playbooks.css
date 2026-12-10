@@ -278,7 +278,7 @@
 }
 .pb-warn {
   margin-left: 6px;
-  color: var(--warning);
+  color: var(--danger);
   vertical-align: -1px;
 }
 .pb-name small {

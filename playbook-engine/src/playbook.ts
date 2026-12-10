@@ -134,7 +134,7 @@ export function collectionInput(step: Step): Input | undefined {
 }
 
 /** What `loopInputWarnings` reads of a step, so a caller holding only the step graph can ask. */
-type StepShape = { key: string; inputs: Input[]; outputs: { path: string }[] };
+type StepShape = { key: string; title?: string; inputs: Input[]; outputs: { path: string }[] };
 
 /**
  * Steps a loop can start on a mix of new and old inputs. Warnings, not errors:
@@ -180,11 +180,11 @@ export function loopInputWarnings(pb: { steps: StepShape[] }): Diagnostic[] {
       }
     });
     if (!mixed.size) continue;
-    const names = [...mixed].join(', ');
+    const names = [...mixed].join(' and ');
     out.push({
       code: 'loop_inputs',
       step: step.key,
-      message: `step ${step.key} reads ${names}, which a loop remakes at different times, so it can start with a new one and an old other and then run again. Keep the input made last and reach the others through it.`,
+      message: `The step "${step.title || step.key}" uses ${names}. In a loop these files are updated at different times, so the step can start with a new copy of one and an old copy of another, and then run a second time.`,
     });
   }
   return out;

@@ -1339,7 +1339,7 @@ export function Settings({
             {diagnostic.message}
           </InlineStatus>
         ))}
-        <PlaybookWarnings steps={selected?.steps} />
+        <PlaybookWarnings steps={selected?.steps} name={selected?.title ?? undefined} />
       </>
     );
   };

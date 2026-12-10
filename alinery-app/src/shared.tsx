@@ -11,7 +11,7 @@ import { IdleDot, ORB_SPEED, ORB_STATE, RunningIndicator, StateIcon } from "./In
 import * as ipc from "./ipc";
 import { BrandMark } from "./Logo";
 import { deriveModelRows } from "./modelFavorites";
-import { playbookWarnings } from "./playbookLibrary";
+import { playbookFixPrompt, playbookWarnings } from "./playbookLibrary";
 import { parseRemoteRepo, repoDisplayPath } from "./remoteRepo";
 import { type ObservationDisplayKind, observationDisplayKind, sessionDisplayKind } from "./sessionAttention";
 import { useTaskActivityMap } from "./sync/board";
@@ -452,12 +452,27 @@ export function LoadingState({ label, state = "working" }: { label: string; stat
 }
 
 /** A playbook's warnings (`playbookWarnings`), for every place one is listed, opened, edited or previewed. */
-export function PlaybookWarnings({ steps }: { steps: NormalizedStep[] | undefined }) {
+export function PlaybookWarnings({ steps, name }: { steps: NormalizedStep[] | undefined; name?: string }) {
   const warnings = playbookWarnings(steps);
   if (!warnings.length) return null;
+  const copy = () =>
+    navigator.clipboard.writeText(playbookFixPrompt(name, warnings)).then(
+      () => toast("Fix prompt copied. Paste it to your AI.", "success", "short"),
+      (error) => toast(String(error), "error"),
+    );
   return (
-    <InlineStatus tone="warning" detail={warnings.join("\n\n")}>
-      This playbook can run a step more than once in a loop. It still runs.
+    <InlineStatus
+      tone="error"
+      action={
+        <button type="button" className="btn ghost small" onClick={copy}>
+          Copy fix prompt for your AI
+        </button>
+      }
+    >
+      <strong>This playbook has a loop problem.</strong> A step can run twice, and the first run can use out-of-date work. The playbook still runs, but it can waste a session.
+      {warnings.map((warning) => (
+        <p key={warning}>{warning}</p>
+      ))}
     </InlineStatus>
   );
 }

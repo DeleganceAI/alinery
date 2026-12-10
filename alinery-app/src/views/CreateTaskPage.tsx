@@ -1575,7 +1575,7 @@ export function CreateTaskPage({
                           {item.diagnostics.map((diagnostic) => (
                             <span key={`${diagnostic.code}:${diagnostic.field}:${diagnostic.line}:${diagnostic.message}`}>{diagnostic.message}</span>
                           ))}
-                          {playbookWarnings(cardSteps).length > 0 && <span className="playbook-option-warning">Warning: can run a step more than once in a loop.</span>}
+                          {playbookWarnings(cardSteps).length > 0 && <span className="playbook-option-warning">Loop problem: can run a step twice.</span>}
                         </span>
                         <span aria-hidden="true" className="playbook-option-indicator" />
                       </label>

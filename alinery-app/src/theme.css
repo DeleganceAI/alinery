@@ -1085,6 +1085,9 @@ main {
 .inline-status-msg {
   white-space: pre-line;
 }
+.inline-status-msg p {
+  margin: 6px 0 0;
+}
 .inline-status-detail {
   margin: 6px 0 0;
   font-family: var(--font-mono);
@@ -2180,7 +2183,7 @@ main {
   font-size: calc(11px * var(--ui-scale));
 }
 .playbook-option-warning {
-  color: var(--warning);
+  color: var(--danger);
   font-size: calc(11px * var(--ui-scale));
 }
 .playbook-option-title {

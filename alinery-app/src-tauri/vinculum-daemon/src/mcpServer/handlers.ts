@@ -195,8 +195,8 @@ const newest = (a: { created: bigint; slug?: string; id?: string }, b: { created
 
 /** The engine's warnings for a step graph, as a reply field that is there only when there is something to say: an agent that
  * writes a playbook reads them in the answer to its save. */
-function stepWarnings(steps: { key: string; inputs: { path: string; mode: string }[]; outputs: { path: string }[] }[]): { warnings?: string[] } {
-  const warnings = loopInputWarnings({ steps: steps.map((s) => ({ key: s.key, inputs: s.inputs.map((i) => ({ path: i.path, mode: i.mode as InputMode })), outputs: s.outputs })) }).map((w) => w.message);
+function stepWarnings(steps: { key: string; title: string; inputs: { path: string; mode: string }[]; outputs: { path: string }[] }[]): { warnings?: string[] } {
+  const warnings = loopInputWarnings({ steps: steps.map((s) => ({ key: s.key, title: s.title, inputs: s.inputs.map((i) => ({ path: i.path, mode: i.mode as InputMode })), outputs: s.outputs })) }).map((w) => w.message);
   return warnings.length ? { warnings } : {};
 }
 
