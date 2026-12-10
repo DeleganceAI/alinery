@@ -469,8 +469,8 @@ export function PlaybookWarnings({ steps, name }: { steps: NormalizedStep[] | un
         </button>
       }
     >
-      <strong>This playbook has a loop problem.</strong> A step can run twice, and one of the runs uses out-of-date work. Each run can then start its own next pass, so the playbook
-      does the same work twice from that point on. The playbook still runs.
+      <strong>This playbook has a loop problem.</strong> In a loop, a step can start before all of its files are up to date, and then start again when they are. The task can then
+      split into two copies of the same work running side by side, with agents acting on old files. The run gets tangled and hard to predict. The playbook still runs.
       {warnings.map((warning) => (
         <p key={warning}>{warning}</p>
       ))}
