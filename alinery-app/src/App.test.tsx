@@ -878,8 +878,8 @@ describe("onboarding gate", () => {
     notOnboarded();
     render(<App />);
     await screen.findByTestId("onboarding-step-provider");
-    // With a repository the guide is a modal over the board, not a replacement for it.
-    expect(screen.getByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
+    // Content mounts before Dialog's opening effect: wait for the accessible modal over the board.
+    expect(await screen.findByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
@@ -898,7 +898,7 @@ describe("onboarding gate", () => {
     notOnboarded();
     render(<App />);
     await screen.findByTestId("onboarding-step-provider");
-    const guide = screen.getByRole("dialog", { name: "Alinery onboarding" });
+    const guide = await screen.findByRole("dialog", { name: "Alinery onboarding" });
     const skip = within(guide).getByRole("button", { name: "Skip Onboarding" });
     vi.useFakeTimers();
     try {
@@ -926,7 +926,7 @@ describe("onboarding gate", () => {
     accounts.focus();
     expect(fireEvent.keyDown(accounts, { key: "Escape" })).toBe(true);
     fireEvent(provider, new Event("cancel", { bubbles: true, cancelable: true }));
-    const guide = screen.getByRole("dialog", { name: "Alinery onboarding" });
+    const guide = await screen.findByRole("dialog", { name: "Alinery onboarding" });
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
     fireEvent(guide, new Event("cancel", { bubbles: true, cancelable: true }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
@@ -952,7 +952,7 @@ describe("onboarding gate", () => {
 
     fireEvent.click(screen.getByTitle(task.repo_path));
     await screen.findByTestId("onboarding-step-provider");
-    expect(screen.getByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
@@ -966,10 +966,13 @@ describe("onboarding gate", () => {
       notOnboarded();
       render(<App />);
       await screen.findByTestId("onboarding-step-provider");
+      // The child can commit before Dialog's passive effect opens the native dialog.
+      // Wait for the accessible interaction owner, not just content in a closed dialog.
+      const onboarding = await screen.findByRole("dialog", { name: "Alinery onboarding" });
       expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
       expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
 
-      fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
+      fireEvent.click(within(onboarding).getByRole("button", { name: "Skip Onboarding" }));
       await screen.findByRole("button", { name: "open list task" });
       expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
       const dialog = await screen.findByRole("alertdialog", { name: "Share anonymous usage?" }, { timeout: 3000 });
