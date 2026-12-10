@@ -755,6 +755,7 @@ function ChatViewBody({
               compactionState={compactionState}
               turnRetry={chat.turnRetry}
               onRetryStalled={chat.retryStalled}
+              agentBusy={observation?.state?.agent.state === "busy"}
               readImage={readThreadImages}
             />
           ) : (
