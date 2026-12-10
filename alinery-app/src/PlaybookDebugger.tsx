@@ -146,7 +146,10 @@ export function PlaybookDebugger({ steps, name }: { steps: NormalizedStep[]; nam
   const columns = Math.max(...[...view.pos.values()].map((p) => p.col)) + 1;
 
   const status = failing
-    ? `Failure. ${describeFailure(failing, titleOf)}`
+    ? // The notice above says what went wrong; this line only says where the replay stopped.
+      stale
+      ? `Stopped at the failure: ${sessionName(stale.session)} was given the old copy (red arrow).`
+      : `Stopped at the failure in "${titleOf(failing.step)}".`
     : at >= total
       ? "End of the search."
       : !last
@@ -227,7 +230,7 @@ export function PlaybookDebugger({ steps, name }: { steps: NormalizedStep[]; nam
           {at} / {total}
         </span>
       </div>
-      <p className={`pbdbg-status${failing ? " fail" : ""}`} role="status">
+      <p className="pbdbg-status" role="status">
         {status}
       </p>
       <p className="pbdbg-note">

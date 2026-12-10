@@ -42,7 +42,7 @@ it("a warned playbook opens the simulator, which shows the failure and copies a 
   expect(await screen.findByText("The simulator found a problem.")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Show me" }));
-  expect(screen.getByRole("status").textContent).toContain('Failure. The step "decide" read an old draft.md with a new evidence.md.');
+  expect(screen.getByRole("status").textContent).toBe("Stopped at the failure: decide (session 2) was given the old copy (red arrow).");
   expect(screen.getByText("draft.md (old copy)")).toBeTruthy();
 
   // The second of the two: the first is the warning's own prompt.

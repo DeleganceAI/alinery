@@ -2150,7 +2150,8 @@ export function Playbooks({
                   ))}
                 </ul>
               )}
-              <PlaybookWarnings steps={checkedSteps} />
+              {/* Debug shows the simulator's own notice for the same problem. */}
+              {mode !== "debug" && <PlaybookWarnings steps={checkedSteps} />}
             </div>
             <footer className="playbooks-savebar">
               <span role="status">{busy ? "Working…" : notice || (dirty ? "Unsaved changes" : readOnly ? "Read-only" : "Saved definition")}</span>

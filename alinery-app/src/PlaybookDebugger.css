@@ -39,10 +39,6 @@
   border-radius: var(--radius-md);
   background: var(--surface-raised);
 }
-.pbdbg-status.fail {
-  border-color: var(--danger);
-  background: var(--danger-subtle);
-}
 
 /* The graph: one lane per step, one box per session of it, an arrow for each file a session was given. */
 .pbdbg-graph {
