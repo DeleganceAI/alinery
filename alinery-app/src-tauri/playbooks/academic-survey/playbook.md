@@ -249,7 +249,7 @@ Write `survey-draft.md` as a coherent academic survey with:
 - A thematic or methodological organization of the literature, a comparison table where useful, and synthesis of agreements, disagreements, limitations and research gaps. Avoid an unconnected list of paper summaries.
 - Source-linked substantive claims, a complete bibliography for cited works, and clear separation of evidence from interpretation. Match the strength of conclusions to the reviewed evidence.
 - Limitations, missing or inaccessible evidence, the actual human and AI contributions, and any verification still required by the selected rigor.
-- A short review-status section identifying the current evidence handoff by the exact path this execution was assigned, completed coverage, pending citation leads and whether this is an intermediate draft or a candidate for final human review.
+- A short review-status section identifying the current evidence handoff, completed coverage, pending citation leads and whether this is an intermediate draft or a candidate for final human review.
 
 If the corpus supports no positive conclusion, say so; do not fill gaps with invented studies. Do not claim systematic-review compliance, causal certainty or completed human review without the corresponding work. When the next-wave list is nonempty, label the draft intermediate rather than declaring the literature search finished.
 
@@ -263,7 +263,7 @@ Additional user instructions: {{PROMPT_EXTRA}}
 
 ## Continue Discovery or Review with the Human
 
-Read the exact assigned brief and survey draft, then open the cumulative evidence handoff at the exact path the draft's review-status section records. That ledger is the one this draft was written from; never choose an evidence file by filename or recency. If the draft records no usable path, ask the human instead of guessing. This is the only step that can request another evidence wave.
+Read the exact assigned brief and survey draft. This is the only step that can request another evidence wave.
 
 If genuinely new, plausibly relevant citations or concrete search gaps remain within the agreed scope, write the newly assigned `ticket.md` and omit the stopping report. Include the actionable new-source list and its citation provenance, targeted searches needed, the full cumulative ledger with exact assessment and search-history references, the current draft reference, exclusions/aliases, unresolved access problems and human decisions. Preserve the fixed review brief. Request only useful new work: previously evaluated papers are not new merely because another source cited them.
 
