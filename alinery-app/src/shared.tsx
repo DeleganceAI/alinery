@@ -470,7 +470,8 @@ export function PlaybookWarnings({ steps, name }: { steps: NormalizedStep[] | un
       }
     >
       <strong>This playbook has a loop problem.</strong> In a loop, a step can start before all of its files are up to date, and then start again when they are. The task can then
-      split into two copies of the same work running side by side, with agents acting on old files. The run gets tangled and hard to predict. The playbook still runs.
+      split into two copies of the same work running side by side, with agents acting on old files. The run gets tangled and hard to predict. While the playbook will still run, we
+      highly recommend you fix it first so you don't waste your time and tokens.
       {warnings.map((warning) => (
         <p key={warning}>{warning}</p>
       ))}
