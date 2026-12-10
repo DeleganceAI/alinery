@@ -183,6 +183,8 @@ This is fixed in the structure, not in prompts. Common fixes:
 
 The engine's `loopInputWarnings` reports this shape as a warning, not an error: the playbook still runs. The app shows it in red with a button that copies a fix prompt for the author's AI (`playbookFixPrompt`). The app works it out from the step graph wherever a playbook is listed, opened, edited, previewed or picked, and the MCP playbook tools return it as `warnings`. It covers steps with only `single` inputs. No bundled playbook may warn (`playbook-engine/test/loop-inputs.test.ts`).
 
+The warning is worked out from the shape of the graph. The simulator shows the problem happen: `explore` (`playbook-engine/src/trace.ts`) runs a playbook on the real scheduler through every order in which sessions can finish and every set of outputs a step may publish, up to a bound, and reports a session that ran on an old copy of a file, a step that never starts, and a binding the engine could not choose. The Playbooks page replays that search as a graph in a playbook's Debug view (`PlaybookDebugger`), which the warning also opens, and a failure there has its own fix prompt. `npm --prefix playbook-engine run trace -- <playbook.md>` prints the same report. A clean result means nothing was found within the bound, not a proof.
+
 ### Artifact-triggered loop entry
 
 This is the agreed loop design: a new accepted artifact occurrence requests another execution. Rewrites and filename numbering do not.

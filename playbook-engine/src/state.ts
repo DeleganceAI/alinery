@@ -12,7 +12,6 @@
  * only read once, by `readLog` and `fold`, to convert a task that has no stored
  * State yet. A torn final line (crash mid-write) is dropped.
  */
-import { readFileSync } from 'node:fs';
 
 /**
  * One accepted publication. Two occurrences with the same role and identical
@@ -279,7 +278,8 @@ export function available(state: State): Occurrence[] {
 export function readLog(path: string): Event[] {
   let text: string;
   try {
-    text = readFileSync(path, 'utf8');
+    // Not a static import: the app's webview loads this module for the rollout search, and `node:fs` does not bundle there.
+    text = process.getBuiltinModule('node:fs').readFileSync(path, 'utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw err;

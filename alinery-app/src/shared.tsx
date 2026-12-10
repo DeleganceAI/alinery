@@ -11,7 +11,6 @@ import { IdleDot, ORB_SPEED, ORB_STATE, RunningIndicator, StateIcon } from "./In
 import * as ipc from "./ipc";
 import { BrandMark } from "./Logo";
 import { deriveModelRows } from "./modelFavorites";
-import { playbookFixPrompt, playbookWarnings } from "./playbookLibrary";
 import { parseRemoteRepo, repoDisplayPath } from "./remoteRepo";
 import { type ObservationDisplayKind, observationDisplayKind, sessionDisplayKind } from "./sessionAttention";
 import { useTaskActivityMap } from "./sync/board";
@@ -29,7 +28,6 @@ import type {
   ExecutionRecord,
   GridViewDefinition,
   LifecycleState,
-  NormalizedStep,
   PickerPreferences,
   PlaybookCandidate,
   PlaybookRef,
@@ -448,34 +446,6 @@ export function LoadingState({ label, state = "working" }: { label: string; stat
       <ThinkingOrb state={state} speed={state === ORB_STATE ? ORB_SPEED : undefined} size={20} aria-hidden="true" />
       <span>{label}</span>
     </div>
-  );
-}
-
-/** A playbook's warnings (`playbookWarnings`), for every place one is listed, opened, edited or previewed. */
-export function PlaybookWarnings({ steps, name }: { steps: NormalizedStep[] | undefined; name?: string }) {
-  const warnings = playbookWarnings(steps);
-  if (!warnings.length) return null;
-  const copy = () =>
-    navigator.clipboard.writeText(playbookFixPrompt(name, warnings)).then(
-      () => toast("Fix prompt copied. Paste it to your AI.", "success", "short"),
-      (error) => toast(String(error), "error"),
-    );
-  return (
-    <InlineStatus
-      tone="error"
-      action={
-        <button type="button" className="btn ghost small" onClick={copy}>
-          Copy fix prompt for your AI
-        </button>
-      }
-    >
-      <strong>This playbook has a loop problem.</strong> In a loop, a step can start before all of its files are up to date, and then start again when they are. The task can then
-      split into two copies of the same work running side by side, with agents acting on old files. The run gets tangled and hard to predict. While the playbook will still run, we
-      highly recommend you fix it first so you don't waste your time and tokens.
-      {warnings.map((warning) => (
-        <p key={warning}>{warning}</p>
-      ))}
-    </InlineStatus>
   );
 }
 

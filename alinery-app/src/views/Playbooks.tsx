@@ -21,11 +21,12 @@ import "./Playbooks.css";
 import { askConfirm, confirmDanger } from "../confirm";
 import { ORB_STATE } from "../Indicators";
 import * as ipc from "../ipc";
+import { PlaybookDebugger, PlaybookWarnings } from "../PlaybookDebugger";
 import { PlaybookGraph } from "../PlaybookGraph";
 import { PlaybookRing, PlaybookRingMark, placeholderSteps, RingReadout, readsEach } from "../PlaybookRing";
 import { PlaybookSourceEditor } from "../PlaybookSourceEditor";
 import { type LibraryRow, libraryRows, lineDiff, originLabel, playbookWarnings, SIGNAL_STATES, statusOf } from "../playbookLibrary";
-import { Checkbox, Dialog, InlineStatus, LoadingState, PlaybookWarnings, playbookRefKey, repoName, samePlaybookRef, starredPlaybookKeys, withPlaybookStar } from "../shared";
+import { Checkbox, Dialog, InlineStatus, LoadingState, playbookRefKey, repoName, samePlaybookRef, starredPlaybookKeys, withPlaybookStar } from "../shared";
 import * as community from "../sync/community";
 import {
   deletePlaybookSource,
@@ -254,7 +255,7 @@ export function Playbooks({
   const [source, setSource] = useState("");
   const [scope, setScope] = useState<"repo" | "global">(repoPath ? "repo" : "global");
   const [key, setKey] = useState("new-playbook");
-  const [mode, setMode] = useState<"ring" | "graph" | "source">("ring");
+  const [mode, setMode] = useState<"ring" | "graph" | "source" | "debug">("ring");
   const [graphFraction, setGraphFraction] = useState(2 / 3);
   const [view, setView] = useState<View>("all");
   // A repository opened from the rail tree: the list shows that repository's own playbooks instead of a view's slice.
@@ -1732,9 +1733,9 @@ export function Playbooks({
           )}
           {open && (
             <div className="pb-seg" role="group" aria-label="Playbook view">
-              {(["ring", "graph", "source"] as const).map((item) => (
+              {(["ring", "graph", "source", "debug"] as const).map((item) => (
                 <button key={item} type="button" aria-pressed={mode === item} onClick={() => setMode(item)}>
-                  {item === "ring" ? "Ring" : item === "graph" ? "Graph" : "Source"}
+                  {item === "ring" ? "Ring" : item === "graph" ? "Graph" : item === "source" ? "Source" : "Debug"}
                 </button>
               ))}
             </div>
@@ -2009,25 +2010,28 @@ export function Playbooks({
         {open && (
           <section className="playbooks-workspace" ref={detailRef} tabIndex={-1} aria-label="Playbook details">
             <div className="playbooks-body">
-              <header className="playbooks-detail-header">
-                <div>
-                  <div className="playbooks-context">
-                    {openRowStatus ? `${originLabel(openRowStatus.origin)} / ${openRowStatus.range}` : selected ? scopeLabels[selected.source.reference.scope] : "New definition"}
-                    {dirty && " · Unsaved changes"}
+              {/* Debug gives the whole page to the graph, so every step is on screen at once. */}
+              {mode !== "debug" && (
+                <header className="playbooks-detail-header">
+                  <div>
+                    <div className="playbooks-context">
+                      {openRowStatus ? `${originLabel(openRowStatus.origin)} / ${openRowStatus.range}` : selected ? scopeLabels[selected.source.reference.scope] : "New definition"}
+                      {dirty && " · Unsaved changes"}
+                    </div>
+                    <h2>
+                      {selected?.definition.title || "Create playbook"}
+                      {openRowStatus && <StatusLed row={openRowStatus} />}
+                    </h2>
+                    {selected?.definition.description && <p>{selected.definition.description}</p>}
                   </div>
-                  <h2>
-                    {selected?.definition.title || "Create playbook"}
-                    {openRowStatus && <StatusLed row={openRowStatus} />}
-                  </h2>
-                  {selected?.definition.description && <p>{selected.definition.description}</p>}
-                </div>
-              </header>
+                </header>
+              )}
               {editorRepoPath !== repoPath && (
                 <InlineStatus tone="warning">
                   This definition belongs to {editorRepoPath || "the global library"}. Switching repositories has not moved or discarded it.
                 </InlineStatus>
               )}
-              {selected && (
+              {selected && mode !== "debug" && (
                 <details className="playbooks-provenance">
                   <summary>Source details</summary>
                   <dl>
@@ -2109,6 +2113,15 @@ export function Playbooks({
                     />
                   ) : (
                     <p className="playbooks-empty">Save this definition before a graph is available. Continue editing in Source.</p>
+                  )}
+                </>
+              ) : mode === "debug" ? (
+                <>
+                  {dirty && selected && <InlineStatus tone="info">Simulating the saved version · Unsaved changes in Source.</InlineStatus>}
+                  {selected ? (
+                    <PlaybookDebugger steps={selected.definition.step} name={selected.definition.title} />
+                  ) : (
+                    <p className="playbooks-empty">Save this definition before it can be simulated. Continue editing in Source.</p>
                   )}
                 </>
               ) : (

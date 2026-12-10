@@ -8,11 +8,12 @@ import type { CommunityImportRow, CommunitySummary, DownloadStatusRow, Normalize
 export const playbookWarnings = (steps: NormalizedStep[] | undefined): string[] => (steps ? loopInputWarnings({ steps }).map((w) => w.message) : []);
 
 /** What Copy fix prompt puts on the clipboard: everything an outside AI needs to repair the playbook's warned steps. */
-export const playbookFixPrompt = (name: string | undefined, warnings: string[]): string =>
+/** `simulated`: the problems are what the Debug view's rollout search saw happen, in place of the warnings. */
+export const playbookFixPrompt = (name: string | undefined, warnings: string[], simulated = false): string =>
   [
     `Please fix a problem in my Alinery playbook${name ? ` "${name}"` : ""}.`,
     "",
-    "The problem:",
+    simulated ? "The problem. Alinery simulated runs of this playbook on its real scheduler, and this happened:" : "The problem:",
     ...warnings.map((w) => `- ${w}`),
     "",
     "Why it happens: Alinery starts a step as soon as each of its inputs has a file. Inside a loop the files named above are rewritten at different times, so the step starts once with a mix of new and old files, and then starts again when the rest arrive.",
