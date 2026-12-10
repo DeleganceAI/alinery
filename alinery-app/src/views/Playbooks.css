@@ -276,6 +276,11 @@
   font-weight: 500;
   color: var(--text-strong);
 }
+.pb-warn {
+  margin-left: 6px;
+  color: var(--danger);
+  vertical-align: -1px;
+}
 .pb-name small {
   display: block;
   color: var(--text-muted);

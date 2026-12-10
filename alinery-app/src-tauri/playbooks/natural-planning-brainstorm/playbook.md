@@ -65,7 +65,7 @@ auto_advance_default = true
 key = "shape-the-options"
 title = "Shape the Options"
 short = "shape-the-options"
-inputs = [{ path = "brainstorm-brief.md", mode = "single" }, { path = "cumulative-idea-wall.md", mode = "single" }]
+inputs = [{ path = "cumulative-idea-wall.md", mode = "single" }]
 outputs = [{ path = "organized-options.md" }]
 model = ""
 harness = ""
@@ -76,7 +76,7 @@ auto_advance_default = true
 key = "define-next-actions"
 title = "Define Human-Reviewed Next Actions"
 short = "define-next-actions"
-inputs = [{ path = "brainstorm-brief.md", mode = "single" }, { path = "cumulative-idea-wall.md", mode = "single" }, { path = "organized-options.md", mode = "single" }]
+inputs = [{ path = "organized-options.md", mode = "single" }]
 outputs = [{ path = "brainstorm-handoff.md" }]
 model = ""
 harness = ""
@@ -87,7 +87,7 @@ auto_advance_default = false
 key = "continue-brainstorm"
 title = "Continue or Pause"
 short = "continue-brainstorm"
-inputs = [{ path = "brainstorm-handoff.md", mode = "single" }, { path = "organized-options.md", mode = "single" }]
+inputs = [{ path = "brainstorm-handoff.md", mode = "single" }]
 outputs = [{ path = "ticket.md" }, { path = "brainstorm-stopping-report.md" }]
 model = ""
 harness = ""
@@ -267,7 +267,7 @@ Additional user instructions:
 
 # Shape and Evaluate
 
-Read the assigned cumulative wall and brief. Announce that generation is complete for this pass and evaluation may begin. Reconcile a prior option map and unresolved gaps if supplied. Use criteria grounded in purpose, principles, outcome and current reality, not invented preferences.
+Read the assigned cumulative wall. Announce that generation is complete for this pass and evaluation may begin. Reconcile a prior option map and unresolved gaps if supplied. Use criteria grounded in purpose, principles, outcome and current reality, not invented preferences.
 
 Write `organized-options.md`: account for every idea ID as active, combined, deferred, rejected or retained support; organize themes and independently movable components; identify coherent alternatives and compatible combinations; map dependencies, sequence, milestones and deliverables; compare benefits, costs, constraints, risks and tradeoffs; apply parked observations; record factual assumptions and evidence gaps; explain priorities and viable options. Do not erase unusual ideas or mistake a polished cluster for an approved decision.
 
@@ -294,7 +294,7 @@ Additional user instructions:
 
 # Define Decisions and Next Actions
 
-Read the assigned brief, cumulative wall and organized options. Determine what can be concluded under the recorded authority. Recommend a direction and compare tradeoffs, but do not label a human-reserved decision approved without the actual response.
+Read the assigned organized options. Determine what can be concluded under the recorded authority. Recommend a direction and compare tradeoffs, but do not label a human-reserved decision approved without the actual response.
 
 Write `brainstorm-handoff.md` with purpose, principles, outcome, exact wall references, proposed or authorized direction, viable alternatives, deferred/rejected ideas with reasons, components, dependencies, sequence, milestones, and one concrete next action per independently movable component. Each action begins with a clear verb, describes observable behavior, names its responsible agent/human/external dependency, and states required research, clarification, tests, approvals and unresolved uncertainty. If no action can be named, identify which earlier reasoning or decision is missing. Retain the raw wall as support rather than pretending every idea is an action.
 
@@ -321,7 +321,7 @@ Additional user instructions:
 
 # Continue with a Fresh Targeted Ticket, or Pause
 
-Read the assigned brainstorm handoff and organized options. Report what was learned and whether another generative pass would change the decision. The default method allows one useful targeted return after the seven-plus-three waves; further returns require explicit human direction. Research, access and ownership gaps are concrete next actions, not excuses to keep generating ideas.
+Read the assigned brainstorm handoff. Report what was learned and whether another generative pass would change the decision. The default method allows one useful targeted return after the seven-plus-three waves; further returns require explicit human direction. Research, access and ownership gaps are concrete next actions, not excuses to keep generating ideas.
 
 When a meaningful targeted pass is requested, write the newly assigned `ticket.md` with the focal gap, full brief, complete prior wall and option map, preserved non-generative gaps, actual human decision, relevant evidence and precise intended next work. Omit the stopping report on this continuing path. Do not overwrite or merely copy the previous ticket. This is the only step that produces fresh tickets; no other step creates next sessions or re-emits perspective requests.
 

@@ -87,7 +87,7 @@ auto_advance_default = true
 key = "review-finalists-with-human"
 title = "Approve a Shortlist"
 short = "review-finalists-with-human"
-inputs = [{ path = "candidate-universe.md", mode = "single" }, { path = "ranking-wave-summary.md", mode = "single" }]
+inputs = [{ path = "ranking-wave-summary.md", mode = "single" }]
 outputs = [{ path = "approved-shortlist.md" }, { path = "diligence-request-*.md" }, { path = "shortlist-disposition.md" }]
 model = ""
 harness = ""
@@ -120,7 +120,7 @@ auto_advance_default = false
 key = "continue-naming"
 title = "Continue or Pause"
 short = "continue-naming"
-inputs = [{ path = "naming-decision.md", mode = "single" }, { path = "candidate-universe.md", mode = "single" }]
+inputs = [{ path = "naming-decision.md", mode = "single" }]
 outputs = [{ path = "ticket.md" }, { path = "naming-stopping-report.md" }]
 model = ""
 harness = ""
@@ -490,7 +490,7 @@ Additional user instructions:
 
 # Review Finalists with the Human
 
-Read the assigned candidate universe and complete ranking summary. Keep the full ledger and reasons available, including rejected candidates that the human may restore. Compare viable names in realistic use: spoken introduction, written headline, product UI, command/URL where relevant, sibling names and future extensions. Discuss unaided interpretation, pronunciation and dictation, delayed recall, competitor confusion, contextual fit, audiences/languages and evidence needed before commitment. Do not reduce this to a favorite-name poll.
+Read the assigned complete ranking summary. Keep the full ledger and reasons available, including rejected candidates that the human may restore. Compare viable names in realistic use: spoken introduction, written headline, product UI, command/URL where relevant, sibling names and future extensions. Discuss unaided interpretation, pronunciation and dictation, delayed recall, competitor confusion, contextual fit, audiences/languages and evidence needed before commitment. Do not reduce this to a favorite-name poll.
 
 When audience or native-speaker testing is needed, prepare a neutral randomized protocol and record actual tasks and responses; never invent participants or results. Present a proposed shortlist of normally five to ten finalists, no more than the brief's human-review ceiling (normally 30), with genuine tradeoffs and outstanding evidence. Wait for the human's actual shortlist decision, revise as requested, and record it with its source in `approved-shortlist.md`. Engine completion permission is not a substitute for that decision.
 
@@ -630,6 +630,6 @@ Additional user instructions:
 
 # Continue Naming or Pause
 
-Read the assigned complete naming decision and candidate universe. Report the outcome. If the human requests meaningful further generation or comparison, write the newly assigned `ticket.md` with the full revised brief, complete prior candidate ledger and dispositions, rejected families, requested novelty, positive target, known failure modes and exact human decision. Omit the stopping report on this continuing path. Preserve all prior provenance as historical context, not fresh collection members. This step alone produces a next ticket.
+Read the assigned complete naming decision. Report the outcome. If the human requests meaningful further generation or comparison, write the newly assigned `ticket.md` with the full revised brief, complete prior candidate ledger and dispositions, rejected families, requested novelty, positive target, known failure modes and exact human decision. Omit the stopping report on this continuing path. Preserve all prior provenance as historical context, not fresh collection members. This step alone produces a next ticket.
 
 When the human concludes the campaign with a selection or explicit closure without selection, write `naming-stopping-report.md` with that actual decision, exact evidence references, rationale, remaining checks and residual risks. Omit `ticket.md` and request the separate human completion permission. Insufficient evidence, speculative further work or an unresolved decision still calls for discussion; do not infer closure or legal approval. Only a fresh accepted ticket starts new generation after confirmed exit, with collections excluding prior-pass workers. The stopping report starts no new pass. Never rewrite a previous ticket or independently create a session.

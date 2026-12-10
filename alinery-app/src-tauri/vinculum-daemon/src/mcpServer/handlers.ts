@@ -13,6 +13,7 @@ import { BlobService } from "alinery-proto/alinery/v1/blobs_pb";
 import { type Entity, ExecutionSchema, HandoffRecordSchema, JobState, PickerEntrySchema, PlaybookSchema, type RepoOverrides, RepoOverridesSchema } from "alinery-proto/alinery/v1/entities_pb";
 import { JobService } from "alinery-proto/alinery/v1/jobs_pb";
 import { PlaybookService, ReadPlaybookResponseSchema } from "alinery-proto/alinery/v1/playbooks_pb";
+import { type InputMode, loopInputWarnings } from "playbook-engine/src/playbook.ts";
 import { SessionService, SessionStartedSchema, type TranscriptItem } from "alinery-proto/alinery/v1/sessions_pb";
 import { SettingsService } from "alinery-proto/alinery/v1/settings_pb";
 import { SubtaskService } from "alinery-proto/alinery/v1/subtasks_pb";
@@ -192,11 +193,18 @@ const newest = (a: { created: bigint; slug?: string; id?: string }, b: { created
 
 // ---- playbooks -------------------------------------------------------------------------------------------------------------
 
+/** The engine's warnings for a step graph, as a reply field that is there only when there is something to say: an agent that
+ * writes a playbook reads them in the answer to its save. */
+function stepWarnings(steps: { key: string; title: string; inputs: { path: string; mode: string }[]; outputs: { path: string }[] }[]): { warnings?: string[] } {
+  const warnings = loopInputWarnings({ steps: steps.map((s) => ({ key: s.key, title: s.title, inputs: s.inputs.map((i) => ({ path: i.path, mode: i.mode as InputMode })), outputs: s.outputs })) }).map((w) => w.message);
+  return warnings.length ? { warnings } : {};
+}
+
 function playbookJson(read: ReturnType<typeof create<typeof ReadPlaybookResponseSchema>>) {
   const row = plain(ReadPlaybookResponseSchema, read);
   // The Rust definition left an output's `required` out until it was true.
   for (const step of ((row.definition as { step?: { outputs?: Record<string, unknown>[] }[] } | null)?.step ?? [])) for (const output of step.outputs ?? []) if (output.required === false) delete output.required;
-  return { source: { reference: row.reference, path: row.path }, definition: row.definition, source_text: row.source_text, modified_at_ms: row.modified_at_ms };
+  return { source: { reference: row.reference, path: row.path }, definition: row.definition, source_text: row.source_text, modified_at_ms: row.modified_at_ms, ...stepWarnings(read.definition?.step ?? []) };
 }
 
 /** What a refused playbook call answers: the library's tagged error as it was, marked as an error. */
@@ -661,7 +669,7 @@ async function dispatch(ctx: Context, name: string, args: Args, repo: string, co
         .sort((a, b) => order(a.reference?.scope ?? "") - order(b.reference?.scope ?? "") || (a.reference?.key ?? "").localeCompare(b.reference?.key ?? ""))
         .map((p) => {
           const o = plain(PlaybookSchema, p);
-          return { source: { reference: o.reference, path: o.path }, title: o.title, description: o.description, modified_at_ms: o.modified_at_ms, diagnostics: o.diagnostics };
+          return { source: { reference: o.reference, path: o.path }, title: o.title, description: o.description, modified_at_ms: o.modified_at_ms, diagnostics: o.diagnostics, ...stepWarnings(p.steps) };
         });
       const picker = entities.find((e) => e.key === "playbook/_/picker");
       const library = row(entities, "playbookLibrary")[0];

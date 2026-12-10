@@ -53,6 +53,7 @@ import { createGridViewId, gridViewShortcut, MAX_GRID_VIEWS, nextGridViewName, n
 import { ORB_STATE } from "../Indicators";
 import * as ipc from "../ipc";
 import { NumberField } from "../NumberField";
+import { PlaybookWarnings } from "../PlaybookDebugger";
 import { isRemoteRepo } from "../remoteRepo";
 import { Checkbox, EmptyState, InlineStatus, LoadingState, ModelInput, playbookRefKey, repoName, samePlaybookRef, vinculumDefaultModel } from "../shared";
 import { startupViewOptions } from "../startupView";
@@ -1339,6 +1340,7 @@ export function Settings({
             {diagnostic.message}
           </InlineStatus>
         ))}
+        <PlaybookWarnings steps={selected?.steps} name={selected?.title ?? undefined} />
       </>
     );
   };

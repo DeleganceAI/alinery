@@ -43,7 +43,7 @@ auto_advance_default = true
 key = "check"
 title = "Check the Exploration"
 short = "check"
-inputs = [{ path = "problem-brief.md", mode = "single" }, { path = "solution-design.md", mode = "single" }, { path = "implementation-plan.md", mode = "single" }]
+inputs = [{ path = "problem-brief.md", mode = "single" }, { path = "implementation-plan.md", mode = "single" }]
 outputs = [{ path = "exploration-record.md" }, { path = "loop-decision.md" }, { path = "design-request.md" }, { path = "synthesis-request.md" }]
 model = ""
 harness = ""
