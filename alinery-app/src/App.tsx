@@ -24,6 +24,7 @@ import { belongsToTeam } from "./AccountMenu";
 import { afterPaint } from "./afterPaint";
 import { applyAppearance, DEFAULT_APPEARANCE } from "./appearance";
 import { GlobalSearch, type SearchItem } from "./CommandPalette";
+import type { ChatTaskTarget } from "./chat/journalRows";
 import { chatVisibilityFromAppearance } from "./chat/visibility";
 import { askConfirm, ConfirmHost, confirmDanger } from "./confirm";
 import { DaemonConflictBanner, HostGuardWarning, JoinRequestsBanner, RepoBusyBanner, restartRemoteDaemon } from "./DaemonConflictBanner";
@@ -1187,14 +1188,14 @@ export default function App() {
 
   const openPlaybookGuide = () => setGuideOpen(true);
 
-  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"]) => {
+  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"], source?: ChatTaskTarget) => {
     setSearchOpen(false);
     if (taskMutationGuard.refuseIfBusy()) return;
     // Every task-creation entrypoint lands here. Paint the opening toast, then the
     // form. The form clears the toast on its first frame; catalog loading follows.
     const from = view;
     flushSync(() => setBusy("open-create"));
-    void afterPaint().then(() => setView({ kind: "create", from, initialPlaybook, initialPreset }));
+    void afterPaint().then(() => setView({ kind: "create", from, initialPlaybook, initialPreset, initialRepo: source?.repoPath, initialBaseRef: source?.baseRef }));
   };
 
   const duplicateTask = async ({ repoPath, sourceSlug }: { repoPath: string; sourceSlug: string }) => {
@@ -1531,7 +1532,7 @@ export default function App() {
                       taskActions={{
                         // From the task list, not the chat: the top tab follows where a page came from.
                         openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }),
-                        openEditor: (offer) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }),
+                        openEditor: (offer, target) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }, target),
                       }}
                       renderTask={(task, { onClose }) => (
                         <Suspense fallback={<LoadingState label="Loading…" />}>
@@ -1700,6 +1701,8 @@ export default function App() {
                 initialDraft={view.kind === "create" ? view.draft : undefined}
                 initialPlaybook={view.initialPlaybook}
                 initialPreset={view.initialPreset}
+                initialRepo={view.initialRepo}
+                initialBaseRef={view.initialBaseRef}
                 activeRepo={appConfig.active_repo}
                 knownRepos={appConfig.known_repos}
                 onBusy={setBusy}

@@ -23,7 +23,6 @@ import {
 } from "../shared";
 import { readArtifactText } from "../sync/artifacts";
 import { importCommunityPlaybook, listCommunityImports } from "../sync/community";
-import { taskSourceBranchesForRepo } from "../sync/git";
 import { importGithubIssue } from "../sync/imports";
 import { listPlaybookCatalog, readPlaybook, savePlaybookPickerPreferences } from "../sync/playbooks";
 import { readEffectiveConfig } from "../sync/settings";
@@ -42,8 +41,8 @@ import type {
   ScopedPlaybook,
   TargetedCreateResult,
   TaskAttachment,
-  TaskSourceBranches,
 } from "../types";
+import { useStartingBranches } from "../useStartingBranches";
 import { ProviderSetupDialog } from "./ProviderSetupDialog";
 
 type ErrState = { msg: string; detail: string } | null;
@@ -146,6 +145,8 @@ export function CreateTaskPage({
   initialDraft,
   initialPlaybook,
   initialPreset,
+  initialRepo,
+  initialBaseRef,
   activeRepo,
   knownRepos,
 }: {
@@ -156,19 +157,23 @@ export function CreateTaskPage({
   initialDraft?: BoardTask;
   initialPlaybook?: PlaybookRef;
   initialPreset?: { name: string; description: string; evidence?: string };
+  /** Where the form starts when there is no draft: the source chosen on the chat task card, over `activeRepo` and its HEAD. */
+  initialRepo?: string;
+  initialBaseRef?: string | null;
   activeRepo: string;
   knownRepos: string[];
 }) {
   const initialTaskSlug = initialDraft?.requested_slug || slugifyTaskName(initialDraft?.name ?? initialPreset?.name ?? "");
-  const [repoPath, setRepoPath] = useState(initialDraft?.repo_path ?? activeRepo);
-  const [baseRef, setBaseRef] = useState<string | null>(initialDraft?.draft_base_ref ?? null);
-  const baseRefRef = useRef(baseRef);
-  const [startingBranches, setStartingBranches] = useState<TaskSourceBranches | null>(null);
-  const [branchError, setBranchError] = useState("");
-  const [branchesLoading, setBranchesLoading] = useState(true);
-  const [branchRevision, setBranchRevision] = useState(0);
-  const branchRequest = useRef(0);
-  const branchSnapshotRequest = useRef(-1);
+  const [repoPath, setRepoPath] = useState(initialDraft?.repo_path ?? initialRepo ?? activeRepo);
+  const {
+    baseRef,
+    pickBaseRef,
+    choices: branchChoices,
+    loading: branchesLoading,
+    error: branchError,
+    fresh: branchFresh,
+    refresh: refreshBranches,
+  } = useStartingBranches(repoPath, initialDraft?.draft_base_ref ?? initialBaseRef ?? null);
   const [picking, setPicking] = useState<null | "task" | string>(null);
   const [name, setName] = useState(initialDraft?.name ?? initialPreset?.name ?? "");
   const [taskSlug, setTaskSlug] = useState(initialTaskSlug);
@@ -351,47 +356,6 @@ export function CreateTaskPage({
     setStarSaving(false);
     setStarError("");
   }, [repoPath]);
-
-  useEffect(() => {
-    let alive = true;
-    const request = ++branchRequest.current;
-    const selected = baseRefRef.current;
-    setBranchesLoading(true);
-    setBranchError("");
-    taskSourceBranchesForRepo(repoPath, selected)
-      .then((snapshot) => {
-        if (!alive || request !== branchRequest.current) return;
-        branchSnapshotRequest.current = request;
-        setStartingBranches(snapshot);
-        if (selected === null) {
-          const initial = snapshot.head.kind === "detached" ? snapshot.head.oid : snapshot.head.full_ref;
-          baseRefRef.current = initial;
-          setBaseRef(initial);
-        }
-        setBranchesLoading(false);
-      })
-      .catch((error) => {
-        if (!alive || request !== branchRequest.current) return;
-        setBranchError(String(error));
-        setBranchesLoading(false);
-        setStartingBranches(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [repoPath, branchRevision]);
-
-  const invalidateStartingBranches = (reset: boolean) => {
-    branchRequest.current += 1;
-    setStartingBranches(null);
-    setBranchesLoading(true);
-    setBranchError("");
-    if (reset) {
-      baseRefRef.current = null;
-      setBaseRef(null);
-    }
-    setBranchRevision((revision) => revision + 1);
-  };
 
   useEffect(() => {
     const refresh = () => {
@@ -657,32 +621,12 @@ export function CreateTaskPage({
   }, []);
 
   const sourceReady = selectedSource !== null && samePlaybookRef(selectedSource.source.reference, playbook) && !catalogLoading && !sourceLoading && !playbookNeedsReselection;
-  const currentHead = startingBranches?.head;
-  const branchOptions =
-    startingBranches?.branches.map((branch) => ({
-      value: branch.full_ref,
-      label: `${branch.name}${currentHead?.kind === "branch" && currentHead.full_ref === branch.full_ref ? " — current" : ""}`,
-    })) ?? [];
-  if (currentHead?.kind === "detached") branchOptions.push({ value: currentHead.oid, label: `Detached HEAD · ${currentHead.oid.slice(0, 12)}` });
-  const savedDetached = startingBranches?.selected;
-  if (savedDetached?.available && /^[a-fA-F0-9]{40}$|^[a-fA-F0-9]{64}$/.test(savedDetached.base_ref) && !branchOptions.some((option) => option.value === savedDetached.base_ref)) {
-    branchOptions.push({ value: savedDetached.base_ref, label: `Selected detached commit · ${savedDetached.base_ref.slice(0, 12)}` });
-  }
-  const startingBranchReady =
-    !branchesLoading && !branchError && branchSnapshotRequest.current === branchRequest.current && baseRef !== null && branchOptions.some((option) => option.value === baseRef);
-  const unavailableBranchLabel =
-    currentHead?.kind === "unborn" && currentHead.full_ref === baseRef ? `${currentHead.name} — no commits` : `${baseRef || "(empty saved source)"} — unavailable`;
-  const startingBranchProblem = branchesLoading
-    ? "Loading starting branches…"
-    : branchError
-      ? `Couldn't read starting branches: ${branchError}`
-      : !startingBranchReady
-        ? currentHead?.kind === "unborn" && !branchOptions.length
-          ? "Make an initial commit before creating a task."
-          : "Choose an available committed starting branch."
-        : "";
+  const branchOptions = branchChoices.options;
+  const startingBranchReady = branchChoices.ready;
+  const unavailableBranchLabel = branchChoices.unavailableLabel;
+  const startingBranchProblem = branchChoices.problem;
   const create = () => {
-    if (!draftAttachmentsReady || importingRef.current || clearingRef.current || branchSnapshotRequest.current !== branchRequest.current) return;
+    if (!draftAttachmentsReady || importingRef.current || clearingRef.current || !branchFresh) return;
     const n = name.trim();
     if (!n || !taskSlug || !sourceReady || !selectedSource || !startingBranchReady || baseRef === null || modelNeedsReselection || !validCap) return;
     if (creatingRef.current) {
@@ -976,7 +920,7 @@ export function CreateTaskPage({
     if (nextRepo === repoPath || clearingRef.current || creatingRef.current) return;
     importGeneration.current += 1;
     importingRef.current = false;
-    invalidateStartingBranches(true);
+    refreshBranches(true);
     repoRef.current = nextRepo;
     dirtyRef.current = false;
     setRepoPath(nextRepo);
@@ -998,7 +942,7 @@ export function CreateTaskPage({
       attachmentGeneration.current += 1;
       setDraftAttachmentsReady(true);
       setDraftAttachmentsError("");
-      invalidateStartingBranches(true);
+      refreshBranches(true);
       for (const image of imagesRef.current) URL.revokeObjectURL(image.previewUrl);
       updateImages([]);
       setLinearImages([]);
@@ -1109,12 +1053,11 @@ export function CreateTaskPage({
                     value={baseRef ?? ""}
                     disabled={branchesLoading || !!branchError || creating || clearing || creatingRef.current}
                     onChange={(event) => {
-                      if (creatingRef.current || clearingRef.current || branchesLoading || branchError || branchSnapshotRequest.current !== branchRequest.current) return;
+                      if (creatingRef.current || clearingRef.current || branchesLoading || branchError || !branchFresh) return;
                       const next = event.target.value;
                       if (!branchOptions.some((option) => option.value === next)) return;
                       dirtyRef.current = true;
-                      baseRefRef.current = next;
-                      setBaseRef(next);
+                      pickBaseRef(next);
                     }}
                   >
                     {baseRef === null && (
@@ -1142,7 +1085,7 @@ export function CreateTaskPage({
                     disabled={branchesLoading || creating || clearing || creatingRef.current}
                     onClick={() => {
                       if (creatingRef.current || clearingRef.current || branchesLoading || !branchError) return;
-                      invalidateStartingBranches(false);
+                      refreshBranches(false);
                     }}
                   >
                     Retry
