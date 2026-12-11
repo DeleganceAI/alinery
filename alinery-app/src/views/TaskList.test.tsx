@@ -1386,7 +1386,8 @@ it("persists only one keyboard drop, never previews or cancellation, and blocks 
   );
   fireEvent.click(taskAction("A", "Pin"));
   fireEvent.click(taskAction("B", "Pin"));
-  const save = vi.spyOn(Storage.prototype, "setItem");
+  // The test setup's storage comes from another jsdom window, so the global Storage.prototype is not its prototype.
+  const save = vi.spyOn(Object.getPrototypeOf(window.localStorage), "setItem");
   save.mockClear();
   const handle = screen.getByRole("button", { name: "Reorder A family" });
   fireEvent.keyDown(handle, { key: " " });
