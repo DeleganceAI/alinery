@@ -100,11 +100,7 @@ pub(crate) fn queue_global_settings_remote_sync<R: tauri::Runtime>(app: AppHandl
             let _ = previous.await;
         }
         let worker = background.clone();
-        let result = tauri::async_runtime::spawn_blocking(move || {
-            let latest = load_app_config(&worker);
-            refresh_connected_host_configs(&worker.state::<AppState>().remotes, &latest)
-        })
-        .await;
+        let result = tauri::async_runtime::spawn_blocking(move || refresh_connected_host_configs(&worker)).await;
         match result {
             Ok(failures) => emit_global_settings_remote_sync(&events, &failures),
             Err(error) => {
