@@ -87,7 +87,6 @@ export function ChatComposer({
   const [active, setActive] = useState(0);
   const ta = useRef<HTMLTextAreaElement>(null);
   const running = status === "running";
-  const waiting = status === "waiting_approval";
   const abortEnabled = canAbort ?? running;
 
   const metrics = sessionMessageMetrics(body);
@@ -118,7 +117,7 @@ export function ChatComposer({
 
   function submit() {
     const raw = body.trim();
-    if (readOnly || waiting || sending || metrics.overLimit) return;
+    if (readOnly || sending || metrics.overLimit) return;
     if (!raw && (attachments?.length ?? 0) === 0) return;
     onSend(raw);
     setOpen(false);
@@ -226,9 +225,9 @@ export function ChatComposer({
     }
   }
 
-  const mode = readOnly ? "readonly" : waiting ? "wait" : running ? "queue" : "prompt";
-  const placeholder = readOnly ? "This session has ended — history only" : waiting ? "Waiting on approval…" : running ? "Send after this turn…" : "Message or /command";
-  const sendDisabled = readOnly || waiting || sending || metrics.overLimit || (body.trim().length === 0 && (attachments?.length ?? 0) === 0);
+  const mode = readOnly ? "readonly" : running ? "queue" : "prompt";
+  const placeholder = readOnly ? "This session has ended — history only" : running ? "Send after this turn…" : "Message or /command";
+  const sendDisabled = readOnly || sending || metrics.overLimit || (body.trim().length === 0 && (attachments?.length ?? 0) === 0);
   const sendNowDisabled = !sendNowEnabled || sending || readOnly;
   const sendLabel = running ? "Queue" : "Send";
   const staged = attachments ?? [];
@@ -265,7 +264,7 @@ export function ChatComposer({
           </div>
         </div>
       ) : (
-        <div className={`chat-composer-box${waiting ? " wait" : ""}${dropping ? " drop" : ""}`} data-mode={mode}>
+        <div className={`chat-composer-box${dropping ? " drop" : ""}`} data-mode={mode}>
           {images.length > 0 ? (
             <div className="chat-composer-images">
               {images.map((a) => (

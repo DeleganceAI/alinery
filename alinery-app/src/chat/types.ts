@@ -1,6 +1,6 @@
 import type { UserRowAttachment } from "./attachments";
 
-export type ActorKind = "user" | "assistant" | "subagent" | "harness" | "system";
+export type ActorKind = "user" | "assistant" | "harness" | "system";
 
 export type Actor = {
   kind: ActorKind;
@@ -10,8 +10,6 @@ export type Actor = {
 export type ToolStatus = "running" | "ok" | "error" | "blocked" | "aborted" | "denied";
 
 export type ToolCallStatus = ToolStatus | "generating" | "unconfirmed";
-
-export type SubagentStatus = "spawned" | "running" | "waiting" | "completed" | "failed" | "aborted";
 
 export type WrapUpPrompt = {
   deliveryId: string;
@@ -37,8 +35,6 @@ export type ChatEntryType =
   | "text"
   | "tool_call"
   | "tool_result"
-  | "subagent_status"
-  | "approval"
   | "turn_marker"
   | "error"
   | "abort"
@@ -83,41 +79,13 @@ export type ChatEntry =
       detail?: string;
     })
   | (Base & { type: "tool_result"; tool: string; text: string; status: ToolStatus /** The call this answers; absent from older transcripts. */; toolCallId?: string })
-  | (Base & {
-      type: "subagent_status";
-      /** Vinculum identity. Distinct from Base.id (transcript row / React key). */
-      subagentId: string;
-      agent: string;
-      role?: string;
-      status: SubagentStatus;
-      summary: string;
-      /** Live activity label for the drawer chip: `using <tool>` | `thinking`. Absent when the
-       *  frame carried no progress snapshot (lifecycle, subagent_event, hydration). */
-      activity?: string;
-      durationMs?: number;
-      tools?: number;
-    })
-  | (Base & {
-      type: "approval";
-      requestId: string;
-      action: string;
-      detail: string;
-      /** Browser-opening approvals must display the destination literally, without clickable Markdown. */
-      detailFormat?: "plain";
-      scope?: string;
-      options?: string[];
-      disabled?: boolean;
-      denyDisabled?: boolean;
-      allowLabel?: string;
-      denyLabel?: string;
-    })
   | (Base & { type: "turn_marker"; turn: number; phase: "start" | "end"; stopReason?: string })
   | (Base & { type: "error"; text: string; failedEntryId?: string })
   | (Base & { type: "abort"; text: string })
   | (Base & { type: "harness"; event: string; text: string })
   | (Base & { type: "compaction"; text: string; reason?: string });
 
-export type SessionChatStatus = "idle" | "running" | "waiting_approval";
+export type SessionChatStatus = "idle" | "running";
 
 export type CommandSource = "builtin" | "skill" | "extension" | "custom" | "mcp_prompt" | "file";
 
@@ -135,10 +103,6 @@ export const ACTOR = {
   vinculum: { kind: "harness", name: "Vinculum" } as const,
   alinery: { kind: "system", name: "Alinery" } as const,
 };
-
-export function subagent(name: string): Actor {
-  return { kind: "subagent", name };
-}
 
 export type WhoLane = "you" | "agent" | "alinery";
 
@@ -165,8 +129,6 @@ export const TYPE_LABEL: Record<ChatEntryType, string> = {
   text: "Reply",
   tool_call: "Tool",
   tool_result: "Result",
-  subagent_status: "Subagent",
-  approval: "Approval",
   turn_marker: "Turn",
   error: "Error",
   abort: "Abort",

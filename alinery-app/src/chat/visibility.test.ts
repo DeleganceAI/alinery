@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTOR, type ChatEntry, subagent } from "./types";
+import { ACTOR, type ChatEntry } from "./types";
 import { chatActivityLabel, chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY, modelBeat, modelQuietFor, visibleChatEntries, workRailDefaultExpanded } from "./visibility";
 
 const thinking: ChatEntry = { id: "1", actor: ACTOR.agent, type: "thinking", text: "plan" };
@@ -8,15 +8,6 @@ const text: ChatEntry = { id: "3", actor: ACTOR.agent, type: "text", text: "hi" 
 const harness: ChatEntry = { id: "4", actor: ACTOR.vinculum, type: "harness", event: "model_changed", text: "xai/grok" };
 const compaction: ChatEntry = { id: "7", actor: ACTOR.vinculum, type: "compaction", text: "folded summary", reason: "threshold" };
 const turn: ChatEntry = { id: "5", actor: ACTOR.vinculum, type: "turn_marker", turn: 1, phase: "end" };
-const subRow: ChatEntry = {
-  id: "6",
-  actor: subagent("plan"),
-  type: "subagent_status",
-  subagentId: "sa-plan",
-  agent: "plan",
-  status: "running",
-  summary: "drafting",
-};
 
 describe("visibleChatEntries", () => {
   it("keeps replies and filters thinking/tools by prefs", () => {
@@ -27,12 +18,11 @@ describe("visibleChatEntries", () => {
     expect(visibleChatEntries(all, { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, showTools: true }).map((e) => e.type)).toEqual(["thinking", "tool_call", "text"]);
   });
 
-  it("filters harness, turn markers, and subagent journal rows", () => {
-    const all = [harness, turn, subRow, text];
-    expect(visibleChatEntries(all, DEFAULT_CHAT_VISIBILITY).map((e) => e.type)).toEqual(["harness", "subagent_status", "text"]);
-    expect(visibleChatEntries(all, { ...DEFAULT_CHAT_VISIBILITY, showHarness: false }).map((e) => e.type)).toEqual(["subagent_status", "text"]);
-    expect(visibleChatEntries(all, { ...DEFAULT_CHAT_VISIBILITY, showTurnMarkers: true }).map((e) => e.type)).toEqual(["harness", "turn_marker", "subagent_status", "text"]);
-    expect(visibleChatEntries(all, { ...DEFAULT_CHAT_VISIBILITY, showSubagentRows: false }).map((e) => e.type)).toEqual(["harness", "text"]);
+  it("filters harness and turn markers", () => {
+    const all = [harness, turn, text];
+    expect(visibleChatEntries(all, DEFAULT_CHAT_VISIBILITY).map((e) => e.type)).toEqual(["harness", "text"]);
+    expect(visibleChatEntries(all, { ...DEFAULT_CHAT_VISIBILITY, showHarness: false }).map((e) => e.type)).toEqual(["text"]);
+    expect(visibleChatEntries(all, { ...DEFAULT_CHAT_VISIBILITY, showTurnMarkers: true }).map((e) => e.type)).toEqual(["harness", "turn_marker", "text"]);
   });
 
   it("keeps a compaction row visible when harness and every other filter are off", () => {
@@ -42,7 +32,6 @@ describe("visibleChatEntries", () => {
       showThinking: false,
       showTools: false,
       showTurnMarkers: false,
-      showSubagentRows: false,
       showMeta: false,
     };
     expect(visibleChatEntries([harness, compaction, text], hidden).map((e) => e.type)).toEqual(["compaction", "text"]);
@@ -62,8 +51,6 @@ describe("chatVisibilityFromAppearance", () => {
     expect(chatVisibilityFromAppearance({})).toEqual(DEFAULT_CHAT_VISIBILITY);
     expect(DEFAULT_CHAT_VISIBILITY).toMatchObject({
       showHarness: true,
-      showSubagentRows: true,
-      showSubagentDrawer: true,
       showDate: true,
       showTime: true,
       showCopyButtons: true,
@@ -106,17 +93,11 @@ describe("chatVisibilityFromAppearance", () => {
   it("uses the default for unsupported density values", () => {
     expect(chatVisibilityFromAppearance({ chat_rail_density: "compact" }).railDensity).toBe("normal");
   });
-
-  it("keeps showSubagentRows on when the pref is absent", () => {
-    expect(DEFAULT_CHAT_VISIBILITY.showSubagentRows).toBe(true);
-    expect(chatVisibilityFromAppearance({}).showSubagentRows).toBe(true);
-  });
 });
 
 describe("chatActivityLabel", () => {
   it("is null when idle and labels busy states", () => {
     expect(chatActivityLabel("idle", [])).toBeNull();
-    expect(chatActivityLabel("waiting_approval", [])).toBe("Waiting for approval…");
     expect(chatActivityLabel("running", [])).toBe("Working…");
     expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "thinking", text: "plan", streaming: true }])).toBe("Thinking…");
     expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "tool_call", tool: "read", status: "running" }])).toBe("Tool active…");
@@ -149,6 +130,5 @@ it("counts growing generated arguments as model progress without treating them a
   expect(modelBeat(true, [{ ...call, status: "running" }])).toBeNull();
   expect(modelBeat(false, [call])).toBeNull();
   expect(chatActivityLabel("running", [call])).toBe("Generating arguments…");
-  expect(chatActivityLabel("waiting_approval", [call])).toBe("Waiting for approval…");
   expect(chatActivityLabel("idle", [call])).toBeNull();
 });

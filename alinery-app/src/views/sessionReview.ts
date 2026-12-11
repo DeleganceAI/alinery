@@ -7,16 +7,6 @@ export function sessionReviewOffered(input: {
   retryPending: boolean;
   compacting: boolean;
   queuedCount: number;
-  pendingUi: boolean;
 }): boolean {
-  return (
-    input.reviewCurrent &&
-    !input.turnActive &&
-    !input.messageSending &&
-    !input.messageInterrupting &&
-    !input.retryPending &&
-    !input.compacting &&
-    input.queuedCount === 0 &&
-    !input.pendingUi
-  );
+  return input.reviewCurrent && !input.turnActive && !input.messageSending && !input.messageInterrupting && !input.retryPending && !input.compacting && input.queuedCount === 0;
 }
