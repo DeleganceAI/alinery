@@ -236,6 +236,23 @@ fn try_load_global_settings(app_config: &Path) -> LoadPrior<GlobalSettings> {
     }
 }
 
+/// Takes the default playbook out of a serialized `[global]` table when it is the one the app ships. Every writer of
+/// that table calls this, so an install that never chose a playbook names none on disk and a later build can change
+/// what ships. The cost is deliberate: choosing the shipped default in Settings is stored the same way as not
+/// choosing, so that install follows the next default too.
+pub fn omit_built_in_playbook_default(global: &mut toml::Value) {
+    let Some(defaults) = global.get_mut("defaults").and_then(toml::Value::as_table_mut) else {
+        return;
+    };
+    let shipped = defaults
+        .get("playbook")
+        .and_then(|playbook| playbook.clone().try_into::<crate::playbook::PlaybookRef>().ok())
+        .is_some_and(|playbook| playbook == crate::types::default_playbook_ref());
+    if shipped {
+        defaults.remove("playbook");
+    }
+}
+
 pub fn write_global_settings(app_config: &Path, global: &GlobalSettings) -> Result<(), String> {
     let prior = try_load_global_settings(app_config);
     let mut global = global.clone();
@@ -249,7 +266,8 @@ pub fn write_global_settings(app_config: &Path, global: &GlobalSettings) -> Resu
     let table = root.as_table_mut().ok_or_else(|| "app config must be a TOML table".to_string())?;
     table.insert("settings_version".into(), toml::Value::Integer(1));
     let global_toml = toml::to_string(&next).map_err(|e| e.to_string())?;
-    let global_value = toml::from_str(&global_toml).map_err(|e| e.to_string())?;
+    let mut global_value: toml::Value = toml::from_str(&global_toml).map_err(|e| e.to_string())?;
+    omit_built_in_playbook_default(&mut global_value);
     table.insert("global".into(), global_value);
     if let Some(parent) = app_config.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -413,6 +431,34 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         (dir.clone(), dir.join("app.toml"))
+    }
+
+    #[test]
+    fn a_retired_bundled_default_reads_as_its_replacement_and_the_built_in_default_is_not_saved() {
+        use crate::playbook::PlaybookScope;
+
+        let shipped = crate::types::default_playbook_ref();
+        for text in [
+            "[global.defaults.playbook]\nscope='bundled'\nkey='superdevelop'\n",
+            "[global.defaults]\nplaybook='superdevelop'\n",
+        ] {
+            assert_eq!(parse_global_settings(text).unwrap().defaults.playbook, shipped, "{text}");
+        }
+        // Only the bundled scope is retired: a user's own copy under the same key is theirs.
+        let own = parse_global_settings("[global.defaults.playbook]\nscope='global'\nkey='superdevelop'\n").unwrap();
+        assert_eq!((own.defaults.playbook.scope, own.defaults.playbook.key.as_str()), (PlaybookScope::Global, "superdevelop"));
+
+        let (dir, app) = temp_app("alinery_default_playbook_not_saved");
+        fs::write(&app, "[global.defaults.playbook]\nscope='bundled'\nkey='superdevelop'\n").unwrap();
+        write_global_settings(&app, &load_global_settings(&app)).unwrap();
+        assert!(!fs::read_to_string(&app).unwrap().contains("playbook"), "the built-in default stays out of the file");
+        assert_eq!(load_global_settings(&app).defaults.playbook, shipped);
+
+        let mut chosen = load_global_settings(&app);
+        chosen.defaults.playbook.key = "one-shot".into();
+        write_global_settings(&app, &chosen).unwrap();
+        assert_eq!(load_global_settings(&app).defaults.playbook.key, "one-shot");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

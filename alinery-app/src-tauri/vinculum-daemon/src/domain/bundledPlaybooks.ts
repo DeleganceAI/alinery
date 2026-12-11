@@ -1,6 +1,6 @@
 // The playbooks that ship with the app, embedded in the daemon the way `config.default.toml` is. The order is the
-// order of alinery-core `BUNDLED_PLAYBOOKS`; `playbookLibrary.test.ts` checks the keys against the `playbooks/` directory.
-import p0 from "../../../playbooks/superdevelop/playbook.md" with { type: "text" };
+// picker fallback order; `playbookLibrary.test.ts` checks the keys against the `playbooks/` directory.
+import p0 from "../../../playbooks/dream-developer/playbook.md" with { type: "text" };
 import p1 from "../../../playbooks/one-shot/playbook.md" with { type: "text" };
 import p2 from "../../../playbooks/review/playbook.md" with { type: "text" };
 import p3 from "../../../playbooks/bug-hunting/playbook.md" with { type: "text" };
@@ -16,7 +16,7 @@ import p12 from "../../../playbooks/spec/playbook.md" with { type: "text" };
 import p13 from "../../../playbooks/solution-exploration/playbook.md" with { type: "text" };
 
 export const BUNDLED_PLAYBOOKS: readonly (readonly [string, string])[] = [
-  ["superdevelop", p0],
+  ["dream-developer", p0],
   ["one-shot", p1],
   ["review", p2],
   ["bug-hunting", p3],
@@ -31,3 +31,14 @@ export const BUNDLED_PLAYBOOKS: readonly (readonly [string, string])[] = [
   ["spec", p12],
   ["solution-exploration", p13],
 ];
+
+/** The playbook a fresh install starts on, and what a settings file that names none means. */
+export const DEFAULT_BUNDLED_PLAYBOOK = "dream-developer";
+
+/**
+ * Bundled keys that no longer ship, each with the bundled playbook that replaced it. A saved default or star that
+ * names one follows the swap when it is read. alinery-core `types.rs` holds the same table for the shell.
+ */
+export const RETIRED_BUNDLED_PLAYBOOKS: ReadonlyMap<string, string> = new Map([["superdevelop", "dream-developer"]]);
+
+export const currentBundledKey = (key: string): string => RETIRED_BUNDLED_PLAYBOOKS.get(key) ?? key;

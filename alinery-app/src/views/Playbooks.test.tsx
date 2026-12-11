@@ -44,6 +44,7 @@ vi.mock("../ipc", async () => {
 });
 // The registry and the import rules are the repository's daemon (sync/community); the network half stays on `ipc`.
 vi.mock("../sync/community", () => community);
+vi.mock("../recommendedPlaybook", async () => (await import("../test/recommendedPlaybook")).recommendedPlaybookFixture());
 // The playbook library is the daemon's PlaybookService (sync/playbooks), not ipc.
 vi.mock("../sync/playbooks", async (actual) => ({ ...(await actual<typeof import("../sync/playbooks")>()), ...mocks }));
 const definition: NormalizedPlaybook = {

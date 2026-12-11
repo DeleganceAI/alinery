@@ -7,9 +7,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { normalize } from "../sync/testkit.ts";
-import { BUNDLED_PLAYBOOKS } from "./bundledPlaybooks.ts";
+import { BUNDLED_PLAYBOOKS, DEFAULT_BUNDLED_PLAYBOOK, RETIRED_BUNDLED_PLAYBOOKS } from "./bundledPlaybooks.ts";
 import {
-  BUNDLED_PLAYBOOK_KEYS,
   clearOverride,
   defaultGlobal,
   effectiveSettings,
@@ -141,6 +140,7 @@ describe("precedence", () => {
 describe("parsing", () => {
   test("a legacy bare playbook key is scoped by the bundled list", () => {
     expect(parseGlobal('[global.defaults]\nplaybook = "review"\n')?.defaults.playbook).toEqual({ scope: "bundled", key: "review" });
+    expect(parseGlobal('[global.defaults]\nplaybook = "superdevelop"\n')?.defaults.playbook).toEqual({ scope: "bundled", key: DEFAULT_BUNDLED_PLAYBOOK });
     expect(parseGlobal('[global.defaults]\nplaybook = "mine"\n')?.defaults.playbook).toEqual({ scope: "repo", key: "mine" });
   });
   test("a saved row from a removed harness reads as unsupported, not as an unreadable file", () => {
@@ -154,17 +154,33 @@ describe("parsing", () => {
     expect(parseOverrides('[mystery]\nx = 1\n[defaults]\nmodel = "m"\n')?.defaults?.model).toBe("m");
     expect(parseGlobal("[global.defaults]\ndraft_autosave = 1\n")).toBeUndefined();
   });
-  test("the bundled playbook list is bundledPlaybooks.ts, and the shell's copy in alinery-core types.rs is the same list", () => {
+  test("the shell's copies in alinery-core types.rs are this build's bundled keys, default and retired table", () => {
     const keys = BUNDLED_PLAYBOOKS.map(([key]) => key);
     expect(keys.length).toBeGreaterThan(5);
-    expect([...BUNDLED_PLAYBOOK_KEYS].sort()).toEqual([...keys].sort());
+    expect(keys).toContain(DEFAULT_BUNDLED_PLAYBOOK);
+    for (const [retired, replacement] of RETIRED_BUNDLED_PLAYBOOKS) {
+      expect(keys).not.toContain(retired);
+      expect(keys).toContain(replacement);
+    }
     const source = readFileSync(resolve(import.meta.dir, "../../../alinery-core/src/types.rs"), "utf8");
-    const start = source.indexOf("const LEGACY_BUNDLED_PLAYBOOK_KEYS");
-    const rust = [...source.slice(start, source.indexOf("];", start)).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
-    expect(rust.sort()).toEqual([...keys].sort());
+    const list = (name: string) => {
+      const start = source.indexOf(`const ${name}`);
+      return [...source.slice(source.indexOf("=", start), source.indexOf("];", start)).matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
+    };
+    expect(list("LEGACY_BUNDLED_PLAYBOOK_KEYS").sort()).toEqual([...keys].sort());
+    expect(list("RETIRED_BUNDLED_PLAYBOOKS")).toEqual([...RETIRED_BUNDLED_PLAYBOOKS].flat());
+    expect(source.slice(source.indexOf("pub fn default_playbook_ref"), source.indexOf("pub fn default_playbook_ref") + 200)).toContain(`key: "${DEFAULT_BUNDLED_PLAYBOOK}".to_string()`);
+    const page = readFileSync(resolve(import.meta.dir, "../../../../src/recommendedPlaybook.ts"), "utf8");
+    expect(page).toContain(`RECOMMENDED_PLAYBOOK: PlaybookRef = { scope: "bundled", key: "${DEFAULT_BUNDLED_PLAYBOOK}" }`);
+  });
+  test("a saved default that names a retired bundled playbook reads as its replacement; a user's own copy keeps its key", () => {
+    const shipped = { scope: "bundled", key: DEFAULT_BUNDLED_PLAYBOOK };
+    expect(parseGlobal("[global.defaults.playbook]\nscope = 'bundled'\nkey = 'superdevelop'\n")?.defaults.playbook).toEqual(shipped);
+    expect(parseOverrides("[defaults.playbook]\nscope = 'bundled'\nkey = 'superdevelop'\n")?.defaults?.playbook).toMatchObject(shipped);
+    expect(parseGlobal("[global.defaults.playbook]\nscope = 'global'\nkey = 'superdevelop'\n")?.defaults.playbook).toEqual({ scope: "global", key: "superdevelop" });
   });
   test("a missing config.toml is the defaults, an app.toml with a bad value is an error row", () => {
-    expect(serdeShape(settingsEntity({}))).toMatchObject({ effective: { defaults: { playbook: { scope: "bundled", key: "superdevelop" } } } });
+    expect(serdeShape(settingsEntity({}))).toMatchObject({ effective: { defaults: { playbook: { scope: "bundled", key: DEFAULT_BUNDLED_PLAYBOOK } } } });
     expect(serdeShape(settingsEntity({ app: "[global.defaults]\ndraft_autosave = 1\n" }))).toEqual({ error: true });
   });
 });

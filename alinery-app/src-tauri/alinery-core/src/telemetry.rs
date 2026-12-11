@@ -23,7 +23,7 @@ const INGEST_PASSWORD: &str = "XYXXx1fbYiiCgDlp";
 const SEND_TIMEOUT: Duration = Duration::from_secs(2);
 
 const HARNESS_ALLOWLIST: &[&str] = &["vinculum", "no-harness"];
-const PLAYBOOK_ALLOWLIST: &[&str] = &["superdevelop", "one-shot", "free-form", "review", "bug-hunting"];
+const PLAYBOOK_ALLOWLIST: &[&str] = &["superdevelop", "dream-developer", "one-shot", "free-form", "review", "bug-hunting"];
 const PHASE_ALLOWLIST: &[&str] = &[
     "research-questions",
     "research",
@@ -651,7 +651,7 @@ endpoint = "{endpoint}"
 
     #[test]
     fn sanitize_unknown_playbook_is_custom() {
-        for known in ["superdevelop", "one-shot", "free-form", "review", "bug-hunting"] {
+        for known in ["superdevelop", "dream-developer", "one-shot", "free-form", "review", "bug-hunting"] {
             assert_eq!(sanitize_playbook(known), known);
         }
         assert_eq!(sanitize_playbook("my-flow"), "custom");

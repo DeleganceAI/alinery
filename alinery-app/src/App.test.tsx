@@ -206,6 +206,7 @@ const subtaskMocks = vi.hoisted(() => ({
   discardSubtask: vi.fn(),
 }));
 vi.mock("./sync/subtasks", () => subtaskMocks);
+vi.mock("./recommendedPlaybook", async () => (await import("./test/recommendedPlaybook")).recommendedPlaybookFixture());
 
 // The task's git work is the daemon's GitService (sync/git), not ipc.
 const gitMocks = vi.hoisted(() => ({

@@ -11,7 +11,7 @@ import { basename, dirname } from "node:path";
 import { type DocDiagnostic, type PlaybookDocument, parsePlaybookDocument, renderPlaybookMd, validPlaybookKey } from "playbook-engine/src/playbook-md.ts";
 import { writeAtomic } from "../platform/fs.ts";
 import { waitForLock } from "../platform/lock.ts";
-import { BUNDLED_PLAYBOOKS } from "./bundledPlaybooks.ts";
+import { BUNDLED_PLAYBOOKS, currentBundledKey } from "./bundledPlaybooks.ts";
 
 export type Scope = "bundled" | "global" | "repo";
 export type Ref = { scope: Scope; key: string };
@@ -612,8 +612,28 @@ export function loadPicker(roots: Roots): PickerPreferences {
   } catch (e) {
     return msg(ioText("parse", path, e));
   }
+  preferences = followRetired(preferences);
   validatePreferences(preferences);
   return preferences;
+}
+
+/** A star or a position saved on a retired bundled playbook belongs to its replacement, unless the replacement has its own. */
+function followRetired(p: PickerPreferences): PickerPreferences {
+  const current = (r: Ref): Ref => (r.scope === "bundled" ? { scope: r.scope, key: currentBundledKey(r.key) } : r);
+  const moved = <T>(items: T[], ref: (item: T) => Ref, put: (item: T, r: Ref) => T): T[] => {
+    const taken = new Set(items.map((item) => refId(ref(item))));
+    return items.flatMap((item) => {
+      const r = current(ref(item));
+      if (r.key === ref(item).key) return [item];
+      if (taken.has(refId(r))) return [];
+      taken.add(refId(r));
+      return [put(item, r)];
+    });
+  };
+  return {
+    order: moved(p.order, (r) => r, (_, r) => r),
+    entries: moved(p.entries, (e) => e.reference, (e, reference) => ({ ...e, reference })),
+  };
 }
 
 const pickerToml = (p: PickerPreferences): string =>
