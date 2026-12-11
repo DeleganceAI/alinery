@@ -67,10 +67,8 @@ export function applySendPlan(state: ChatTranscriptState, text: string, plan: Ch
     const event = plan.dispatch.kind === "hatch" ? "hatch" : "notice";
     next = appendHarnessNotice(next, event, plan.notice);
   }
-  // Guess that a turn is starting, because `turn_start` trails the write and the observation poll
-  // trails it by up to 1.5s — a second submit in that window has nothing else telling it to steer.
-  // It stays a guess: `pendingTurn`, not `turnOpen`, so `turn_start` still emits its marker and
-  // `turn` still counts what Vinculum actually ran. Every dispatch that reaches the model claims it,
+  // Guess that a turn is starting, because the observation poll trails the write by up to 1.5s — a second
+  // submit in that window has nothing else telling it to steer. Every dispatch that reaches the model claims it,
   // `prompt` included — that is `/skill:*` and the custom/file/mcp_prompt catalog entries, which
   // do invoke the agent. Over-claiming is safe now that a refusal or `agentInvoked:false` clears
   // it; under-claiming is the bug this exists to prevent.

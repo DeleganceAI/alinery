@@ -23,7 +23,6 @@ import {
   type ChatTranscriptState,
   consumeQueueCue,
   emptyTranscript,
-  needsUiReply,
   type QueueAbortCue,
   type SessionControls,
   settleRefusedSend,
@@ -89,10 +88,8 @@ export function chatActivity(
   transcript: ChatTranscriptState,
 ): { status: SessionChatStatus; turnActive: boolean; kind: ObservationDisplayKind } {
   const raw = observation ? observationDisplayKind(observation) : null;
-  const turnActive = isTurnActive({ pendingTurn: transcript.pendingTurn, turnOpen: transcript.turnOpen, observation });
-  const answering = transcript.pendingUi.some((request) => needsUiReply(request.method));
-  // Approval with no card is a stuck harness, not a prompt the user can answer. Keep Stop available.
-  const status: SessionChatStatus = raw === "waiting_for_approval" && answering ? "waiting_approval" : turnActive ? "running" : "idle";
+  const turnActive = isTurnActive({ pendingTurn: transcript.pendingTurn, observation });
+  const status: SessionChatStatus = turnActive ? "running" : "idle";
   // Nothing observed yet is Loading, never Idle.
   if (raw === null) return { status, turnActive, kind: "loading" };
   if (raw === "errored" && turnActive) return { status, turnActive, kind: "busy" };
@@ -307,7 +304,6 @@ function createRegistry(): Registry {
     const attachments = entry.attachments;
     const base = entry.snapshot;
     const agent = base.observation?.state?.agent?.state;
-    const pendingUiReply = base.transcript.pendingUi.some((request) => needsUiReply(request.method));
     entry.snapshot = {
       ...base,
       draft,
@@ -322,7 +318,6 @@ function createRegistry(): Registry {
         base.activity.status === "running" &&
         agent !== "waiting_for_input" &&
         agent !== "waiting_for_approval" &&
-        !pendingUiReply &&
         (draft.trim().length > 0 || attachments.length > 0),
     };
     for (const listener of entry.listeners) listener();
@@ -1181,13 +1176,7 @@ function ChatThreadController({ entry }: { entry: Entry }) {
   const inTerminal = processLive && observation?.transport === "pty";
   const terminalIo = useMemo(() => chatTerminalIo(repo, id), [repo, id]);
   const agentState = observation?.state?.agent?.state;
-  const pendingUiReply = transcript.pendingUi.some((request) => needsUiReply(request.method));
-  const turnRetry = useTurnRetry(
-    repo,
-    id,
-    observation,
-    connection.state === "ready" && !thread.session.archived && thread.session.ended_at == null && !activity.turnActive && !pendingUiReply,
-  );
+  const turnRetry = useTurnRetry(repo, id, observation, connection.state === "ready" && !thread.session.archived && thread.session.ended_at == null && !activity.turnActive);
   useEffect(() => {
     registry.observeTurn(thread, observation);
   }, [registry, thread, observation]);
@@ -1196,7 +1185,6 @@ function ChatThreadController({ entry }: { entry: Entry }) {
     activity.status === "running" &&
     agentState !== "waiting_for_input" &&
     agentState !== "waiting_for_approval" &&
-    !pendingUiReply &&
     (entry.draft.trim().length > 0 || entry.attachments.length > 0);
 
   useEffect(() => {

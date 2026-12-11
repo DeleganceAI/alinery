@@ -1652,30 +1652,6 @@ export function Settings({
           }
         />
         <Checkbox
-          checked={view.chat_show_subagent_rows === true}
-          disabled={!isGlobal}
-          onChange={(enabled) => {
-            if (isGlobal) saveView({ ...view, chat_show_subagent_rows: enabled });
-          }}
-          label={
-            <>
-              Show subagent rows <span className="dsc">— subagent status and messages in the journal</span>
-            </>
-          }
-        />
-        <Checkbox
-          checked={view.chat_show_subagent_drawer !== false}
-          disabled={!isGlobal}
-          onChange={(enabled) => {
-            if (isGlobal) saveView({ ...view, chat_show_subagent_drawer: enabled });
-          }}
-          label={
-            <>
-              Show subagent drawer <span className="dsc">— live subagent strip above the journal</span>
-            </>
-          }
-        />
-        <Checkbox
           checked={view.chat_show_date === true}
           disabled={!isGlobal}
           onChange={(enabled) => {

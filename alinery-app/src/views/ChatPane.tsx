@@ -3,7 +3,6 @@ import { chatMaxWidthCss } from "../appearance";
 import { formatDuration } from "../chat/format";
 import { type JournalItem, journalItems, nudgeInsertionIndex } from "../chat/journalRows";
 import { PromptImageReaderContext, type PromptImageSource } from "../chat/PromptImages";
-import { collectLiveSubagents } from "../chat/subagents";
 import { ACTOR, type ChatEntry, type SessionChatStatus, type WrapUpPrompt } from "../chat/types";
 import {
   type ChatPrefs,
@@ -21,13 +20,11 @@ import type { TurnRetryControl } from "../useTurnRetry";
 import { ChatEntryRow } from "./ChatEntryRow";
 import { ChatTaskCard } from "./ChatTaskCard";
 import { ChatWorkStrip } from "./ChatWorkStrip";
-import { SubagentDrawer } from "./SubagentDrawer";
 
 function ChatPaneImpl({
   entries: transcript,
   status = "idle",
   stepActivity,
-  onApprove,
   turnRetry,
   onRetryStalled,
   agentBusy = false,
@@ -44,7 +41,6 @@ function ChatPaneImpl({
   entries: ChatEntry[];
   status?: SessionChatStatus;
   stepActivity?: "Ready for review" | "Finishing step…";
-  onApprove?: (id: string, allow: boolean) => void;
   turnRetry?: TurnRetryControl;
   /** Stop a reply the model went quiet on and ask it to carry on; the quiet warning offers it. */
   onRetryStalled?: () => void;
@@ -163,8 +159,6 @@ function ChatPaneImpl({
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
   }
 
-  const liveSubs = useMemo(() => collectLiveSubagents(entries), [entries]);
-
   return (
     <PromptImageReaderContext.Provider value={readImage ?? null}>
       <div
@@ -179,7 +173,6 @@ function ChatPaneImpl({
           ["--chat-max-width" as string]: chatMaxWidthCss(visibility.maxWidth),
         }}
       >
-        {visibility.showSubagentDrawer ? <SubagentDrawer agents={liveSubs} /> : null}
         <div ref={scroller} onScroll={onScroll} className="chat-list">
           {shown.length === 0 ? <div className="chat-empty">No messages yet</div> : null}
           <ol className="chat-journal">
@@ -207,7 +200,6 @@ function ChatPaneImpl({
                   <ChatEntryRow
                     entry={item.entry}
                     turnRetry={item.entry.type === "error" && item.entry.failedEntryId === failedEntryId ? turnRetry : undefined}
-                    onApprove={onApprove}
                     narration={item.role === "narration"}
                     showDate={visibility.showDate}
                     showTime={visibility.showTime}

@@ -9,7 +9,6 @@ const offered = {
   retryPending: false,
   compacting: false,
   queuedCount: 0,
-  pendingUi: false,
 };
 
 describe("session review gate", () => {

@@ -1,7 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { ACTOR, type ChatEntry, subagent, type WrapUpPrompt } from "../chat/types";
+import { ACTOR, type ChatEntry, type WrapUpPrompt } from "../chat/types";
 import { chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY } from "../chat/visibility";
 import { applyVinculumTranscript } from "../chatTranscript";
 import { stubScrollSize } from "../test/scroll";
@@ -11,7 +11,7 @@ vi.mock("../WindowChrome", () => ({ WindowControls: () => null }));
 
 const at = Date.parse("2026-09-05T12:11:00Z");
 
-function pane(entries: ChatEntry[], visibility = DEFAULT_CHAT_VISIBILITY, status: "idle" | "running" | "waiting_approval" = "idle") {
+function pane(entries: ChatEntry[], visibility = DEFAULT_CHAT_VISIBILITY, status: "idle" | "running" = "idle") {
   return renderToStaticMarkup(<ChatPane entries={entries} visibility={visibility} status={status} />);
 }
 
@@ -215,29 +215,8 @@ describe("ChatPane", () => {
         { id: "h", at, actor: ACTOR.vinculum, type: "harness", event: "todo", text: "Composer grow + cap" },
         { id: "t", at, actor: ACTOR.vinculum, type: "turn_marker", turn: 3, phase: "end", stopReason: "complete" },
         { id: "r", at, actor: ACTOR.agent, type: "redacted_thinking" },
-        {
-          id: "a",
-          at,
-          actor: ACTOR.alinery,
-          type: "approval",
-          requestId: "u1",
-          action: "git push origin chat-pane",
-          detail: "Publishes the branch",
-          scope: "repo alinery",
-        },
-        {
-          id: "s",
-          at,
-          actor: subagent("plan"),
-          type: "subagent_status",
-          subagentId: "sa-plan",
-          agent: "plan",
-          role: "architect",
-          status: "running",
-          summary: "Drafting composer grow rules",
-        },
       ],
-      { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, showTurnMarkers: true, showSubagentRows: true },
+      { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, showTurnMarkers: true },
     );
 
     expect(html).toContain("Map ChatPane");
@@ -246,49 +225,24 @@ describe("ChatPane", () => {
     expect(html).toContain("todo");
     expect(html).toContain("Turn 3 end");
     expect(html).toContain('aria-label="1 step · thinking"');
-    expect(html).toContain("git push origin chat-pane");
-    expect(html).toContain("Allow");
-    expect(html).toContain("subagents · 1");
-    // `toContain("subagents · 1")` is a substring of the old "subagents · 1 running", so the
-    // blanket claim needs its own negative assertion to be discriminating.
-    expect(html).not.toContain("subagents · 1 running");
-    expect(html).toContain("Drafting composer grow rules");
-    // The card no longer prints the subagent's origin (`agentSource`, stored as `role`) in the
-    // status position; the journal rail renders `plan running`, never the role.
-    expect(html).not.toContain("architect");
     expect(html).not.toContain("/compact");
   });
 
-  it("hides harness, turn markers, subagent rows, and the drawer by prefs", () => {
+  it("hides harness and turn markers by prefs", () => {
     const entries: ChatEntry[] = [
       { id: "h", at, actor: ACTOR.vinculum, type: "harness", event: "todo", text: "hidden harness" },
       { id: "t", at, actor: ACTOR.vinculum, type: "turn_marker", turn: 1, phase: "end" },
-      {
-        id: "s",
-        at,
-        actor: subagent("plan"),
-        type: "subagent_status",
-        subagentId: "sa-plan",
-        agent: "plan",
-        status: "running",
-        summary: "hidden sub",
-      },
-
       { id: "x", at, actor: ACTOR.agent, type: "text", text: "kept" },
     ];
     const html = pane(entries, {
       ...DEFAULT_CHAT_VISIBILITY,
       showHarness: false,
       showTurnMarkers: false,
-      showSubagentRows: false,
-      showSubagentDrawer: false,
       railDensity: "dense",
     });
     expect(html).toContain("kept");
     expect(html).not.toContain("hidden harness");
     expect(html).not.toContain("Turn 1");
-    expect(html).not.toContain("hidden sub");
-    expect(html).not.toContain("subagents ·");
     expect(html).toContain('data-density="dense"');
   });
 
