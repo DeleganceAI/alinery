@@ -2880,9 +2880,22 @@ textarea.field-input {
 /* Narrower than the repo switcher it borrows its shell from: two words, not file paths. */
 .connection-menu-list {
   min-width: 180px;
+  padding: 4px;
 }
 .connection-menu-list .repo-opt-main {
   width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  font-size: calc(13px * var(--ui-scale));
+}
+.connection-menu-list .repo-opt-main > svg {
+  flex: none;
+}
+.connection-menu-list .repo-opt-main:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 .connection-menu-list .repo-opt-main:hover,
 .connection-menu-list .repo-opt-main:focus-visible {

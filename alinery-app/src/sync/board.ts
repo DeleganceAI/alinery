@@ -18,7 +18,7 @@ import type {
   TaskActivityStatus,
   TaskActivitySummary,
 } from "../types";
-import { acquireScope, REPO_SCOPE } from "./hooks";
+import { acquireScope, REPO_SCOPE, useKeyedScopes } from "./hooks";
 import { usePendingVersion, withPendingTasks } from "./pendingTasks";
 import type { Replica } from "./replica";
 
@@ -148,21 +148,13 @@ function useChanges(replicas: Replica[]): number {
   return version;
 }
 
-/** The replicas for these repos' scopes, opened while the component is mounted. */
-function useRepoReplicas(repos: string[], enabled: boolean): Replica[] {
-  const [replicas, setReplicas] = useState<Replica[]>([]);
-  const key = JSON.stringify(enabled ? repos : []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: key stands for repos
-  useEffect(() => {
-    const wanted: string[] = JSON.parse(key);
-    const mine = wanted.map((repo) => acquireScope(repo, REPO_SCOPE));
-    setReplicas(mine.map((m) => m.replica));
-    return () => {
-      for (const m of mine) m.release();
-      setReplicas([]);
-    };
-  }, [key]);
-  return replicas;
+/** Tagged current repo reads; unchanged identities retain their snapshots and leases.
+ * The keyed hook owns content invalidation through its versioned returned array. */
+function useRepoReplicas(repos: string[], enabled: boolean) {
+  return useKeyedScopes(
+    repos.map((repo) => ({ repo, scope: REPO_SCOPE })),
+    enabled,
+  );
 }
 
 export type RepoBoardState = { loaded: boolean; reachable: boolean; stale: boolean };
@@ -177,15 +169,13 @@ export type RepoBoard = {
 /** Task rows of these repos, oldest first, each repo from its own stream (a down repo does not blank the others). */
 export function useRepoBoard(repos: string[], enabled = true): RepoBoard {
   const replicas = useRepoReplicas(repos, enabled);
-  const version = useChanges(replicas) + usePendingVersion();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version stands for the replicas' contents
+  const pendingVersion = usePendingVersion();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pendingVersion stands for independent pending-task changes
   return useMemo(() => {
     const out: BoardTask[] = [];
     const states: Record<string, RepoBoardState> = {};
     const wanted = enabled ? repos : [];
-    replicas.forEach((replica, i) => {
-      const repo = wanted[i];
-      if (repo === undefined) return;
+    replicas.forEach(({ replica, repo }) => {
       states[repo] = { loaded: replica.ready, reachable: replica.reachable, stale: replica.stale };
       const rows: BoardTask[] = [];
       for (const e of replica.all()) {
@@ -195,19 +185,19 @@ export function useRepoBoard(repos: string[], enabled = true): RepoBoard {
       out.push(...withPendingTasks(repo, rows, replica.cursor));
     });
     out.sort((a, b) => a.created - b.created);
-    // One repo's snapshot is enough to draw a board; a repo that has not answered (down, or a daemon this app cannot use) shows its banner and no tasks.
-    const loaded = replicas.length === wanted.length && (wanted.length === 0 || Object.values(states).some((s) => s.loaded));
+    // One snapshot is enough for a board. No snapshot means no authoritative task data; a list may still show saved shortcut recognition.
+    const loaded = replicas.length === new Set(wanted).size && (wanted.length === 0 || Object.values(states).some((s) => s.loaded));
     return { tasks: out, repos: states, loaded };
-  }, [replicas, version, enabled, JSON.stringify(repos)]);
+  }, [replicas, pendingVersion, enabled, JSON.stringify(repos)]);
 }
 
 /** One repo's tasks as `list_tasks` answered, or null before its first snapshot. */
 export function useRepoTasks(repo: string | undefined): BoardTask[] | null {
   const replicas = useRepoReplicas(repo ? [repo] : [], !!repo);
-  const version = useChanges(replicas) + usePendingVersion();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version stands for the replicas' contents
+  const pendingVersion = usePendingVersion();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pendingVersion stands for independent pending-task changes
   return useMemo(() => {
-    const replica = replicas[0];
+    const replica = replicas.find((r) => r.repo === repo)?.replica;
     if (!replica?.ready || !repo) return null;
     const rows = replica
       .all()
@@ -215,49 +205,48 @@ export function useRepoTasks(repo: string | undefined): BoardTask[] | null {
       .filter((t): t is BoardTask => !!t)
       .sort((a, b) => a.created - b.created);
     return withPendingTasks(repo, rows, replica.cursor);
-  }, [replicas, version, repo]);
+  }, [replicas, pendingVersion, repo]);
 }
 
 /** A task as `get_task` answered: undefined before the first snapshot, null once the repo is loaded and has no such task. */
 export function useBoardTask(repo: string | undefined, slug: string): BoardTask | null | undefined {
   const replicas = useRepoReplicas(repo ? [repo] : [], !!repo);
-  const version = useChanges(replicas) + usePendingVersion();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version stands for the replicas' contents
+  const pendingVersion = usePendingVersion();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pendingVersion stands for independent pending-task changes
   return useMemo(() => {
-    const replica = replicas[0];
+    const replica = replicas.find((r) => r.repo === repo)?.replica;
     if (!repo || !replica?.ready) return undefined;
     const e = replica.get(taskEntityKey(slug));
     const row = e && boardTaskOf(e, repo);
     if (row) return row;
     // The row of a task just created is not in the replica yet: its pending card stands in for it.
     return withPendingTasks(repo, [], replica.cursor).find((t) => t.slug === slug) ?? null;
-  }, [replicas, version, slug, repo]);
+  }, [replicas, pendingVersion, slug, repo]);
 }
 
 /** Link state of one repo's repo scope, for a view that shows a stale banner. */
 export function useRepoLink(repo: string | undefined): RepoBoardState {
   const replicas = useRepoReplicas(repo ? [repo] : [], !!repo);
-  useChanges(replicas);
-  const r = replicas[0];
+  const r = replicas.find((r) => r.repo === repo)?.replica;
   return { loaded: !!r?.ready, reachable: !!r?.reachable, stale: !!r?.stale };
 }
 
 /** Task activity for these tasks, as `list_task_activity` keyed it (`<repo>:<slug>`). */
 export function useTaskActivityMap(refs: TaskActivityRef[], enabled = true): TaskActivityMap {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: exact repository-value key, not input array identity
   const repos = useMemo(() => [...new Set(refs.map((r) => r.repoPath))], [JSON.stringify(refs.map((r) => r.repoPath))]);
   const replicas = useRepoReplicas(repos, enabled);
-  const version = useChanges(replicas);
   const refsKey = JSON.stringify(refs.map((r) => [r.repoPath, r.taskSlug]));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version stands for the replicas' contents; refsKey for refs
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refsKey stands for refs
   return useMemo(() => {
     const out: TaskActivityMap = {};
     if (!enabled) return out;
     for (const r of refs) {
-      const replica = replicas[repos.indexOf(r.repoPath)];
+      const replica = replicas.find((entry) => entry.repo === r.repoPath)?.replica;
       out[`${r.repoPath}:${r.taskSlug}`] = activityOf(replica?.get(taskEntityKey(r.taskSlug)));
     }
     return out;
-  }, [replicas, version, refsKey, enabled]);
+  }, [replicas, refsKey, enabled]);
 }
 
 const taskScope = (slug: string) => create(ScopeSchema, { kind: { case: "task", value: { slug } } });
@@ -311,35 +300,40 @@ export function useSessionDisplay(repo: string | undefined, taskSlug: string, id
 export function useSessionItems(repos: string[], includeArchived: boolean, enabled = true, includeArchivedTasks = false): { items: SessionListItem[]; loaded: boolean } {
   const board = useRepoBoard(repos, enabled);
   const withSessions = useMemo(() => board.tasks.filter((t) => includeArchivedTasks || !t.archived), [board.tasks, includeArchivedTasks]);
-  // A task's total counts archived sessions, which the rows need only when they are shown.
-  const sessionTasks = useMemo(() => withSessions.filter((t) => t.session_count > 0 || includeArchived), [withSessions, includeArchived]);
-  const key = JSON.stringify(sessionTasks.map((t) => [t.repo_path, t.slug]));
-  const [held, setHeld] = useState<{ repo: string; slug: string; replica: Replica }[]>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: key stands for sessionTasks
-  useEffect(() => {
-    const mine = (JSON.parse(key) as [string, string][]).map(([repo, slug]) => ({ repo, slug, ...acquireScope(repo, taskScope(slug)) }));
-    setHeld(mine.map(({ repo, slug, replica }) => ({ repo, slug, replica })));
-    return () => {
-      for (const m of mine) m.release();
-      setHeld([]);
-    };
-  }, [key]);
-  const version = useChanges(useMemo(() => held.map((h) => h.replica), [held]));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version stands for the replicas' contents
+  const result = useSessionItemsForTasks(withSessions, includeArchived, enabled, board.tasks);
+  return { ...result, loaded: board.loaded && result.loaded };
+}
+
+/** Explicit tasks include archived families if requested; includeArchived controls sessions only. */
+export function useSessionItemsForTasks(
+  tasks: BoardTask[],
+  includeArchived: boolean,
+  enabled = true,
+  lineageTasks: BoardTask[] = tasks,
+): { items: SessionListItem[]; loaded: boolean; currentTasks: Set<string> } {
+  const sessionTasks = useMemo(
+    () => [...new Map(tasks.filter((t) => t.session_count > 0 || includeArchived).map((t) => [JSON.stringify([t.repo_path, t.slug]), t])).values()],
+    [tasks, includeArchived],
+  );
+  const held = useKeyedScopes(
+    sessionTasks.map((t) => ({ repo: t.repo_path, scope: taskScope(t.slug) })),
+    enabled,
+  );
   return useMemo(() => {
     const items: SessionListItem[] = [];
     for (const h of held) {
-      const task = sessionTasks.find((t) => t.repo_path === h.repo && t.slug === h.slug);
+      const slug = h.scope.kind.case === "task" ? h.scope.kind.value.slug : "";
+      const task = sessionTasks.find((t) => t.repo_path === h.repo && t.slug === slug);
       if (!task) continue;
       const steps = task.playbook_steps;
-      const all = sessionsOf(h.replica, h.slug);
+      const all = sessionsOf(h.replica, slug);
       for (const s of all) {
         if (!includeArchived && s.archived) continue;
         const step = steps.find((x) => x.key === s.phase);
-        const subtask = s.subtask_slug ? withSessions.find((t) => t.repo_path === h.repo && t.slug === s.subtask_slug) : undefined;
+        const subtask = s.subtask_slug ? lineageTasks.find((t) => t.repo_path === h.repo && t.slug === s.subtask_slug) : undefined;
         items.push({
           ...s,
-          task_slug: h.slug,
+          task_slug: slug,
           task_name: task.name,
           subtask_name: subtask?.name ?? null,
           task_worktree: task.worktree,
@@ -357,6 +351,14 @@ export function useSessionItems(repos: string[], includeArchived: boolean, enabl
         (a.task_slug < b.task_slug ? -1 : a.task_slug > b.task_slug ? 1 : 0) ||
         (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
-    return { items, loaded: board.loaded && held.length === sessionTasks.length && held.every((h) => h.replica.ready) };
-  }, [held, version, sessionTasks, withSessions, includeArchived, board.loaded]);
+    return {
+      items,
+      loaded: !enabled || (held.length === sessionTasks.length && held.every((h) => h.replica.ready)),
+      currentTasks: new Set(
+        held
+          .filter((h) => h.replica.ready && h.replica.reachable && !h.replica.stale && h.scope.kind.case === "task")
+          .map((h) => JSON.stringify([h.repo, h.scope.kind.case === "task" ? h.scope.kind.value.slug : ""])),
+      ),
+    };
+  }, [held, sessionTasks, lineageTasks, includeArchived, enabled]);
 }

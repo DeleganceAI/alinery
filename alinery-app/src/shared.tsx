@@ -1423,7 +1423,7 @@ export function useBoardTaskActivity(tasks: BoardTask[], active = true): TaskAct
 
 /** Brings a repo's daemon back on demand: a remote repo reconnects its host (which reinstalls a stale runtime and reattaches every repo on
  *  it), a local one reattaches its daemon the way opening it does. The notice clears by itself when the daemon answers again. */
-function RepoReconnectButton({ repo, disabled = false }: { repo: string; disabled?: boolean }) {
+export function RepoReconnectButton({ repo, disabled = false }: { repo: string; disabled?: boolean }) {
   const [busy, setBusy] = useState(false);
   const remote = parseRemoteRepo(repo);
   const reconnect = () => {
@@ -1461,14 +1461,20 @@ function RemoteHostLinkStatus({ repo }: { repo: string }) {
   );
 }
 
-/** One warning per repo whose daemon is not answering: stale rows are the last known state, and a repo that never answered has none. */
-export function RepoLinkNotices({ repos }: { repos: Record<string, { loaded: boolean; reachable: boolean; stale: boolean }> }) {
+/** One warning per repo whose daemon is not answering: stale task data is last-known; a cold saved shortcut is recognition only. */
+export function RepoLinkNotices({
+  repos,
+  reconnectDisabled = () => false,
+}: {
+  repos: Record<string, { loaded: boolean; reachable: boolean; stale: boolean }>;
+  reconnectDisabled?: (repo: string) => boolean;
+}) {
   const down = Object.entries(repos).filter(([, state]) => !state.reachable);
   if (!down.length) return null;
   return (
     <>
       {down.map(([repo, state]) => (
-        <InlineStatus key={repo} tone="warning" action={<RepoReconnectButton repo={repo} />}>
+        <InlineStatus key={repo} tone="warning" action={<RepoReconnectButton repo={repo} disabled={reconnectDisabled(repo)} />}>
           {repoName(repo)}: {state.stale ? "daemon not connected, showing the last known tasks" : "no daemon connection"}
         </InlineStatus>
       ))}
