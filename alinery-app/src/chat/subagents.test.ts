@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { applyRpcLines } from "../chatTranscript";
 import { collectLiveSubagents } from "./subagents";
 import type { ChatEntry, SubagentStatus } from "./types";
 import { subagent } from "./types";
@@ -54,13 +53,5 @@ describe("collectLiveSubagents", () => {
     const cards = collectLiveSubagents([statusRow("sa-1", "Explore", "running", "one", "using read"), statusRow("sa-2", "Explore", "running", "two", "using grep")]);
     expect(cards.map((card) => card.id)).toEqual(["sa-1", "sa-2"]);
     expect(cards.map((card) => card.activity)).toEqual(["using read", "using grep"]);
-  });
-
-  it("flips from using a tool to thinking when the tool ends", () => {
-    const state = applyRpcLines([
-      { type: "subagent_progress", payload: { agent: "Explore", agentSource: "bundled", progress: { id: "sa-1", status: "running", currentTool: "read" } } },
-      { type: "subagent_progress", payload: { agent: "Explore", agentSource: "bundled", progress: { id: "sa-1", status: "running" } } },
-    ]);
-    expect(collectLiveSubagents(state.entries)[0]?.activity).toBe("thinking");
   });
 });

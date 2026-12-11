@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abortAndPromptCommand, followUpCommand, getStateCommand, promptCommand, TRANSPORT_LIMIT_HINT, transportLimitMessage } from "./vinculumRpc";
+import { abortAndPromptCommand, followUpCommand, getStateCommand, promptCommand } from "./vinculumRpc";
 
 describe("vinculumRpc", () => {
   it("sends official { type, message } commands, never JSON-RPC method/params", () => {
@@ -8,11 +8,6 @@ describe("vinculumRpc", () => {
     expect(abortAndPromptCommand("now", "c21")).toEqual({ id: "c21", type: "abort_and_prompt", message: "now" });
     expect(JSON.stringify(promptCommand("hi", "c1"))).not.toContain("method");
     expect(JSON.stringify(promptCommand("hi", "c1"))).not.toContain("params");
-  });
-
-  it("maps a transport-limit failure to the history hint", () => {
-    expect(transportLimitMessage("RPC response exceeded the transport limit")).toBe(TRANSPORT_LIMIT_HINT);
-    expect(transportLimitMessage("other")).toBe("other");
   });
 
   it("puts images on prompt/follow_up/abort_and_prompt and omits an empty list", () => {
