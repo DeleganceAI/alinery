@@ -26,6 +26,17 @@
 .task-list-view .task-table .task-col-created { width: calc(76px * var(--ui-scale)); }
 .task-list-view .task-table .task-col-updated { width: calc(80px * var(--ui-scale)); }
 /* The row menu opens over the rows below it, so its cell must not clip. */
+.task-list-view .task-table .task-col-pr { width: 40px; padding-inline: 4px; text-align: center; }
+.task-list-view .task-table[data-hidden~="status"] .task-col-status,
+.task-list-view .task-table[data-hidden~="active"] .task-col-active,
+.task-list-view .task-table[data-hidden~="playbook"] .task-col-playbook,
+.task-list-view .task-table[data-hidden~="sessions"] .task-col-sessions,
+.task-list-view .task-table[data-hidden~="created"] .task-col-created,
+.task-list-view .task-table[data-hidden~="updated"] .task-col-updated,
+.task-list-view .task-table[data-hidden~="repository"] .task-col-repository,
+.task-list-view .task-table[data-hidden~="server"] .task-col-server,
+.task-list-view .task-table[data-hidden~="pr"] .task-col-pr { display: none; width: 0; padding: 0; }
+.task-column-choices { display: flex; flex-direction: column; gap: 8px; }
 .task-list-view .task-table .task-col-actions { width: 40px; padding-inline: 4px 8px; overflow: visible; }
 /* A heavier rule closes the pinned families off from the sorted rows below. */
 .task-list-view .task-table .task-pinned-rows > tr:last-child > td { border-bottom: 2px solid var(--border-strong); }

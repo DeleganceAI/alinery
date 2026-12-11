@@ -1,7 +1,8 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useId } from "react";
+import { PullRequestIndicator } from "../PullRequestIndicator";
 import { hasAcknowledgedExit, sessionListItemKey, sessionUpdatedAt } from "../sessionAttention";
 import { formatAbsolute, formatAge, harnessDisplayName, StatusDot, sessionKindLabel, TaskActivityIndicators } from "../shared";
-import type { BoardTask, SessionListItem, SessionObservation, TaskActivitySession, TaskActivitySummary } from "../types";
+import type { BoardTask, PullRequestSnapshot, SessionListItem, SessionObservation, TaskActivitySession, TaskActivitySummary } from "../types";
 import type { TaskLocation } from "./taskListLocation";
 import {
   firstSortDirection,
@@ -22,6 +23,7 @@ export function TaskListColGroup() {
       {TASK_COLUMNS.map((column) => (
         <col key={column.field} className={column.className} />
       ))}
+      <col className="task-col-pr" />
       <col className="task-col-actions" />
     </colgroup>
   );
@@ -54,6 +56,9 @@ export function TaskListHeaders({ sort, chooseSort }: { sort: TaskSort; chooseSo
             </th>
           );
         })}
+        <th id={headerId("ordinary", "pr")} scope="col" className="task-col-pr" title="Pull request">
+          PR
+        </th>
         <th id={headerId("ordinary", "actions")} scope="col" className="task-col-actions">
           <span className="sr-only">Actions</span>
         </th>
@@ -111,6 +116,7 @@ export function TaskListTaskRow({
   now,
   controls,
   actions,
+  pullRequest,
   rowKey,
   rootKey,
   selected,
@@ -131,6 +137,7 @@ export function TaskListTaskRow({
   now: number;
   controls: ReactNode;
   actions: ReactNode;
+  pullRequest?: PullRequestSnapshot;
   onOpenActiveSession: (session: TaskActivitySession) => void;
 } & RowInteraction) {
   const updated = t.updated || t.created;
@@ -232,6 +239,9 @@ export function TaskListTaskRow({
       <td headers={cell("server")} className="task-col-server">
         {location && <TaskLocationDetail label={location.serverLabel} context={location.fullContext} />}
       </td>
+      <td headers={cell("pr")} className="task-col-pr">
+        <PullRequestIndicator snapshot={pullRequest} compact />
+      </td>
       <td headers={cell("actions")} className="task-col-actions">
         {actions}
       </td>
@@ -296,6 +306,7 @@ export function TaskListUnavailableRow({
               : null}
         </td>
       ))}
+      <td headers={headerId("pinned", "pr")} className="task-col-pr" />
       <td headers={headerId("pinned", "actions")} className="task-col-actions">
         {actions}
       </td>
@@ -338,7 +349,7 @@ export function TaskListSessionRow({
         open();
       }}
     >
-      <td headers={headerId(section, "name")} className="task-session-cell" colSpan={TASK_COLUMNS.length + 1}>
+      <td headers={headerId(section, "name")} className="task-session-cell" colSpan={TASK_COLUMNS.length + 2}>
         <span className="task-session-line">
           {item.archived ? (
             <span className="statusdot">Archived</span>

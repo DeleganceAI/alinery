@@ -72,7 +72,8 @@ function streamFixture() {
     const wrapped: Transport = {
       ...base,
       unary: (...args) => {
-        writes.push(args[0].name);
+        // The pull request column asks for its inputs, which is a read.
+        if (args[0].name !== "TaskPullRequestInputs") writes.push(args[0].name);
         return base.unary(...args);
       },
     };

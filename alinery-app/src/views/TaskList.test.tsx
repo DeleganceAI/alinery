@@ -10,6 +10,13 @@ import { flattenTaskRows, TaskList } from "./TaskList";
 
 let daemon = sessionDaemon();
 vi.mock("../daemon/transport", () => ({ daemonTransport: vi.fn() }));
+// The real lookup, unless a test answers for it.
+const listTaskPullRequests = vi.hoisted(() => vi.fn());
+vi.mock("../sync/git", async (actual) => {
+  const real = await actual<typeof import("../sync/git")>();
+  listTaskPullRequests.mockImplementation(real.listTaskPullRequests);
+  return { ...real, listTaskPullRequests };
+});
 vi.mock("../sync/board", async (actual) => (await import("../test/boardHooks")).boardHooks(await actual()));
 vi.mock("../ipc", async () => (await import("../test/mockIpc")).mockIpc());
 
@@ -734,6 +741,8 @@ describe("Task List age refresh", () => {
     vi.useFakeTimers();
     vi.setSystemTime(epoch * 1000);
     try {
+      // Only the minute tick may run on the fake clock, not the pull request column's refresh.
+      window.localStorage.setItem("alinery:task-list:hidden-columns", '["pr"]');
       fakeBoard.set({ tasks: [task({ created: epoch, updated: epoch })] });
       const onOpen = vi.fn();
       let nav: BoardNav | null = null;
@@ -1428,7 +1437,7 @@ it("renders pinned families above ordinary rows in one table with complete metad
   expect(ordinary.parentElement).toBe(table);
   expect(pinned.compareDocumentPosition(ordinary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const ids = [...table.querySelectorAll("th")].map((n) => n.id);
-  expect(new Set(ids).size).toBe(10);
+  expect(new Set(ids).size).toBe(11);
   for (const cell of table.querySelectorAll("td")) expect(table.querySelector(`[id="${cell.getAttribute("headers")}"]`)).toBeTruthy();
   expect(pinned.querySelector(".task-compact-meta")?.textContent).toMatch(/Playbook:.*Sessions:.*Created:.*Updated:/);
   expect(pinned.querySelector(".task-compact-location")?.textContent).toContain("Server: This computer");
@@ -1436,4 +1445,37 @@ it("renders pinned families above ordinary rows in one table with complete metad
   expect(screen.getByText("1 ordinary tasks")).toBeDefined();
   expect(screen.getByRole("searchbox", { name: "Search ordinary tasks" })).toBeDefined();
   expect(screen.getByRole("button", { name: "Include archived" }).title).toContain("pinned tasks remain visible");
+});
+const columnProps = {
+  scopeKey: "test",
+  knownRepos: ["/r"],
+  configuredHosts: {},
+  hostStates: {},
+  repos: ["/r"],
+  allRepos: false,
+  onOpen: () => {},
+  onDuplicate: () => {},
+  onOpenActiveSession: () => {},
+  onOpenSession: () => {},
+  onCreate: () => {},
+  registerNav: () => {},
+};
+it("links a task's pull request, and Customize hides a column, stops its lookups and remembers the choice", async () => {
+  listTaskPullRequests.mockResolvedValueOnce({ "/r:with-pr": { pr: { number: 7, url: "https://example.test/pull/7", state: "merged" }, error: null } });
+  fakeBoard.set({ tasks: [task("with-pr")] });
+  const view = render(<TaskList {...columnProps} />);
+  expect(await screen.findByRole("link", { name: "PR #7 · Merged" })).toBeDefined();
+  const table = screen.getByRole("table", { name: "Tasks" });
+  expect(table.dataset.hidden).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Customize" }));
+  expect(screen.getByRole("checkbox", { name: "Name" })).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Pull request" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Playbook" }));
+  expect(table.dataset.hidden).toBe("pr playbook");
+  view.unmount();
+  listTaskPullRequests.mockClear();
+  fakeBoard.set({ tasks: [task("another")] });
+  render(<TaskList {...columnProps} />);
+  expect(screen.getByRole("table", { name: "Tasks" }).dataset.hidden).toBe("playbook pr");
+  expect(listTaskPullRequests).not.toHaveBeenCalled();
 });

@@ -103,6 +103,18 @@ export const TASK_COLUMNS = [
   },
 ] as const;
 export type TaskColumn = (typeof TASK_COLUMNS)[number];
+/** Every column the user may hide: all but Name, plus the pull request mark, which is not a sort. */
+export const TASK_TOGGLE_COLUMNS: readonly { field: string; label: string }[] = [...TASK_COLUMNS.slice(1), { field: "pr", label: "Pull request" }];
+export const TASK_HIDDEN_COLUMNS_STORAGE_KEY = "alinery:task-list:hidden-columns";
+export function loadHiddenTaskColumns(): string[] {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(TASK_HIDDEN_COLUMNS_STORAGE_KEY) ?? "[]");
+    if (Array.isArray(saved)) return TASK_TOGGLE_COLUMNS.map((column) => column.field).filter((field) => saved.includes(field));
+  } catch {
+    /* Every column shows without storage. */
+  }
+  return [];
+}
 export type SortDirection = "asc" | "desc";
 export type TaskSortField = TaskColumn["field"];
 export type TaskSort = { field: TaskSortField; direction: SortDirection };

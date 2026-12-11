@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, ChevronRight, Pin, PinOff } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, Pin, PinOff, SlidersHorizontal, X } from "lucide-react";
 import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActionMenu, type ActionMenuItem } from "../ActionMenu";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
@@ -7,18 +7,34 @@ import { ArchiveFilter, ListToolbar, SessionsToggle } from "../ListToolbar";
 import type { TaskPreset } from "../onboarding";
 import { PlaybookStarterDeck } from "../PlaybookStarterDeck";
 import { sessionListItemKey } from "../sessionAttention";
-import { ArchiveTaskModal, EMPTY_TASK_ACTIVITY, EmptyState, InlineStatus, LoadingState, RepoLinkNotices, RepoReconnectButton, taskKey, useMinuteNow } from "../shared";
+import {
+  ArchiveTaskModal,
+  Checkbox,
+  Dialog,
+  EMPTY_TASK_ACTIVITY,
+  EmptyState,
+  InlineStatus,
+  LoadingState,
+  RepoLinkNotices,
+  RepoReconnectButton,
+  taskKey,
+  useMinuteNow,
+} from "../shared";
 import type { BoardNav, BoardTask, PlaybookRef, SessionListItem, TaskActivitySession } from "../types";
+import { useTaskPullRequests } from "../useTaskPullRequests";
 import { TaskListColGroup, TaskListHeaders, TaskListSessionRow, TaskListTaskRow, TaskListUnavailableRow } from "./TaskListRows";
 import { pinRecoveryEligibility } from "./taskListLocation";
 import {
   firstSortDirection,
   lineageKey,
+  loadHiddenTaskColumns,
   NO_ACTIVITY,
   type SortDirection,
   STATUS_LABELS,
   STATUS_ORDER,
   TASK_COLUMNS,
+  TASK_HIDDEN_COLUMNS_STORAGE_KEY,
+  TASK_TOGGLE_COLUMNS,
   type TaskColumn,
   type TaskListVisibleRow,
   taskIdentityKey,
@@ -57,6 +73,25 @@ export function TaskList({
   const { query, statusFilter, playbookFilter, showArchived, showSessions, sort, resetFilters } = controls;
   const [err, setErr] = useState<ErrState>(null);
   const [pendingArchive, setPendingArchive] = useState<BoardTask | null>(null);
+  const [hiddenColumns, setHiddenColumns] = useState(loadHiddenTaskColumns);
+  const [customizing, setCustomizing] = useState(false);
+  const showColumn = (field: string, shown: boolean) => {
+    const next = shown ? hiddenColumns.filter((hidden) => hidden !== field) : [...hiddenColumns, field];
+    setHiddenColumns(next);
+    try {
+      window.localStorage.setItem(TASK_HIDDEN_COLUMNS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* The choice still holds for this visit. */
+    }
+  };
+  // A hidden column asks GitHub nothing.
+  const pullRequests = useTaskPullRequests(
+    hiddenColumns.includes("pr")
+      ? []
+      : [...c.pinnedRows, ...c.ordinaryRows].flatMap((row) =>
+          row.kind === "task" && row.availability === "current" && !row.row.task.draft ? [{ repoPath: row.row.task.repo_path, taskSlug: row.row.task.slug }] : [],
+        ),
+  );
   const now = useMinuteNow();
   const collectionRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<{ key: string; role: string } | null>(null);
@@ -298,6 +333,7 @@ export function TaskList({
         section={visible.section}
         current={visible.availability === "current"}
         location={c.locations.get(task.repo_path)}
+        pullRequest={pullRequests[`${task.repo_path}:${task.slug}`]}
         lineageContext={c.familyIndex.lineage(visible.key).join(" › ")}
         parentName={task.parent_task ? c.taskNames.get(taskIdentityKey(task.repo_path, task.parent_task)) : undefined}
         controls={pinControls(visible)}
@@ -422,6 +458,9 @@ export function TaskList({
             />
           )}
           <SessionsToggle checked={showSessions} onChange={(v) => controls.change("showSessions", v)} />
+          <button type="button" className="btn ghost small" onClick={() => setCustomizing(true)}>
+            <SlidersHorizontal size={14} aria-hidden="true" /> Customize
+          </button>
         </ListToolbar>
         <RepoLinkNotices
           repos={board.repos}
@@ -441,7 +480,8 @@ export function TaskList({
           </div>
         ) : null}
         <div className="task-table-wrap">
-          <table className="task-table sticky-head" aria-label="Tasks">
+          {/* The stylesheet hides a listed column, the way it already drops columns at narrow widths. */}
+          <table className="task-table sticky-head" aria-label="Tasks" data-hidden={hiddenColumns.join(" ")}>
             <TaskListColGroup />
             <TaskListHeaders sort={sort} chooseSort={chooseSort} />
             {/* Pinned families lead the table in the user's own order, whatever the sort and filters say. */}
@@ -454,6 +494,22 @@ export function TaskList({
           </table>
         </div>
       </div>
+      {customizing && (
+        <Dialog onClose={() => setCustomizing(false)} ariaLabel="Customize columns">
+          <div className="mh">
+            <span className="mt">Customize columns</span>
+            <button type="button" className="x" aria-label="Close" title="Close" onClick={() => setCustomizing(false)}>
+              <X size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="mb task-column-choices">
+            <Checkbox checked disabled onChange={() => {}} label="Name" />
+            {TASK_TOGGLE_COLUMNS.map((column) => (
+              <Checkbox key={column.field} checked={!hiddenColumns.includes(column.field)} onChange={(shown) => showColumn(column.field, shown)} label={column.label} />
+            ))}
+          </div>
+        </Dialog>
+      )}
       <ArchiveTaskModal task={pendingArchive} onCancel={() => setPendingArchive(null)} onConfirm={confirmArchive} />
     </section>
   );
