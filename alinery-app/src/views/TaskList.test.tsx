@@ -4,6 +4,7 @@ import { daemonTransport } from "../daemon/transport";
 import { fakeBoard } from "../test/boardHooks";
 import { navReady, requireNav } from "../test/nav";
 import { sessionDaemon } from "../test/sessionDaemon";
+import { taskAction } from "../test/taskMenu";
 import type { BoardNav, BoardTask, SessionListItem, TaskActivitySummary } from "../types";
 import { flattenTaskRows, TaskList } from "./TaskList";
 
@@ -196,7 +197,7 @@ describe("selected row reveal", () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Pin A family" }));
+    fireEvent.click(taskAction("A", "Pin"));
     fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
     await screen.findByText("Nested session");
     const search = screen.getByRole("searchbox");
@@ -211,7 +212,7 @@ describe("selected row reveal", () => {
     expectReveal(screen.getByText("C").closest("tr"));
     act(() => requireNav(nav).moveRow(-3));
     expectReveal(
-      within(screen.getByRole("table", { name: "Pinned task families" }))
+      within(screen.getByRole("rowgroup", { name: "Pinned task families" }))
         .getByText("A")
         .closest("tr"),
     );
@@ -229,16 +230,16 @@ describe("selected row reveal", () => {
         JSON.stringify({ version: 1, roots: [{ repoKey: "/r", taskSlug: "zed", recognition: { taskName: "Zed", repositoryName: "r", serverLabel: "This computer" } }] }),
       );
     render(<TaskList {...props} registerNav={() => {}} />);
-    const source = screen.getByRole("button", { name: `${operation === "pin" ? "Pin" : "Unpin"} Zed family` });
+    const source = screen.getByRole("button", { name: "Zed actions" });
     act(() => source.focus()); // Focusing the nested control already selects this exact task.
     const selectedKey = source.closest<HTMLElement>("tr")?.dataset.rowKey;
     const scroller = document.querySelector<HTMLElement>(".task-collection-scroll");
     expect(scroller).not.toBeNull();
     if (scroller) scroller.scrollTop = 1000;
     scrolled.length = 0;
-    fireEvent.click(source);
-    const destination = within(screen.getByRole("table", { name: operation === "pin" ? "Pinned task families" : "Ordinary tasks" })).getByRole("button", {
-      name: `${operation === "pin" ? "Unpin" : "Pin"} Zed family`,
+    fireEvent.click(taskAction("Zed", operation === "pin" ? "Pin" : "Unpin"));
+    const destination = within(screen.getByRole("rowgroup", { name: operation === "pin" ? "Pinned task families" : "Ordinary tasks" })).getByRole("button", {
+      name: "Zed actions",
     });
     expect(destination).not.toBe(source);
     expect(document.activeElement).toBe(destination);
@@ -835,6 +836,10 @@ describe("Task List filters", () => {
     act(() => requireNav(nav).archiveSelected());
     expect(screen.getByRole("alertdialog", { name: "Archive task" }).textContent).toContain("Fix refund rounding");
     fireEvent.click(screen.getByText("Cancel"));
+    fireEvent.click(taskAction("Fix refund rounding", "Archive"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alertdialog", { name: "Archive task" }).textContent).toContain("Fix refund rounding");
+    fireEvent.click(screen.getByText("Cancel"));
 
     fireEvent.change(search, { target: { value: "writing" } });
     expect(names()).toEqual(["Docs refresh"]);
@@ -1273,13 +1278,13 @@ describe("personal pinned families", () => {
       ],
     });
     const { rerender } = render(<TaskList {...props} />);
-    expect(screen.queryByRole("button", { name: "Pin ORPHAN family" })).toBeNull();
-    const pin = screen.getByRole("button", { name: "Pin ROOT family" });
-    pin.focus();
-    fireEvent.click(pin);
-    const pinned = screen.getByRole("table", { name: "Pinned task families" });
+    fireEvent.click(screen.getByRole("button", { name: "ORPHAN actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Pin" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "ORPHAN actions" }));
+    fireEvent.click(taskAction("ROOT", "Pin"));
+    const pinned = screen.getByRole("rowgroup", { name: "Pinned task families" });
     expect([...pinned.querySelectorAll(".task-name-text")].map((n) => n.textContent)).toEqual(["ROOT", "CHILD", "LEAF"]);
-    expect(screen.getByRole("button", { name: "Unpin ROOT family" })).toBe(document.activeElement);
+    expect(screen.getByRole("button", { name: "ROOT actions" })).toBe(document.activeElement);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "no match" } });
     expect(within(pinned).getByText("LEAF")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Collapse ROOT children" }));
@@ -1289,8 +1294,8 @@ describe("personal pinned families", () => {
     expect(screen.getByRole("button", { name: "Expand ROOT children" })).toBeDefined();
     expect(screen.queryByTestId("grid-starter-gate")).toBeNull();
     expect(screen.getByText("No ordinary tasks in this repository scope.")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Unpin ROOT family" }));
-    expect(screen.queryByRole("table", { name: "Pinned task families" })).toBeNull();
+    fireEvent.click(taskAction("ROOT", "Unpin"));
+    expect(screen.queryByRole("rowgroup", { name: "Pinned task families" })).toBeNull();
   });
   it("cold-restores collapsed and leaves a missing/removed shortcut recognizable and removable", () => {
     window.localStorage.setItem(
@@ -1305,8 +1310,8 @@ describe("personal pinned families", () => {
     expect(screen.getByText("Unavailable")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
     expect(screen.queryByTestId("grid-starter-gate")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Unpin Remember me family" }));
-    expect(screen.queryByText("Pinned")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Unpin Remember me" }));
+    expect(screen.queryByRole("rowgroup", { name: "Pinned task families" })).toBeNull();
   });
   it("rechecks visibility at archive confirmation and refuses a no-longer-current target", () => {
     fakeBoard.set({ tasks: [task("root")] });
@@ -1338,9 +1343,9 @@ describe("personal pinned families", () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Pin ROOT family" }));
+    fireEvent.click(taskAction("ROOT", "Pin"));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Other visible" } });
-    fireEvent.click(screen.getByRole("button", { name: "Unpin ROOT family" }));
+    fireEvent.click(taskAction("ROOT", "Unpin"));
     act(() => requireNav(nav).openSelected());
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ slug: "other" }));
     expect(document.activeElement?.closest("tr")?.textContent).toContain("Other visible");
@@ -1370,8 +1375,8 @@ it("persists only one keyboard drop, never previews or cancellation, and blocks 
       }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Pin A family" }));
-  fireEvent.click(screen.getByRole("button", { name: "Pin B family" }));
+  fireEvent.click(taskAction("A", "Pin"));
+  fireEvent.click(taskAction("B", "Pin"));
   const save = vi.spyOn(Storage.prototype, "setItem");
   save.mockClear();
   const handle = screen.getByRole("button", { name: "Reorder A family" });
@@ -1396,7 +1401,7 @@ it("persists only one keyboard drop, never previews or cancellation, and blocks 
   save.mockRestore();
 });
 
-it("renders two named semantic tables with complete metadata, section-specific headers and ordinary-only sorts/counts", () => {
+it("renders pinned families above ordinary rows in one table with complete metadata, shared headers and ordinary-only counts", () => {
   fakeBoard.set({ tasks: [task("root"), task("ordinary")] });
   render(
     <TaskList
@@ -1414,15 +1419,17 @@ it("renders two named semantic tables with complete metadata, section-specific h
       registerNav={() => {}}
     />,
   );
-  expect(screen.queryByText("Pinned")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Pin ROOT family" }));
-  const pinned = screen.getByRole("table", { name: "Pinned task families" });
-  const ordinary = screen.getByRole("table", { name: "Ordinary tasks" });
-  expect(within(pinned).queryByRole("button", { name: /^Sort by/ })).toBeNull();
-  expect(ordinary.querySelectorAll("th")).toHaveLength(9);
-  const ids = [...document.querySelectorAll("th")].map((n) => n.id);
-  expect(new Set(ids).size).toBe(18);
-  for (const table of [pinned, ordinary]) for (const cell of table.querySelectorAll("td")) expect(table.querySelector(`[id="${cell.getAttribute("headers")}"]`)).toBeTruthy();
+  expect(screen.queryByRole("rowgroup", { name: "Pinned task families" })).toBeNull();
+  fireEvent.click(taskAction("ROOT", "Pin"));
+  const pinned = screen.getByRole("rowgroup", { name: "Pinned task families" });
+  const ordinary = screen.getByRole("rowgroup", { name: "Ordinary tasks" });
+  const table = screen.getByRole("table", { name: "Tasks" });
+  expect(pinned.parentElement).toBe(table);
+  expect(ordinary.parentElement).toBe(table);
+  expect(pinned.compareDocumentPosition(ordinary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const ids = [...table.querySelectorAll("th")].map((n) => n.id);
+  expect(new Set(ids).size).toBe(10);
+  for (const cell of table.querySelectorAll("td")) expect(table.querySelector(`[id="${cell.getAttribute("headers")}"]`)).toBeTruthy();
   expect(pinned.querySelector(".task-compact-meta")?.textContent).toMatch(/Playbook:.*Sessions:.*Created:.*Updated:/);
   expect(pinned.querySelector(".task-compact-location")?.textContent).toContain("Server: This computer");
   expect(screen.getByRole("combobox", { name: "Sort" }).querySelectorAll("option")).toHaveLength(9);

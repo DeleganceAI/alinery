@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useId } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useId } from "react";
 import { hasAcknowledgedExit, sessionListItemKey, sessionUpdatedAt } from "../sessionAttention";
 import { formatAbsolute, formatAge, harnessDisplayName, StatusDot, sessionKindLabel, TaskActivityIndicators } from "../shared";
 import type { BoardTask, SessionListItem, SessionObservation, TaskActivitySession, TaskActivitySummary } from "../types";
@@ -14,27 +14,21 @@ import {
   type TaskSort,
 } from "./taskListModel";
 
-const headerId = (section: TaskListSection, field: string) => `task-${section}-${field}`;
+// Pinned and ordinary rows share the one header row.
+const headerId = (_section: TaskListSection, field: string) => `task-col-${field}`;
 export function TaskListColGroup() {
   return (
     <colgroup>
       {TASK_COLUMNS.map((column) => (
         <col key={column.field} className={column.className} />
       ))}
+      <col className="task-col-actions" />
     </colgroup>
   );
 }
-export function TaskListHeaders({
-  section = "ordinary",
-  sort,
-  chooseSort,
-}: {
-  section?: TaskListSection;
-  sort: TaskSort;
-  chooseSort: (column: TaskColumn, direction: SortDirection) => void;
-}) {
+export function TaskListHeaders({ sort, chooseSort }: { sort: TaskSort; chooseSort: (column: TaskColumn, direction: SortDirection) => void }) {
   return (
-    <thead className={section === "pinned" ? "task-pinned-headers" : undefined}>
+    <thead>
       <tr>
         {TASK_COLUMNS.map((column) => {
           const { field, label, className } = column;
@@ -43,27 +37,26 @@ export function TaskListHeaders({
           return (
             <th
               key={field}
-              id={headerId(section, field)}
+              id={headerId("ordinary", field)}
               scope="col"
               className={className}
-              aria-sort={section === "ordinary" && active ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
+              aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
             >
-              {section === "pinned" ? (
-                <span className="sr-only">{label}</span>
-              ) : (
-                <button
-                  type="button"
-                  className={`task-sort-header${active ? " active" : ""}`}
-                  aria-label={`Sort by ${label}`}
-                  title={`Sort ${label} ${nextDirection === "asc" ? "ascending" : "descending"}`}
-                  onClick={() => chooseSort(column, nextDirection)}
-                >
-                  {label} <span aria-hidden="true">{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                className={`task-sort-header${active ? " active" : ""}`}
+                aria-label={`Sort by ${label}`}
+                title={`Sort ${label} ${nextDirection === "asc" ? "ascending" : "descending"}`}
+                onClick={() => chooseSort(column, nextDirection)}
+              >
+                {label} <span aria-hidden="true">{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
+              </button>
             </th>
           );
         })}
+        <th id={headerId("ordinary", "actions")} scope="col" className="task-col-actions">
+          <span className="sr-only">Actions</span>
+        </th>
       </tr>
     </thead>
   );
@@ -96,7 +89,15 @@ export function TaskLocationDetail({ label, context }: { label: string; context:
     </span>
   );
 }
-type RowInteraction = { rowKey: string; rootKey: string | null; selected: boolean; onSelect: () => void; onOpen: () => void };
+type RowInteraction = {
+  rowKey: string;
+  rootKey: string | null;
+  selected: boolean;
+  onSelect: () => void;
+  onOpen: () => void;
+  /** Pinned rows only: a press that may become a drag of the row's family. */
+  onPointerDown?: (event: PointerEvent<HTMLTableRowElement>) => void;
+};
 export function TaskListTaskRow({
   task: t,
   depth,
@@ -109,11 +110,13 @@ export function TaskListTaskRow({
   summary,
   now,
   controls,
+  actions,
   rowKey,
   rootKey,
   selected,
   onSelect,
   onOpen,
+  onPointerDown,
   onOpenActiveSession,
 }: {
   task: BoardTask;
@@ -127,6 +130,7 @@ export function TaskListTaskRow({
   summary: TaskActivitySummary;
   now: number;
   controls: ReactNode;
+  actions: ReactNode;
   onOpenActiveSession: (session: TaskActivitySession) => void;
 } & RowInteraction) {
   const updated = t.updated || t.created;
@@ -165,6 +169,7 @@ export function TaskListTaskRow({
       tabIndex={selected ? 0 : -1}
       aria-current={selected || undefined}
       onFocus={onSelect}
+      onPointerDown={onPointerDown}
       onKeyDown={(event) =>
         activateRow(event, () => {
           onSelect();
@@ -227,6 +232,9 @@ export function TaskListTaskRow({
       <td headers={cell("server")} className="task-col-server">
         {location && <TaskLocationDetail label={location.serverLabel} context={location.fullContext} />}
       </td>
+      <td headers={cell("actions")} className="task-col-actions">
+        {actions}
+      </td>
     </tr>
   );
 }
@@ -234,16 +242,20 @@ export function TaskListUnavailableRow({
   visible,
   location,
   controls,
+  actions,
   recovery,
   selected,
   onSelect,
+  onPointerDown,
 }: {
   visible: Extract<TaskListVisibleRow, { kind: "unavailable" }>;
   location?: TaskLocation;
   controls: ReactNode;
+  actions: ReactNode;
   recovery: ReactNode;
   selected: boolean;
   onSelect: () => void;
+  onPointerDown?: RowInteraction["onPointerDown"];
 }) {
   const { pin, reason } = visible;
   return (
@@ -254,6 +266,7 @@ export function TaskListUnavailableRow({
       className={`task-unavailable-row${selected ? " sel" : ""}`}
       aria-current={selected || undefined}
       onFocus={onSelect}
+      onPointerDown={onPointerDown}
       onClick={onSelect}
       onKeyDown={(event) => activateRow(event, onSelect)}
     >
@@ -283,6 +296,9 @@ export function TaskListUnavailableRow({
               : null}
         </td>
       ))}
+      <td headers={headerId("pinned", "actions")} className="task-col-actions">
+        {actions}
+      </td>
     </tr>
   );
 }
@@ -298,6 +314,7 @@ export function TaskListSessionRow({
   selected,
   onSelect,
   onOpen,
+  onPointerDown,
 }: { item: SessionListItem; obs: SessionObservation | undefined; superseded: Set<string>; now: number; section: TaskListSection; current: boolean } & RowInteraction) {
   const openable = current && Boolean(item.task_worktree) && !item.archived;
   const title = item.name || item.step_title || sessionKindLabel(item);
@@ -314,13 +331,14 @@ export function TaskListSessionRow({
       tabIndex={selected ? 0 : -1}
       aria-current={selected || undefined}
       onFocus={onSelect}
+      onPointerDown={onPointerDown}
       onKeyDown={(event) => activateRow(event, open)}
       onClick={(event) => {
         event.stopPropagation();
         open();
       }}
     >
-      <td headers={headerId(section, "name")} className="task-session-cell" colSpan={TASK_COLUMNS.length}>
+      <td headers={headerId(section, "name")} className="task-session-cell" colSpan={TASK_COLUMNS.length + 1}>
         <span className="task-session-line">
           {item.archived ? (
             <span className="statusdot">Archived</span>

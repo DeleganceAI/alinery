@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight, GripVertical, Pin, PinOff } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Archive, ChevronDown, ChevronRight, Pin, PinOff } from "lucide-react";
+import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ActionMenu, type ActionMenuItem } from "../ActionMenu";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
 import { ORB_STATE } from "../Indicators";
 import { ArchiveFilter, ListToolbar, SessionsToggle } from "../ListToolbar";
@@ -148,7 +149,6 @@ export function TaskList({
     const pinnedRoot = visible.section === "pinned" && visible.rootKey === visible.key;
     const task = visible.kind === "task" ? visible.row.task : null;
     const name = task?.name ?? (visible.kind === "unavailable" ? visible.pin.recognition.taskName : "");
-    const pinnable = task && !task.parent_task && visible.kind === "task" && visible.availability === "current";
     const children = visible.kind === "task" && c.familyIndex.children.has(visible.key);
     const expanded = Boolean(c.expanded[visible.key]);
     return (
@@ -156,7 +156,7 @@ export function TaskList({
         {pinnedRoot && (
           <button
             type="button"
-            className="task-icon-control task-reorder-handle"
+            className="task-reorder-handle"
             data-control="reorder"
             aria-label={`Reorder ${name} family`}
             aria-describedby="task-pin-reorder-instructions"
@@ -173,19 +173,15 @@ export function TaskList({
               event.preventDefault();
               event.stopPropagation();
             }}
-          >
-            <GripVertical size={14} aria-hidden="true" />
-          </button>
+          />
         )}
-
-        {(pinnedRoot || pinnable) && (
+        {/* Says why this row leads the table whatever the sort. */}
+        {pinnedRoot && (
           <button
             type="button"
-            data-control="pin"
-            className={`task-icon-control task-pin-toggle${pinnedRoot ? " pinned" : ""}`}
-            aria-pressed={pinnedRoot}
-            aria-label={`${pinnedRoot ? "Unpin" : "Pin"} ${name} family`}
-            title={`${pinnedRoot ? "Unpin" : "Pin"} ${name} family`}
+            data-control="unpin"
+            className="task-icon-control task-pinned-mark"
+            aria-label={`Unpin ${name}`}
             disabled={c.dragging}
             onKeyDown={(event) => {
               if (event.key === " " || event.key === "Enter") event.stopPropagation();
@@ -193,13 +189,14 @@ export function TaskList({
             onClick={(event) => {
               event.stopPropagation();
               c.select(visible.key);
-              pendingFocus.current = { key: visible.key, role: "pin" };
+              pendingFocus.current = { key: visible.key, role: "menu" };
               c.togglePin(visible.key);
             }}
           >
-            {pinnedRoot ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
+            <Pin size={14} fill="currentColor" aria-hidden="true" />
           </button>
         )}
+
         {visible.section === "pinned" && children && (
           <button
             type="button"
@@ -222,13 +219,35 @@ export function TaskList({
       </>
     );
   };
+  const rowActions = (visible: TaskListVisibleRow): ReactNode => {
+    if (visible.kind === "session") return null;
+    const pinnedRoot = visible.section === "pinned" && visible.rootKey === visible.key;
+    const task = visible.kind === "task" && visible.availability === "current" ? visible.row.task : null;
+    const items: ActionMenuItem[] = [];
+    if (pinnedRoot || (task && !task.parent_task))
+      items.push({
+        label: pinnedRoot ? "Unpin" : "Pin",
+        icon: pinnedRoot ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />,
+        disabled: c.dragging,
+        onSelect: () => {
+          c.select(visible.key);
+          pendingFocus.current = { key: visible.key, role: "menu" };
+          c.togglePin(visible.key);
+        },
+      });
+    if (task && !task.archived) items.push({ label: "Archive", icon: <Archive size={16} aria-hidden="true" />, danger: true, onSelect: () => setPendingArchive(task) });
+    if (!items.length) return null;
+    return <ActionMenu label={`${task?.name ?? (visible.kind === "unavailable" ? visible.pin.recognition.taskName : visible.row.task.name)} actions`} items={items} />;
+  };
   const renderRow = (visible: TaskListVisibleRow) => {
+    const root = visible.rootKey;
     const common = {
       rowKey: visible.key,
       rootKey: visible.rootKey,
       selected: selectedKey === visible.key,
       onSelect: () => c.select(visible.key),
       onOpen: () => openRow(visible.key),
+      onPointerDown: visible.section === "pinned" && root ? (event: PointerEvent<HTMLTableRowElement>) => drag.onRowPointerDown(root, event) : undefined,
     };
     if (visible.kind === "unavailable") {
       const recovery = pinRecoveryEligibility(
@@ -246,6 +265,7 @@ export function TaskList({
           visible={visible}
           location={c.locations.get(visible.pin.repoKey)}
           controls={pinControls(visible)}
+          actions={rowActions(visible)}
           recovery={
             recovery && visible.reason !== "not-root" ? (
               <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
@@ -281,6 +301,7 @@ export function TaskList({
         lineageContext={c.familyIndex.lineage(visible.key).join(" › ")}
         parentName={task.parent_task ? c.taskNames.get(taskIdentityKey(task.repo_path, task.parent_task)) : undefined}
         controls={pinControls(visible)}
+        actions={rowActions(visible)}
         summary={activity[taskKey(task)] ?? EMPTY_TASK_ACTIVITY}
         now={now}
         onOpenActiveSession={(session) => {
@@ -332,19 +353,6 @@ export function TaskList({
         </InlineStatus>
       )}
       <div className="task-collection-scroll" ref={collectionRef}>
-        {c.pins.roots.length > 0 && (
-          <section className="task-pinned-section" aria-labelledby="task-pinned-label">
-            <h2 id="task-pinned-label">Pinned</h2>
-            <p>From all repositories. Pins ignore the filters below, including archived tasks.</p>
-            <div className="task-table-wrap">
-              <table className="task-table" aria-label="Pinned task families">
-                <TaskListColGroup />
-                <TaskListHeaders section="pinned" sort={sort} chooseSort={chooseSort} />
-                <tbody>{c.pinnedRows.map(renderRow)}</tbody>
-              </table>
-            </div>
-          </section>
-        )}
         <ListToolbar
           label="Tasks"
           countLabel="ordinary tasks"
@@ -433,10 +441,16 @@ export function TaskList({
           </div>
         ) : null}
         <div className="task-table-wrap">
-          <table className="task-table sticky-head" aria-label="Ordinary tasks">
+          <table className="task-table sticky-head" aria-label="Tasks">
             <TaskListColGroup />
             <TaskListHeaders sort={sort} chooseSort={chooseSort} />
-            <tbody>{c.ordinaryRows.map(renderRow)}</tbody>
+            {/* Pinned families lead the table in the user's own order, whatever the sort and filters say. */}
+            {c.pinnedRows.length > 0 && (
+              <tbody className="task-pinned-rows" aria-label="Pinned task families">
+                {c.pinnedRows.map(renderRow)}
+              </tbody>
+            )}
+            <tbody aria-label="Ordinary tasks">{c.ordinaryRows.map(renderRow)}</tbody>
           </table>
         </div>
       </div>

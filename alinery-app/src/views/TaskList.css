@@ -5,9 +5,6 @@
 .task-list-view .task-table-wrap { padding: 0; min-width: 0; overflow: visible; flex: none; }
 .task-list-view .task-list-starter { padding: 24px; }
 .task-list-view .task-list-starter > .grid-starter-gate { flex-shrink: 0; margin: auto; }
-.task-list-view .task-pinned-section { margin-bottom: 24px; }
-.task-list-view .task-pinned-section h2 { font-size: calc(14px * var(--ui-scale)); margin: 0 0 4px; }
-.task-list-view .task-pinned-section > p,
 .task-list-view .collection-scope-description { color: var(--text-muted); font-size: calc(12px * var(--ui-scale)); margin: 0 0 8px; }
 .task-list-view .collection-scope-description { flex-basis: 100%; }
 .task-list-view .collection-toolbar { margin-bottom: 12px; }
@@ -28,8 +25,10 @@
 .task-list-view .task-table .task-col-sessions { width: calc(72px * var(--ui-scale)); }
 .task-list-view .task-table .task-col-created { width: calc(76px * var(--ui-scale)); }
 .task-list-view .task-table .task-col-updated { width: calc(80px * var(--ui-scale)); }
-/* Nonvisual, nonsortable headers retain semantic column relationships without visual geometry. */
-.task-list-view .task-table .task-pinned-headers th { position: static; height: 0; padding-block: 0; border: 0; line-height: 0; }
+/* The row menu opens over the rows below it, so its cell must not clip. */
+.task-list-view .task-table .task-col-actions { width: 40px; padding-inline: 4px 8px; overflow: visible; }
+/* A heavier rule closes the pinned families off from the sorted rows below. */
+.task-list-view .task-table .task-pinned-rows > tr:last-child > td { border-bottom: 2px solid var(--border-strong); }
 .task-list-view .task-table .task-name-cell { padding-left: calc(8px + var(--task-depth, 0) * 16px); min-width: 0; }
 .task-list-view .task-table .task-name-cell.nested::before { left: calc(8px + (var(--task-depth) - 1) * 16px); }
 .task-list-view .task-name-line { flex-wrap: wrap; gap: 4px; }
@@ -37,9 +36,15 @@
 .task-list-view .task-family-controls { display: inline-flex; flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; }
 .task-list-view .task-icon-control { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 3px; background: transparent; color: var(--text-muted); border: 0; border-radius: var(--radius-sm); cursor: pointer; }
 .task-list-view .task-icon-control:hover { background: var(--surface-subtle); color: var(--text-strong); }
-.task-list-view .task-pin-toggle.pinned { color: var(--accent); }
-.task-list-view .task-reorder-handle { touch-action: none; cursor: grab; }
-.task-list-view .task-reorder-handle[aria-pressed="true"] { cursor: grabbing; background: var(--surface-subtle); }
+/* The grip is the row's whole left edge, just inside the selection bar; a pinned row is also draggable anywhere. */
+.task-list-view .task-table .task-name-cell:has(> .task-name-line .task-reorder-handle) { position: relative; padding-left: 20px; }
+.task-list-view .task-reorder-handle { position: absolute; left: 4px; top: 4px; bottom: 4px; width: 8px; padding: 0; border: 0; border-radius: var(--radius-sm); background: radial-gradient(circle, currentColor 1px, transparent 1.3px) 0 0 / 4px 4px; color: var(--text-faint); touch-action: none; cursor: grab; }
+.task-list-view .task-reorder-handle:hover,
+.task-list-view .task-reorder-handle[aria-pressed="true"] { color: var(--text); }
+.task-list-view .task-reorder-handle[aria-pressed="true"] { cursor: grabbing; }
+.task-list-view .task-reorder-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.task-list-view .task-pinned-mark,
+.task-list-view .task-pinned-mark:hover { flex: none; color: var(--accent); }
 .task-list-view .task-icon-control:disabled { cursor: default; }
 .task-list-view .task-icon-control:focus-visible,
 .task-list-view .task-location-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

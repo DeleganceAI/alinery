@@ -9,6 +9,7 @@ import * as ipc from "../ipc";
 import { acquireScope, REPO_SCOPE } from "../sync/hooks";
 import { daemonHarness, entity, scriptedSync, snapshot, untilAborted } from "../test/daemonHarness";
 import { taskEntity } from "../test/sessionDaemon";
+import { taskAction } from "../test/taskMenu";
 import type { BoardNav } from "../types";
 import { TaskList } from "./TaskList";
 import { type PinnedRootPreference, pinIdentity, TASK_PINS_STORAGE_KEY } from "./taskListPins";
@@ -209,7 +210,7 @@ describe("Tasks stream boundaries", () => {
     await settle();
     expect(screen.getByText("Saved root")).toBeDefined();
     expect(screen.getByText("Unavailable")).toBeDefined();
-    const pinned = screen.getByRole("table", { name: "Pinned task families" });
+    const pinned = screen.getByRole("rowgroup", { name: "Pinned task families" });
     expect(pinned.querySelector(".age-cell")).toBeNull();
     expect(within(pinned).getByRole("button", { name: "Reconnect" })).toHaveProperty("disabled", true);
     feed.set(remote, []);
@@ -248,9 +249,9 @@ describe("Tasks stream boundaries", () => {
       />,
     );
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Pin Root family" }));
+    fireEvent.click(taskAction("Root", "Pin"));
     expect(screen.getByText("Archived child")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Pin Other family" }));
+    fireEvent.click(taskAction("Other", "Pin"));
     const handle = screen.getByRole("button", { name: "Reorder Root family" });
     fireEvent.keyDown(handle, { key: " " });
     fireEvent.keyDown(handle, { key: "ArrowDown" });
@@ -268,7 +269,7 @@ describe("Tasks stream boundaries", () => {
     await settle();
     expect(screen.getByText("Old child session")).toBeDefined();
     if (!nav) throw new Error("navigation missing");
-    fireEvent.click(screen.getByRole("button", { name: "Unpin Root family" }));
+    fireEvent.click(taskAction("Root", "Unpin"));
     expect(screen.queryByText("Root")).toBeNull();
     act(() => nav?.openSelected());
     expect(props.onOpen).not.toHaveBeenCalledWith(expect.objectContaining({ slug: "root" }));
@@ -282,9 +283,11 @@ describe("Tasks stream boundaries", () => {
     feed.set(b, [taskEntity("same", { name: "Root on B" })]);
     render(<TaskList {...props} repos={[a, b]} knownRepos={[a, b]} configuredHosts={{ a: { label: "Box", ssh_args: [] }, b: { label: "Box", ssh_args: [] } }} />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Pin Root on A family" }));
-    expect(within(screen.getByRole("table", { name: "Ordinary tasks" })).getByText("Root on B")).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Pin Orphan family" })).toBeNull();
+    fireEvent.click(taskAction("Root on A", "Pin"));
+    expect(within(screen.getByRole("rowgroup", { name: "Ordinary tasks" })).getByText("Root on B")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Orphan actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Pin" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Orphan actions" }));
     expect(JSON.parse(window.localStorage.getItem(TASK_PINS_STORAGE_KEY) ?? "null").roots.map(pinIdentity)).toEqual([pinIdentity(pin(a, "same"))]);
     expect(feed.writes).toEqual([]);
   });

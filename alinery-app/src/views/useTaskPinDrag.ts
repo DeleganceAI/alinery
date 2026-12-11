@@ -2,6 +2,8 @@ import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPoi
 import { usePointerDrag } from "../usePointerDrag";
 import { beginPinDrag, cancelPinDrag, finishPinDrag, movePinDrag, type PinDragState } from "./taskPinOrder";
 
+const ROW_DRAG_THRESHOLD = 4;
+
 export function useTaskPinDrag({
   order,
   repositorySignature,
@@ -114,21 +116,47 @@ export function useTaskPinDrag({
     }
     if (transaction.current?.mode === "pointer") frame.current = requestAnimationFrame(scroll);
   };
-  const onPointerDown = (key: string, event: ReactPointerEvent<HTMLElement>) => {
+  // The handle picks its family up at once. Anywhere else on the row a press is still a click that opens the task, so
+  // the family is picked up only once the pointer has travelled, and the click that ends that drag opens nothing.
+  const track = (key: string, event: ReactPointerEvent<HTMLElement>, immediate: boolean) => {
     if (event.button !== 0 || event.isPrimary === false || transaction.current) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!start(key, "pointer")) return;
+    const origin = { x: event.clientX, y: event.clientY };
+    let dragging = false;
+    const begin = () => {
+      dragging = start(key, "pointer");
+      if (dragging) frame.current = requestAnimationFrame(scroll);
+      return dragging;
+    };
+    if (immediate) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!begin()) return;
+    }
     pointerY.current = event.clientY;
     pointer.start(event, {
       onMove: (move) => {
+        if (!dragging && (Math.hypot(move.clientX - origin.x, move.clientY - origin.y) < ROW_DRAG_THRESHOLD || !begin())) return;
         move.preventDefault();
         pointerY.current = move.clientY;
         targetPointer();
       },
-      onComplete: (complete) => end(complete.type === "pointerup"),
+      onComplete: (complete) => {
+        if (!dragging) return;
+        if (!immediate) {
+          const swallow = (click: MouseEvent) => {
+            click.preventDefault();
+            click.stopPropagation();
+          };
+          window.addEventListener("click", swallow, { capture: true, once: true });
+          setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+        }
+        end(complete.type === "pointerup");
+      },
     });
-    frame.current = requestAnimationFrame(scroll);
+  };
+  const onPointerDown = (key: string, event: ReactPointerEvent<HTMLElement>) => track(key, event, true);
+  const onRowPointerDown = (key: string, event: ReactPointerEvent<HTMLElement>) => {
+    if (!(event.target as HTMLElement).closest("button, a, input, select, [role=menu]")) track(key, event, false);
   };
   const onKeyDown = (key: string, event: ReactKeyboardEvent<HTMLElement>) => {
     const active = transaction.current;
@@ -188,5 +216,5 @@ export function useTaskPinDrag({
       transaction.current = null;
     };
   }, []);
-  return { state, announcement, onPointerDown, onKeyDown, cancel: () => end(false), isActive: () => transaction.current !== null };
+  return { state, announcement, onPointerDown, onRowPointerDown, onKeyDown, cancel: () => end(false), isActive: () => transaction.current !== null };
 }

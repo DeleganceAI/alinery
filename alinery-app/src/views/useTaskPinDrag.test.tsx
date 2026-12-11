@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTaskPinDrag } from "./useTaskPinDrag";
 
 const commit = vi.fn();
+const opened = vi.fn();
 const cancelFrame = vi.fn();
 let frames: FrameRequestCallback[] = [];
 function Harness({ signature = "repos", names = ["a", "b", "c"] }: { signature?: string; names?: string[] }) {
@@ -26,7 +27,10 @@ function Harness({ signature = "repos", names = ["a", "b", "c"] }: { signature?:
           <button type="button" data-control="reorder" onKeyDown={(e) => drag.onKeyDown(key, e)} onPointerDown={(e) => drag.onPointerDown(key, e)}>
             {key}
           </button>
-          <div data-family-key={key}>child of {key}</div>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: stands in for the clickable task row. */}
+          <div data-family-key={key} onPointerDown={(e) => drag.onRowPointerDown(key, e)} onClick={() => opened(key)}>
+            child of {key}
+          </div>
         </div>
       ))}
     </div>
@@ -106,5 +110,24 @@ describe("pin drag DOM ownership", () => {
     expect(commit).toHaveBeenCalledExactlyOnceWith(["b", "c", "a"]);
     view.unmount();
     expect(cancelFrame).toHaveBeenCalled();
+  });
+  it("picks a family up from its row only once the pointer travels, and that drop opens nothing", () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    render(<Harness />);
+    const row = screen.getByText("child of a");
+    fireEvent.pointerDown(row, { button: 0, clientY: 10 });
+    fireEvent.pointerMove(window, { clientY: 12 });
+    fireEvent.pointerUp(window);
+    fireEvent.click(row);
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(opened).toHaveBeenCalledExactlyOnceWith("a");
+    fireEvent.pointerDown(row, { button: 0, clientY: 10 });
+    fireEvent.pointerMove(window, { clientY: 300 });
+    fireEvent.pointerUp(window);
+    fireEvent.click(screen.getByText("child of a"));
+    expect(commit).toHaveBeenCalledExactlyOnceWith(["b", "c", "a"]);
+    expect(opened).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "b" }).parentElement as HTMLElement, { button: 0 });
+    expect(screen.getByRole("status").textContent).toContain("dropped");
   });
 });

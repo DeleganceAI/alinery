@@ -9,6 +9,7 @@ import type { SessionNoticeRow } from "./sessionAttention";
 import { fakeArtifacts } from "./test/artifactHooks";
 import { fakeBoard } from "./test/boardHooks";
 import { fakeExecution } from "./test/executionFeed";
+import { taskAction } from "./test/taskMenu";
 import type {
   AppConfig,
   AppearancePrefs,
@@ -1766,7 +1767,8 @@ describe("repository switch keeps the current page", () => {
     namingScenario.realTasks = true;
     fakeBoard.set({ tasks: [task, { ...task, slug: "child", name: "Child", parent_task: "task" }] });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Pin Task family" }));
+    await screen.findByRole("button", { name: "Task actions" });
+    fireEvent.click(taskAction("Task", "Pin"));
     fireEvent.click(screen.getByRole("button", { name: "Collapse Task children" }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "old filter" } });
     fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
@@ -1933,11 +1935,12 @@ it("real Tasks nested controls and family drag own activation/cancel keys before
   namingScenario.realTasks = true;
   fakeBoard.set({ tasks: [task, { ...task, slug: "other", name: "Other" }, { ...task, slug: "child", name: "Child", parent_task: "task" }] });
   render(<App />);
-  const pin = await screen.findByRole("button", { name: "Pin Task family" });
+  await screen.findByRole("button", { name: "Task actions" });
+  const pin = taskAction("Task", "Pin");
   fireEvent.keyDown(pin, { key: " " });
   expect(screen.queryByText("task:task")).toBeNull();
   fireEvent.click(pin);
-  fireEvent.click(screen.getByRole("button", { name: "Pin Other family" }));
+  fireEvent.click(taskAction("Other", "Pin"));
   const handle = screen.getByRole("button", { name: "Reorder Task family" });
   handle.focus();
   fireEvent.keyDown(handle, { key: " " });
@@ -1945,10 +1948,10 @@ it("real Tasks nested controls and family drag own activation/cancel keys before
   fireEvent.keyDown(handle, { key: "Enter", metaKey: true });
   fireEvent.keyDown(handle, { key: "e", metaKey: true });
   fireEvent.keyDown(handle, { key: "d", metaKey: true });
-  expect(screen.getByRole("table", { name: "Pinned task families" })).toBeDefined();
+  expect(screen.getByRole("rowgroup", { name: "Pinned task families" })).toBeDefined();
   expect(screen.queryByRole("alertdialog")).toBeNull();
   fireEvent.keyDown(handle, { key: "Escape" });
-  expect(screen.getByRole("table", { name: "Pinned task families" })).toBeDefined();
+  expect(screen.getByRole("rowgroup", { name: "Pinned task families" })).toBeDefined();
   expect(screen.getByText("Task family reorder cancelled.")).toBeDefined();
   const disclosure = screen.getByRole("button", { name: "Collapse Task children" });
   fireEvent.keyDown(disclosure, { key: " " });
