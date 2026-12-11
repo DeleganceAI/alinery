@@ -1,126 +1,55 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Archive, ChevronDown, ChevronRight, Pin, PinOff, SlidersHorizontal, X } from "lucide-react";
+import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ActionMenu, type ActionMenuItem } from "../ActionMenu";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
 import { ORB_STATE } from "../Indicators";
 import { ArchiveFilter, ListToolbar, SessionsToggle } from "../ListToolbar";
 import type { TaskPreset } from "../onboarding";
 import { PlaybookStarterDeck } from "../PlaybookStarterDeck";
-import { DEFAULT_TASK_SESSION_SORT, hasAcknowledgedExit, orderSessionListItems, sessionListItemKey, sessionUpdatedAt, supersededSessionKeys } from "../sessionAttention";
+import { sessionListItemKey } from "../sessionAttention";
 import {
   ArchiveTaskModal,
+  Checkbox,
+  Dialog,
   EMPTY_TASK_ACTIVITY,
   EmptyState,
-  formatAbsolute,
-  formatAge,
-  harnessDisplayName,
   InlineStatus,
   LoadingState,
   RepoLinkNotices,
-  repoName,
-  StatusDot,
-  sessionKindLabel,
-  TaskActivityIndicators,
+  RepoReconnectButton,
   taskKey,
-  useBoardTaskActivity,
   useMinuteNow,
 } from "../shared";
-import { useRepoBoard, useSessionItems } from "../sync/board";
-import { useSessionObservations } from "../sync/sessionObservation";
-import type { BoardNav, BoardTask, PlaybookRef, SessionListItem, TaskActivitySession, TaskActivityStatus, TaskActivitySummary } from "../types";
+import type { BoardNav, BoardTask, PlaybookRef, SessionListItem, TaskActivitySession } from "../types";
+import { useTaskPullRequests } from "../useTaskPullRequests";
+import { TaskListColGroup, TaskListHeaders, TaskListSessionRow, TaskListTaskRow, TaskListUnavailableRow } from "./TaskListRows";
+import { pinRecoveryEligibility } from "./taskListLocation";
+import {
+  firstSortDirection,
+  lineageKey,
+  loadHiddenTaskColumns,
+  NO_ACTIVITY,
+  type SortDirection,
+  STATUS_LABELS,
+  STATUS_ORDER,
+  TASK_COLUMNS,
+  TASK_HIDDEN_COLUMNS_STORAGE_KEY,
+  TASK_TOGGLE_COLUMNS,
+  type TaskColumn,
+  type TaskListVisibleRow,
+  taskIdentityKey,
+  taskListActionTarget,
+} from "./taskListModel";
+import { pinIdentity } from "./taskListPins";
+import { type TaskListInputs, useTaskListController } from "./useTaskListController";
+import { useTaskPinDrag } from "./useTaskPinDrag";
 import "./TaskList.css";
 
-export type TaskListRow = {
-  task: BoardTask;
-  depth: number;
-  parentHidden: boolean;
-};
-
-/** One selectable row of the table: a task, or while Show Sessions is on one session nested under its task. */
-type TaskListVisibleRow = { kind: "task"; row: TaskListRow; key: string } | { kind: "session"; item: SessionListItem; key: string };
-
-const sessionRowKey = (item: SessionListItem) => `session:${sessionListItemKey(item)}`;
-const taskSessionKey = (repoPath: string, slug: string) => `${repoPath}\u0000${slug}`;
-
-const taskNameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const STATUS_ORDER = ["waiting_for_input", "waiting_for_approval", "failed", "running", "completed"] as const;
-// Filter wording matches the accessible names TaskActivityIndicators gives each status icon.
-const STATUS_LABELS: Record<TaskActivityStatus, string> = {
-  waiting_for_input: "Needs input",
-  waiting_for_approval: "Needs approval",
-  failed: "Failed",
-  running: "Running",
-  completed: "Completed",
-};
-const NO_ACTIVITY = "none";
-const playbookLabel = (task: BoardTask) => task.playbook_title || task.playbook || "Playbook";
-const TASK_COLUMNS = [
-  { field: "name", label: "Name", className: "task-col-name name-col", value: (task: BoardTask) => task.name },
-  {
-    field: "status",
-    label: "Status",
-    className: "task-col-status status-col",
-    value: (_task: BoardTask, activity: TaskActivitySummary) => (activity.status ? STATUS_ORDER.indexOf(activity.status) : null),
-  },
-  {
-    field: "active",
-    label: "Active session",
-    className: "task-col-active",
-    value: (_task: BoardTask, activity: TaskActivitySummary) => activity.active_session?.step_title ?? null,
-  },
-  { field: "playbook", label: "Playbook", className: "task-col-playbook", value: playbookLabel },
-  { field: "sessions", label: "Sessions", className: "task-col-sessions num-col", value: (task: BoardTask) => task.session_count },
-  { field: "created", label: "Created", className: "task-col-created age-col", value: (task: BoardTask) => task.created },
-  { field: "updated", label: "Updated", className: "task-col-updated age-col", value: (task: BoardTask) => task.updated || task.created },
-] as const;
-type TaskColumn = (typeof TASK_COLUMNS)[number];
-type SortDirection = "asc" | "desc";
-type TaskSort = { column: TaskColumn; direction: SortDirection };
-const TASK_SORT_STORAGE_KEY = "alinery:task-list:sort";
-const firstSortDirection = (field: TaskColumn["field"]): SortDirection => (field === "created" || field === "updated" || field === "sessions" ? "desc" : "asc");
-
-function compareTaskRows(left: BoardTask, right: BoardTask): number {
-  return left.created - right.created || left.repo_path.localeCompare(right.repo_path) || left.slug.localeCompare(right.slug);
-}
-
-function lineageKey(task: Pick<BoardTask, "repo_path" | "slug">): string {
-  return `${task.repo_path}\u0000${task.slug}`;
-}
-
-export function flattenTaskRows(tasks: BoardTask[], compare = compareTaskRows): TaskListRow[] {
-  const byKey = new Map(tasks.map((task) => [lineageKey(task), task]));
-  const children = new Map<string, BoardTask[]>();
-  for (const task of tasks) {
-    if (!task.parent_task) continue;
-    const parentKey = `${task.repo_path}\u0000${task.parent_task}`;
-    const siblings = children.get(parentKey) ?? [];
-    siblings.push(task);
-    children.set(parentKey, siblings);
-  }
-  for (const siblings of children.values()) siblings.sort(compare);
-
-  const rows: TaskListRow[] = [];
-  const visited = new Set<string>();
-  const append = (task: BoardTask, depth: number, parentHidden: boolean) => {
-    const key = lineageKey(task);
-    if (visited.has(key)) return;
-    visited.add(key);
-    rows.push({ task, depth, parentHidden });
-    for (const child of children.get(key) ?? []) append(child, depth + 1, false);
-  };
-  const roots = tasks
-    .filter((task) => !task.parent_task || !byKey.has(`${task.repo_path}\u0000${task.parent_task}`))
-    .slice()
-    .sort(compare);
-  for (const root of roots) append(root, 0, Boolean(root.parent_task));
-  for (const task of tasks.slice().sort(compare)) {
-    if (!visited.has(lineageKey(task))) append(task, 0, Boolean(task.parent_task));
-  }
-  return rows;
-}
+export { flattenTaskRows, type TaskListRow } from "./taskListModel";
 
 type ErrState = { msg: string; detail: string } | null;
 export function TaskList({
   allRepos,
-  repos,
   onOpen,
   onDuplicate,
   registerNav,
@@ -128,221 +57,353 @@ export function TaskList({
   onOpenSession,
   onCreate,
   onReplayOnboarding,
-}: {
+  ...inputs
+}: TaskListInputs & {
   allRepos: boolean;
-  /** The repos this list shows: every known repo, or the active one. Each has its own stream. */
-  repos: string[];
   onOpen: (task: BoardTask) => void;
   onDuplicate: (task: BoardTask) => void;
-  registerNav: (n: BoardNav | null) => void;
+  registerNav: (nav: BoardNav | null) => void;
   onOpenActiveSession: (task: BoardTask, session: TaskActivitySession) => void;
   onOpenSession: (item: SessionListItem) => void;
   onCreate: (initialPlaybook?: PlaybookRef, initialPreset?: TaskPreset) => void;
   onReplayOnboarding?: () => void;
 }) {
-  const [selectedKey, setSelectedKey] = useState("");
+  const c = useTaskListController(inputs);
+  const { controls, board, activity, observations, superseded, selectedKey } = c;
+  const { query, statusFilter, playbookFilter, showArchived, showSessions, sort, resetFilters } = controls;
   const [err, setErr] = useState<ErrState>(null);
   const [pendingArchive, setPendingArchive] = useState<BoardTask | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
-  const [showSessions, setShowSessions] = useState(false);
-  const board = useRepoBoard(repos);
-  const loaded = board.loaded;
-  const tasks = useMemo(() => board.tasks.filter((task) => showArchived || !task.archived), [board.tasks, showArchived]);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [playbookFilter, setPlaybookFilter] = useState("");
-  const [sort, setSort] = useState<TaskSort>(() => {
+  const [hiddenColumns, setHiddenColumns] = useState(loadHiddenTaskColumns);
+  const [customizing, setCustomizing] = useState(false);
+  const showColumn = (field: string, shown: boolean) => {
+    const next = shown ? hiddenColumns.filter((hidden) => hidden !== field) : [...hiddenColumns, field];
+    setHiddenColumns(next);
     try {
-      const saved = JSON.parse(window.localStorage.getItem(TASK_SORT_STORAGE_KEY) ?? "null");
-      const column = TASK_COLUMNS.find((column) => column.field === saved?.field);
-      if (column && (saved.direction === "asc" || saved.direction === "desc")) return { column, direction: saved.direction };
+      window.localStorage.setItem(TASK_HIDDEN_COLUMNS_STORAGE_KEY, JSON.stringify(next));
     } catch {
-      // Invalid or unavailable storage must not prevent opening the task list.
+      /* The choice still holds for this visit. */
     }
-    return { column: TASK_COLUMNS[6], direction: "desc" };
-  });
-  const activity = useBoardTaskActivity(tasks);
-  const now = useMinuteNow();
-  const summaryOf = (task: BoardTask) => activity[taskKey(task)] ?? EMPTY_TASK_ACTIVITY;
-
-  // Nested session rows come from the same streams the Sessions list reads, and only while the toggle is on.
-  // Include archived carries the same switch into the session rows, of archived tasks as well.
-  const { items: sessionItems } = useSessionItems(repos, showArchived, showSessions, showArchived);
-  const sessionRefs = useMemo(
-    () => sessionItems.filter((item) => !item.archived).map((item) => ({ repo_path: item.repo_path, task_slug: item.task_slug, id: item.id })),
-    [sessionItems],
+  };
+  // A hidden column asks GitHub nothing.
+  const pullRequests = useTaskPullRequests(
+    hiddenColumns.includes("pr")
+      ? []
+      : [...c.pinnedRows, ...c.ordinaryRows].flatMap((row) =>
+          row.kind === "task" && row.availability === "current" && !row.row.task.draft ? [{ repoPath: row.row.task.repo_path, taskSlug: row.row.task.slug }] : [],
+        ),
   );
-  const observations = useSessionObservations(sessionRefs, showSessions);
-  const superseded = useMemo(() => supersededSessionKeys(sessionItems), [sessionItems]);
-  // A task's sessions sit under its row, newest update first.
-  const sessionsByTask = useMemo(() => {
-    const byTask = new Map<string, SessionListItem[]>();
-    for (const item of sessionItems) {
-      const key = taskSessionKey(item.repo_path, item.task_slug);
-      const list = byTask.get(key) ?? [];
-      list.push(item);
-      byTask.set(key, list);
-    }
-    for (const [key, list] of byTask) byTask.set(key, orderSessionListItems(list, observations, DEFAULT_TASK_SESSION_SORT));
-    return byTask;
-  }, [sessionItems, observations]);
-
-  // Filters narrow the fetched rows only; polling replaces `tasks` and the filters re-apply.
-  const filtered = query.trim() !== "" || statusFilter !== "" || playbookFilter !== "";
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const taskMatchesQuery = (task: BoardTask) => {
-    const haystack = [task.name, task.branch, repoName(task.repo_path), task.playbook_title, task.playbook].join("\n").toLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  };
-  // While Show Sessions is on, a session match on its name, step title, or harness/model keeps the
-  // task and shows the matching sessions under it.
-  const sessionMatchesQuery = (item: SessionListItem) => {
-    const haystack = [item.name, item.step_title, harnessDisplayName(item.harness), item.model].filter(Boolean).join("\n").toLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  };
-  const visibleTasks = filtered
-    ? tasks.filter((task) => {
-        if (statusFilter) {
-          const observed = activity[taskKey(task)];
-          if (!observed || (observed.status ?? NO_ACTIVITY) !== statusFilter) return false;
-        }
-        if (playbookFilter && playbookLabel(task) !== playbookFilter) return false;
-        return taskMatchesQuery(task) || (showSessions && terms.length > 0 && (sessionsByTask.get(taskSessionKey(task.repo_path, task.slug)) ?? []).some(sessionMatchesQuery));
-      })
-    : tasks;
-  // A task kept by its own fields keeps its sessions as they are; one kept by a session shows the matching sessions.
-  const visibleSessionsOf = (task: BoardTask): SessionListItem[] => {
-    if (!showSessions) return [];
-    const list = sessionsByTask.get(taskSessionKey(task.repo_path, task.slug)) ?? [];
-    return terms.length === 0 || taskMatchesQuery(task) ? list : list.filter(sessionMatchesQuery);
-  };
-  // Keep a chosen playbook listed even after its last task leaves, so the select never shows a value it lacks.
-  const playbookOptions = [...new Set([...tasks.map(playbookLabel), ...(playbookFilter ? [playbookFilter] : [])])].sort(taskNameCollator.compare);
-  const taskNames = new Map(tasks.map((task) => [lineageKey(task), task.name]));
-  const resetFilters = () => {
-    setQuery("");
-    setStatusFilter("");
-    setPlaybookFilter("");
-  };
-
-  // Sort roots and siblings, never separate children from their parent. A child whose parent is
-  // filtered out becomes a root and carries an explicit hint instead of borrowing a hidden row.
-  const rows = flattenTaskRows(visibleTasks, (left, right) => {
-    const a = sort.column.value(left, summaryOf(left));
-    const b = sort.column.value(right, summaryOf(right));
-    // Tasks without activity stay last in either direction.
-    if (a === null || b === null) return a === b ? compareTaskRows(left, right) : a === null ? 1 : -1;
-    const compared = typeof a === "number" && typeof b === "number" ? a - b : taskNameCollator.compare(String(a), String(b));
-    return (sort.direction === "asc" ? compared : -compared) || compareTaskRows(left, right);
+  const now = useMinuteNow();
+  const collectionRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<{ key: string; role: string } | null>(null);
+  const latest = useRef(c);
+  latest.current = c;
+  const drag = useTaskPinDrag({
+    order: c.pins.roots.map(pinIdentity),
+    repositorySignature: JSON.stringify([[...c.readRepos].sort(), [...inputs.knownRepos].sort(), Object.keys(inputs.configuredHosts).sort()]),
+    nameOf: (key) => {
+      const row = latest.current.visibleRows.find((r) => r.key === key);
+      return row?.kind === "task" ? row.row.task.name : (latest.current.pins.roots.find((p) => pinIdentity(p) === key)?.recognition.taskName ?? "Task");
+    },
+    collection: collectionRef,
+    onCommit: (order) => latest.current.pins.commit(order.flatMap((key) => latest.current.pins.roots.find((p) => pinIdentity(p) === key) ?? [])),
+    onActiveChange: c.setDragging,
+    onPreview: c.setPreviewOrder,
   });
-  // While Show Sessions is on, each task's sessions sit under its row and join the keyboard row order.
-  const visibleRows: TaskListVisibleRow[] = rows.flatMap((row) => [
-    { kind: "task" as const, row, key: taskKey(row.task) },
-    ...visibleSessionsOf(row.task).map((item) => ({ kind: "session" as const, item, key: sessionRowKey(item) })),
-  ]);
-  const chooseSort = (column: TaskColumn, direction: SortDirection) => {
-    setSort({ column, direction });
-    try {
-      window.localStorage.setItem(TASK_SORT_STORAGE_KEY, JSON.stringify({ field: column.field, direction }));
-    } catch {
-      // Sorting still works in memory when storage is unavailable.
-    }
+  const currentTarget = (key: string) => (drag.isActive() || latest.current.dragging ? undefined : taskListActionTarget(latest.current.visibleRows, key));
+  const openRow = (key: string) => {
+    const row = currentTarget(key);
+    if (row?.kind === "task") onOpen(row.row.task);
+    if (row?.kind === "session" && row.item.task_worktree && !row.item.archived) onOpenSession(row.item);
   };
-  const bodyRef = useRef<HTMLTableSectionElement | null>(null);
-
+  const chooseSort = (column: TaskColumn, direction: SortDirection) => controls.change("sort", { field: column.field, direction });
   useEffect(() => {
-    void import("../views/TaskDetail");
+    void import("./TaskDetail");
   }, []);
-
-  // Selection only ever names a visible row: when filters or a poll remove it, the first visible
-  // row takes over, so open/duplicate/archive can never reach a row the user cannot see.
-  const keptIndex = visibleRows.findIndex((row) => row.key === selectedKey);
-  const selectedIndex = keptIndex >= 0 ? keptIndex : visibleRows.length ? 0 : -1;
-  const selectedRow = selectedIndex >= 0 ? visibleRows[selectedIndex] : null;
-  const visibleSelectedKey = selectedRow ? selectedRow.key : "";
+  // Reveal the rendered selection across both tables; scrolling does not transfer DOM focus.
   useEffect(() => {
-    if (visibleSelectedKey && visibleSelectedKey !== selectedKey) setSelectedKey(visibleSelectedKey);
-  }, [visibleSelectedKey, selectedKey]);
-  const empty = loaded && tasks.length === 0;
-  // A repo the daemon cannot reach is not known to be empty, so it gets no starter (as a load error gets none).
-  const unreachable = Object.values(board.repos).some((state) => !state.reachable);
-  const noMatches = loaded && !empty && rows.length === 0;
-
-  // Keyboard selection (j/k, arrows) must stay visible in long lists.
-  useEffect(() => {
-    bodyRef.current?.querySelector("tr.sel")?.scrollIntoView?.({ block: "nearest" });
-  }, [visibleSelectedKey]);
-
+    if (selectedKey) collectionRef.current?.querySelector("tr.sel")?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedKey]);
+  // Restore only explicit interaction focus, never steal focus for incoming activity or a sort.
+  useLayoutEffect(() => {
+    const wanted = pendingFocus.current;
+    if (!wanted) return;
+    pendingFocus.current = null;
+    const row = [...(collectionRef.current?.querySelectorAll<HTMLElement>("[data-row-key]") ?? [])].find((node) => node.dataset.rowKey === wanted.key);
+    const target =
+      row?.querySelector<HTMLElement>(`[data-control="${wanted.role}"]`) ??
+      row ??
+      collectionRef.current?.querySelector<HTMLElement>("tr.sel") ??
+      collectionRef.current?.querySelector<HTMLElement>("input[type=search]");
+    target?.focus({ preventScroll: true });
+    // A pin transfer can keep selectedKey unchanged while moving to the other table.
+    // Reveal this resolved destination only for the explicit interaction, not background updates.
+    target?.scrollIntoView?.({ block: "nearest" });
+  });
   useEffect(() => {
     registerNav({
-      moveRow: (d) =>
-        setSelectedKey((prev) => {
-          if (!visibleRows.length) return prev;
-          const current = Math.max(
-            0,
-            visibleRows.findIndex((row) => row.key === prev),
-          );
-          const next = Math.max(0, Math.min(current + d, visibleRows.length - 1));
-          return visibleRows[next].key;
-        }),
-      moveCol: () => {},
-      openSelected: () => {
-        if (!selectedRow) return;
-        if (selectedRow.kind === "task") {
-          onOpen(selectedRow.row.task);
-          return;
-        }
-        // An archived session (or one whose worktree is gone) is not openable, as on the Sessions list.
-        if (selectedRow.item.task_worktree && !selectedRow.item.archived) onOpenSession(selectedRow.item);
+      moveRow: (d) => {
+        if (drag.isActive() || latest.current.dragging) return;
+        const rows = latest.current.visibleRows;
+        const index = Math.max(
+          0,
+          rows.findIndex((r) => r.key === latest.current.selectedRef.current),
+        );
+        const row = rows[Math.max(0, Math.min(index + d, rows.length - 1))];
+        if (row) latest.current.select(row.key);
       },
+      moveCol: () => {},
+      openSelected: () => openRow(latest.current.selectedRef.current),
       duplicateSelected: () => {
-        if (selectedRow?.kind === "task") onDuplicate(selectedRow.row.task);
+        const row = currentTarget(latest.current.selectedRef.current);
+        if (row?.kind === "task") onDuplicate(row.row.task);
       },
       archiveSelected: () => {
-        if (selectedRow?.kind === "task") setPendingArchive(selectedRow.row.task);
+        const row = currentTarget(latest.current.selectedRef.current);
+        if (row?.kind === "task") setPendingArchive(row.row.task);
       },
     });
     return () => registerNav(null);
   });
-
   const confirmArchive = async (removeWt: boolean, onPhase: (phase: ArchiveTaskPhase) => void) => {
-    const pending = pendingArchive;
-    if (!pending) return;
-    const failure = await archiveBoardTask(pending, removeWt, onPhase);
-    setPendingArchive(null);
-    if (failure) {
-      setErr(failure);
+    if (!pendingArchive) return;
+    const row = currentTarget(lineageKey(pendingArchive));
+    if (row?.kind !== "task") {
+      setPendingArchive(null);
+      setErr({
+        msg: "Archive cancelled: this task is no longer available in the list.",
+        detail: "Its visibility or connection changed. Restore the task's current row before trying again.",
+      });
       return;
     }
+    const failure = await archiveBoardTask(row.row.task, removeWt, onPhase);
+    setPendingArchive(null);
+    if (failure) setErr(failure);
   };
+  const pinControls = (visible: TaskListVisibleRow): ReactNode => {
+    if (visible.kind === "session") return null;
+    const pinnedRoot = visible.section === "pinned" && visible.rootKey === visible.key;
+    const task = visible.kind === "task" ? visible.row.task : null;
+    const name = task?.name ?? (visible.kind === "unavailable" ? visible.pin.recognition.taskName : "");
+    const children = visible.kind === "task" && c.familyIndex.children.has(visible.key);
+    const expanded = Boolean(c.expanded[visible.key]);
+    return (
+      <>
+        {pinnedRoot && (
+          <button
+            type="button"
+            className="task-reorder-handle"
+            data-control="reorder"
+            aria-label={`Reorder ${name} family`}
+            aria-describedby="task-pin-reorder-instructions"
+            aria-pressed={drag.state?.source === visible.key}
+            onPointerDown={(event) => drag.onPointerDown(visible.key, event)}
+            onKeyDown={(event) => drag.onKeyDown(visible.key, event)}
+            onKeyUp={(event) => {
+              if (event.key === " ") {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+          />
+        )}
+        {/* Says why this row leads the table whatever the sort. */}
+        {pinnedRoot && (
+          <button
+            type="button"
+            data-control="unpin"
+            className="task-icon-control task-pinned-mark"
+            aria-label={`Unpin ${name}`}
+            disabled={c.dragging}
+            onKeyDown={(event) => {
+              if (event.key === " " || event.key === "Enter") event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              c.select(visible.key);
+              pendingFocus.current = { key: visible.key, role: "menu" };
+              c.togglePin(visible.key);
+            }}
+          >
+            <Pin size={14} fill="currentColor" aria-hidden="true" />
+          </button>
+        )}
 
-  const heading = (
-    <>
-      <h1 className="view-title">Tasks</h1>
-      {!empty && (
-        <button type="button" className="btn small" onClick={() => onCreate()}>
-          New task
-        </button>
-      )}
-    </>
-  );
-
+        {visible.section === "pinned" && children && (
+          <button
+            type="button"
+            data-control="disclosure"
+            className="task-icon-control"
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${name} children`}
+            aria-expanded={expanded}
+            onKeyDown={(event) => {
+              if (event.key === " " || event.key === "Enter") event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              pendingFocus.current = { key: visible.key, role: "disclosure" };
+              c.toggleDisclosure(visible.key);
+            }}
+          >
+            {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          </button>
+        )}
+      </>
+    );
+  };
+  const rowActions = (visible: TaskListVisibleRow): ReactNode => {
+    if (visible.kind === "session") return null;
+    const pinnedRoot = visible.section === "pinned" && visible.rootKey === visible.key;
+    const task = visible.kind === "task" && visible.availability === "current" ? visible.row.task : null;
+    const items: ActionMenuItem[] = [];
+    if (pinnedRoot || (task && !task.parent_task))
+      items.push({
+        label: pinnedRoot ? "Unpin" : "Pin",
+        icon: pinnedRoot ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />,
+        disabled: c.dragging,
+        onSelect: () => {
+          c.select(visible.key);
+          pendingFocus.current = { key: visible.key, role: "menu" };
+          c.togglePin(visible.key);
+        },
+      });
+    if (task && !task.archived) items.push({ label: "Archive", icon: <Archive size={16} aria-hidden="true" />, danger: true, onSelect: () => setPendingArchive(task) });
+    if (!items.length) return null;
+    return <ActionMenu label={`${task?.name ?? (visible.kind === "unavailable" ? visible.pin.recognition.taskName : visible.row.task.name)} actions`} items={items} />;
+  };
+  const renderRow = (visible: TaskListVisibleRow) => {
+    const root = visible.rootKey;
+    const common = {
+      rowKey: visible.key,
+      rootKey: visible.rootKey,
+      selected: selectedKey === visible.key,
+      onSelect: () => c.select(visible.key),
+      onOpen: () => openRow(visible.key),
+      onPointerDown: visible.section === "pinned" && root ? (event: PointerEvent<HTMLTableRowElement>) => drag.onRowPointerDown(root, event) : undefined,
+    };
+    if (visible.kind === "unavailable") {
+      const recovery = pinRecoveryEligibility(
+        visible.pin.repoKey,
+        inputs.knownRepos,
+        inputs.configuredHosts,
+        inputs.hostStates,
+        board.repos[visible.pin.repoKey],
+        visible.reason === "missing",
+      );
+      return (
+        <TaskListUnavailableRow
+          key={visible.key}
+          {...common}
+          visible={visible}
+          location={c.locations.get(visible.pin.repoKey)}
+          controls={pinControls(visible)}
+          actions={rowActions(visible)}
+          recovery={
+            recovery && visible.reason !== "not-root" ? (
+              <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                <RepoReconnectButton repo={visible.pin.repoKey} disabled={recovery.disabled} />
+              </span>
+            ) : null
+          }
+        />
+      );
+    }
+    if (visible.kind === "session")
+      return (
+        <TaskListSessionRow
+          key={visible.key}
+          {...common}
+          section={visible.section}
+          current={visible.currentness}
+          item={visible.item}
+          obs={observations[sessionListItemKey(visible.item)]}
+          superseded={superseded}
+          now={now}
+        />
+      );
+    const task = visible.row.task;
+    return (
+      <TaskListTaskRow
+        key={visible.key}
+        {...common}
+        {...visible.row}
+        section={visible.section}
+        current={visible.availability === "current"}
+        location={c.locations.get(task.repo_path)}
+        pullRequest={pullRequests[`${task.repo_path}:${task.slug}`]}
+        lineageContext={c.familyIndex.lineage(visible.key).join(" › ")}
+        parentName={task.parent_task ? c.taskNames.get(taskIdentityKey(task.repo_path, task.parent_task)) : undefined}
+        controls={pinControls(visible)}
+        actions={rowActions(visible)}
+        summary={activity[taskKey(task)] ?? EMPTY_TASK_ACTIVITY}
+        now={now}
+        onOpenActiveSession={(session) => {
+          const row = currentTarget(visible.key);
+          if (row?.kind === "task") {
+            const active = latest.current.activity[taskKey(row.row.task)]?.active_session;
+            if (active?.id === session.id) onOpenActiveSession(row.row.task, active);
+          }
+        }}
+      />
+    );
+  };
+  const unreachable = Object.values(c.ordinaryStates).some((state) => !state.loaded || !state.reachable || state.stale);
+  const starter = c.loaded && !unreachable && !c.filtered && !c.pins.roots.length && !board.tasks.some((t) => inputs.repos.includes(t.repo_path)) && !err;
+  const sortColumn = TASK_COLUMNS.find((column) => column.field === sort.field) ?? TASK_COLUMNS[0];
   return (
     <section className="listwrap collection-view task-list-view">
-      {loaded && (!empty || filtered) ? (
+      <p id="task-pin-reorder-instructions" className="sr-only">
+        Space picks up or drops a family. Up and Down move it. Escape cancels.
+      </p>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {drag.announcement}
+      </div>
+      <div className="collection-heading">
+        <h1 className="view-title">Tasks</h1>
+        {!starter && (
+          <button type="button" className="btn small" onClick={() => onCreate()}>
+            New task
+          </button>
+        )}
+      </div>
+      {c.pins.readWarning && <InlineStatus tone="warning">{c.pins.readWarning}</InlineStatus>}
+      {c.pins.duplicateRecovery && <InlineStatus tone="warning">Duplicate saved pins were recovered using their first position.</InlineStatus>}
+      {c.pins.saveFailed && (
+        <InlineStatus
+          tone="warning"
+          action={
+            <button type="button" className="btn small" disabled={c.dragging} onClick={c.pins.retrySave}>
+              Retry save
+            </button>
+          }
+        >
+          Pin changes could not be saved and may not survive restart.
+        </InlineStatus>
+      )}
+      {err && (
+        <InlineStatus tone="error" detail={err.detail}>
+          {err.msg}
+        </InlineStatus>
+      )}
+      <div className="task-collection-scroll" ref={collectionRef}>
         <ListToolbar
           label="Tasks"
-          heading={heading}
+          countLabel="ordinary tasks"
+          searchLabel="ordinary tasks"
+          scopeDescription="Search, status, playbook and archive filters apply to ordinary tasks in this repository scope. Show Sessions affects both areas."
           query={query}
-          onQueryChange={setQuery}
-          shown={visibleTasks.length}
-          total={tasks.length}
-          filtered={filtered}
+          onQueryChange={(v) => controls.change("query", v)}
+          shown={c.ordinaryShown}
+          total={c.ordinaryTotal}
+          filtered={c.filtered}
           onReset={resetFilters}
         >
           <label>
             <span>Status</span>
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.currentTarget.value)}>
+            <select value={statusFilter} onChange={(e) => controls.change("statusFilter", e.currentTarget.value)}>
               <option value="">All statuses</option>
               {STATUS_ORDER.map((status) => (
                 <option key={status} value={status}>
@@ -354,28 +415,27 @@ export function TaskList({
           </label>
           <label>
             <span>Playbook</span>
-            <select value={playbookFilter} onChange={(event) => setPlaybookFilter(event.currentTarget.value)}>
+            <select value={playbookFilter} onChange={(e) => controls.change("playbookFilter", e.currentTarget.value)}>
               <option value="">All playbooks</option>
-              {playbookOptions.map((playbook) => (
+              {c.playbookOptions.map((playbook) => (
                 <option key={playbook} value={playbook}>
                   {playbook}
                 </option>
               ))}
             </select>
           </label>
-          {/* Compact widths fold four columns into each row's metadata; these keep all seven sorts reachable. */}
           <label className="task-compact-sort">
             <span>Sort</span>
             <select
-              value={sort.column.field}
-              onChange={(event) => {
-                const column = TASK_COLUMNS.find((candidate) => candidate.field === event.currentTarget.value);
+              value={sort.field}
+              onChange={(e) => {
+                const column = TASK_COLUMNS.find((col) => col.field === e.currentTarget.value);
                 if (column) chooseSort(column, firstSortDirection(column.field));
               }}
             >
-              {TASK_COLUMNS.map((column) => (
-                <option key={column.field} value={column.field}>
-                  {column.label}
+              {TASK_COLUMNS.map((col) => (
+                <option key={col.field} value={col.field}>
+                  {col.label}
                 </option>
               ))}
             </select>
@@ -383,207 +443,72 @@ export function TaskList({
           <button
             type="button"
             className="btn ghost small task-compact-sort"
-            aria-label={`Sort ${sort.column.label} ${sort.direction === "asc" ? "descending" : "ascending"}`}
+            aria-label={`Sort ${sortColumn.label} ${sort.direction === "asc" ? "descending" : "ascending"}`}
             title={`Sort ${sort.direction === "asc" ? "descending" : "ascending"}`}
-            onClick={() => chooseSort(sort.column, sort.direction === "asc" ? "desc" : "asc")}
+            onClick={() => chooseSort(sortColumn, sort.direction === "asc" ? "desc" : "asc")}
           >
             <span aria-hidden="true">{sort.direction === "asc" ? "↑" : "↓"}</span>
           </button>
-          {!allRepos && <ArchiveFilter checked={showArchived} onChange={setShowArchived} />}
-          <SessionsToggle checked={showSessions} onChange={setShowSessions} />
+          {!allRepos && (
+            <ArchiveFilter
+              title="Show archived ordinary tasks and archived sessions; pinned tasks remain visible."
+              checkedTitle="Hide archived ordinary tasks and archived sessions; pinned tasks remain visible."
+              checked={showArchived}
+              onChange={(v) => controls.change("showArchived", v)}
+            />
+          )}
+          <SessionsToggle checked={showSessions} onChange={(v) => controls.change("showSessions", v)} />
+          <button type="button" className="btn ghost small" onClick={() => setCustomizing(true)}>
+            <SlidersHorizontal size={14} aria-hidden="true" /> Customize
+          </button>
         </ListToolbar>
-      ) : (
-        <div className="collection-heading">
-          {heading}
-          {!allRepos && <ArchiveFilter checked={showArchived} onChange={setShowArchived} />}
-          <SessionsToggle checked={showSessions} onChange={setShowSessions} />
-        </div>
-      )}
-      {err && (
-        <InlineStatus tone="error" detail={err.detail}>
-          {err.msg}
-        </InlineStatus>
-      )}
-      <RepoLinkNotices repos={board.repos} />
-      {!loaded && <LoadingState label="Loading tasks" state={ORB_STATE} />}
-      {empty ? (
-        <div className="list list-empty task-list-starter">{!err && !unreachable && <PlaybookStarterDeck onCreate={onCreate} onReplayOnboarding={onReplayOnboarding} />}</div>
-      ) : noMatches ? (
-        <div className="list list-empty task-list-no-matches">
-          <EmptyState title="No tasks match these filters." hint={`Clear filters to show all ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}.`} />
-        </div>
-      ) : (
-        <div className="list task-table-wrap">
-          <table className="task-table sticky-head">
-            <thead>
-              <tr>
-                {TASK_COLUMNS.map((column) => {
-                  const { field, label, className } = column;
-                  const active = sort.column === column;
-                  const nextDirection = active ? (sort.direction === "asc" ? "desc" : "asc") : firstSortDirection(field);
-                  return (
-                    <th key={field} scope="col" className={className} aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}>
-                      <button
-                        type="button"
-                        className={`task-sort-header${active ? " active" : ""}`}
-                        aria-label={`Sort by ${label}`}
-                        title={`Sort ${label} ${nextDirection === "asc" ? "ascending" : "descending"}`}
-                        onClick={() => chooseSort(column, nextDirection)}
-                      >
-                        {label} <span aria-hidden="true">{active ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
-                      </button>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody ref={bodyRef}>
-              {visibleRows.map((visible, i) => {
-                if (visible.kind === "session") {
-                  const item = visible.item;
-                  const key = visible.key;
-                  const obs = observations[sessionListItemKey(item)];
-                  const openable = Boolean(item.task_worktree) && !item.archived;
-                  // The name is primary; while it is pending the step title stands in for it.
-                  const title = item.name || item.step_title || sessionKindLabel(item);
-                  const updated = sessionUpdatedAt(item);
-                  return (
-                    <tr
-                      key={key}
-                      className={`task-session-row${i === selectedIndex ? " sel" : ""}${item.archived ? " row-archived" : ""}${openable ? "" : " disabled"}`}
-                      tabIndex={i === selectedIndex ? 0 : -1}
-                      aria-current={i === selectedIndex || undefined}
-                      onFocus={() => setSelectedKey(key)}
-                      onKeyDown={(event) => {
-                        if (event.target !== event.currentTarget) return;
-                        const plainEnter = event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-                        if (event.key !== " " && !plainEnter) return;
-                        event.preventDefault();
-                        event.stopPropagation();
-                        if (!openable) return;
-                        setSelectedKey(key);
-                        onOpenSession(item);
-                      }}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setSelectedKey(key);
-                        if (openable) onOpenSession(item);
-                      }}
-                    >
-                      <td className="task-session-cell" colSpan={TASK_COLUMNS.length}>
-                        <span className="task-session-line">
-                          {item.archived ? (
-                            <span className="statusdot">Archived</span>
-                          ) : (
-                            <StatusDot
-                              id={item.id}
-                              slug={item.task_slug}
-                              repoPath={item.repo_path}
-                              observation={obs ?? null}
-                              superseded={superseded.has(sessionListItemKey(item))}
-                              exitCode={item.exit_code}
-                              exitAcknowledged={hasAcknowledgedExit(item)}
-                              notifyTransitions={false}
-                            />
-                          )}
-                          <span className="task-session-title" title={title}>
-                            {title}
-                          </span>
-                          <span className="task-session-meta">
-                            <span title={sessionKindLabel(item)}>{sessionKindLabel(item)}</span>
-                            <span title={`Agent: ${harnessDisplayName(item.harness)}${item.model ? ` · ${item.model}` : ""}`}>{harnessDisplayName(item.harness)}</span>
-                            <span title={formatAbsolute(updated)}>{formatAge(updated, now)}</span>
-                          </span>
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                }
-                const { task: t, depth, parentHidden } = visible.row;
-                const updated = t.updated || t.created;
-                const summary = summaryOf(t);
-                const activeSession = summary.active_session;
-                const playbook = playbookLabel(t);
-                const parentName = parentHidden && t.parent_task ? taskNames.get(lineageKey({ repo_path: t.repo_path, slug: t.parent_task })) : undefined;
-                return (
-                  <tr
-                    key={taskKey(t)}
-                    className={`${i === selectedIndex ? "sel" : ""}${t.archived ? " row-archived" : ""}`}
-                    tabIndex={i === selectedIndex ? 0 : -1}
-                    aria-current={i === selectedIndex || undefined}
-                    onFocus={() => setSelectedKey(taskKey(t))}
-                    onKeyDown={(e) => {
-                      if (e.key === " ") {
-                        e.preventDefault();
-                        onOpen(t);
-                      }
-                    }}
-                    onClick={() => {
-                      setSelectedKey(taskKey(t));
-                      onOpen(t);
-                    }}
-                  >
-                    <td className={`task-col-name task-name-cell${depth ? " nested" : ""}`} style={{ ["--task-depth" as string]: depth }}>
-                      <span className="task-name-line" title={t.name}>
-                        <span className="task-name-text">{t.name}</span>
-                        {t.archived && <span className="pill task-archived">Archived</span>}
-                        {t.draft && <span className="pill">Draft</span>}
-                      </span>
-                      <span
-                        className="task-subline"
-                        title={`${t.branch}${allRepos ? ` · ${repoName(t.repo_path)}` : ""}${parentHidden ? ` · Child of ${parentName ?? t.parent_task}` : ""} · ${playbook} · ${t.session_count} sessions · Created ${formatAbsolute(t.created)} · Updated ${formatAbsolute(updated)}`}
-                      >
-                        {t.branch}
-                        {allRepos ? ` · ${repoName(t.repo_path)}` : ""}
-                        {parentHidden && (
-                          <>
-                            {" · "}
-                            <span title={`Parent task: ${parentName ?? t.parent_task}`}>Child of {parentName ?? t.parent_task}</span>
-                          </>
-                        )}
-                        <span className="task-compact-meta">
-                          {` · ${playbook} · ${t.session_count} ${t.session_count === 1 ? "session" : "sessions"} · created ${formatAge(t.created, now)} · updated ${formatAge(updated, now)}`}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="task-col-status status-col">
-                      <TaskActivityIndicators activity={summary} />
-                    </td>
-                    <td className="task-col-active">
-                      {activeSession ? (
-                        <button
-                          type="button"
-                          className="badge res active-session-action"
-                          title={`Open ${activeSession.step_title} session`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onOpenActiveSession(t, activeSession);
-                          }}
-                        >
-                          {activeSession.step_title}
-                        </button>
-                      ) : (
-                        <span className="dim">—</span>
-                      )}
-                    </td>
-                    <td className="task-col-playbook">
-                      <span className="task-playbook" title={playbook}>
-                        {playbook}
-                      </span>
-                    </td>
-                    <td className="task-col-sessions num-col">{t.session_count}</td>
-                    <td className="age-cell task-col-created age-col" title={formatAbsolute(t.created)}>
-                      {formatAge(t.created, now)}
-                    </td>
-                    <td className="age-cell task-col-updated age-col" title={formatAbsolute(updated)}>
-                      {formatAge(updated, now)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+        <RepoLinkNotices
+          repos={board.repos}
+          reconnectDisabled={(repo) => pinRecoveryEligibility(repo, inputs.knownRepos, inputs.configuredHosts, inputs.hostStates, board.repos[repo])?.disabled ?? true}
+        />
+        {!c.loaded && <LoadingState label="Loading ordinary tasks" state={ORB_STATE} />}
+        {starter ? (
+          <div className="task-list-starter">
+            <PlaybookStarterDeck onCreate={onCreate} onReplayOnboarding={onReplayOnboarding} />
+          </div>
+        ) : c.loaded && c.ordinaryShown === 0 ? (
+          <div className="task-list-no-matches">
+            <EmptyState
+              title={c.filtered ? "No ordinary tasks match these filters." : "No ordinary tasks in this repository scope."}
+              hint={c.filtered && c.ordinaryTotal > 0 ? `Clear filters to show ${c.ordinaryTotal} ordinary tasks.` : undefined}
+            />
+          </div>
+        ) : null}
+        <div className="task-table-wrap">
+          {/* The stylesheet hides a listed column, the way it already drops columns at narrow widths. */}
+          <table className="task-table sticky-head" aria-label="Tasks" data-hidden={hiddenColumns.join(" ")}>
+            <TaskListColGroup />
+            <TaskListHeaders sort={sort} chooseSort={chooseSort} />
+            {/* Pinned families lead the table in the user's own order, whatever the sort and filters say. */}
+            {c.pinnedRows.length > 0 && (
+              <tbody className="task-pinned-rows" aria-label="Pinned task families">
+                {c.pinnedRows.map(renderRow)}
+              </tbody>
+            )}
+            <tbody aria-label="Ordinary tasks">{c.ordinaryRows.map(renderRow)}</tbody>
           </table>
         </div>
+      </div>
+      {customizing && (
+        <Dialog onClose={() => setCustomizing(false)} ariaLabel="Customize columns">
+          <div className="mh">
+            <span className="mt">Customize columns</span>
+            <button type="button" className="x" aria-label="Close" title="Close" onClick={() => setCustomizing(false)}>
+              <X size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="mb task-column-choices">
+            <Checkbox checked disabled onChange={() => {}} label="Name" />
+            {TASK_TOGGLE_COLUMNS.map((column) => (
+              <Checkbox key={column.field} checked={!hiddenColumns.includes(column.field)} onChange={(shown) => showColumn(column.field, shown)} label={column.label} />
+            ))}
+          </div>
+        </Dialog>
       )}
       <ArchiveTaskModal task={pendingArchive} onCancel={() => setPendingArchive(null)} onConfirm={confirmArchive} />
     </section>

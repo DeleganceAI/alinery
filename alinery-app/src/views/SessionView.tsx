@@ -93,6 +93,7 @@ import {
   readArtifactText,
   readNodeText,
   readWorktreeText,
+  saveCommentAreaImage,
   taskFileRef,
   useTaskArtifacts,
 } from "../sync/artifacts";
@@ -133,10 +134,10 @@ import type {
 } from "../types";
 import { useArtifactCommentDrafts } from "../useArtifactCommentDrafts";
 import { useArtifactPaneWidth } from "../useArtifactPaneWidth";
-import { useTurnRetry } from "../useTurnRetry";
+import { STALLED_RETRY_PROMPT, useTurnRetry } from "../useTurnRetry";
 import { useWrapUpNudge } from "../useWrapUpNudge";
 import { sessionIsRecoverable, sessionIsResumable, sessionTerminalLabel } from "../vinculumHarness";
-import { FileView, richPreview } from "./CanvasFiles";
+import { FileView, reviewablePreview, richPreview } from "./CanvasFiles";
 import { ChatModelBar, ComposerStats } from "./ChatModelBar";
 import { ChatModelDialog } from "./ChatModelDialog";
 import { ChatPane } from "./ChatPane";
@@ -244,7 +245,7 @@ export function SessionView({
   const ownedPaths = useMemo(() => artifactItems.filter((item) => !item.attachment).map((item) => item.name), [artifactItems]);
   const readablePaths = useMemo(() => ownedPaths.filter((path) => findOwnedArtifactNode(artifactTree, path)), [ownedPaths, artifactTree]);
   // The main pane's tabs: the conversation is pinned first, then each opened artifact; another session starts on the conversation.
-  // `repo` marks a worktree file opened from a path in the conversation: read from the worktree, never commented on.
+  // `repo` marks a worktree file opened from a path in the conversation: read from the worktree, its comments under `repo:<path>`.
   const fileTabs = useOpenTabs<OpenTab & { node: ArtifactTreeNode | null; repo?: boolean }>(`${id}\0${taskSlug}`);
   const selectedArtifact = fileTabs.current?.name ?? "";
   const selectedArtifactNode = fileTabs.current?.node ?? null;
@@ -273,12 +274,19 @@ export function SessionView({
   const [commentBusy, setCommentBusy] = useState(false);
   const [commentSendBusy, setCommentSendBusy] = useState(false);
   const [commentSendStatus, setCommentSendStatus] = useState("");
-  const commentsEnabled = selectedArtifactIsDirect && selectedArtifact !== "" && !selectedArtifact.endsWith(".comments.md");
+  // A worktree file's comments target `repo:<path>`; the daemon keeps them under the task, never in the worktree.
+  const commentTarget = selectedIsRepo ? `repo:${selectedArtifact}` : selectedArtifact;
+  const canComment = selectedIsRepo
+    ? Boolean(taskSlug) && (selectedPreviewable || reviewablePreview(selectedArtifact))
+    : selectedArtifactIsDirect && !selectedArtifact.endsWith(".comments.md");
+  const commentsEnabled = canComment && selectedArtifact !== "";
+  // Comments need blocks to sit on: rendered markdown, or a PDF's pages. Any other rich preview (an image, a sheet) has none.
+  const commentsShown = commentsEnabled && (richPreview(selectedArtifact) ? reviewablePreview(selectedArtifact) : selectedPreviewable);
   const artifactComments = useMemo(
-    () => (commentsEnabled ? liveArtifacts.comments.filter((comment) => comment.artifact === selectedArtifact) : []),
-    [commentsEnabled, liveArtifacts.comments, selectedArtifact],
+    () => (commentsEnabled ? liveArtifacts.comments.filter((comment) => comment.artifact === commentTarget) : []),
+    [commentsEnabled, liveArtifacts.comments, commentTarget],
   );
-  const reviewPending = (commentsEnabled && liveArtifacts.pending.find((pending) => pending.artifact === selectedArtifact)) || null;
+  const reviewPending = (commentsEnabled && liveArtifacts.pending.find((pending) => pending.artifact === commentTarget)) || null;
   const [artifactWidth, artifactResizerProps, artifactCollapse] = useArtifactPaneWidth(appearance, onAppearanceChange, "left");
   const termhostRef = useRef<HTMLDivElement>(null);
   const backButtonRef = useRef<HTMLButtonElement>(null);
@@ -303,7 +311,7 @@ export function SessionView({
     discardDraft: discardCommentDraft,
     getDraft: getCommentDraft,
   } = useArtifactCommentDrafts(repoPath, taskSlug);
-  const selectedArtifactDrafts = selectedArtifactIsDirect ? artifactCommentDrafts.filter((draft) => draft.artifact === selectedArtifact) : [];
+  const selectedArtifactDrafts = commentsEnabled ? artifactCommentDrafts.filter((draft) => draft.artifact === commentTarget) : [];
   const recoverableArtifactDrafts = selectedArtifactDrafts.filter((draft) => draft.anchor_id !== commentAnchor?.anchor_id);
   const recoverableArtifactDraftAnchorIds = recoverableArtifactDrafts.map((draft) => draft.anchor_id);
   // The task, its parent and this session's display row all arrive on the daemon's streams.
@@ -701,7 +709,7 @@ export function SessionView({
 
   const handleCommentDraftChange = (body: string) => {
     setCommentDraft(body);
-    if (commentAnchor && selectedArtifact) persistCommentDraft(selectedArtifact, commentAnchor, body);
+    if (commentAnchor && selectedArtifact) persistCommentDraft(commentTarget, commentAnchor, body);
   };
 
   const latestReviewFindings = artifactItems
@@ -728,12 +736,13 @@ export function SessionView({
     latestReviewFindings?.modified_at_ms && reviewFindingsComments.some((comment) => comment.created_at_ms > (latestReviewFindings.modified_at_ms ?? 0)),
   );
 
+  const captureCommentArea = useCallback((png: Uint8Array) => saveCommentAreaImage(repoPath, taskSlug, png), [repoPath, taskSlug]);
   const saveCommentAt = useCallback(
     (anchor: ArtifactCommentAnchor, body: string) =>
       addComment({
         repoPath,
         taskSlug,
-        artifact: selectedArtifact,
+        artifact: commentTarget,
         anchorId: anchor.anchor_id,
         anchorKind: anchor.anchor_kind,
         anchorLabel: anchor.anchor_label,
@@ -742,7 +751,7 @@ export function SessionView({
         lineEnd: anchor.line_end,
         body,
       }),
-    [repoPath, taskSlug, selectedArtifact],
+    [repoPath, taskSlug, commentTarget],
   );
   // With the comments panel hidden, a comment on selected text is typed where the selection is and the panel stays away.
   const saveQuickComment = useCallback(
@@ -757,11 +766,12 @@ export function SessionView({
   const saveArtifactComment = () => {
     if (!canSaveArtifactComment || !commentAnchor || !selectedArtifact) return;
     setCommentBusy(true);
+    // As on the task page: the composer closes at once, and the autosaved draft holds the text until the comment lands.
+    setCommentAnchor(null);
+    setCommentDraft("");
     saveCommentAt(commentAnchor, trimmedCommentDraft)
       .then(() => {
-        void discardCommentDraft(selectedArtifact, commentAnchor.anchor_id).catch(() => {});
-        setCommentAnchor(null);
-        setCommentDraft("");
+        void discardCommentDraft(commentTarget, commentAnchor.anchor_id).catch(() => {});
         setCommentSendStatus("");
       })
       .catch((e) => {
@@ -773,10 +783,6 @@ export function SessionView({
   };
 
   const handleCommentKeyDown = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
-      ev.preventDefault();
-      saveArtifactComment();
-    }
     // Escape hands focus back to the block that opened the composer; the draft
     // stays (autosaved) so nothing is lost.
     if (ev.key === "Escape") {
@@ -790,19 +796,19 @@ export function SessionView({
       // Remember the block that opened the composer so Escape can return focus
       // there (keyboard comment path).
       commentOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const storedDraft = getCommentDraft(selectedArtifact, anchor.anchor_id);
+      const storedDraft = getCommentDraft(commentTarget, anchor.anchor_id);
       flushSync(() => {
         setCommentAnchor(anchor);
         setCommentDraft(storedDraft?.body ?? "");
       });
       commentInputRef.current?.focus();
     },
-    [getCommentDraft, selectedArtifact],
+    [getCommentDraft, commentTarget],
   );
 
   const discardOpenCommentDraft = () => {
     if (commentAnchor && selectedArtifact) {
-      void discardCommentDraft(selectedArtifact, commentAnchor.anchor_id).catch(() => {});
+      void discardCommentDraft(commentTarget, commentAnchor.anchor_id).catch(() => {});
     }
     setCommentAnchor(null);
     setCommentDraft("");
@@ -819,11 +825,7 @@ export function SessionView({
   };
 
   // In the rollout the task owns the open file, so its one composer takes every comment not yet sent (sending clears them).
-  const commentSendTargets = bare
-    ? Object.keys(artifactCommentCountByArtifact)
-    : selectedArtifact && !selectedArtifact.endsWith(".comments.md") && artifactComments.length > 0
-      ? [selectedArtifact]
-      : [];
+  const commentSendTargets = bare ? Object.keys(artifactCommentCountByArtifact) : artifactComments.length > 0 ? [commentTarget] : [];
   const addCommentsToDraft = () => {
     const targets = commentSendTargets;
     if (targets.length === 0 || messageSending) return Promise.resolve(false);
@@ -846,7 +848,7 @@ export function SessionView({
 
   const clearPendingReview = () => {
     if (!selectedArtifact) return;
-    clearReviewPending(repoPath, taskSlug, selectedArtifact).catch((error) => setArtifactErr(String(error)));
+    clearReviewPending(repoPath, taskSlug, commentTarget).catch((error) => setArtifactErr(String(error)));
   };
 
   const canSendCommentsToSession = commentSendTargets.length > 0;
@@ -1279,8 +1281,9 @@ export function SessionView({
     sending: messageSending,
     interrupting: messageInterrupting,
   };
-  const interruptCurrentSession = async () => {
-    if (!liveRpc || !canAbortChatSession(messageReadiness)) return;
+  /** True when the daemon stopped the turn. */
+  const interruptCurrentSession = async (): Promise<boolean> => {
+    if (!liveRpc || !canAbortChatSession(messageReadiness)) return false;
     setMessageInterrupting(true);
     setMessageError("");
     // The lines this clear drops are kept: an abort that rejects withdraws nothing, and the server still holds them.
@@ -1295,6 +1298,7 @@ export function SessionView({
         return next;
       });
       await abortSession(repoPath, id);
+      return true;
     } catch (error) {
       setMessageError(`Couldn't interrupt the session: ${String(error)}`);
       setChat((current) => {
@@ -1302,9 +1306,20 @@ export function SessionView({
         chatRef.current = next;
         return next;
       });
+      return false;
     } finally {
       queueCue.current.settled = true;
       setMessageInterrupting(false);
+    }
+  };
+
+  /** Stop a reply the model went quiet on and ask it to carry on. The draft in the composer is not touched. */
+  const retryStalledTurn = async () => {
+    if (!(await interruptCurrentSession())) return;
+    try {
+      await promptSession(repoPath, id, STALLED_RETRY_PROMPT, undefined, chatRef.current.sessionMeta.model);
+    } catch (error) {
+      setMessageError(`Couldn't try again: ${String(error)}`);
     }
   };
 
@@ -1776,7 +1791,7 @@ export function SessionView({
                     <div className="btn-group">
                       <CopyTextButton text={openFilePath(repoPath, taskSlug, selectedArtifact, selectedArtifactNode, selectedIsRepo ? cwd : undefined)} label="path" />
                       {!richRef && <CopyArtifactButton text={artifactText} />}
-                      {selectedPreviewable && (
+                      {selectedPreviewable && !richRef && (
                         <>
                           <button
                             type="button"
@@ -1796,9 +1811,7 @@ export function SessionView({
                           </button>
                         </>
                       )}
-                      {commentsEnabled && selectedPreviewable && !richRef && (
-                        <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />
-                      )}
+                      {commentsShown && <CommentsPanelToggle open={commentsPanelShown} count={artifactComments.length} onToggle={toggleCommentsPanel} />}
                     </div>
                   </div>
                   {artifactErr && (
@@ -1814,7 +1827,24 @@ export function SessionView({
                   <div className="artifact-review">
                     <div className="artifactviewer">
                       {richRef ? (
-                        <FileView repo={repoPath} ref={richRef} name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)} />
+                        <FileView
+                          repo={repoPath}
+                          ref={richRef}
+                          name={selectedArtifact.slice(selectedArtifact.lastIndexOf("/") + 1)}
+                          review={
+                            commentsShown
+                              ? {
+                                  comments: artifactComments,
+                                  draftAnchorIds: recoverableArtifactDraftAnchorIds,
+                                  onAddComment: openArtifactComment,
+                                  onQuickComment: commentsPanelShown ? undefined : saveQuickComment,
+                                  onOpenThread: commentsPanel.openThread,
+                                  onCaptureArea: captureCommentArea,
+                                  active: commentAnchor,
+                                }
+                              : undefined
+                          }
+                        />
                       ) : !selectedPreviewable ? (
                         <CodeView path={selectedArtifact} text={artifactText} />
                       ) : artifactMode === "raw" ? (
@@ -1832,13 +1862,16 @@ export function SessionView({
                             onAddComment={commentsEnabled ? openArtifactComment : undefined}
                             onQuickComment={commentsEnabled && !commentsPanelShown ? saveQuickComment : undefined}
                             onOpenThread={commentsPanel.openThread}
+                            onCaptureArea={captureCommentArea}
                             onDiagramZoomOpenChange={onDiagramZoomOpenChange}
                           />
                         </article>
                       )}
                     </div>
-                    {commentsEnabled && selectedPreviewable && !richRef && commentsPanelShown && (
+                    {commentsShown && commentsPanelShown && (
                       <ArtifactCommentsPanel
+                        repoPath={repoPath}
+                        taskSlug={taskSlug}
                         comments={artifactComments}
                         drafts={recoverableArtifactDrafts}
                         active={commentAnchor}
@@ -1852,8 +1885,8 @@ export function SessionView({
                         onSave={saveArtifactComment}
                         onDiscard={discardOpenCommentDraft}
                         onOpen={openArtifactComment}
-                        onDiscardDraft={(anchorId) => void discardCommentDraft(selectedArtifact, anchorId).catch(() => {})}
-                        onDelete={(comment) => void deleteComment(repoPath, taskSlug, selectedArtifact, comment.id).catch((e) => setArtifactErr(String(e)))}
+                        onDiscardDraft={(anchorId) => void discardCommentDraft(commentTarget, anchorId).catch(() => {})}
+                        onDelete={(comment) => void deleteComment(repoPath, taskSlug, commentTarget, comment.id).catch((e) => setArtifactErr(String(e)))}
                         pendingReview={reviewPending?.review}
                         onClearPending={clearPendingReview}
                         onClose={toggleCommentsPanel}
@@ -1939,6 +1972,8 @@ export function SessionView({
                             status={chatStatus}
                             compactionState={compactionState}
                             turnRetry={turnRetry}
+                            onRetryStalled={() => void retryStalledTurn()}
+                            agentBusy={agentState === "busy"}
                             stepActivity={finishingStep ? "Finishing step…" : readyEndpoint && agentState !== "errored" ? "Ready for review" : undefined}
                             visibility={chatVisibility}
                             onLoadOlder={loadOlder}

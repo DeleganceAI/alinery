@@ -1858,12 +1858,13 @@ main {
   align-items: center;
   gap: 6px;
   min-height: var(--control-h);
-  padding: 6px 10px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent;
   color: var(--text);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 .create-continuation-choices button[aria-pressed="true"] {
@@ -2422,7 +2423,9 @@ main {
 .step-model-head,
 .step-model-row {
   display: grid;
-  grid-template-columns: minmax(5rem, 1fr) minmax(9rem, 1.5fr) minmax(0, 2fr);
+  /* The last column holds "then" and both choices on one line: never narrower than they are (24em), the same in
+     every row so the columns line up. Below that the list is too narrow for three columns (the container rule below). */
+  grid-template-columns: minmax(5rem, 0.8fr) minmax(9rem, 1.2fr) minmax(24em, 2.5fr);
   gap: 8px 12px;
   align-items: center;
 }
@@ -2447,24 +2450,17 @@ main {
   color: var(--text-faint);
   font-size: calc(10px * var(--ui-scale));
 }
-@container (max-width: 580px) {
+@container (max-width: 590px) {
   .step-model-head {
     display: none;
   }
+  /* Too narrow for the choices beside the model: the step's name, its model and what comes then, one under another. */
   .step-model-row {
-    grid-template-columns: minmax(0, 1fr) minmax(9rem, 1fr);
-  }
-  .create-continuation-label {
-    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
   }
   .step-model-control::before {
     display: block;
     margin-bottom: 4px;
-  }
-}
-@container (max-width: 340px) {
-  .step-model-row {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 .step-model-row .model-select {
@@ -2884,9 +2880,22 @@ textarea.field-input {
 /* Narrower than the repo switcher it borrows its shell from: two words, not file paths. */
 .connection-menu-list {
   min-width: 180px;
+  padding: 4px;
 }
 .connection-menu-list .repo-opt-main {
   width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  font-size: calc(13px * var(--ui-scale));
+}
+.connection-menu-list .repo-opt-main > svg {
+  flex: none;
+}
+.connection-menu-list .repo-opt-main:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 .connection-menu-list .repo-opt-main:hover,
 .connection-menu-list .repo-opt-main:focus-visible {
@@ -3356,6 +3365,23 @@ textarea.field-input {
   color: var(--success);
   background: var(--success-subtle);
 }
+/* The action that ends a review pause — the composer's `Continue to …` / `Finish step` —
+   answers the Needs review chip, so it wears that chip's warning family (tint, border,
+   label) and the ring hand's color instead of the accent primary. Everything about the
+   pause reads in one yellow/brown, and the way out of it wears it too. */
+.btn.reviewed-completion {
+  border-color: var(--warning);
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+.btn.reviewed-completion:hover:not(:disabled) {
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 20%, transparent);
+  color: var(--warning);
+}
+.btn.reviewed-completion:active:not(:disabled) {
+  background: color-mix(in srgb, var(--warning) 30%, transparent);
+}
 
 .launch-source-bar {
   flex: 0 0 auto;
@@ -3480,6 +3506,24 @@ textarea.field-input {
   right: 0;
   min-width: 0;
   white-space: nowrap;
+}
+/* Every `title` in the app (tooltip.ts): a step lighter than the hover popover and in full text colour, so one short line reads at a glance. */
+.app-tip {
+  position: fixed;
+  z-index: 2000;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  color: var(--text);
+  box-shadow: var(--shadow-menu);
+  font-family: var(--font-ui, inherit);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.35;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 /* Bridges the gap above the footer, so the pointer can reach the popover's buttons without closing it. */
 .footer-status-tooltip::after {
@@ -4839,25 +4883,52 @@ header:has(~ main .task-info-panel) nav.tabs {
   margin-bottom: 0;
 }
 /* Tables: one rounded hairline frame, row rules only, a mono label row on a faint accent wash. */
-.md table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
+/* A table (MdTable) is laid out at its preferred width, each column up to 44ch, and never breaks
+   inside a word (which stacked a narrow column's letters), so one too wide for the page scrolls
+   sideways. The frame must not clip (no overflow): that would make it the scroll container the
+   pinned scrollbar sticks to, and the bar has to stick to the document's viewer instead. */
+.md-table-wrap {
   margin: 1.1em 0 1.5em;
-  font-size: 0.93em;
-  line-height: 1.55;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  overflow: hidden;
   background: var(--surface-raised);
+}
+.md-table-scroll {
+  overflow-x: auto;
+  border-radius: inherit;
+  scrollbar-width: none;
+}
+.md-table-scroll::-webkit-scrollbar {
+  display: none;
+}
+/* The table's horizontal scrollbar: at the table's foot when that is on screen, otherwise at the
+   bottom edge of the viewer. Sticky stops at the scroller's padding, so the artifact viewer's
+   bottom gutter is taken back off. */
+.md-table-xbar {
+  position: sticky;
+  bottom: calc(-1 * var(--artifact-gutter, 0px));
+  overflow-x: scroll;
+  overflow-y: hidden;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--surface-raised);
+}
+.md-table-xbar > div {
+  height: 1px;
+}
+.md table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.93em;
+  line-height: 1.55;
 }
 .md th,
 .md td {
   padding: 8px 14px;
   text-align: left;
   vertical-align: top;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  max-width: 44ch;
   border-bottom: 1px solid var(--border);
 }
 .md tr:last-child > td {
@@ -6583,6 +6654,9 @@ header:has(~ main .task-info-panel) nav.tabs {
 }
 .chat-face-danger {
   color: var(--danger);
+}
+.chat-face-warning {
+  color: var(--warning);
 }
 .chat-status {
   font-family: var(--font-mono);
@@ -9384,6 +9458,35 @@ button.chat-prompt-image:focus-visible {
   display: flex;
   flex-direction: column;
 }
+/* Two lists stacked with a divider to drag: the upper is as tall as its rows, up to its share. */
+.stacked-lists {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.stacked-lists > .artifactlist:first-child {
+  flex: 0 1 auto;
+}
+.stacked-lists-resizer {
+  position: relative;
+  flex: 0 0 6px;
+  cursor: row-resize;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--canvas);
+  touch-action: none;
+}
+.stacked-lists-resizer::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+.stacked-lists-resizer:hover,
+.stacked-lists-resizer:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+}
 .artifactlist > .repo-tree {
   margin: 0 12px 12px;
   border-top: 0;
@@ -9764,9 +9867,6 @@ button.chat-prompt-image:focus-visible {
   background: var(--warning-subtle);
   box-shadow: inset 3px 0 0 var(--warning);
 }
-.artifact-diff-table-row.can-comment {
-  cursor: pointer;
-}
 .artifact-diff-table-row.diff-addition > th,
 .artifact-diff-table-row.diff-addition > td {
   color: var(--success);
@@ -10027,6 +10127,14 @@ button.chat-prompt-image:focus-visible {
   line-height: 1.45;
   text-align: left;
   cursor: pointer;
+}
+.comment-thread-image {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fff;
 }
 .comment-thread-quote:hover {
   color: var(--text);
@@ -11892,6 +12000,13 @@ button.chat-prompt-image:focus-visible {
   margin: 8px 0 4px;
   font-size: calc(13px * var(--ui-scale));
 }
+/* The card's repository and branch pickers are the app's select (.field-select) at the
+   height of the buttons below them; .create-field > span would otherwise bold the value. */
+.chat-task .field-select select {
+  height: var(--control-h);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
 .chat-task-actions {
   display: flex;
   flex-wrap: wrap;
@@ -12037,6 +12152,17 @@ button.chat-prompt-image:focus-visible {
   flex-direction: column;
   min-height: 0;
 }
+/* In a file tab the view fills the pane and its preview scrolls; a canvas panel scrolls as a whole. */
+.artifactviewer > .canvas-file {
+  height: 100%;
+}
+.artifactviewer > .canvas-file > .canvas-file-preview {
+  overflow-y: auto;
+}
+/* The task page floats the file's buttons over the pane's top right corner: the view's own buttons stop short of them. */
+.detailmain > .task-artifact-view .canvas-file-actions {
+  padding-right: 132px;
+}
 .canvas-file-preview .canvas-table-wrap {
   margin: 0;
 }
@@ -12055,15 +12181,132 @@ button.chat-prompt-image:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* The zoom buttons stay in view over the pages as they scroll. */
+.canvas-pdf-zoom {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-bottom: 4px;
+  pointer-events: none;
+}
+.canvas-file-tools {
+  display: contents;
+}
+.canvas-file-tools > .canvas-pdf-zoom {
+  position: static;
+  margin: 0;
+}
+/* The right button is held: a drag moves the pages. */
+.canvas-pdf.panning,
+.canvas-pdf.panning * {
+  cursor: grabbing !important;
+  /* WebKit selects the word under a right click: not while it moves the pages. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.canvas-pdf-zoom > .btn {
+  background: var(--surface-raised);
+  pointer-events: auto;
+  font-variant-numeric: tabular-nums;
+}
+/* Zoomed in, the pages are wider than the view: the box that scrolls it up and down scrolls it sideways too. */
 .canvas-pdf-pages {
   display: grid;
   gap: 8px;
 }
 .canvas-pdf-page {
-  width: 100%;
-  height: auto;
+  position: relative;
   background: #fff;
   box-shadow: 0 0 0 1px var(--border);
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.canvas-pdf-page > canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* A commentable page keeps its full width: a comment's area is a percentage of exactly the page. */
+.canvas-pdf-page.commentable-md-block {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+.canvas-pdf-page.commentable-md-block.has-comments,
+.canvas-pdf-page.commentable-md-block.has-draft {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.canvas-pdf-page.commentable-md-block.comment-located {
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.canvas-pdf-page .comment-count-badge,
+.canvas-pdf-page .comment-draft-badge {
+  z-index: 2;
+}
+.canvas-pdf-page .comment-count-badge {
+  right: 2px;
+}
+/* pdf.js's text layer (its web/pdf_viewer.css, the part that lays invisible, selectable text over the drawn page). */
+.canvas-pdf-page .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+/* A page the PDF turns (/Rotate): the layer is laid out unturned, then turned with the drawing. */
+.canvas-pdf-page .textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.canvas-pdf-page .textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.canvas-pdf-page .textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.canvas-pdf-page .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.canvas-pdf-page .textLayer > :not(.markedContent),
+.canvas-pdf-page .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.canvas-pdf-page .textLayer .markedContent {
+  display: contents;
+}
+.canvas-pdf-page .textLayer span[role="img"] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+.canvas-pdf-page .textLayer ::selection {
+  background: color-mix(in srgb, var(--accent), transparent 60%);
+  color: transparent;
 }
 .canvas-sheet-tabs {
   display: flex;

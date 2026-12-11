@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
-import { compactionChoiceFromConfig, compactionPolicyFor, compactionThreshold, harnessCompaction, readCompactionSettings } from "./compaction.ts";
+import { compactionChoiceFromConfig, compactionPolicyFor, compactionThreshold, harnessCompaction, readHarnessSettings, STREAM_TIMEOUT_MS } from "./compaction.ts";
 
 const on = { enabled: true, basis: "percent" as const, percent: 80, tokens: 128_000 };
 
@@ -33,11 +33,11 @@ test("harness settings request agent and provider retries without overriding del
   try {
     const config = join(dir, "app.toml");
     await writeFile(config, "");
-    const settings = readCompactionSettings(config, { getModels: () => [] });
+    const settings = readHarnessSettings(config, { getModels: () => [] });
     expect(settings).toMatchObject({ retry: { maxRetries: 5 }, stream: { maxRetries: 3 } });
-    expect(settings?.retry?.baseDelayMs).toBeUndefined();
-    expect(settings?.retry?.maxAgentDelayMs).toBeUndefined();
-    expect(settings?.compaction).toBeDefined();
+    expect(settings.retry?.baseDelayMs).toBeUndefined();
+    expect(settings.retry?.maxAgentDelayMs).toBeUndefined();
+    expect(settings.compaction).toBeDefined();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -47,12 +47,18 @@ test("missing and unreadable configs keep retry settings and Pi's compaction def
   const dir = await mkdtemp(join(tmpdir(), "vinculum-retry-settings-"));
   try {
     for (const config of [join(dir, "missing.toml"), dir]) {
-      expect(readCompactionSettings(config, { getModels: () => [] })).toEqual({
+      expect(readHarnessSettings(config, { getModels: () => [] })).toEqual({
         retry: { maxRetries: 5 },
-        stream: { maxRetries: 3 },
+        stream: { timeoutMs: STREAM_TIMEOUT_MS, maxRetries: 3 },
       });
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("the stream timeout is set even when the config cannot be read", () => {
+  const settings = readHarnessSettings("/nonexistent/app.toml", { getModels: () => [] });
+  expect(settings.stream?.timeoutMs).toBe(STREAM_TIMEOUT_MS);
+  expect(settings.compaction).toBeUndefined();
 });

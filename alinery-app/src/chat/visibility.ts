@@ -122,7 +122,35 @@ export function chatActivityLabel(status: SessionChatStatus, entries: ChatEntry[
     const entry = entries[i];
     if (entry.type === "thinking" && entry.streaming && !entry.aborted) return "Thinking…";
     if (entry.type === "text" && entry.streaming) return "Working…";
-    if (entry.type === "tool_call" && entry.status === "running") return "Working…";
+    if (entry.type === "tool_call" && entry.status === "generating") return "Generating arguments…";
+    if (entry.type === "tool_call" && entry.status === "running") return "Tool active…";
   }
   return "Working…";
+}
+
+/** How long the model may say nothing before the pane warns about it. Short: the warning costs nothing and offers a way out. */
+export const MODEL_QUIET_MS = 15_000;
+
+/**
+ * Changes whenever the turn shows a sign of life: a new row, more streamed text, a tool starting or ending.
+ * `null` while the silence is not the model's: the agent is not busy (no turn, or a turn that waits for the person's
+ * answer or approval, which is still a running turn to the pane), or a tool call is running.
+ */
+export function modelBeat(agentBusy: boolean, entries: ChatEntry[]): string | null {
+  if (!agentBusy || entries.some((entry) => entry.type === "tool_call" && entry.status === "running")) return null;
+  const last = entries[entries.length - 1];
+  let progress = "";
+  for (const entry of entries) {
+    if (entry.type === "tool_call" && entry.status === "generating") progress += `${entry.id}:${entry.args?.length ?? 0}:${entry.target ?? ""};`;
+  }
+  return `${progress}:${entries.length}:${last?.id ?? ""}:${last && "text" in last ? last.text.length : ""}`;
+}
+
+/** How long the model has been silent, in plain words, once that is long enough to warn about. */
+export function modelQuietFor(quietMs: number): string | null {
+  if (quietMs < MODEL_QUIET_MS) return null;
+  const seconds = Math.floor(quietMs / 1000);
+  if (seconds < 60) return `${seconds} seconds`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 }

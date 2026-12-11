@@ -1,14 +1,20 @@
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { GenerationTask, LiveDoc, type Conversation, type ConversationId, type Cursor, type EntryId, type TaskId, type Tx } from "@earendil-works/pi-durable";
 import { DomainError } from "../platform/lock.ts";
-import { appendEntryMessages, transcriptEntryId, type TranscriptSource } from "../transcript.ts";
+import { appendEntryMessages, failedTurnText, transcriptEntryId, type TranscriptSource } from "../transcript.ts";
 
 export function generationError(task: Awaited<ReturnType<Tx["task"]>>): string | undefined {
   if (task?.kind !== GenerationTask.definition.name || (task.state.status !== "terminal" && task.state.status !== "completing")) return;
   const outcome = task.state.outcome;
   if (outcome.status !== "failed") return;
   const detail = outcome.error.detail;
-  if (typeof detail === "object" && detail !== null && "reason" in detail && detail.reason === "model_error") return outcome.error.message || "The provider could not complete this turn.";
+  if (typeof detail === "object" && detail !== null && "reason" in detail && detail.reason === "model_error") return failedTurnText(outcome.error.message || "The provider could not complete this turn.");
+}
+
+/** Give a turn's last failed reply its final word. A settled turn was not tried again after it (it failed for good, or was stopped while it waited to retry). */
+export function settleLastError(message: TranscriptSource, task: Awaited<ReturnType<Tx["task"]>>) {
+  message.turnError = generationError(task);
+  if (task?.state.status === "terminal" || task?.state.status === "completing") delete message.retriedAttempt;
 }
 
 /** Pi commits failed attempts during backoff. Only the last assistant entry of a settled, failed generation is actionable. */
@@ -57,7 +63,7 @@ export async function committedTurnMessages(conversation: Conversation) {
       const latest = await tx.scanEntries({ conversationId: conversation.id, order: "descending" }, 1);
       if (lastEntry !== latest.items[0]?.id) lastErrors.delete(lastModelTask);
     }
-    for (const [taskId, message] of lastErrors) message.turnError = generationError(await tx.task(taskId));
+    for (const [taskId, message] of lastErrors) settleLastError(message, await tx.task(taskId));
   }, context);
   return messages;
 }
