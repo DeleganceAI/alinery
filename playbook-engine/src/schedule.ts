@@ -27,17 +27,32 @@
  *      does not itself resolve back to this trigger alone, which would join two
  *      independent families by position.
  *   6. A binding already recorded is never reserved twice.
+ *   7. A base artifact and the artifact derived from it, bound into one
+ *      execution, must be in a producer/consumer relation. For two `single`
+ *      slots where the playbook derives the second role from the first
+ *      (some step reads the first and publishes the second, and not the
+ *      reverse), the bound occurrences must descend-produce: the companion's
+ *      producer derived from the base's producer, or they share it, or the
+ *      base is a seed. A pair that fails is a generation mismatch and the
+ *      binding is never reserved: it waits for the derived companion, or
+ *      surfaces a visible blocked condition when none will come. It never
+ *      falls back to the stale companion — that is the duplicate-wave defect
+ *      of issue #307 (a new evidence ledger paired with the previous pass's
+ *      draft).
  *
  * Cost
  * ----
  * Two things keep a tick proportional to new work rather than to history.
- * A trigger that already has a bound execution is final (every occurrence
- * upstream of it existed before it did, so its companions cannot change) and
- * is skipped before any resolution. And "is execution P upstream of Q" is one
- * bit test against Q's ancestor bitset, built once per execution and kept in
- * a SchedulerCache across ticks. Shadow checks look at the next candidate
+ * A trigger that already has a bound execution is final (its binding paired
+ * every derived companion that could still arrive, or none was obtainable and
+ * nothing was reserved, so no occurrence upstream of it can change its pairing)
+ * and is skipped before any resolution. And "is execution P upstream of Q" is
+ * one bit test against Q's ancestor bitset, built once per execution and kept
+ * in a SchedulerCache across ticks. Shadow checks look at the next candidate
  * first, so in a loop each superseded pass is dismissed by its successor in
- * one test. None of this changes a result; an empty cache recomputes the
+ * one test. The derived-companion pair check and its in-flight hold reuse the
+ * same O(1) bitsets, and the hold scans only unfinished work (the working set),
+ * never history. None of this changes a result; an empty cache recomputes the
  * same answers.
  */
 import { collectionInput, type Input, matches, overlaps, type Playbook, type Step } from './playbook.ts';
@@ -61,6 +76,11 @@ export interface Schedule {
   reservations: Reservation[];
   ambiguities: Ambiguity[];
   blocked: Blocked[];
+}
+
+/** Role selectors r2 derived from r1: some step reads r1 and publishes r2. Direct (one-step) derivation. */
+function derivesFrom(pb: Playbook, r1: string, r2: string): boolean {
+  return pb.steps.some((s) => s.outputs.some((o) => overlaps(o.path, r2)) && s.inputs.some((i) => overlaps(i.path, r1)));
 }
 
 /**
@@ -145,6 +165,66 @@ export function schedule(pb: Playbook, state: State, cache = new SchedulerCache(
     const producers = new Set(ids.map((id) => byId.get(id)!.producer));
     const pids = [...producers].filter((p): p is string => p !== null);
     return { key, ids, producers, pids, pidx: pids.map((p) => cache.index.get(p)!), seed: producers.has(null) };
+  };
+
+  // ---- derived-companion pairs (issue #307, design §3.2) --------------------
+  /** Ordered `single` slot pairs where the second role is derived from the first, one direction only. */
+  const derivedPairs = (step: Step): Array<[Input, Input]> => {
+    const out: Array<[Input, Input]> = [];
+    for (const s1 of step.inputs) {
+      if (s1.mode !== 'single') continue;
+      for (const s2 of step.inputs) {
+        if (s2.mode !== 'single' || s1 === s2) continue;
+        if (derivesFrom(pb, s1.path, s2.path) && !derivesFrom(pb, s2.path, s1.path)) out.push([s1, s2]);
+      }
+    }
+    return out;
+  };
+  /** Bits of every producer of an execution's bound inputs, so we can ask "did this work derive from X?". */
+  const lineage = (execId: string): Uint32Array => ancestorBits(execId);
+  const producerIdx = (id: string | null): number | null => (id === null ? null : cache.index.get(id) ?? null);
+  /** Generation check: the companion occurrence descends from the base, shares its producer, or the base is a seed. */
+  const derivedGeneration = (base: Occurrence, comp: Occurrence): boolean => {
+    if (base.producer === null || base.producer === comp.producer) return true;
+    const ci = producerIdx(comp.producer);
+    const bi = producerIdx(base.producer);
+    return ci !== null && bi !== null && bit(lineage(comp.producer!), bi);
+  };
+  /** The generation-mismatched pairs of a prospective binding. */
+  const mismatches = (step: Step, inputs: Record<string, string[]>): Array<[Input, Input, Occurrence, Occurrence]> => {
+    const bad: Array<[Input, Input, Occurrence, Occurrence]> = [];
+    for (const [s1, s2] of derivedPairs(step)) {
+      const o1 = byId.get((inputs[s1.path] ?? [])[0] ?? '');
+      const o2 = byId.get((inputs[s2.path] ?? [])[0] ?? '');
+      if (!o1 || !o2) continue;
+      if (!derivedGeneration(o1, o2)) bad.push([s1, s2, o1, o2]);
+    }
+    return bad;
+  };
+  /** Lines of a same-pass reservation: ancestors through the producers of the inputs it will read. */
+  const reservationLineage = (inputs: Record<string, string[]>): Uint32Array => {
+    const pids = [...new Set(Object.values(inputs).flat().map((id) => byId.get(id)?.producer).filter((p): p is string => !!p))];
+    const sets = pids.map((p) => lineage(p));
+    if (!sets.length) return new Uint32Array(0);
+    const union = new Uint32Array(Math.max(...sets.map((s) => s.length)));
+    for (const s of sets) for (let w = 0; w < s.length; w++) union[w] |= s[w];
+    return union;
+  };
+  /** Unfinished work (reserved, live, finishing or failed — resumable) plus this pass's reservations, that can publish `role`. */
+  const unfinishedForRole = (role: string, samePass: Array<{ step: string; inputs: Record<string, string[]> }>): Array<{ label: string; lineage: Uint32Array; kind: string }> => {
+    const out: Array<{ label: string; lineage: Uint32Array; kind: string }> = [];
+    for (const e of state.executions.values()) {
+      if (isDone(e)) continue;
+      const s = stepOf.get(e.step);
+      if (!s?.outputs.some((o) => overlaps(o.path, role))) continue;
+      out.push({ label: `${e.step} ${e.id} (${e.status})`, lineage: lineage(e.id), kind: e.status });
+    }
+    for (const r of samePass) {
+      const s = stepOf.get(r.step);
+      if (!s?.outputs.some((o) => overlaps(o.path, role))) continue;
+      out.push({ label: `${r.step} (reserved)`, lineage: reservationLineage(r.inputs), kind: 'reserved' });
+    }
+    return out;
   };
 
   /** Does some member of `c` descend from a producer of `of`, without sharing it? */
@@ -269,6 +349,23 @@ export function schedule(pb: Playbook, state: State, cache = new SchedulerCache(
           inputs[k.path] = p.cand.ids;
         }
         if (!complete) continue;
+
+        // Derived-companion hold (issue #307): never reserve a base with a companion not derived from it.
+        const bad = mismatches(step, inputs);
+        if (bad.length) {
+          const [s1, s2, baseOcc, compOcc] = bad[0];
+          const pending = unfinishedForRole(s2.path, out.reservations).filter((w) => {
+            const bi = producerIdx(baseOcc.producer);
+            return baseOcc.producer === null || (bi !== null && bit(w.lineage, bi));
+          });
+          const producerLabel = pending.length ? pending.map((w) => w.label).join(', ') : 'no unfinished publisher';
+          const reason = pending.length
+            ? `waiting for ${producerLabel} — ${s2.path} derived from ${baseOcc.id}`
+            : `${s2.path} derived from ${baseOcc.id} will not arrive: ${producerLabel} — awaiting a human; the earlier ${compOcc.id} must not be paired with ${baseOcc.id}`;
+          out.blocked.push({ step: step.key, selector: s2.path, reason });
+          if (trace) held([...Object.values(inputs).flat()]);
+          continue;
+        }
 
         const key = bindingKey(step.key, inputs);
         if (bound.has(key)) continue;
