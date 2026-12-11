@@ -20,7 +20,7 @@ export function CustomMcpServers({
   openAddRequest?: { id: number } | null;
   onExternalAddClose?: () => void;
 } = {}) {
-  const { inventory, live, daemonDown, pending, error, local, currentRepo, refresh } = useCustomizationsInventory();
+  const { inventory, accepted, pending, error, currentRepo, refresh } = useCustomizationsInventory();
   const [addOpen, setAddOpen] = useState(false);
   const [addExternal, setAddExternal] = useState(false);
   const [resolvedRepos, setResolvedRepos] = useState<string[]>([]);
@@ -62,14 +62,14 @@ export function CustomMcpServers({
         <button type="button" className="btn ghost small" disabled={pending} onClick={() => void refresh(currentRepo.current || undefined)}>
           {pending ? "Refreshing…" : "Refresh"}
         </button>
-        {inventory && (
+        {accepted && (
           <McpServerGroup
-            items={inventory.items}
-            live={live}
-            daemonDown={daemonDown}
-            local={local}
-            currentRepo={currentRepo.current}
-            onAfterMutation={() => refresh(currentRepo.current)}
+            items={accepted.inventory.items}
+            live={accepted.live}
+            daemonDown={accepted.daemonDown}
+            local={accepted.local}
+            currentRepo={accepted.repo}
+            onAfterMutation={() => refresh(accepted.repo)}
           />
         )}
       </div>

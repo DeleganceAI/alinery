@@ -64,6 +64,40 @@ describe("strict MCP source parsing", () => {
       expect(readFileSync(path()).equals(original)).toBe(true);
     }
   });
+  it("accepts an expansion at the byte ceiling but refuses one byte beyond without replacing the source", async () => {
+    const definition = draft();
+    const stored = { command: "run", args: ["one"], env: { TOKEN: "secret" } };
+    const insertion = `,"server":${JSON.stringify(stored)}`.length;
+    const suffix = `{"mcpServers":{"padding":""}}`.length;
+    const padding = 1024 * 1024 - suffix - insertion;
+    const fits = `{"mcpServers":{"padding":"${'a'.repeat(padding)}"}}`;
+    write(fits);
+    expect(Buffer.byteLength(fits, "utf8") + insertion).toBe(1024 * 1024);
+    expect(await addMcpServer(dir, definition)).toBe("server");
+    expect(readFileSync(path()).length).toBe(1024 * 1024);
+    expect(scanMcpSources(dir).items.map((item) => item.name)).toEqual(["padding", "server"]);
+
+    const tooLarge = `{"mcpServers":{"padding":"${'a'.repeat(padding + 1)}"}}`;
+    write(tooLarge);
+    const before = readFileSync(path());
+    const refusal = await failure(() => addMcpServer(dir, definition));
+    expect(refusal.code).toBe("failed_precondition");
+    expect(refusal.message).toContain("exceed 1 MiB");
+    expect(readFileSync(path()).equals(before)).toBe(true);
+    expect(scanMcpSources(dir).items.map((item) => item.name)).toEqual(["padding"]);
+  });
+  it("counts multibyte UTF-8 bytes rather than JavaScript string length for the output ceiling", async () => {
+    // Each 'é' is two bytes; a source under LIMIT by characters can still be at LIMIT by bytes.
+    const multibyte = '{"mcpServers":{"padding":"' + 'é'.repeat((1024 * 1024 - 40) / 2) + '"}}';
+    expect(multibyte.length).toBeLessThan(1024 * 1024);
+    expect(Buffer.byteLength(multibyte, "utf8")).toBeLessThanOrEqual(1024 * 1024);
+    write(multibyte);
+    const before = readFileSync(path());
+    const refusal = await failure(() => addMcpServer(dir, draft()));
+    expect(refusal.code).toBe("failed_precondition");
+    expect(readFileSync(path()).equals(before)).toBe(true);
+    expect(scanMcpSources(dir).items.map((item) => item.name)).toEqual(["padding"]);
+  });
   it("rejects collisions, reserved names, conflicted remove, vanished remove, and symlinks", async () => {
     write('{"mcpServers":{"same":{}}}'); write('{"mcpServers":{}}', ".mcp.json");
     expect(await code(() => addMcpServer(dir, draft("same")))).toBe("already_exists");

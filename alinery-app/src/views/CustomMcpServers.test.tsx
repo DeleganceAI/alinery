@@ -34,16 +34,21 @@ const live: VinculumDaemonCustomizations = {
   tools: ["read"],
   servers: [{ name: "alinery", builtin: true, state: "connected" }],
 };
+const inventoryFor = (name: string, path: string): Inventory => ({
+  items: [{ name, kind: "MCP server", source: path, path, mcpSource: "primary" }],
+  errors: [],
+});
 
 beforeEach(() => {
   mocks.readCustomizations.mockResolvedValue(installed);
-  mocks.agentHost.mockResolvedValue("/repo");
+  mocks.agentHost.mockImplementation(async (repo?: string) => repo ?? "/repo");
   mocks.agentDirIsLocal.mockReturnValue(true);
   mocks.readMcpStatus.mockResolvedValue(live);
   mocks.customizationPrompt.mockResolvedValue("safe instructions");
   mocks.addMcpServer.mockResolvedValue("new");
   mocks.testMcpConnection.mockResolvedValue({ kind: "connected", tools: [] });
   mocks.confirmDanger.mockResolvedValue(true);
+  mocks.removeMcpServer.mockResolvedValue(undefined);
 });
 afterEach(() => {
   cleanup();
@@ -78,5 +83,66 @@ describe("custom MCP servers in the MCP section", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add MCP server" })).toBeNull());
     expect(mocks.readCustomizations).toHaveBeenCalledWith("/repo");
     expect(onExternalAddClose).toHaveBeenCalled();
+  });
+
+  it("clears host A's same-named row when Add on B succeeds but B's refresh fails", async () => {
+    // The dialog reads availability on both hosts; the panel's post-Add read of B fails.
+    let postAdd = false;
+    mocks.readCustomizations.mockImplementation(async (repo: string) => {
+      if (repo === "/repo") return inventoryFor("shared", "/repo/mcp.json");
+      if (!postAdd) return installed;
+      throw new Error("B is unreachable");
+    });
+    render(<CustomMcpServers repositories={["/repo", "/other"]} openAddRequest={{ id: 1 }} />);
+    expect(await screen.findByRole("button", { name: "Remove MCP server shared" })).toBeTruthy();
+    const dialog = await screen.findByRole("dialog", { name: "Add MCP server" });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "different" } });
+    fireEvent.change(within(dialog).getByLabelText("Command"), { target: { value: "run" } });
+    fireEvent.change(within(dialog).getByLabelText("Destination repository"), { target: { value: "/other" } });
+    const save = within(dialog).getByRole("button", { name: "Add MCP" });
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
+    mocks.addMcpServer.mockImplementationOnce(async () => {
+      postAdd = true;
+      return "different";
+    });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.addMcpServer).toHaveBeenCalledWith(expect.objectContaining({ name: "different" }), "/other"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove MCP server shared" })).toBeNull());
+    expect(mocks.removeMcpServer).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Couldn't read installed customizations"));
+  });
+
+  it("never offers a stale row while a cross-host refresh is pending", async () => {
+    let release!: (value: Inventory) => void;
+    let postAdd = false;
+    mocks.readCustomizations.mockImplementation(async (repo: string) => {
+      if (repo === "/repo") return inventoryFor("shared", "/repo/mcp.json");
+      if (postAdd)
+        return new Promise<Inventory>((resolve) => {
+          release = resolve;
+        });
+      return installed;
+    });
+    const view = render(<CustomMcpServers repositories={["/repo", "/other"]} />);
+    expect(await screen.findByRole("button", { name: "Remove MCP server shared" })).toBeTruthy();
+    mocks.addMcpServer.mockImplementationOnce(async () => {
+      postAdd = true;
+      return "different";
+    });
+    view.rerender(<CustomMcpServers repositories={["/repo", "/other"]} openAddRequest={{ id: 1 }} />);
+    const dialog = await screen.findByRole("dialog", { name: "Add MCP server" });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "different" } });
+    fireEvent.change(within(dialog).getByLabelText("Command"), { target: { value: "run" } });
+    fireEvent.change(within(dialog).getByLabelText("Destination repository"), { target: { value: "/other" } });
+    const save = within(dialog).getByRole("button", { name: "Add MCP" });
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.addMcpServer).toHaveBeenCalledWith(expect.objectContaining({ name: "different" }), "/other"));
+    await waitFor(() => expect(mocks.readCustomizations).toHaveBeenLastCalledWith("/other"));
+    expect(screen.queryByRole("button", { name: "Remove MCP server shared" })).toBeNull();
+    release(inventoryFor("shared", "/other/mcp.json"));
+    expect(await screen.findByRole("button", { name: "Remove MCP server shared" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove MCP server shared" }));
+    await waitFor(() => expect(mocks.removeMcpServer).toHaveBeenCalledWith("shared", "/other"));
   });
 });

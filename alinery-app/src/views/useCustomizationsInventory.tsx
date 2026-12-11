@@ -2,6 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as agent from "../sync/agent";
 import type { VinculumCustomizations as Inventory, VinculumDaemonCustomizations } from "../types";
 
+/** One accepted read: rows, status, and the host that produced them are published together. */
+export type AcceptedInventory = {
+  repo: string;
+  inventory: Inventory;
+  live: VinculumDaemonCustomizations | null;
+  daemonDown: boolean;
+  local: boolean;
+};
+
 /**
  * The agent directory's inventory read, shared by the Customizations panel (skills, tools, extensions) and the
  * custom MCP servers panel in the MCP section: one generation-guarded read of the inventory and the live status per
@@ -15,6 +24,8 @@ export function useCustomizationsInventory() {
   const [error, setError] = useState(false);
   // The directory is the daemon host's: the Finder shows it only when that host is this machine.
   const [local, setLocal] = useState(true);
+  const [accepted, setAccepted] = useState<AcceptedInventory | null>(null);
+  const acceptedRepo = useRef("");
   const request = useRef(0);
   const currentRepo = useRef("");
   // Fetched ahead: WebKit refuses a clipboard write once the click has waited on a daemon round trip.
@@ -26,7 +37,9 @@ export function useCustomizationsInventory() {
     setError(false);
     try {
       const host = await agent.agentHost(repo ?? (currentRepo.current || undefined));
-      currentRepo.current = host;
+      // A failed read must not leave another host's rows paired with this requested destination.
+      if (current === request.current && acceptedRepo.current !== host) setAccepted(null);
+      if (current === request.current) currentRepo.current = host;
       void agent.customizationPrompt(host).then(
         (text) => {
           prompt.current = text;
@@ -41,10 +54,14 @@ export function useCustomizationsInventory() {
         ),
       ]);
       if (current !== request.current) return { inventory: false, status: false };
-      setLocal(agent.agentDirIsLocal(host));
+      const isLocal = agent.agentDirIsLocal(host);
+      const snapshot: AcceptedInventory = { repo: host, inventory: files, live: status.ok ? status.value : null, daemonDown: !status.ok, local: isLocal };
+      setLocal(isLocal);
       setInventory(files);
-      setLive(status.ok ? status.value : null);
-      setDaemonDown(!status.ok);
+      setLive(snapshot.live);
+      setDaemonDown(snapshot.daemonDown);
+      acceptedRepo.current = host;
+      setAccepted(snapshot);
       return { inventory: true, status: status.ok };
     } catch {
       if (current === request.current) setError(true);
@@ -61,7 +78,7 @@ export function useCustomizationsInventory() {
     };
   }, [refresh]);
 
-  return { inventory, live, daemonDown, pending, error, local, currentRepo, prompt, refresh };
+  return { inventory, live, daemonDown, pending, error, local, accepted, currentRepo, prompt, refresh };
 }
 
 /** The read failures both panels share: a partial inventory keeps what was read, a full failure never pretends the list is empty. */

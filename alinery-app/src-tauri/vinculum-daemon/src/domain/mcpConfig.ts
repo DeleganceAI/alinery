@@ -189,6 +189,8 @@ export async function addMcpServer(agentDir: string, input: McpServerDefinition)
         text = `${original.slice(0, parsed.root.close)}${parsed.root.members.length ? "," : ""}"mcpServers":{${insertion}}${original.slice(parsed.root.close)}`;
       }
     }
+    // The reader refuses files above LIMIT; refuse the expansion before replacing a readable source.
+    if (Buffer.byteLength(text, "utf8") > LIMIT) precondition("The resulting MCP metadata would exceed 1 MiB. No change was made.");
     const mode = target.state === "regular" ? target.mode & 0o777 : 0o600;
     await writeDurableGuarded(target.path, text, mode, () => verifyUnchanged(agentDir, before));
     return normalized.name;
