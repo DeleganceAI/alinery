@@ -24,6 +24,7 @@ import { belongsToTeam } from "./AccountMenu";
 import { afterPaint } from "./afterPaint";
 import { applyAppearance, DEFAULT_APPEARANCE } from "./appearance";
 import { GlobalSearch, type SearchItem } from "./CommandPalette";
+import type { ChatTaskTarget } from "./chat/journalRows";
 import { chatVisibilityFromAppearance } from "./chat/visibility";
 import { askConfirm, ConfirmHost, confirmDanger } from "./confirm";
 import { DaemonConflictBanner, HostGuardWarning, JoinRequestsBanner, RepoBusyBanner, restartRemoteDaemon } from "./DaemonConflictBanner";
@@ -269,7 +270,7 @@ export default function App() {
   }, [appConfig?.active_repo, onboardingOpen, consentPending]);
   const [repoErr, setRepoErr] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  // The repos a board shows: every known repo in "all" scope, else the active one; each has its own stream.
+  // Ordinary board scope: every known repo in "all", else active. Tasks may also retain configured pinned-repo reads.
   const boardRepos = useMemo(
     () => (scope === "all" ? [...new Set(appConfig?.known_repos ?? [])] : appConfig?.active_repo ? [appConfig.active_repo] : []),
     [scope, appConfig?.known_repos, appConfig?.active_repo],
@@ -1262,7 +1263,7 @@ export default function App() {
 
   const openPlaybookGuide = () => setGuideOpen(true);
 
-  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"]) => {
+  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"], source?: ChatTaskTarget) => {
     setSearchOpen(false);
     if (taskMutationGuard.refuseIfBusy()) return;
     // Every task-creation entrypoint lands here. Paint the opening toast, then the
@@ -1270,7 +1271,7 @@ export default function App() {
     const from = view;
     flushSync(() => setBusy("open-create"));
     void afterPaint().then(async () => {
-      const opened = await setView({ kind: "create", from, initialPlaybook, initialPreset });
+      const opened = await setView({ kind: "create", from, initialPlaybook, initialPreset, initialRepo: source?.repoPath, initialBaseRef: source?.baseRef });
       if (!opened) setBusy((current) => (current === "open-create" ? null : current));
     });
   };
@@ -1609,7 +1610,7 @@ export default function App() {
                       taskActions={{
                         // From the task list, not the chat: the top tab follows where a page came from.
                         openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }),
-                        openEditor: (offer) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }),
+                        openEditor: (offer, target) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }, target),
                       }}
                       renderTask={(task, { onClose }) => (
                         <Suspense fallback={<LoadingState label="Loading…" />}>
@@ -1758,7 +1759,10 @@ export default function App() {
           {view.kind === "list" && (
             <div className="view">
               <TaskList
-                key={`list:${repoKey}`}
+                scopeKey={repoKey}
+                knownRepos={[...new Set([...appConfig.known_repos, ...(appConfig.active_repo ? [appConfig.active_repo] : [])])]}
+                configuredHosts={appConfig.remote_hosts ?? {}}
+                hostStates={remoteStates}
                 allRepos={scope === "all"}
                 repos={boardRepos}
                 onOpen={openBoardTask}
@@ -1778,6 +1782,8 @@ export default function App() {
                 initialDraft={view.kind === "create" ? view.draft : undefined}
                 initialPlaybook={view.initialPlaybook}
                 initialPreset={view.initialPreset}
+                initialRepo={view.initialRepo}
+                initialBaseRef={view.initialBaseRef}
                 activeRepo={appConfig.active_repo}
                 knownRepos={appConfig.known_repos}
                 onBusy={setBusy}

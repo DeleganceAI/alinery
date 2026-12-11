@@ -10,6 +10,7 @@ import { fakeArtifacts } from "./test/artifactHooks";
 import { fakeBoard } from "./test/boardHooks";
 import { fakeExecution } from "./test/executionFeed";
 import { effectiveOf, fakeSettings } from "./test/settingsHooks";
+import { taskAction } from "./test/taskMenu";
 import type {
   AppConfig,
   AppearancePrefs,
@@ -178,7 +179,7 @@ const actualProviders = vi.hoisted(() => ({
   /** Props of the last manual-mode stub, so a test can assert the tab and picker without the real dialog. */
   manualProps: null as Parameters<typeof ProviderSetupModule.ProviderSetupDialog>[0] | null,
 }));
-const namingScenario = vi.hoisted(() => ({ realSessions: false, realTaskDetail: false }));
+const namingScenario = vi.hoisted(() => ({ realSessions: false, realTaskDetail: false, realTasks: false }));
 
 // The task writes live in sync/tasks (the daemon), not in ipc.
 const taskWrites = vi.hoisted(() => ({
@@ -383,8 +384,12 @@ vi.mock("./views/ChatView", () => ({
     );
   },
 }));
-vi.mock("./views/TaskList", () => ({
-  TaskList: ({ onOpen, onOpenActiveSession, onCreate, onReplayOnboarding }: Parameters<typeof TaskListComponent>[0]) => (
+vi.mock("./views/TaskList", async (importOriginal) => {
+  const real = await importOriginal<{ TaskList: typeof TaskListComponent }>();
+  return { TaskList: (props: Parameters<typeof TaskListComponent>[0]) => (namingScenario.realTasks ? <real.TaskList {...props} /> : <FakeTaskList {...props} />) };
+});
+function FakeTaskList({ onOpen, onOpenActiveSession, onCreate, onReplayOnboarding }: Parameters<typeof TaskListComponent>[0]) {
+  return (
     <div>
       <button type="button" onClick={() => onOpen(task)}>
         open list task
@@ -402,8 +407,8 @@ vi.mock("./views/TaskList", () => ({
         show list guide
       </button>
     </div>
-  ),
-}));
+  );
+}
 vi.mock("./views/SessionsList", async (importOriginal) => {
   const real = await importOriginal<{ SessionsList: typeof SessionsListComponent }>();
   return {
@@ -697,6 +702,7 @@ beforeEach(() => {
   actualProviders.enabled = false;
   actualProviders.manualProps = null;
   namingScenario.realSessions = false;
+  namingScenario.realTasks = false;
   namingScenario.realTaskDetail = false;
   Element.prototype.scrollIntoView = vi.fn();
   fakeBoard.reset();
@@ -934,8 +940,8 @@ describe("onboarding gate", () => {
     notOnboarded();
     render(<App />);
     await screen.findByTestId("onboarding-step-provider");
-    // With a repository the guide is a modal over the board, not a replacement for it.
-    expect(screen.getByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
+    // Content mounts before Dialog's opening effect: wait for the accessible modal over the board.
+    expect(await screen.findByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
@@ -954,7 +960,7 @@ describe("onboarding gate", () => {
     notOnboarded();
     render(<App />);
     await screen.findByTestId("onboarding-step-provider");
-    const guide = screen.getByRole("dialog", { name: "Alinery onboarding" });
+    const guide = await screen.findByRole("dialog", { name: "Alinery onboarding" });
     const skip = within(guide).getByRole("button", { name: "Skip Onboarding" });
     vi.useFakeTimers();
     try {
@@ -982,7 +988,7 @@ describe("onboarding gate", () => {
     accounts.focus();
     expect(fireEvent.keyDown(accounts, { key: "Escape" })).toBe(true);
     fireEvent(provider, new Event("cancel", { bubbles: true, cancelable: true }));
-    const guide = screen.getByRole("dialog", { name: "Alinery onboarding" });
+    const guide = await screen.findByRole("dialog", { name: "Alinery onboarding" });
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
     fireEvent(guide, new Event("cancel", { bubbles: true, cancelable: true }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
@@ -1008,7 +1014,7 @@ describe("onboarding gate", () => {
 
     fireEvent.click(screen.getByTitle(task.repo_path));
     await screen.findByTestId("onboarding-step-provider");
-    expect(screen.getByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
@@ -1022,10 +1028,13 @@ describe("onboarding gate", () => {
       notOnboarded();
       render(<App />);
       await screen.findByTestId("onboarding-step-provider");
+      // The child can commit before Dialog's passive effect opens the native dialog.
+      // Wait for the accessible interaction owner, not just content in a closed dialog.
+      const onboarding = await screen.findByRole("dialog", { name: "Alinery onboarding" });
       expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
       expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
 
-      fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
+      fireEvent.click(within(onboarding).getByRole("button", { name: "Skip Onboarding" }));
       await screen.findByRole("button", { name: "open list task" });
       expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
       const dialog = await screen.findByRole("alertdialog", { name: "Share anonymous usage?" }, { timeout: 3000 });
@@ -2135,6 +2144,26 @@ describe("repository switch keeps the current page", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "All repos"));
   }
 
+  it("keeps real Tasks mounted with pinned disclosure while ordinary controls reset across repo scope", async () => {
+    namingScenario.realTasks = true;
+    fakeBoard.set({ tasks: [task, { ...task, slug: "child", name: "Child", parent_task: "task" }] });
+    render(<App />);
+    await screen.findByRole("button", { name: "Task actions" });
+    fireEvent.click(taskAction("Task", "Pin"));
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Task children" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "old filter" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await chooseRepo("/other");
+    expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
+    expect(screen.getByRole("button", { name: "Show Sessions" })).toHaveProperty("ariaPressed", "false");
+    expect(screen.getByRole("button", { name: "Expand Task children" })).toBeDefined();
+    expect(screen.queryByText("Child")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expand Task children" }));
+    expect(screen.getByText("Child")).toBeDefined();
+    await chooseAllRepos();
+    expect(screen.getByRole("button", { name: "Collapse Task children" })).toBeDefined();
+  });
+
   it("stays on canvas, settings, and notifications instead of bouncing to the task list", async () => {
     await renderApp();
 
@@ -2281,4 +2310,35 @@ describe("setup screen: this computer", () => {
     expect(await screen.findByText(/Permission denied/)).toBeTruthy();
     expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
   });
+});
+
+it("real Tasks nested controls and family drag own activation/cancel keys before App hotkeys", async () => {
+  namingScenario.realTasks = true;
+  fakeBoard.set({ tasks: [task, { ...task, slug: "other", name: "Other" }, { ...task, slug: "child", name: "Child", parent_task: "task" }] });
+  render(<App />);
+  await screen.findByRole("button", { name: "Task actions" });
+  const pin = taskAction("Task", "Pin");
+  fireEvent.keyDown(pin, { key: " " });
+  expect(screen.queryByText("task:task")).toBeNull();
+  fireEvent.click(pin);
+  fireEvent.click(taskAction("Other", "Pin"));
+  const handle = screen.getByRole("button", { name: "Reorder Task family" });
+  handle.focus();
+  fireEvent.keyDown(handle, { key: " " });
+  fireEvent.keyDown(handle, { key: "ArrowDown" });
+  fireEvent.keyDown(handle, { key: "Enter", metaKey: true });
+  fireEvent.keyDown(handle, { key: "e", metaKey: true });
+  fireEvent.keyDown(handle, { key: "d", metaKey: true });
+  expect(screen.getByRole("rowgroup", { name: "Pinned task families" })).toBeDefined();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  fireEvent.keyDown(handle, { key: "Escape" });
+  expect(screen.getByRole("rowgroup", { name: "Pinned task families" })).toBeDefined();
+  expect(screen.getByText("Task family reorder cancelled.")).toBeDefined();
+  const disclosure = screen.getByRole("button", { name: "Collapse Task children" });
+  fireEvent.keyDown(disclosure, { key: " " });
+  expect(screen.getByRole("button", { name: "Collapse Task children" })).toBeDefined();
+  // Explicit view switching is still allowed and unmounts/cancels a new transaction.
+  fireEvent.keyDown(handle, { key: " " });
+  fireEvent.keyDown(handle, { key: "9", metaKey: true });
+  await screen.findByRole("button", { name: "save notification settings" });
 });

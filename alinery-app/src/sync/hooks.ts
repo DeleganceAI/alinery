@@ -4,7 +4,7 @@ import { create, toJsonString } from "@bufbuild/protobuf";
 import { createClient } from "@connectrpc/connect";
 import type { Entity } from "alinery-proto/alinery/v1/entities_pb";
 import { type Scope, ScopeSchema, SyncService } from "alinery-proto/alinery/v1/sync_pb";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { daemonTransport } from "../daemon/transport";
 import { Replica, runReplica } from "./replica";
 
@@ -55,6 +55,47 @@ export function useScope(repo: string, scope: Scope): Replica | null {
     };
   }, [repo, scopeKey]);
   return replica;
+}
+
+export type ScopeRequest = { repo: string; scope: Scope };
+export type ScopedReplica = ScopeRequest & { replica: Replica };
+const requestKey = ({ repo, scope }: ScopeRequest) => JSON.stringify([repo, toJsonString(ScopeSchema, scope)]);
+
+/** Incrementally retain exact leases. Render filters removed keys immediately; new keys have no
+ * replica until the effect acquires them. Input order never lends an old replica a new identity. */
+export function useKeyedScopes(requests: ScopeRequest[], enabled = true): ScopedReplica[] {
+  const ownership = useRef(new Map<string, ScopedReplica & { release: () => void; off: () => void }>());
+  const [version, setVersion] = useState(0);
+  const wanted = new Map((enabled ? requests : []).map((request) => [requestKey(request), request]));
+  const keys = JSON.stringify([...wanted.keys()].sort());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keys encodes the complete exact request set
+  useEffect(() => {
+    for (const [key, mine] of ownership.current) {
+      if (wanted.has(key)) continue;
+      mine.off();
+      mine.release();
+      ownership.current.delete(key);
+    }
+    for (const [key, request] of wanted) {
+      if (ownership.current.has(key)) continue;
+      const lease = acquireScope(request.repo, request.scope);
+      const off = lease.replica.listen(() => setVersion((v) => v + 1));
+      ownership.current.set(key, { ...request, ...lease, off });
+    }
+    setVersion((v) => v + 1);
+  }, [keys]);
+  useEffect(
+    () => () => {
+      for (const mine of ownership.current.values()) {
+        mine.off();
+        mine.release();
+      }
+      ownership.current.clear();
+    },
+    [],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version invalidates snapshots, keys filters during render
+  return useMemo(() => [...ownership.current].filter(([key]) => wanted.has(key)).map(([, { repo, scope, replica }]) => ({ repo, scope, replica })), [keys, version]);
 }
 
 const NONE = new Replica();

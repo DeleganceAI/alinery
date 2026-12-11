@@ -2880,9 +2880,22 @@ textarea.field-input {
 /* Narrower than the repo switcher it borrows its shell from: two words, not file paths. */
 .connection-menu-list {
   min-width: 180px;
+  padding: 4px;
 }
 .connection-menu-list .repo-opt-main {
   width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  font-size: calc(13px * var(--ui-scale));
+}
+.connection-menu-list .repo-opt-main > svg {
+  flex: none;
+}
+.connection-menu-list .repo-opt-main:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 .connection-menu-list .repo-opt-main:hover,
 .connection-menu-list .repo-opt-main:focus-visible {
@@ -3351,6 +3364,23 @@ textarea.field-input {
   border-color: var(--success);
   color: var(--success);
   background: var(--success-subtle);
+}
+/* The action that ends a review pause — the composer's `Continue to …` / `Finish step` —
+   answers the Needs review chip, so it wears that chip's warning family (tint, border,
+   label) and the ring hand's color instead of the accent primary. Everything about the
+   pause reads in one yellow/brown, and the way out of it wears it too. */
+.btn.reviewed-completion {
+  border-color: var(--warning);
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+.btn.reviewed-completion:hover:not(:disabled) {
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 20%, transparent);
+  color: var(--warning);
+}
+.btn.reviewed-completion:active:not(:disabled) {
+  background: color-mix(in srgb, var(--warning) 30%, transparent);
 }
 
 .launch-source-bar {
@@ -11969,6 +11999,13 @@ button.chat-prompt-image:focus-visible {
 .chat-task-ticket :is(h1, h2, h3) {
   margin: 8px 0 4px;
   font-size: calc(13px * var(--ui-scale));
+}
+/* The card's repository and branch pickers are the app's select (.field-select) at the
+   height of the buttons below them; .create-field > span would otherwise bold the value. */
+.chat-task .field-select select {
+  height: var(--control-h);
+  font-weight: 400;
+  text-overflow: ellipsis;
 }
 .chat-task-actions {
   display: flex;

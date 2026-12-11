@@ -1374,6 +1374,16 @@ describe("Linear description images", () => {
 });
 
 describe("starting branch contract", () => {
+  it("opens on the repository and starting branch it was given", async () => {
+    render(
+      <CreateTaskPage activeRepo="/repo" knownRepos={["/repo", "/other"]} initialRepo="/other" initialBaseRef="refs/heads/release" onCancel={() => {}} onCreated={() => {}} />,
+    );
+    await screen.findByRole("region", { name: /workflow preview$/ });
+    expect(screen.getByLabelText("Repository")).toHaveProperty("value", "/other");
+    await waitFor(() => expect(screen.getByLabelText("Starting branch")).toHaveProperty("value", "refs/heads/release"));
+    expect(taskSourceBranchesForRepo).toHaveBeenLastCalledWith("/other", "refs/heads/release");
+  });
+
   it("resets source only on repository changes or successful clear", async () => {
     render(
       <CreateTaskPage

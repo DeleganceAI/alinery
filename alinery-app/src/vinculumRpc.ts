@@ -17,10 +17,3 @@ export const followUpCommand = (message: string, id = nextId(), images?: ImageCo
 export const getStateCommand = (id = nextId()) => ({ id, type: "get_state" as const });
 export const abortAndPromptCommand = (message: string, id = nextId(), images?: ImageContent[]) =>
   images && images.length > 0 ? { id, type: "abort_and_prompt" as const, message, images } : { id, type: "abort_and_prompt" as const, message };
-
-/** Actionable copy when Vinculum rejects an oversized v1 frame (or a single message still overflows v2). */
-export const TRANSPORT_LIMIT_HINT = "History snapshot was too large; live messages still stream.";
-
-export function transportLimitMessage(error: string): string {
-  return error.includes("transport limit") ? TRANSPORT_LIMIT_HINT : error;
-}

@@ -752,7 +752,8 @@ export type ChatPart =
   | { type: "thinking"; thinking: string; streaming?: boolean }
   | { type: "redactedThinking" }
   | { type: "text"; text: string; streaming?: boolean }
-  | { type: "toolCall"; id?: string; name?: string; args?: unknown; streaming?: boolean }
+  // Frontend-only lifecycle evidence; never a provider/protobuf or persisted transcript field.
+  | { type: "toolCall"; id?: string; name?: string; args?: unknown; streaming?: boolean; toolPhase?: "generating" | "tool_round" | "unconfirmed" }
   | { type: "toolResult"; body?: string }
   | { type: "image"; mimeType: string; data?: string; name?: string };
 
@@ -1194,7 +1195,16 @@ export type View =
   | { kind: "playbooks" }
   | { kind: "team" }
   | { kind: "settings"; section?: SettingsSectionKey }
-  | { kind: "create"; from: View; draft?: BoardTask; initialPlaybook?: PlaybookRef; initialPreset?: { name: string; description: string; evidence?: string } }
+  | {
+      kind: "create";
+      from: View;
+      draft?: BoardTask;
+      initialPlaybook?: PlaybookRef;
+      initialPreset?: { name: string; description: string; evidence?: string };
+      /** Where the form starts: a source chosen on the chat task card, over the active repository and its HEAD. */
+      initialRepo?: string;
+      initialBaseRef?: string | null;
+    }
   | { kind: "createSession"; from: View; initialTask?: { repo_path: string; slug: string } }
   | { kind: "task"; slug: string; from: View; repoPath?: string; initialTask?: Task /** Just created: the page opens on its Run tab. */; created?: boolean }
   | {
