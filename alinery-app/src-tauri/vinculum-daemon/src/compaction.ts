@@ -1,7 +1,7 @@
 // Pi compacts inside the harness. The Settings checkbox is the automatic policy; a manual /compact runs
 // regardless of it. The limit is a percent of the model window or a token ceiling, whichever the user picked.
 import { readFileSync } from "node:fs";
-import type { CompactionPolicy, CompactionSettings } from "@earendil-works/pi-durable";
+import type { CompactionPolicy, CompactionSettings, HarnessSettings } from "@earendil-works/pi-durable";
 import { parse } from "smol-toml";
 
 export type CompactionBasis = "percent" | "tokens";
@@ -89,15 +89,21 @@ export function harnessCompaction(choice: CompactionChoice, models: readonly Com
  */
 export const STREAM_TIMEOUT_MS = 300_000;
 
-/** Read on each Pi request. A missing or broken config keeps Pi's own compaction defaults, and still the timeout. */
-export function readHarnessSettings(
-  appConfig: string,
-  models: { getModels(): readonly CompactionModel[] },
-): { stream: { timeoutMs: number }; compaction?: CompactionSettings } {
-  const stream = { timeoutMs: STREAM_TIMEOUT_MS };
+// Every harness open asks for these, whether or not the config reads. Pi supplies the existing 2s base delay and
+// 60s cap when those fields are omitted, so only the counts are set.
+const HARNESS_RETRY_SETTINGS = {
+  retry: { maxRetries: 5 },
+  stream: { timeoutMs: STREAM_TIMEOUT_MS, maxRetries: 3 },
+} satisfies HarnessSettings;
+
+/** Read on each Pi request. A missing or broken config keeps Pi's own compaction defaults, and still the retries and timeout. */
+export function readHarnessSettings(appConfig: string, models: { getModels(): readonly CompactionModel[] }): HarnessSettings {
   try {
-    return { stream, compaction: harnessCompaction(compactionChoiceFromConfig(readFileSync(appConfig, "utf8")), models.getModels()) };
+    return {
+      ...HARNESS_RETRY_SETTINGS,
+      compaction: harnessCompaction(compactionChoiceFromConfig(readFileSync(appConfig, "utf8")), models.getModels()),
+    };
   } catch {
-    return { stream };
+    return { ...HARNESS_RETRY_SETTINGS };
   }
 }
