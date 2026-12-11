@@ -65,6 +65,10 @@ pub(crate) struct AppState {
     pub(crate) prepared_takeovers: Mutex<HashMap<String, PreparedTakeover>>,
     // Remote (SSH) hosts: connection phase, the ssh master and the repo-service channel.
     pub(crate) remotes: RemoteManager,
+    // Successful global saves enqueue here synchronously and await their worker's completion.
+    // Each worker awaits its predecessor before loading config, so host writes and terminal
+    // events retain successful-save order.
+    pub(crate) global_settings_remote_sync_tail: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
 }
 
 /// Scope guard for `AppState::closing_repos` — teardown has several fallible steps and an

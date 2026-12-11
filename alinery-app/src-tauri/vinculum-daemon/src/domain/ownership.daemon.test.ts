@@ -22,7 +22,13 @@ const daemon = (lane: string) => {
   mkdirSync(join(root, "cfg"), { recursive: true });
   const secretFile = join(root, `secret-${lane}`);
   writeFileSync(secretFile, SECRET, { mode: 0o600 });
-  const p = Bun.spawn([process.execPath, MAIN, "--repo", join(root, "repo"), "--app-config", join(root, "cfg", "app.toml"), "--socket-namespace", lane, "--rpc-secret-file", secretFile], { stdout: "ignore", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, MAIN, "--repo", join(root, "repo"), "--app-config", join(root, "cfg", "app.toml"), "--socket-namespace", lane, "--rpc-secret-file", secretFile], {
+    stdout: "ignore",
+    stderr: "pipe",
+    // This test's client is Bun, not an inherited desktop shell. Match the other real-daemon
+    // fixtures: no host executable means the bearer token establishes the ADMIN peer.
+    env: { ...process.env, ALINERY_HOST_EXECUTABLE: undefined },
+  });
   procs.push(p);
   return p;
 };

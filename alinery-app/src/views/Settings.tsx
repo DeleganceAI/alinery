@@ -63,6 +63,7 @@ import type {
   HarnessChoice,
   PlaybookCatalog,
   PurgeFailure,
+  RemoteSettingsSyncFailure,
   RepoBackupOverrides,
   RepoOverrides,
   SettingSource,
@@ -76,6 +77,7 @@ import { RemoteHostsSettings } from "./RemoteHostsSettings";
 import { MCP_STATE, RuntimePanel } from "./RuntimePanel";
 import "./Settings.css";
 import { SettingsSpecs } from "./SettingsSpecs";
+import { confirmDiscardSettingsDraft, customSystemPromptDirty } from "./settingsDraftGuard";
 import { groupOf, matchSettings, SETTINGS_GROUPS, visibleGroups } from "./settingsIndex";
 import { VinculumCustomizations } from "./VinculumCustomizations";
 
@@ -190,6 +192,19 @@ function globalAsConfig(global: GlobalSettings): Config {
 // MiB, always two fraction digits — sub-MB must read "0.00 MB", never "0 MB".
 // Mirrors alinery-core's `format_mb`; keep the divisor and precision identical.
 const formatMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+const CUSTOM_SYSTEM_PROMPT_MAX_CHARS = 20_000;
+// The limit counts characters (Unicode code points), not UTF-16 code units: an astral character
+// such as an emoji is one character, so the "20,000 characters" copy stays literally true.
+const customSystemPromptChars = (text: string) => [...text].length;
+
+function globalSaveDelta(base: GlobalSettings | null, next: GlobalSettings): Partial<GlobalSettings> {
+  if (!base) return next;
+  const delta: Partial<GlobalSettings> = {};
+  for (const key of Object.keys(next) as (keyof GlobalSettings)[]) {
+    if (!Object.is(base[key], next[key])) Object.assign(delta, { [key]: next[key] });
+  }
+  return delta;
+}
 
 export function Settings({
   mcp,
@@ -199,6 +214,8 @@ export function Settings({
   onAppearanceChange,
   onGlobalSettingsChange,
   onNotificationsChange,
+  onCustomSystemPromptDirtyChange,
+  remoteHostLabels = {},
   initialSection,
   update = null,
   updateChecking = false,
@@ -215,6 +232,9 @@ export function Settings({
   onAppearanceChange: (next: AppearancePrefs) => void;
   onGlobalSettingsChange?: (next: GlobalSettings) => void;
   onNotificationsChange: (next: GlobalSettings["notifications"]) => void;
+  onCustomSystemPromptDirtyChange?: (dirty: boolean) => void;
+  /** Configured SSH host labels keyed by host id; a failure with no label falls back to its id. */
+  remoteHostLabels?: Record<string, string>;
   initialSection?: SettingsSectionKey;
   update?: UpdateStatus | null;
   updateChecking?: boolean;
@@ -230,6 +250,12 @@ export function Settings({
   const [gridViewErrors, setGridViewErrors] = useState<Record<string, string>>({});
   const [focusGridViewId, setFocusGridViewId] = useState("");
   const globalSaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const confirmedGlobal = useRef<GlobalSettings | null>(null);
+  const [globalSavePending, setGlobalSavePending] = useState(0);
+  const [customPromptDraft, setCustomPromptDraft] = useState<string | null>(null);
+  const customPromptDraftRef = useRef<string | null>(null);
+  const [confirmedCustomPrompt, setConfirmedCustomPrompt] = useState<string | null>(null);
+  const [remoteSyncFailures, setRemoteSyncFailures] = useState<RemoteSettingsSyncFailure[]>([]);
   const [overrides, setOverrides] = useState<RepoOverrides>(EMPTY_OVERRIDES);
   // A repository's values come from the daemon's settings row. A write shows at once through the overlay and is
   // dropped once the row has passed the write's cursor.
@@ -247,6 +273,23 @@ export function Settings({
   useEffect(() => {
     if (repoError) toast.error(`Couldn't load settings: ${repoError}`);
   }, [repoError]);
+  const shownCustomPrompt = customPromptDraft ?? global?.custom_system_prompt ?? "";
+  const shownCustomPromptChars = customSystemPromptChars(shownCustomPrompt);
+  // Optimistic global state is not durable. Until the shell confirms the write, the last
+  // confirmed prompt remains the dirty baseline and therefore keeps navigation protected.
+  const customPromptIsDirty = customSystemPromptDirty(confirmedCustomPrompt ?? undefined, shownCustomPrompt);
+  useEffect(() => {
+    onCustomSystemPromptDirtyChange?.(customPromptIsDirty);
+    return () => onCustomSystemPromptDirtyChange?.(false);
+  }, [customPromptIsDirty, onCustomSystemPromptDirtyChange]);
+  useEffect(() => {
+    const unsubscribe = ipc.onGlobalSettingsRemoteSync((failures) => {
+      setRemoteSyncFailures(failures);
+    });
+    return () => {
+      if (typeof unsubscribe === "function") unsubscribe();
+    };
+  }, []);
   const report = (text: string, length?: ToastLength) => toast.success(text, length);
   const reportError = (e: unknown, what = "The action failed") => toast.error(`${what}: ${String(e)}`);
   const [storage, setStorage] = useState<StorageInfo | null>(null);
@@ -443,7 +486,9 @@ export function Settings({
       ipc
         .readGlobalSettings()
         .then((loaded) => {
+          confirmedGlobal.current = loaded;
           setGlobal(loaded);
+          setConfirmedCustomPrompt(loaded.custom_system_prompt);
           setCfg(globalAsConfig(loaded));
           setOverrides(EMPTY_OVERRIDES);
         })
@@ -454,7 +499,11 @@ export function Settings({
     // The repository's own values arrive from its settings row; the global tier is the shell's.
     ipc
       .readGlobalSettings()
-      .then(setGlobal)
+      .then((loaded) => {
+        confirmedGlobal.current = loaded;
+        setGlobal(loaded);
+        setConfirmedCustomPrompt(loaded.custom_system_prompt);
+      })
       .catch((e) => reportError(e, "Couldn't load settings"));
   };
 
@@ -468,6 +517,9 @@ export function Settings({
       .catch((e) => setStorageErr(String(e)));
 
   useEffect(() => {
+    customPromptDraftRef.current = null;
+    setCustomPromptDraft(null);
+    setConfirmedCustomPrompt(null);
     loadScope(scope);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope.kind, scope.kind === "repo" ? scope.repoPath : "global"]);
@@ -538,21 +590,69 @@ export function Settings({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backupJobRunning]);
 
-  const saveGlobal = (next: GlobalSettings, message = "Saved") => {
+  const saveGlobal = (next: GlobalSettings, message = "Saved"): Promise<GlobalSettings | null> => {
     const notificationsChanged = next.notifications !== global?.notifications;
+    const delta = globalSaveDelta(global, next);
     setGlobal(next);
     setCfg(globalAsConfig(next));
-    globalSaveQueue.current = globalSaveQueue.current
+    setGlobalSavePending((count) => count + 1);
+    const result = globalSaveQueue.current
       .catch(() => {})
-      .then(() => ipc.writeGlobalSettings(next))
-      .then((saved) => {
-        setGlobal(saved);
-        setCfg(globalAsConfig(saved));
-        onGlobalSettingsChange?.(saved);
-        report(message);
-        if (notificationsChanged) onNotificationsChange(saved.notifications);
-      })
-      .catch((e) => reportError(e, "Couldn't save settings"));
+      .then(async () => {
+        try {
+          // A queued control captured optimistic values from earlier writes. Replay only
+          // its own delta on the last durable result so a rejected prompt cannot leak in.
+          const saved = await ipc.writeGlobalSettings({ ...(confirmedGlobal.current ?? next), ...delta });
+          confirmedGlobal.current = saved;
+          setGlobal(saved);
+          setCfg(globalAsConfig(saved));
+          onGlobalSettingsChange?.(saved);
+          report(message);
+          if (notificationsChanged) onNotificationsChange(saved.notifications);
+          return saved;
+        } catch (e) {
+          reportError(e, "Couldn't save settings");
+          return null;
+        } finally {
+          setGlobalSavePending((count) => count - 1);
+        }
+      });
+    globalSaveQueue.current = result.then(() => {});
+    return result;
+  };
+
+  const changeScope = async (next: SettingsScope) => {
+    if (scope.kind === "global" && next.kind === "global") return;
+    if (scope.kind === "repo" && next.kind === "repo" && scope.repoPath === next.repoPath) return;
+    if (customPromptIsDirty && !(await confirmDiscardSettingsDraft())) return;
+    customPromptDraftRef.current = null;
+    setCustomPromptDraft(null);
+    setScope(next);
+  };
+
+  const editCustomPrompt = (value: string) => {
+    customPromptDraftRef.current = value;
+    setCustomPromptDraft(value);
+  };
+
+  const saveCustomPrompt = async () => {
+    if (!global || !customPromptIsDirty || shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS || globalSavePending > 0) return;
+    const previous = confirmedCustomPrompt ?? global.custom_system_prompt;
+    const submitted = shownCustomPrompt;
+    const saved = await saveGlobal({ ...global, custom_system_prompt: submitted }, "Custom system prompt saved");
+    if (saved) {
+      setConfirmedCustomPrompt(saved.custom_system_prompt);
+      // The textarea stays editable during IPC. Only an unchanged submission can clear its
+      // override; text typed after Save belongs to a newer dirty version.
+      if (customPromptDraftRef.current === submitted || customPromptDraftRef.current === null) {
+        customPromptDraftRef.current = null;
+        setCustomPromptDraft(null);
+      }
+    } else {
+      // Restore the optimistic field only when it still belongs to this failed request. The
+      // separate confirmed baseline keeps either this or newer text dirty until a real save.
+      setGlobal((current) => (current?.custom_system_prompt === submitted ? { ...current, custom_system_prompt: previous } : current));
+    }
   };
 
   const saveRepoOverrides = (next: RepoOverrides, message = "Saved") => {
@@ -996,10 +1096,58 @@ export function Settings({
     </span>
   );
 
+  const renderCustomSystemPrompt = () => (
+    <div className="settings-custom-prompt">
+      <p id="custom-system-prompt-explanation" className="settings-global-note">
+        Prepended to chat and playbook agents and sent to model providers on local repositories and configured connected SSH hosts. Takes effect on the next turn. Do not enter
+        secrets. Clear the text and Save to disable it for future turns; clearing does not erase past session records. Closing the window or quitting the app discards an unsaved
+        custom prompt draft.
+      </p>
+      {!isGlobal && <p className="settings-global-note">This value is global and Save applies to every repository.</p>}
+      <div className="settings-custom-prompt-label">
+        <label htmlFor="custom-system-prompt-input">Custom system prompt</label>
+        <span className="settings-custom-prompt-count">{shownCustomPromptChars} / 20000</span>
+      </div>
+      <textarea
+        id="custom-system-prompt-input"
+        aria-describedby="custom-system-prompt-explanation custom-system-prompt-count"
+        aria-invalid={shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS}
+        className={`settings-custom-prompt-editor${shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS ? " settings-over" : ""}`}
+        rows={10}
+        spellCheck={false}
+        value={shownCustomPrompt}
+        onChange={(event) => editCustomPrompt(event.target.value)}
+      />
+      <span id="custom-system-prompt-count" className="sr-only">
+        {shownCustomPromptChars} of 20,000 characters
+      </span>
+      {shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS && <p role="alert">The custom system prompt must be no more than 20,000 characters.</p>}
+      {remoteSyncFailures.length > 0 && (
+        <InlineStatus tone="warning">
+          <p>
+            Couldn’t update {remoteSyncFailures.length} configured SSH {remoteSyncFailures.length === 1 ? "host" : "hosts"}:{" "}
+            {remoteSyncFailures.map((failure) => remoteHostLabels[failure.host_id] || failure.host_id).join(", ")}. Local settings were saved.
+          </p>
+          <p>These hosts will update when reconnected.</p>
+        </InlineStatus>
+      )}
+      <div className="settings-inline">
+        <button
+          type="button"
+          className="btn small"
+          disabled={!customPromptIsDirty || shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS || globalSavePending > 0}
+          onClick={() => void saveCustomPrompt()}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  );
+
   const globalOnly = (label: string) => (
     <p className="settings-global-note">
       {label} are global-only.{" "}
-      <button type="button" className="settings-link" onClick={() => setScope({ kind: "global" })}>
+      <button type="button" className="settings-link" onClick={() => void changeScope({ kind: "global" })}>
         Edit in All repositories
       </button>
     </p>
@@ -2639,6 +2787,7 @@ export function Settings({
         return (
           <>
             {renderHarness()}
+            {part("agents.systemPrompt", renderCustomSystemPrompt())}
             {part("agents.playbooks", renderPlaybooks())}
             {part("agents.requirements", renderSpecs())}
           </>
@@ -2695,7 +2844,7 @@ export function Settings({
             <select
               aria-label="Editing"
               value={isGlobal ? "" : selectedRepo}
-              onChange={(event) => setScope(event.target.value ? { kind: "repo", repoPath: event.target.value } : { kind: "global" })}
+              onChange={(event) => void changeScope(event.target.value ? { kind: "repo", repoPath: event.target.value } : { kind: "global" })}
             >
               <option value="">All repositories</option>
               {repoOptions.map((repo) => (

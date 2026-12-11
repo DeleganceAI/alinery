@@ -54,7 +54,7 @@ export type Harness = {
   modelsCmd: string;
   resume?: { enabled: boolean; idSource: string; launchArgs: string[]; resumeArgs: string[] };
 };
-export type Global = { notifications: Notifications; githubToken: string; defaults: Choice; backup: Backup; harnesses: Harness[]; telemetry: Telemetry };
+export type Global = { customSystemPrompt: string; notifications: Notifications; githubToken: string; defaults: Choice; backup: Backup; harnesses: Harness[]; telemetry: Telemetry };
 
 // Product constants of alinery-core (types.rs, shared.rs, playbook_library.rs).
 export const DEFAULT_TELEMETRY_ENDPOINT = "https://telemetry.alinery.ai";
@@ -167,6 +167,7 @@ function globalOf(g: Obj): Global {
   const t = table(g, "telemetry");
   const harnesses = present(g, "harnesses") ? harnessFile(obj(g.harnesses)) : [];
   return {
+    customSystemPrompt: str(g, "custom_system_prompt"),
     notifications: {
       enabled: bool(n, "enabled", true),
       sound: bool(n, "sound", true),

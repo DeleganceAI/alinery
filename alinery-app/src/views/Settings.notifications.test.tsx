@@ -20,6 +20,7 @@ const notifications: NotificationPrefs = {
 };
 
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications,
 
   github: { token: "" },

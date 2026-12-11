@@ -48,6 +48,7 @@ import type {
   RealtimeSession,
   RemoteDirListing,
   RemoteHostView,
+  RemoteSettingsSyncFailure,
   RemoteSharingView,
   RemoteStatusRow,
   RuntimeStatus,
@@ -254,6 +255,34 @@ export function onRemoteHostConnected(handler: () => void): () => void {
   let stop: (() => void) | null = null;
   void listen("remote_host_connected", () => {
     if (!disposed) handler();
+  }).then((unlisten) => {
+    if (disposed) unlisten();
+    else stop = unlisten;
+  });
+  return () => {
+    disposed = true;
+    stop?.();
+  };
+}
+
+/** Terminal host app-config refresh results after a successful local save; malformed payloads clear stale status. */
+export function onGlobalSettingsRemoteSync(handler: (failures: RemoteSettingsSyncFailure[]) => void): () => void {
+  let disposed = false;
+  let stop: (() => void) | null = null;
+  void listen<{ failures?: unknown }>("global_settings_remote_sync", (event) => {
+    if (disposed) return;
+    const payload = event.payload;
+    const failures =
+      payload &&
+      typeof payload === "object" &&
+      Array.isArray(payload.failures) &&
+      payload.failures.every(
+        (failure): failure is { host_id: string; error: string } =>
+          failure && typeof failure === "object" && typeof failure.host_id === "string" && typeof failure.error === "string",
+      )
+        ? payload.failures
+        : [];
+    handler(failures);
   }).then((unlisten) => {
     if (disposed) unlisten();
     else stop = unlisten;

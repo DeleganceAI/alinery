@@ -72,10 +72,71 @@ pub(crate) fn set_model_favorite(app: AppHandle, harness: String, model: String,
     set_model_favorite_in(&app_config_path(&app)?, &harness, &model, favorite)
 }
 
-#[tauri::command]
-pub(crate) fn write_global_settings(app: AppHandle, global: alinery_core::GlobalSettings) -> Result<alinery_core::GlobalSettings, String> {
-    let path = app_config_path(&app)?;
-    let (previous, next) = write_global_settings_in(&path, global)?;
+pub(crate) fn write_global_settings_locally<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    global: alinery_core::GlobalSettings,
+) -> Result<(alinery_core::GlobalSettings, alinery_core::GlobalSettings), String> {
+    let path = app_config_path(app)?;
+    write_global_settings_in(&path, global)
+}
+
+pub(crate) fn emit_global_settings_remote_sync<R: tauri::Runtime>(app: &AppHandle<R>, failures: &[RemoteSettingsSyncFailure]) {
+    let _ = app.emit("global_settings_remote_sync", serde_json::json!({ "failures": failures }));
+}
+
+/// Queue one host refresh in successful-save order. The caller awaits the receiver within a
+/// bounded budget before returning Save success; file and SSH work remains off the UI thread.
+/// Each worker reloads only after its predecessor finishes so an older projection cannot
+/// overwrite a newer save.
+pub(crate) fn queue_global_settings_remote_sync<R: tauri::Runtime>(app: AppHandle<R>) -> tokio::sync::oneshot::Receiver<()> {
+    let state = app.state::<AppState>();
+    let mut tail = state.global_settings_remote_sync_tail.lock().unwrap_or_else(|e| e.into_inner());
+    let previous = tail.take();
+    let background = app.clone();
+    let events = app.clone();
+    let (done, completed) = tokio::sync::oneshot::channel();
+    let next = tauri::async_runtime::spawn(async move {
+        if let Some(previous) = previous {
+            let _ = previous.await;
+        }
+        let worker = background.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || refresh_connected_host_configs(&worker)).await;
+        match result {
+            Ok(failures) => emit_global_settings_remote_sync(&events, &failures),
+            Err(error) => {
+                eprintln!("global settings host sync task failed: {error}");
+                emit_global_settings_remote_sync(&events, &[]);
+            }
+        }
+        let _ = done.send(());
+    });
+    *tail = Some(next);
+    completed
+}
+
+/// Total wait budget for one Save's queued host refresh: the queue wait plus the refresh itself.
+/// Local persistence is already durable when it expires, so Save returns its success at once while
+/// the queued worker keeps running and still emits its terminal `global_settings_remote_sync`
+/// event with whatever failures occurred — a locked or unreachable host can never hold the Save
+/// result (and its success toast) indefinitely. This bounds every global Settings control's save.
+pub(crate) const GLOBAL_SETTINGS_HOST_SYNC_WAIT: Duration = Duration::from_secs(10);
+
+pub(crate) async fn write_global_settings_with<R: tauri::Runtime>(app: AppHandle<R>, global: alinery_core::GlobalSettings) -> Result<alinery_core::GlobalSettings, String> {
+    let worker = app.clone();
+    let (previous, next) = tauri::async_runtime::spawn_blocking(move || write_global_settings_locally(&worker, global))
+        .await
+        .map_err(|error| format!("write global settings task: {error}"))??;
+    let host_sync = queue_global_settings_remote_sync(app.clone());
+    match tokio::time::timeout(GLOBAL_SETTINGS_HOST_SYNC_WAIT, host_sync).await {
+        Ok(Ok(())) => {}
+        Ok(Err(_)) => {
+            // Local persistence is already successful; retain that result if its worker failed.
+            eprintln!("global settings host sync worker ended without completion");
+        }
+        // The budget is spent: return Save success now. The queued refresh still completes and
+        // still reports its failures through the same terminal event.
+        Err(_) => eprintln!("global settings host sync still running after its bounded wait"),
+    }
     if next.telemetry.enabled != previous.telemetry.enabled || (!previous.telemetry.prompted && next.telemetry.prompted) {
         let source = if previous.telemetry.prompted {
             alinery_core::TelemetryToggleSource::Settings
@@ -102,4 +163,9 @@ pub(crate) fn write_global_settings(app: AppHandle, global: alinery_core::Global
         );
     }
     Ok(next)
+}
+
+#[tauri::command]
+pub(crate) async fn write_global_settings(app: AppHandle, global: alinery_core::GlobalSettings) -> Result<alinery_core::GlobalSettings, String> {
+    write_global_settings_with(app, global).await
 }
