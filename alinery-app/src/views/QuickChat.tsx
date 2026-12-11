@@ -452,6 +452,8 @@ export function QuickChat({
                 visibility={paneVisibility}
                 atStart={chat.transcript.fileStart === 0}
                 turnRetry={chat.turnRetry}
+                onRetryStalled={chat.retryStalled}
+                agentBusy={chat.observation?.state?.agent.state === "busy"}
                 readImage={readThreadImages}
               />
             )}

@@ -80,14 +80,24 @@ export function harnessCompaction(choice: CompactionChoice, models: readonly Com
   return { ...compactionPolicyFor(choice, 0), modelOverrides };
 }
 
-/** Read on each Pi request. A missing or broken config keeps Pi's own defaults. */
-export function readCompactionSettings(
+/**
+ * How long a model stream may stay silent before the request fails and the turn is retried. pi-ai has no
+ * default: without it a connection that dies with no close frame (seen on the Codex WebSocket about five
+ * minutes after it opens) leaves the session waiting for ever. Long, because the pane shows the wait and
+ * has Stop, so a false timeout on a model that thinks without emitting anything, or a local model still
+ * loading, costs more than a slow catch of a dead connection. For an HTTP provider it bounds the wait for headers.
+ */
+export const STREAM_TIMEOUT_MS = 300_000;
+
+/** Read on each Pi request. A missing or broken config keeps Pi's own compaction defaults, and still the timeout. */
+export function readHarnessSettings(
   appConfig: string,
   models: { getModels(): readonly CompactionModel[] },
-): { compaction: CompactionSettings } | undefined {
+): { stream: { timeoutMs: number }; compaction?: CompactionSettings } {
+  const stream = { timeoutMs: STREAM_TIMEOUT_MS };
   try {
-    return { compaction: harnessCompaction(compactionChoiceFromConfig(readFileSync(appConfig, "utf8")), models.getModels()) };
+    return { stream, compaction: harnessCompaction(compactionChoiceFromConfig(readFileSync(appConfig, "utf8")), models.getModels()) };
   } catch {
-    return undefined;
+    return { stream };
   }
 }

@@ -1282,6 +1282,33 @@ describe("Vinculum session chat", () => {
     fakeExecution.reset();
   });
 
+  it("shows generating tool arguments through the real session watch before active/result frames", async () => {
+    const call = (streaming = true, runningToolIds: string[] = [], args: object = {}) => ({
+      id: "a",
+      role: "assistant",
+      streaming,
+      runningToolIds,
+      content: [{ type: "toolCall", id: "c", name: "write", arguments: args }],
+    });
+    daemon.setTranscript("session", [call()]);
+    renderSession({ intent: "attach", appearance: { ...DEFAULT_APPEARANCE, chat_show_tools: true, chat_expand_tools: true, chat_auto_collapse_thinking: false } });
+    await screen.findByRole("button", { name: "Generating call · 1 step · write" });
+    expect(document.querySelector(".chat-step-text")?.textContent).toBe("Generating arguments");
+    expect(document.querySelector(".chat-step-out")).toBeNull();
+    await act(async () => daemon.setTranscript("session", [call(true, [], { path: "a.ts" })]));
+    await waitFor(() => expect(document.querySelector(".chat-step-text")?.textContent).toBe("Generating arguments · a.ts"));
+    await act(async () => daemon.setTranscript("session", [call(false, ["c"], { path: "a.ts" })]));
+    await screen.findByRole("button", { name: "Tool active · 1 step · write" });
+    await act(async () => daemon.setTranscript("session", [call(false, [], { path: "a.ts" })]));
+    await waitFor(() => expect(document.querySelector(".chat-step-text")?.textContent).toBe("Result unavailable · a.ts"));
+    expect(document.querySelector(".chat-work-ok")).toBeNull();
+    await act(async () =>
+      daemon.setTranscript("session", [call(false, [], { path: "a.ts" }), { id: "r", role: "toolResult", toolCallId: "c", content: [{ type: "text", text: "Wrote a.ts" }] }]),
+    );
+    await waitFor(() => expect(document.querySelector(".chat-work-ok")).not.toBeNull());
+    expect(document.querySelectorAll(".chat-step")).toHaveLength(1);
+  });
+
   it("streams the transcript into the chat pane and does not attach Vinculum", async () => {
     renderSession({ intent: "attach" });
     expect(await screen.findByText("Vinculum")).toBeDefined();
@@ -1994,6 +2021,17 @@ describe("Vinculum session chat", () => {
     // Each single click opened a temporary tab, so the ticket replaced the code file.
     expect(tabs.queryByRole("button", { name: "app.ts" })).toBeNull();
     expect(screen.queryByRole("button", { name: "os.path" })).toBeNull();
+  });
+
+  it("comments on a worktree markdown file under its repo: target", async () => {
+    daemon.setTranscript("session", [{ id: "a1", role: "assistant", content: [{ type: "text", text: "Wrote `/worktrees/task/README.md`." }] }]);
+    fakeArtifacts.worktreeTexts["README.md"] = "# Readme\n\nShip it.\n";
+    renderSession({ intent: "attach" });
+    fireEvent.click(await screen.findByRole("button", { name: "/worktrees/task/README.md" }));
+    fireEvent.keyDown(await screen.findByText("Ship it."), { key: "Enter" });
+    fireEvent.change(await screen.findByPlaceholderText("Add a comment for the next phase..."), { target: { value: "Which release?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
+    await waitFor(() => expect(fakeArtifacts.addComment).toHaveBeenCalledWith(expect.objectContaining({ artifact: "repo:README.md", body: "Which release?" })));
   });
 
   it("reopens a manual step with its conversation and without a generated completion prompt", async () => {

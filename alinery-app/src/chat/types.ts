@@ -9,6 +9,8 @@ export type Actor = {
 
 export type ToolStatus = "running" | "ok" | "error" | "blocked" | "aborted" | "denied";
 
+export type ToolCallStatus = ToolStatus | "generating" | "unconfirmed";
+
 export type SubagentStatus = "spawned" | "running" | "waiting" | "completed" | "failed" | "aborted";
 
 export type WrapUpPrompt = {
@@ -76,7 +78,7 @@ export type ChatEntry =
       toolId?: string;
       args?: string;
       target?: string;
-      status: ToolStatus;
+      status: ToolCallStatus;
       durationMs?: number;
       detail?: string;
     })

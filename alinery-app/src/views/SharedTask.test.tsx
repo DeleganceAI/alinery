@@ -34,7 +34,7 @@ describe("SharedTaskList", () => {
 });
 
 describe("SharedTaskView", () => {
-  it("opens the newest artifact and saves a comment pinned to the clicked block", async () => {
+  it("opens the newest artifact and saves a comment pinned to its block", async () => {
     const onComment = vi.fn(() => Promise.resolve());
     const [task] = sharedTasks(detail);
     render(
@@ -49,7 +49,7 @@ describe("SharedTaskView", () => {
         onRefresh={() => Promise.resolve()}
       />,
     );
-    fireEvent.click(await screen.findByText("Fix the stop."));
+    fireEvent.keyDown(await screen.findByText("Fix the stop."), { key: "Enter" });
     fireEvent.change(screen.getByPlaceholderText("Comment for alinery..."), { target: { value: "Check the approval path" } });
     fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
     expect(onComment).toHaveBeenCalledWith("01-plan.md", "Check the approval path", expect.objectContaining({ anchor_kind: "p", line_start: 3 }));

@@ -343,10 +343,6 @@ export function SharedTaskView({
                       focused={commentsPanel.focused}
                       onBodyChange={setDraft}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                          event.preventDefault();
-                          save();
-                        }
                         if (event.key === "Escape") {
                           event.preventDefault();
                           focusCommentOpener(openerRef.current);

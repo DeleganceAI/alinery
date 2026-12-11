@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { compactionChoiceFromConfig, compactionPolicyFor, compactionThreshold, harnessCompaction } from "./compaction.ts";
+import { compactionChoiceFromConfig, compactionPolicyFor, compactionThreshold, harnessCompaction, readHarnessSettings, STREAM_TIMEOUT_MS } from "./compaction.ts";
 
 const on = { enabled: true, basis: "percent" as const, percent: 80, tokens: 128_000 };
 
@@ -23,4 +23,10 @@ test("turning it off disables the policy, including the model override", () => {
   );
   expect(settings.enabled).toBe(false);
   expect(settings.modelOverrides?.["alinery/small"]?.enabled).toBe(false);
+});
+
+test("the stream timeout is set even when the config cannot be read", () => {
+  const settings = readHarnessSettings("/nonexistent/app.toml", { getModels: () => [] });
+  expect(settings.stream.timeoutMs).toBe(STREAM_TIMEOUT_MS);
+  expect(settings.compaction).toBeUndefined();
 });

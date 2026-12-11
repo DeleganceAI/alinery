@@ -1,5 +1,5 @@
 import type { ChatPart } from "../types";
-import { ACTOR, type ChatEntry, type ToolStatus } from "./types";
+import { ACTOR, type ChatEntry, type ToolCallStatus } from "./types";
 
 export function projectJournal(entries: ChatEntry[]): ChatEntry[] {
   return entries;
@@ -24,8 +24,11 @@ function toolTarget(args: unknown): string | undefined {
   return undefined;
 }
 
-function toolStatus(streaming: boolean | undefined): ToolStatus {
-  return streaming ? "running" : "ok";
+function toolStatus(part: Extract<ChatPart, { type: "toolCall" }>, aborted: boolean): ToolCallStatus {
+  if (aborted) return "aborted";
+  if (part.toolPhase === "tool_round") return "running";
+  if (part.toolPhase === "generating" || (!part.toolPhase && part.streaming)) return "generating";
+  return "unconfirmed";
 }
 
 /** Explode an assistant content[] snapshot into sibling journal rows. Stable ids come from `idFor`. */
@@ -85,7 +88,7 @@ export function explodeAssistantParts(content: ChatPart[], idFor: (key: string) 
         toolId: part.id,
         args: argsText(part.args),
         target: toolTarget(part.args),
-        status: toolStatus(part.streaming),
+        status: toolStatus(part, aborted),
       });
       continue;
     }
@@ -103,4 +106,42 @@ export function explodeAssistantParts(content: ChatPart[], idFor: (key: string) 
     });
   }
   return rows;
+}
+
+type ToolCallEntry = Extract<ChatEntry, { type: "tool_call" }>;
+type ToolResultEntry = Extract<ChatEntry, { type: "tool_result" }>;
+
+/** Named results answer only that call; ID-less history uses the earliest waiting call. Live output does not
+ * consume its terminal answer, and a stored outcome wins over coexisting live output. Shared by status and bodies. */
+export function toolResultsByCall(entries: readonly ChatEntry[], associatedResultIds?: Set<string>): Map<string, ToolResultEntry> {
+  const results = new Map<string, ToolResultEntry>();
+  const byToolId = new Map<string, ToolCallEntry>();
+  const waiting: ToolCallEntry[] = [];
+  const answered = new Set<string>();
+  let next = 0;
+  for (const entry of entries) {
+    if (entry.type === "tool_call") {
+      waiting.push(entry);
+      if (entry.toolId) byToolId.set(entry.toolId, entry);
+    } else if (entry.type === "tool_result") {
+      while (next < waiting.length && answered.has(waiting[next].id)) next++;
+      const call = entry.toolCallId ? byToolId.get(entry.toolCallId) : waiting[next];
+      if (!call) continue;
+      associatedResultIds?.add(entry.id);
+      const previous = results.get(call.id);
+      if (previous && previous.status !== "running") continue;
+      results.set(call.id, entry);
+      if (entry.status !== "running") answered.add(call.id);
+    }
+  }
+  return results;
+}
+
+export function resolveToolCallStatuses(entries: ChatEntry[]): ChatEntry[] {
+  const results = toolResultsByCall(entries);
+  return entries.map((entry) => {
+    if (entry.type !== "tool_call") return entry;
+    const result = results.get(entry.id);
+    return result && entry.status !== result.status ? { ...entry, status: result.status } : entry;
+  });
 }

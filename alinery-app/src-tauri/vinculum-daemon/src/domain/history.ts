@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { ROOT_CONVERSATION_ID, type TaskId } from "@earendil-works/pi-durable";
-import { generationError } from "../runtime/failedTurn.ts";
+import { settleLastError } from "../runtime/failedTurn.ts";
 import type { SessionControls } from "../sessionControls.ts";
 import { appendEntryMessages, formatTranscript, type TranscriptSource } from "../transcript.ts";
 import { replayRanges } from "../terminal.ts";
@@ -128,7 +128,7 @@ export function retainedTranscript(repo: string, slug: string, id: string, contr
       const task = db.prepare("SELECT record FROM tasks WHERE conversation_id = ? AND id = ?");
       for (const [id, message] of lastErrors) {
         const row = task.get(ROOT_CONVERSATION_ID, id);
-        if (row) message.turnError = generationError(JSON.parse(String(row.record)));
+        if (row) settleLastError(message, JSON.parse(String(row.record)));
       }
     }
     return { items: formatTranscript(messages), controls: controls ?? { model: String(meta.model ?? ""), thinking: "", thinking_levels: [] } };

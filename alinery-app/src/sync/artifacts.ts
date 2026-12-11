@@ -11,6 +11,7 @@ import type { Cursor } from "alinery-proto/alinery/v1/common_pb";
 import type { Artifact, Attachment, Comment, CommentDraft, Entity, HandoffRecord, ArtifactTreeNode as TreeNodeProto } from "alinery-proto/alinery/v1/entities_pb";
 import { type Scope, ScopeSchema } from "alinery-proto/alinery/v1/sync_pb";
 import { useMemo } from "react";
+import { areaImageExcerpt } from "../artifactClassification";
 import { daemonTransport } from "../daemon/transport";
 import { parseRemoteRepo, sameMachine } from "../remoteRepo";
 import type {
@@ -28,7 +29,14 @@ import type {
 import { whenReaches } from "./execution";
 import { acquireScope, useEntities, useScope } from "./hooks";
 import { newMutationMeta } from "./mutation";
-import { readBlob, readBlobSized } from "./tasks";
+import { addTaskAttachment, readBlob, readBlobSized } from "./tasks";
+
+/**
+ * Saves the picture of an area a comment is about as an attachment of the task and answers the comment's excerpt.
+ * ponytail: a comment that is then discarded leaves its picture behind; sweep them when attachments get crowded.
+ */
+export const saveCommentAreaImage = async (repo: string, taskSlug: string, png: Uint8Array) =>
+  areaImageExcerpt(await addTaskAttachment(repo, taskSlug, `comment-area-${Date.now()}.png`, png));
 
 /** The client, replaceable by a test (a fake transport stands in for the daemon). */
 export const artifactApi = {

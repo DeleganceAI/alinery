@@ -24,6 +24,7 @@ import { belongsToTeam } from "./AccountMenu";
 import { afterPaint } from "./afterPaint";
 import { applyAppearance, DEFAULT_APPEARANCE } from "./appearance";
 import { GlobalSearch, type SearchItem } from "./CommandPalette";
+import type { ChatTaskTarget } from "./chat/journalRows";
 import { chatVisibilityFromAppearance } from "./chat/visibility";
 import { askConfirm, ConfirmHost, confirmDanger } from "./confirm";
 import { DaemonConflictBanner, HostGuardWarning, JoinRequestsBanner, RepoBusyBanner, restartRemoteDaemon } from "./DaemonConflictBanner";
@@ -1187,14 +1188,14 @@ export default function App() {
 
   const openPlaybookGuide = () => setGuideOpen(true);
 
-  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"]) => {
+  const openCreate = (initialPlaybook?: PlaybookRef, initialPreset?: Extract<View, { kind: "create" }>["initialPreset"], source?: ChatTaskTarget) => {
     setSearchOpen(false);
     if (taskMutationGuard.refuseIfBusy()) return;
     // Every task-creation entrypoint lands here. Paint the opening toast, then the
     // form. The form clears the toast on its first frame; catalog loading follows.
     const from = view;
     flushSync(() => setBusy("open-create"));
-    void afterPaint().then(() => setView({ kind: "create", from, initialPlaybook, initialPreset }));
+    void afterPaint().then(() => setView({ kind: "create", from, initialPlaybook, initialPreset, initialRepo: source?.repoPath, initialBaseRef: source?.baseRef }));
   };
 
   const duplicateTask = async ({ repoPath, sourceSlug }: { repoPath: string; sourceSlug: string }) => {
@@ -1397,6 +1398,9 @@ export default function App() {
       })),
   ];
 
+  // The setup screen replaces every view. Team and Chat are drawn by `chrome` itself, so they are told, or they draw over it.
+  const settingUp = Boolean(appConfig && shouldShowSetup(appConfig, remoteHosts.hosts));
+
   const chrome = (content: ReactNode, header?: ReactNode) => (
     <ChatSessionProvider>
       <>
@@ -1505,16 +1509,16 @@ export default function App() {
                   </div>
                 )}
                 {(teamVisited || view.kind === "team") && (
-                  <div className="view" hidden={view.kind !== "team" || daemon.repo_busy}>
-                    <TeamView active={view.kind === "team" && !daemon.repo_busy} appearance={appearance} onAppearanceChange={onAppearanceChange} />
+                  <div className="view" hidden={view.kind !== "team" || daemon.repo_busy || settingUp}>
+                    <TeamView active={view.kind === "team" && !daemon.repo_busy && !settingUp} appearance={appearance} onAppearanceChange={onAppearanceChange} />
                   </div>
                 )}
                 {/* Kept mounted once visited, like Playbooks: the open thread, per-thread drafts and the
                 reading position survive a trip to Tasks or Settings. Hidden, it stops polling. */}
                 {(chatVisited || view.kind === "chat") && (
-                  <div className="view" hidden={view.kind !== "chat" || daemon.repo_busy}>
+                  <div className="view" hidden={view.kind !== "chat" || daemon.repo_busy || settingUp}>
                     <ChatView
-                      active={view.kind === "chat" && !daemon.repo_busy}
+                      active={view.kind === "chat" && !daemon.repo_busy && !settingUp}
                       terminalFontSize={appearance.terminal_font_size}
                       visibility={chatViewVisibility}
                       knownRepos={appConfig?.known_repos}
@@ -1528,7 +1532,7 @@ export default function App() {
                       taskActions={{
                         // From the task list, not the chat: the top tab follows where a page came from.
                         openPage: (task) => setView({ kind: "task", slug: task.slug, repoPath: task.repoPath, from: { kind: "list" } }),
-                        openEditor: (offer) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }),
+                        openEditor: (offer, target) => openCreate(offer.playbook as PlaybookRef | undefined, { name: offer.name, description: offer.description }, target),
                       }}
                       renderTask={(task, { onClose }) => (
                         <Suspense fallback={<LoadingState label="Loading…" />}>
@@ -1700,6 +1704,8 @@ export default function App() {
                 initialDraft={view.kind === "create" ? view.draft : undefined}
                 initialPlaybook={view.initialPlaybook}
                 initialPreset={view.initialPreset}
+                initialRepo={view.initialRepo}
+                initialBaseRef={view.initialBaseRef}
                 activeRepo={appConfig.active_repo}
                 knownRepos={appConfig.known_repos}
                 onBusy={setBusy}
@@ -1716,7 +1722,9 @@ export default function App() {
                       setScope("active");
                     }
                     refreshBoards();
-                    const taskView: View = { kind: "task", slug: task.slug, repoPath, from: view.from, initialTask: task, created: true };
+                    // Cancel still returns to Chat, but a created proposal opens as a task's own page, like Open in Tasks.
+                    const from: View = primaryTabOf(view.from) === "chat" ? { kind: "list" } : view.from;
+                    const taskView: View = { kind: "task", slug: task.slug, repoPath, from, initialTask: task, created: true };
                     const selected = sessions.find((session) => session.id === selectedSessionId);
                     if (selected) await openTaskSession({ repoPath, taskSlug: task.slug, session: selected, intent: "attach", from: taskView });
                     else setView(taskView);

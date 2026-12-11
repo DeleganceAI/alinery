@@ -10,7 +10,7 @@ import { AgentDoc, Harness, InboxDoc, LiveDoc, createRegistry, defineDoc, define
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createBashTool, createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
-import { readCompactionSettings } from "./compaction.ts";
+import { readHarnessSettings } from "./compaction.ts";
 import { completeSession, engineAxis, enginePlaybook, sessionHarnessStatus, startGraphs, submitSessionWork } from "./graph.ts";
 import { CHAT_TITLE_PROMPT, SESSION_NAME_INSTRUCTION, chatTitleBucket, cleanChatTitle } from "./naming.ts";
 import { completeConfiguredText, modelSources, resolveModel } from "./provider.ts";
@@ -571,7 +571,7 @@ async function openHarness(row: Live, path: string, exists: boolean, model: stri
     {
       models,
       registry,
-      settings: () => readCompactionSettings(appConfig, models),
+      settings: () => readHarnessSettings(appConfig, models),
       env: () => {
         const env = new NodeExecutionEnv({ cwd: sessionCwd(taskSlug, id), shellEnv: agentEnv });
         rememberSessionEnv(env, row);
@@ -627,7 +627,8 @@ async function transcriptMessages(row: Live, conversation: Conversation): Promis
   try {
     const partial = live?.value?.generation?.message;
     if (partial && typeof partial === "object") messages.push(transcriptSource("live", partial, true));
-    else if (live?.value?.generation?.retry?.error) messages.push(transcriptSource("live", { role: "assistant", errorMessage: live.value.generation.retry.error }));
+    // The failed attempt is a stored entry too; this row stands in only when that entry lies beyond the page window.
+    else if (live?.value?.generation?.retry?.error && !messages.at(-1)?.retriedAttempt) messages.push({ ...transcriptSource("live", { role: "assistant", errorMessage: live.value.generation.retry.error }), retriedAttempt: live.value.generation.attempt });
     return { messages, tools: transcriptToolSlots(live?.value?.tools) };
   } finally {
     live?.dispose();
