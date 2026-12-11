@@ -12901,3 +12901,18 @@ button.chat-path-link:focus-visible {
   font-size: 11px;
   text-align: right;
 }
+
+/* Guided custom MCP entry stays aligned with the existing settings editors. */
+.add-mcp-dialog { width: min(760px, calc(100vw - 32px)); max-height: min(90vh, 900px); }
+/* Long drafts scroll in the body only: an explicit column keeps the header and the
+   Cancel/Add footer visible (and keyboard reachable) at the minimum supported height. */
+.add-mcp-dialog[open] { display: flex; flex-direction: column; }
+.add-mcp-dialog .mh, .add-mcp-dialog .mfoot { flex: 0 0 auto; }
+.add-mcp-dialog .mb { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.add-mcp-dialog fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.mcp-destination-summary { margin: 6px 0 12px; }
+.mcp-key-value-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.mcp-key-value-row .field-input { flex: 1 1 150px; min-width: 0; }
+.mcp-probe-tools ul { max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
+.mcp-custom-servers { margin-bottom: 16px; }
+.mcp-custom-servers .vinculum-customization-actions { flex-wrap: wrap; }

@@ -1,13 +1,13 @@
 // The host's agent directory: model roles, the customization inventory, skill install and delete, and the prompt
 // for an outside AI. The directory is the daemon's on every host, so a repository on another machine shows and edits that machine's.
-// Which daemon: the repository a call names; with none, the active repository, else the first local one the app knows. What stays on
-// this machine is the Finder window and the file picker (`ipc`); a picked skill reaches the daemon as a staged upload.
+// Which daemon: the repository a call names; Add/Remove/Test custom MCP operations require that explicit key. Only the
+// daemon-selected primary user file is mutated, and probes never refresh the hub. Finder and the skill picker alone stay local.
 import { createClient } from "@connectrpc/connect";
-import { AgentService } from "alinery-proto/alinery/v1/agent_pb";
+import { AgentService, McpProbeErrorKind, McpSource } from "alinery-proto/alinery/v1/agent_pb";
 import { daemonTransport } from "../daemon/transport";
 import * as ipc from "../ipc";
 import { isRemoteRepo } from "../remoteRepo";
-import type { SkillInstall, VinculumCustomizations, VinculumDaemonCustomizations } from "../types";
+import type { McpProbeFailureKind, McpProbeResult, McpServerDefinition, SkillInstall, VinculumCustomizations, VinculumDaemonCustomizations, VinculumMcpSource } from "../types";
 import { agentHost, call } from "./hostCall";
 import { newMutationMeta } from "./mutation";
 import { upload } from "./tasks";
@@ -39,6 +39,7 @@ export async function readCustomizations(repo?: string): Promise<VinculumCustomi
       kind: item.kind,
       source: item.source,
       path: item.path ?? null,
+      ...(item.mcpSource === undefined || item.mcpSource === McpSource.UNSPECIFIED ? {} : { mcpSource: sourceName(item.mcpSource) }),
       ...(item.offered === undefined ? {} : { offered: item.offered }),
       ...(item.included === undefined ? {} : { included: item.included }),
       ...(item.enabled === undefined ? {} : { enabled: item.enabled }),
@@ -47,6 +48,47 @@ export async function readCustomizations(repo?: string): Promise<VinculumCustomi
     // A daemon from before included skills sends no limit.
     ...(reply.skillLimit ? { skills: { on: reply.skillsOn, limit: reply.skillLimit, catalogChars: reply.skillCatalogChars, removed: reply.removedIncluded } } : {}),
   };
+}
+
+const sourceName = (source: McpSource): VinculumMcpSource =>
+  source === McpSource.PRIMARY ? "primary" : source === McpSource.DOTFILE ? "dotfile" : source === McpSource.CONFLICT ? "conflict" : "unknown";
+
+const wireDefinition = (server: McpServerDefinition) => ({
+  name: server.name,
+  enabled: server.enabled,
+  transport:
+    server.transport === "stdio"
+      ? { case: "stdio" as const, value: { command: server.command, args: server.args, ...(server.cwd === undefined ? {} : { cwd: server.cwd }), env: server.env } }
+      : { case: "http" as const, value: { url: server.url, headers: server.headers } },
+});
+
+export async function addMcpServer(server: McpServerDefinition, repo: string, meta = newMutationMeta()): Promise<string> {
+  const host = await agentHost(repo);
+  const request = { meta, server: wireDefinition(server) };
+  return (await agent(host).addMcpServer(request)).name;
+}
+
+export async function removeMcpServer(name: string, repo: string, meta = newMutationMeta()): Promise<void> {
+  const host = await agentHost(repo);
+  const request = { meta, name };
+  await agent(host).removeMcpServer(request);
+}
+
+export async function testMcpConnection(server: McpServerDefinition, repo: string, signal?: AbortSignal): Promise<McpProbeResult> {
+  const host = await agentHost(repo);
+  const reply = await agent(host).testMcpConnection({ server: wireDefinition(server) }, { signal });
+  if (reply.outcome.case === "connected") return { kind: "connected", tools: reply.outcome.value.tools };
+  if (reply.outcome.case !== "failed") throw new Error("The MCP probe returned no outcome.");
+  const kinds: Partial<Record<McpProbeErrorKind, McpProbeFailureKind>> = {
+    [McpProbeErrorKind.LAUNCH]: "launch",
+    [McpProbeErrorKind.TIMEOUT]: "timeout",
+    [McpProbeErrorKind.CONNECTION]: "connection",
+    [McpProbeErrorKind.PROTOCOL]: "protocol",
+    [McpProbeErrorKind.UNSUPPORTED_AUTHENTICATION]: "unsupported_authentication",
+  };
+  const failure = kinds[reply.outcome.value.kind];
+  if (!failure) throw new Error("The MCP probe returned an unknown outcome.");
+  return { kind: "failed", failure, message: reply.outcome.value.message };
 }
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() || path;

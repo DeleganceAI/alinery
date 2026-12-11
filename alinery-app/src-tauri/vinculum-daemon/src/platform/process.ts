@@ -4,9 +4,13 @@
 /** Why a child is being signalled. Each caller of signalChild is listed with its reason in the gate. */
 export type SignalReason = "session-kill" | "mcp-restart" | "job-cancel" | "keepawake-release" | "convert-timeout";
 
+const detachedChildren = new WeakSet<object>();
+
 /** Bun.spawn in its own process group, so a signal aimed at the daemon's group does not reach the child. */
 export function spawnDetached<const Opts extends Bun.SpawnOptions.OptionsObject<any, any, any>>(cmd: string[], options: Opts) {
-  return Bun.spawn(cmd, { ...options, detached: true });
+  const child = Bun.spawn(cmd, { ...options, detached: true });
+  detachedChildren.add(child);
+  return child;
 }
 
 /** The command line that runs this binary again with `args`: the compiled executable alone, or Bun and the entry script in development. */
@@ -22,6 +26,17 @@ export function signalChild(child: Bun.Subprocess, signal: NodeJS.Signals | numb
   } catch {
     /* already gone */
   }
+}
+
+/** Only children created here may receive group-directed signals. MCP live close and isolated-probe
+ * finalization use mcp-restart: TERM the whole detached group, then KILL it after a bounded grace.
+ * Leader exit says nothing about its descendants, so group liveness alone controls both signals. */
+export async function signalDetachedGroup(child: Bun.Subprocess, reason: SignalReason): Promise<void> {
+  if (!detachedChildren.has(child)) return;
+  try { process.kill(-child.pid, "SIGTERM"); } catch { return; /* the whole group is already gone */ }
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  try { process.kill(-child.pid, "SIGKILL"); } catch { /* the group exited during the grace period */ }
+  void reason;
 }
 
 /** Whether a process is running: signal 0 delivers nothing, it only asks. Another user's live process answers EPERM. */

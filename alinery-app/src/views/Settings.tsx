@@ -75,6 +75,7 @@ import { ProviderSetupDialog } from "./ProviderSetupDialog";
 import { RemoteHostsSettings } from "./RemoteHostsSettings";
 import { MCP_STATE, RuntimePanel } from "./RuntimePanel";
 import "./Settings.css";
+import { CustomMcpServers } from "./CustomMcpServers";
 import { SettingsSpecs } from "./SettingsSpecs";
 import { groupOf, matchSettings, SETTINGS_GROUPS, visibleGroups } from "./settingsIndex";
 import { VinculumCustomizations } from "./VinculumCustomizations";
@@ -296,6 +297,8 @@ export function Settings({
   const displayedUpdate = update ?? localUpdate;
   const checkingUpdates = onCheckNow ? updateChecking : localChecking;
   const [providersOpen, setProvidersOpen] = useState(false);
+  const [mcpAddRequest, setMcpAddRequest] = useState<{ id: number } | null>(null);
+  const mcpAddId = useRef(0);
   // Keyed by the choice row that opened it, so one hosted dialog serves every default-model field.
   const [pickModelFor, setPickModelFor] = useState<string | null>(null);
   const [playbookCatalog, setPlaybookCatalog] = useState<PlaybookCatalog | null>(null);
@@ -2562,13 +2565,56 @@ export function Settings({
           </div>
         )}
         <p className="mcp-caption">
-          One MCP per user on this computer serves every repository whose daemon runs here, the app open or not; an SSH host&apos;s repositories use that host&apos;s own MCP. Its
-          status, restart, optional token and HTTP are in{" "}
+          One Alinery machine MCP per user on this computer serves every repository whose daemon runs here, the app open or not; an SSH host&apos;s repositories use that
+          host&apos;s own MCP. Its status, restart, optional token and HTTP are in{" "}
           <button type="button" className="settings-link" onClick={() => jumpTo("system.updates")}>
             System → Updates → Runtime
           </button>
           , for this computer and each connected SSH host.
         </p>
+        <section className="mcp-section mcp-custom-servers">
+          <div className="mcp-section-head">
+            <div>
+              <h4 className="mcp-section-title">Custom MCP servers for Vinculum</h4>
+              <p className="mcp-caption">
+                Add or remove guided stdio and streamable HTTP servers in the selected installation’s Customizations manager. This is separate from the Alinery machine MCP host
+                configuration below.
+              </p>
+            </div>
+            <div className="vinculum-customization-actions">
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  // The servers list lives in this section now: Manage takes focus to it, not to the Providers panel.
+                  const target = panelRef.current?.querySelector<HTMLElement>("#custom-mcp-servers-list");
+                  if (panelRef.current && target) panelRef.current.scrollTop = target.offsetTop;
+                  target?.focus();
+                }}
+              >
+                Manage custom servers
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  setMcpAddRequest({ id: ++mcpAddId.current });
+                }}
+              >
+                Add MCP
+              </button>
+            </div>
+          </div>
+          <CustomMcpServers
+            repositories={repoOptions}
+            openAddRequest={mcpAddRequest}
+            onExternalAddClose={() => {
+              setMcpAddRequest(null);
+              jumpTo("mcp");
+            }}
+          />
+        </section>
         <section className="mcp-section">
           <div className="mcp-section-head">
             <div>
