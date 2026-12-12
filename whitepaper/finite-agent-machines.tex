@@ -165,7 +165,9 @@ The initial state $s_0$ contains the filenames of the initial input artifacts.
 Artifacts with different filenames remain distinct even when they serve the
 same purpose or contain identical text. Reading an artifact does not remove
 its filename from the state, so the same artifact can support several later
-operations.
+operations. Membership in a state records that an artifact exists and can be
+read. It does not by itself make the artifact an input of any later
+invocation.
 
 \subsection{Agent Operations}
 
@@ -202,7 +204,14 @@ and produces the \emph{agentic transition}
 \[
   s\xrightarrow{\alpha}s',\qquad s'=s\cup P.
 \]
-All filenames in $s$ remain available in $s'$.
+All filenames in $s$ remain in $s'$.
+
+These conditions are necessary, not sufficient. The requirement
+$B\subseteq s$ says only that an invocation uses artifacts that exist. Which
+of the permitted input sets an engine actually binds is decided by its
+binding policy, so $\rightarrow$ may be a proper subset of the invocations
+these conditions allow. An artifact that stays in the state is not thereby
+a candidate for every later binding.
 
 Each invocation publishes one or more artifacts, whose filenames form $P$.
 By choosing which permitted outputs to publish, the agent can satisfy the
@@ -615,7 +624,17 @@ uses the recorded occurrences and relationships, independently of those
 presentation conventions.
 
 Before starting an execution, the engine binds its inputs to particular
-occurrences. Suppose two follow-up requests were derived from different
+occurrences. Two questions are kept apart here. \emph{Binding} is the
+engine's choice of the occurrences that start an execution and are named in
+its assignment. \emph{Access} is what the running agent is able to open.
+Every accepted occurrence stays on disk, so an agent may consult earlier
+artifacts when it finds them useful. Only bound occurrences are recorded as
+the execution's inputs, and only they enter the relationships used for later
+bindings. An occurrence that a later occurrence of the same role has
+superseded in the same line of work stays readable and is no longer a
+candidate for binding.
+
+Suppose two follow-up requests were derived from different
 reviews and the next discovery step requires both a request and its review.
 Selecting the most recently written review could give one request evidence
 from the other investigation. Alinery uses the recorded relationships
@@ -754,8 +773,8 @@ If the next request depends on evaluating a newly synthesized review,
 \emph{Assess next step} must consume that review within the repeated
 dependency chain. A decision step left dependent on an earlier review can
 retain stale evidence even when the Playbook passes syntactic validation.
-An unchanged research question may legitimately remain available across
-rounds, while an evaluation of changing findings must be renewed. Agents
+An unchanged research question may legitimately be bound again in every
+round, while an evaluation of changing findings must be renewed. Agents
 must also carry
 useful accumulated evidence into their handoffs: Alinery records the
 execution history but does not automatically summarize that history for
