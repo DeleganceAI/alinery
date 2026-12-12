@@ -87,12 +87,17 @@
   .task-list-view .task-table .task-col-server { width: 18%; }
   .task-list-view .task-compact-meta { display: inline; }
   .task-list-view .task-compact-sort { display: inline-flex; }
+  /* One repository on one server: both columns would say the same thing on every row, so the name takes their room.
+     The row's detail still names both. */
+  .task-list-view .task-table[data-one-location] .task-col-repository,
+  .task-list-view .task-table[data-one-location] .task-col-server { display: none; width: 0; padding: 0; }
 }
 @container task-list (max-width: 759px) {
   .task-list-view .task-table .task-col-repository,
   .task-list-view .task-table .task-col-server { display: none; width: 0; padding: 0; }
   .task-list-view .task-table .task-col-active { width: 28%; }
   .task-list-view .task-compact-location { display: inline-flex; flex-wrap: wrap; gap: 3px 6px; }
+  .task-list-view .task-table[data-one-location] .task-compact-location { display: none; }
 }
 @container task-list (max-width: 479px) {
   .task-list-view .task-table .task-col-active { display: none; width: 0; padding: 0; }

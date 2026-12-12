@@ -1484,3 +1484,22 @@ it("links a task's pull request, and Customize hides a column, stops its lookups
   expect(screen.getByRole("table", { name: "Tasks" }).dataset.hidden).toBe("playbook pr");
   expect(listTaskPullRequests).not.toHaveBeenCalled();
 });
+it("marks the table when its scope and its pins name one repository, and not when they name two", () => {
+  fakeBoard.set({ tasks: [task("here"), task("there", { repo_path: "/other" })] });
+  const view = render(<TaskList {...columnProps} />);
+  // The stylesheet drops the Repository and Server columns of a narrow table that carries this mark.
+  expect(screen.getByRole("table", { name: "Tasks" }).dataset.oneLocation).toBe("true");
+  // Decided from what the list can show, not from the rows on screen: a search that matches nothing keeps the mark.
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "no such task" } });
+  expect(screen.getByRole("table", { name: "Tasks" }).dataset.oneLocation).toBe("true");
+  view.rerender(<TaskList {...columnProps} knownRepos={["/r", "/other"]} repos={["/r", "/other"]} allRepos />);
+  expect(screen.getByRole("table", { name: "Tasks" }).dataset.oneLocation).toBeUndefined();
+  view.unmount();
+  // A family pinned from another repository brings a second location into a one-repository scope.
+  window.localStorage.setItem(
+    "alinery:task-list:pins",
+    JSON.stringify({ version: 1, roots: [{ repoKey: "/other", taskSlug: "there", recognition: { taskName: "THERE", repositoryName: "other", serverLabel: "This computer" } }] }),
+  );
+  render(<TaskList {...columnProps} knownRepos={["/r", "/other"]} />);
+  expect(screen.getByRole("table", { name: "Tasks" }).dataset.oneLocation).toBeUndefined();
+});
