@@ -475,3 +475,23 @@ it("follows its pane's width: centred while it fits, at the left edge once it do
     vi.unstubAllGlobals();
   }
 });
+
+it("keeps the display mode and its legend back until there is a session to draw", () => {
+  const { rerender } = render(<TaskRunGraph sessions={[]} state={null} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />);
+  expect(screen.getByText("No sessions yet.")).toBeDefined();
+  expect(screen.queryByRole("group", { name: "Run graph display mode" })).toBeNull();
+  rerender(<TaskRunGraph sessions={[session("worker")]} state={null} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />);
+  expect(screen.getByRole("group", { name: "Run graph display mode" })).toBeDefined();
+});
+
+it("falls back to flow and its inputs when the last session leaves a dependencies view", () => {
+  const state = executionReply([execution("worker", { "ticket.md": ["ticket"] })]).state;
+  state.occurrences = { ticket: occurrence("ticket", null, "00-ticket.md") };
+  const graph = (sessions: SessionDisplayMeta[]) => <TaskRunGraph sessions={sessions} state={state} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />;
+  const { rerender } = render(graph([session("worker")]));
+  fireEvent.click(screen.getByRole("button", { name: "Artifact dependencies" }));
+  expect(screen.queryByText("Inputs & other artifacts")).toBeNull();
+  rerender(graph([]));
+  expect(screen.getByText("Inputs & other artifacts")).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "Artifact occurrence" })).toBeNull();
+});

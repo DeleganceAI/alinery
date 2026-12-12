@@ -61,6 +61,8 @@ export function TaskRunGraph({
 }) {
   const [zoom, setZoom] = useState(1);
   const [displayMode, setDisplayMode] = useState<"flow" | "dependencies">("flow");
+  // With no session there is no switch to change it back, so a list that empties falls back to flow and its inputs.
+  const mode = sessions.length > 0 ? displayMode : "flow";
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
   const [hoveredArtifactId, setHoveredArtifactId] = useState<string | null>(null);
   const [focusedArtifactId, setFocusedArtifactId] = useState<string | null>(null);
@@ -93,7 +95,7 @@ export function TaskRunGraph({
   }, [graph]);
   const selectedArtifact = artifacts.find((artifact) => artifact.id === selectedArtifactId) ?? artifacts[0];
   const visibleConnections = useMemo(() => {
-    if (displayMode === "dependencies") {
+    if (mode === "dependencies") {
       return graph.connections.filter((connection) => connection.artifacts.some((artifact) => artifact.id === selectedArtifact?.id));
     }
     const sessionConnections = graph.connections.filter((connection) => {
@@ -104,15 +106,15 @@ export function TaskRunGraph({
     const reduced = new Set(reduceFlowConnections(sessionConnections));
     // Resume history is a distinct relationship, even when an ordering path also exists.
     return sessionConnections.filter((connection) => reduced.has(connection) || connection.resumed);
-  }, [graph, displayMode, selectedArtifact?.id]);
+  }, [graph, mode, selectedArtifact?.id]);
   const layout = useMemo(() => {
     const keys =
-      displayMode === "flow"
+      mode === "flow"
         ? [...graph.nodes.values()].filter((node) => "session" in node).map((node) => node.key)
         : [...new Set(visibleConnections.flatMap((connection) => [connection.from, connection.to]))];
     // Fixed-size output labels belong to their producer, never to an arbitrary consumer edge.
-    return layoutDefinitionGraph(keys, visibleConnections, undefined, undefined, displayMode === "flow" ? nodeHeights : undefined);
-  }, [graph, displayMode, visibleConnections, nodeHeights]);
+    return layoutDefinitionGraph(keys, visibleConnections, undefined, undefined, mode === "flow" ? nodeHeights : undefined);
+  }, [graph, mode, visibleConnections, nodeHeights]);
   const visualNodes = useMemo(() => [...layout.nodes].sort((left, right) => left.y - right.y || left.x - right.x || left.key.localeCompare(right.key)), [layout]);
   const resumedPairs = useMemo(
     () => new Set(visibleConnections.filter((connection) => connection.resumed).map((connection) => JSON.stringify([connection.from, connection.to]))),
@@ -172,7 +174,7 @@ export function TaskRunGraph({
     observer.observe(viewport);
     return () => observer.disconnect();
   }, [enabled, setView, viewRef]);
-  const viewKey = JSON.stringify([displayMode, displayMode === "dependencies" ? selectedArtifact?.id : null]);
+  const viewKey = JSON.stringify([mode, mode === "dependencies" ? selectedArtifact?.id : null]);
   const previousViewKey = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (!enabled) {
@@ -186,18 +188,21 @@ export function TaskRunGraph({
   return (
     <section className="task-run-graph" aria-label="Task run graph">
       {sessions.length === 0 && <p className="dim">No sessions yet.</p>}
-      <div className="task-run-modes" role="group" aria-label="Run graph display mode">
-        <div className="btn-group">
-          <button type="button" className="btn ghost small" aria-pressed={displayMode === "flow"} onClick={() => setDisplayMode("flow")}>
-            Flow
-          </button>
-          <button type="button" className="btn ghost small" aria-pressed={displayMode === "dependencies"} onClick={() => setDisplayMode("dependencies")}>
-            Artifact dependencies
-          </button>
+      {/* Nothing to order or link yet: the display mode and its legend wait for a first session. */}
+      {sessions.length > 0 && (
+        <div className="task-run-modes" role="group" aria-label="Run graph display mode">
+          <div className="btn-group">
+            <button type="button" className="btn ghost small" aria-pressed={mode === "flow"} onClick={() => setDisplayMode("flow")}>
+              Flow
+            </button>
+            <button type="button" className="btn ghost small" aria-pressed={mode === "dependencies"} onClick={() => setDisplayMode("dependencies")}>
+              Artifact dependencies
+            </button>
+          </div>
+          {mode === "flow" && <p className="dim task-run-flow-hint">Session ordering · dashed links indicate resumed sessions.</p>}
         </div>
-        {displayMode === "flow" && <p className="dim task-run-flow-hint">Session ordering · dashed links indicate resumed sessions.</p>}
-      </div>
-      {displayMode === "flow" && externalArtifacts.length > 0 && (
+      )}
+      {mode === "flow" && externalArtifacts.length > 0 && (
         <div className="task-run-shared-artifacts" role="group" aria-label="Seed inputs and artifacts whose producer is not shown">
           <span className="dim">Inputs &amp; other artifacts</span>
           {externalArtifacts.map((artifact) => (
@@ -205,7 +210,7 @@ export function TaskRunGraph({
           ))}
         </div>
       )}
-      {displayMode === "dependencies" && (
+      {mode === "dependencies" && (
         <div className="task-run-artifact-details">
           {selectedArtifact ? (
             <>
@@ -229,7 +234,7 @@ export function TaskRunGraph({
           )}
         </div>
       )}
-      <ul className={displayMode === "flow" ? "sr-only" : "task-run-provenance"} aria-label="Displayed connections">
+      <ul className={mode === "flow" ? "sr-only" : "task-run-provenance"} aria-label="Displayed connections">
         {visibleConnections.map((connection) => {
           const from = graph.nodes.get(connection.from);
           const to = graph.nodes.get(connection.to);
@@ -238,7 +243,7 @@ export function TaskRunGraph({
           return (
             <li
               key={JSON.stringify([connection.from, connection.to])}
-              aria-label={`${displayMode === "dependencies" ? "Artifact" : connection.resumed ? "Resumed session (not an artifact)" : "Ordering"}: ${provenance}`}
+              aria-label={`${mode === "dependencies" ? "Artifact" : connection.resumed ? "Resumed session (not an artifact)" : "Ordering"}: ${provenance}`}
             >
               {provenance}
             </li>
@@ -309,7 +314,7 @@ export function TaskRunGraph({
                       {edge.paths.map((path) => (
                         <path
                           key={path}
-                          className={`task-run-path${displayMode === "flow" && resumedPairs.has(JSON.stringify([edge.from, edge.to])) ? " resumed" : ""}`}
+                          className={`task-run-path${mode === "flow" && resumedPairs.has(JSON.stringify([edge.from, edge.to])) ? " resumed" : ""}`}
                           d={path}
                           markerEnd={`url(#${arrowId})`}
                         />
@@ -322,7 +327,7 @@ export function TaskRunGraph({
                       edge.paths.map((path) => (
                         <path
                           key={JSON.stringify([edge.from, edge.to, path])}
-                          className={`task-run-path highlighted${displayMode === "flow" && resumedPairs.has(JSON.stringify([edge.from, edge.to])) ? " resumed" : ""}`}
+                          className={`task-run-path highlighted${mode === "flow" && resumedPairs.has(JSON.stringify([edge.from, edge.to])) ? " resumed" : ""}`}
                           d={path}
                           markerEnd={`url(#${arrowId}-active)`}
                         />
@@ -357,7 +362,7 @@ export function TaskRunGraph({
                     <div
                       key={node.key}
                       className="task-run-session"
-                      style={{ ...style, height: displayMode === "flow" ? (nodeHeights.get(node.key) ?? GRAPH_NODE_HEIGHT) : GRAPH_NODE_HEIGHT }}
+                      style={{ ...style, height: mode === "flow" ? (nodeHeights.get(node.key) ?? GRAPH_NODE_HEIGHT) : GRAPH_NODE_HEIGHT }}
                     >
                       <button
                         type="button"
@@ -398,7 +403,7 @@ export function TaskRunGraph({
                           {session.archived && " · archived"}
                         </span>
                       </button>
-                      {displayMode === "flow" && artifactsBySource.has(node.key) && (
+                      {mode === "flow" && artifactsBySource.has(node.key) && (
                         <div className="task-run-output-labels" style={{ paddingTop: ARTIFACTS_GAP }} role="group" aria-label={`Artifacts published by ${nodeName(node)}`}>
                           {artifactsBySource.get(node.key)?.map((artifact) => (
                             <ArtifactLink
