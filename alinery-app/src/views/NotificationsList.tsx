@@ -121,7 +121,10 @@ export function NotificationsList({
                 </span>
                 <span className="notification-identity">
                   <strong>{item.task_name}</strong>
-                  <span className="mono">{item.id}</span>
+                  {/* The session's name says what is waiting. Its id stays as the tooltip, and as the line itself for a session not yet named. */}
+                  <span className={item.name ? "notification-session" : "mono"} title={item.name ? item.id : undefined}>
+                    {item.name || item.id}
+                  </span>
                 </span>
                 <span className="notification-context">
                   <span>{item.playbook_title || item.playbook}</span>
