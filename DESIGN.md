@@ -660,7 +660,7 @@ Before approving app UI work, confirm:
 The Playbooks view is one list with a rail of views, a manifest of rows, and an inspector (`views/Playbooks.tsx`).
 
 - The rail has three groups. Library slices by origin: All, Starred, Mine, Downloaded, Team, and Alinery. Signals (Updates, Not published, Edited with an update waiting, Withdrawn) appear only while a row is in that state. Community has Explore and Your listings.
-- Each row names its origin, range, and status. Status comes from observed state (what is installed, what is published, what the community copy says); never fabricate popularity or trending metrics.
+- Each row names its origin, range, and status. Origin and range step aside where the name would have under about 300px beside them; the inspector names the origin and, for a playbook saved here, its range. Status comes from observed state (what is installed, what is published, what the community copy says); never fabricate popularity or trending metrics.
 - The inspector shows the playbook's ring, lineage, and steps, and offers the one action its status calls for. Keep import, edit, copy, export, publish, unpublish, and download behind their existing confirmations.
 - A playbook's detail view opens on the radial ring, with Graph and Source beside it. The graph's controls float on the canvas.
 - The 900px desktop window must fit without horizontal scrolling. While the three panes share a library under about 1000px wide, a row's status sits under its name and description, so the name keeps the row.
