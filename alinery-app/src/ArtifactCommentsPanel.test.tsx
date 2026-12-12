@@ -40,6 +40,33 @@ function panel(props: Partial<Parameters<typeof ArtifactCommentsPanel>[0]> = {})
 }
 
 describe("ArtifactCommentsPanel", () => {
+  it("keeps the text being typed itself, and hands it to the page before a save", () => {
+    const calls: string[] = [];
+    // A page that never catches up: `body` stays empty whatever is typed.
+    render(panel({ active: anchor, onBodyChange: (body) => calls.push(`body:${body}`), onSave: () => calls.push("save") }));
+    const input = screen.getByLabelText("Comment") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "Which release?" } });
+    expect(input.value).toBe("Which release?");
+    calls.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
+    expect(calls).toEqual(["body:Which release?", "save"]);
+  });
+
+  it("saves on Enter, and starts a new line with Shift or Cmd", () => {
+    const onSave = vi.fn();
+    render(panel({ active: anchor, onSave }));
+    const input = screen.getByLabelText("Comment") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "One" } });
+    // Shift+Enter is the textarea's own new line; Cmd+Enter is put in here.
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(true);
+    input.setSelectionRange(3, 3);
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    expect(input.value).toBe("One\n");
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
   it("groups comments at one anchor into a thread in document order, replies oldest first", () => {
     const onOpen = vi.fn();
     render(

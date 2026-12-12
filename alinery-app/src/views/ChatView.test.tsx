@@ -624,6 +624,32 @@ describe("ChatView", () => {
     expect(screen.getByText("Queued · 2")).toBeTruthy();
   });
 
+  it("shows tool generation and matching errors through the real Chat-thread watch", async () => {
+    fakeChat.set([thread("s-new", { session: meta("s-new", { started_at: 1, ended_at: null, archived: false }) })]);
+    for (const id of THREADS) showChat(id, observed("busy", "alive", "rpc"));
+    const call = { id: "a", role: "assistant", streaming: true, content: [{ type: "toolCall", id: "c", name: "write", arguments: {} }] };
+    setTranscripts({ messages: [call] });
+    render(chat({ ...DEFAULT_CHAT_VISIBILITY, showTools: true, expandTools: true, autoCollapseThinking: false }));
+    fireEvent.click(await screen.findByRole("button", { name: threadRow("s-new") }));
+    await screen.findByRole("button", { name: "Generating call · 1 step · write" });
+    expect(document.querySelector(".chat-step-text")?.textContent).toBe("Generating arguments");
+    expect(document.querySelector(".chat-step-out")).toBeNull();
+    await act(async () => setTranscripts({ messages: [{ ...call, streaming: false, runningToolIds: ["c"] }] }));
+    await screen.findByRole("button", { name: "Tool active · 1 step · write" });
+    await act(async () =>
+      setTranscripts({
+        messages: [
+          { ...call, streaming: false },
+          { id: "r", role: "toolResult", toolCallId: "c", isError: true, content: [{ type: "text", text: "Validation failed: missing path" }] },
+        ],
+      }),
+    );
+    await waitFor(() => expect(document.querySelector(".chat-step-out")?.textContent).toContain("Validation failed: missing path"));
+    expect(document.querySelectorAll(".chat-step")).toHaveLength(1);
+    expect(document.querySelector(".chat-work-ok")).toBeNull();
+    expect(document.querySelector(".chat-work-failed")?.textContent).toBe("1 failed");
+  });
+
   it("shows the transcript and sends through Vinculum without a Vinculum attach", async () => {
     const row = thread("s-new", { session: meta("s-new", { started_at: 1, ended_at: null, archived: false }) });
     fakeChat.set([row]);

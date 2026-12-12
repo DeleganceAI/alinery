@@ -3,6 +3,9 @@ import { UnconfirmedDelivery } from "./sync/mutation";
 import { retryTurn } from "./sync/sessions";
 import type { SessionObservation } from "./types";
 
+/** What Try again sends after stopping a reply the model went quiet on; the daemon's Retry sends the same kind of line for a failed turn. */
+export const STALLED_RETRY_PROMPT = "Continue from where the reply stopped.";
+
 export type TurnRetryControl = {
   failedEntryId: string;
   reason: string;

@@ -110,6 +110,7 @@ describe("team share", () => {
     expect(snapshotShare(repo).comments.has(commentKey(own[0]))).toBe(true);
     expect(isShareRel("tasks/alpha/artifacts/1-roll-1/roll.comments.json")).toBe(true);
     expect(isShareRel("tasks/alpha/artifacts/1-roll-1/roll.comments.md")).toBe(false);
+    expect(isShareRel("tasks/alpha/artifacts/1-roll-1/roll.pdf.comments.json")).toBe(false);
     expect(isShareRel("tasks/alpha/artifacts/attachments/x.comments.json")).toBe(false);
   });
 

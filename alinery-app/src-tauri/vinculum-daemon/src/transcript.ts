@@ -1,7 +1,9 @@
 // The pane polls this. Pi stores thinking, text, and tool calls as parts on the assistant
 // message, and a tool result as its own message. The reply keeps that shape. A redacted
 // thinking part is only the marker: the signature is for the provider, not the pane.
-import type { TaskId } from "@earendil-works/pi-durable";
+import { isRetryableAssistantError } from "@earendil-works/pi-ai/utils/retry";
+import { DEFAULT_RETRY_POLICY, type TaskId } from "@earendil-works/pi-durable";
+import { STREAM_TIMEOUT_MS } from "./compaction.ts";
 import { WRAP_UP_NUDGE_ENTRY } from "../../../shared/wrapUpNudge.ts";
 
 // The harness's compaction entry kind and summary envelope (pi-durable harness/compaction.js).
@@ -17,6 +19,8 @@ export type TranscriptSource = {
   content?: unknown;
   errorMessage?: string;
   turnError?: string;
+  /** Which attempt of its turn this failed reply was, when Pi tries the turn again after it. */
+  retriedAttempt?: number;
   nudgeDeliveryId?: string;
   toolName?: string;
   toolCallId?: string;
@@ -77,6 +81,27 @@ export function transcriptEntryId(id: unknown, index: number, length: number): s
   return length === 1 ? String(id) : `${id}:${index}`;
 }
 
+// What the providers say when STREAM_TIMEOUT_MS runs out: pi-ai's WebSocket idle timer, its header timers and the SDKs' "Request timed out".
+const TIMED_OUT = /idle timeout|timed out/i;
+
+function isTimeout(error: string) {
+  return TIMED_OUT.test(error);
+}
+
+function modelErrorText(error: string) {
+  return isTimeout(error) ? `The model did not respond for ${STREAM_TIMEOUT_MS / 60_000} minutes.` : error.trim().replace(/([^.!?])$/, "$1.");
+}
+
+/** The row a failed attempt leaves while Pi tries the turn again. */
+export function retryNotice(error: string, attempt: number) {
+  return `${modelErrorText(error)} Trying again (${attempt + 1} of ${DEFAULT_RETRY_POLICY.maxRetries + 1}).`;
+}
+
+/** The last word on a turn that failed for good. Only a timeout is reworded: any other provider error is the provider's to explain. */
+export function failedTurnText(error: string) {
+  return isTimeout(error) ? `${modelErrorText(error)} If this is a local model, it may still be loading.` : error;
+}
+
 export function appendEntryMessages(messages: TranscriptSource[], entry: { id: unknown; model?: unknown; byTaskId?: TaskId; kind?: string; data?: unknown; head?: unknown }, lastErrors?: Map<TaskId, TranscriptSource>) {
   if (!Array.isArray(entry.model)) return;
   for (const [index, message] of entry.model.entries()) {
@@ -92,8 +117,12 @@ export function appendEntryMessages(messages: TranscriptSource[], entry: { id: u
     }
     messages.push(source);
     if (entry.byTaskId && source.role === "assistant" && lastErrors) {
-      if ("stopReason" in message && message.stopReason === "error") lastErrors.set(entry.byTaskId, source);
-      else lastErrors.delete(entry.byTaskId);
+      if ("stopReason" in message && message.stopReason === "error") {
+        // The same test Pi's generation task makes, so the row promises another try only when one follows.
+        const attempt = (lastErrors.get(entry.byTaskId)?.retriedAttempt ?? 0) + 1;
+        if (attempt <= DEFAULT_RETRY_POLICY.maxRetries && isRetryableAssistantError(message as Parameters<typeof isRetryableAssistantError>[0])) source.retriedAttempt = attempt;
+        lastErrors.set(entry.byTaskId, source);
+      } else lastErrors.delete(entry.byTaskId);
     }
   }
 }
@@ -287,13 +316,15 @@ export function formatTranscript(messages: readonly TranscriptSource[], tools: r
     }
     if (message.role !== "assistant") continue;
     const content = assistantParts(message.content, message.streaming === true);
-    if (content.length === 0 && !message.turnError && message.errorMessage?.trim()) content.push({ type: "text", text: message.errorMessage.trim() });
-    if (content.length === 0 && !message.turnError) continue;
+    // A retried attempt gets the same error row as a failed turn, below whatever it had written, so the pane says why the reply stopped and that another is coming.
+    const turnError = message.turnError ?? (message.retriedAttempt ? retryNotice(message.errorMessage ?? "", message.retriedAttempt) : undefined);
+    if (content.length === 0 && !turnError && message.errorMessage?.trim()) content.push({ type: "text", text: message.errorMessage.trim() });
+    if (content.length === 0 && !turnError) continue;
     const callIds = content.flatMap((part) => (part.type === "toolCall" && part.id && runningIds.has(part.id) ? [part.id] : []));
     out.push({
       id: message.id,
       role: "assistant",
-      ...(message.turnError ? { turnError: message.turnError } : {}),
+      ...(turnError ? { turnError } : {}),
       ...(message.streaming ? { streaming: true } : {}),
       ...(callIds.length > 0 ? { runningToolIds: callIds } : {}),
       ...stamp(message),

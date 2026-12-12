@@ -4,6 +4,7 @@
 // to PDF by LibreOffice on the repository's machine when it has it (`readRenderedPdf`).
 import type { BlobRef } from "alinery-proto/alinery/v1/blobs_pb";
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import type { CommentReview } from "../ArtifactMarkdown";
 import { CANVAS_SANDBOX, withCanvasCsp } from "../canvasSandbox";
 import { ChatMarkdown, CopyTextButton } from "../chat/CopyMessage";
 import * as ipc from "../ipc";
@@ -134,9 +135,9 @@ function ImagePreview({ bytes, type, name }: { bytes: Uint8Array; type: string; 
 
 const looksLikeText = (bytes: Uint8Array) => !bytes.subarray(0, 8000).includes(0);
 
-const Pdf = ({ bytes }: { bytes: Uint8Array }) => (
+const Pdf = ({ bytes, review }: { bytes: Uint8Array; review?: CommentReview }) => (
   <Suspense fallback={<p className="dim">Loading the PDF viewer…</p>}>
-    <CanvasPdf bytes={bytes} />
+    <CanvasPdf bytes={bytes} review={review} />
   </Suspense>
 );
 
@@ -181,7 +182,7 @@ async function deckPreview(ext: string, bytes: Uint8Array, render?: () => Promis
 }
 
 /** The preview for a file's bytes, chosen by its extension. `render` draws a deck to PDF. */
-export function FilePreview({ name, bytes, render }: { name: string; bytes: Uint8Array; render?: () => Promise<Uint8Array> }) {
+export function FilePreview({ name, bytes, render, review }: { name: string; bytes: Uint8Array; render?: () => Promise<Uint8Array>; review?: CommentReview }) {
   const ext = extOf(name);
   const [load] = useState(() => {
     if (ext === "xlsx" || ext === "xlsm") return async () => <Sheets sheets={await xlsxSheets(bytes)} />;
@@ -190,7 +191,7 @@ export function FilePreview({ name, bytes, render }: { name: string; bytes: Uint
     return undefined;
   });
   if (load) return <Later load={load} />;
-  if (ext === "pdf") return <Pdf bytes={bytes} />;
+  if (ext === "pdf") return <Pdf bytes={bytes} review={review} />;
   const image = IMAGE_TYPES[ext];
   if (image) return <ImagePreview bytes={bytes} type={image} name={name} />;
   if (!looksLikeText(bytes)) return <p className="dim">No preview for this kind of file. Save a copy to open it.</p>;
@@ -216,10 +217,13 @@ export function FilePreview({ name, bytes, render }: { name: string; bytes: Uint
 }
 
 /** What a file view reads: the file's blob, its name, and (for Copy path and Show in folder) its path on its machine. */
-export type FileSource = { repo: string; ref: BlobRef; name: string; path?: string; size?: number };
+export type FileSource = { repo: string; ref: BlobRef; name: string; path?: string; size?: number /** Comments on the file: a PDF's pages take them. */; review?: CommentReview };
+
+/** The files whose preview takes comments (`FileSource.review`). */
+export const reviewablePreview = (name: string) => extOf(name) === "pdf";
 
 /** One file: its preview and what can be done with it. A `size` known up front past the limit skips the read. */
-export function FileView({ repo, ref, name, path, size }: FileSource) {
+export function FileView({ repo, ref, name, path, size, review }: FileSource) {
   const [state, setState] = useState<{ bytes?: Uint8Array; total?: number; error?: string }>({});
   const [saving, setSaving] = useState(false);
   const known = size ?? state.total;
@@ -265,6 +269,8 @@ export function FileView({ repo, ref, name, path, size }: FileSource) {
             Show in folder
           </button>
         )}
+        {/* A preview's own buttons (a PDF's zoom) are drawn here, in line with the file's. */}
+        <span className="canvas-file-tools" />
       </div>
       <div className="canvas-file-preview">
         {tooBig ? (
@@ -272,7 +278,7 @@ export function FileView({ repo, ref, name, path, size }: FileSource) {
         ) : state.error ? (
           <p className="canvas-error">{state.error}</p>
         ) : state.bytes ? (
-          <FilePreview key={name} name={name} bytes={state.bytes} render={() => readRenderedPdf(repo, ref)} />
+          <FilePreview key={name} name={name} bytes={state.bytes} render={() => readRenderedPdf(repo, ref)} review={review} />
         ) : (
           <p className="dim">Reading…</p>
         )}

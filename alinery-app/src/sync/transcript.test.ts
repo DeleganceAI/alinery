@@ -13,6 +13,7 @@ import type { VinculumTranscript } from "../chatTranscript";
 import { applyVinculumTranscript, type ChatTranscriptState, emptyTranscript } from "../chatTranscript";
 import { daemonTransport } from "../daemon/transport";
 import { daemonHarness, untilAborted } from "../test/daemonHarness";
+import { transcriptFrame } from "../test/sessionDaemon";
 import { applyFrame, messageOf, queuedOf, watchSessionTranscript } from "./transcript";
 
 vi.mock("../daemon/transport", () => ({ daemonTransport: vi.fn() }));
@@ -372,4 +373,27 @@ describe("transcript frames", () => {
     expect(applyFrame(base, frame([], 1, true))?.map((m) => m.id)).toEqual(["a"]);
     expect(applyFrame(base, frame([item("z", "9")], 5))).toBeUndefined();
   });
+});
+
+it("replays tool phases through changed tails and a fresh full snapshot without retaining a removed partial", () => {
+  const call = (id: string, streaming: boolean, runningToolIds: string[] = []) => ({
+    id,
+    role: "assistant",
+    streaming,
+    runningToolIds,
+    content: [{ type: "toolCall", id: "c", name: "write", arguments: {} }],
+  });
+  const phases = [call("live", true), call("a", false, ["c"]), call("a", false)];
+  let messages: VinculumTranscript["messages"] = [];
+  for (const [i, phase] of phases.entries()) {
+    messages = applyFrame(messages, transcriptFrame([phase])) ?? [];
+    expect(applyVinculumTranscript(messages).entries[0]).toMatchObject({ status: ["generating", "running", "unconfirmed"][i] });
+  }
+  const terminal = { id: "r", role: "toolResult", toolCallId: "c", content: [{ type: "text", text: "done" }] };
+  const tail = create(WatchTranscriptResponseSchema, { ...transcriptFrame([terminal]), replace: false, nextItem: 2n });
+  messages = applyFrame(messages, tail) ?? [];
+  expect(applyVinculumTranscript(messages).entries).toEqual(applyVinculumTranscript([phases[2], terminal]).entries);
+  expect(applyVinculumTranscript(messages).entries[0]).toMatchObject({ status: "ok" });
+  messages = applyFrame(messages, transcriptFrame([])) ?? [];
+  expect(applyVinculumTranscript(messages).entries).toEqual([]);
 });

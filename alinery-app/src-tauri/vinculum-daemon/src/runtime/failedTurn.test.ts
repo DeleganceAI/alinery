@@ -73,7 +73,9 @@ test("only an exhausted provider turn can retry, once, in the same durable conve
     expect(failure?.reason).toContain("503 Service unavailable");
     expect(await reviewFinished("failed")).toBe(false);
     expect(await settled()).toBe(false);
-    const expected = [{ id: failure!.id, role: "assistant", turnError: failure!.reason, content: [{ type: "text", text: "Partial reply" }] }];
+    // The attempt Pi retried keeps a row saying so; only the last one is the failed turn. A reply stopped while it waited to retry promises nothing.
+    const partial = { role: "assistant", content: [{ type: "text", text: "Partial reply" }] };
+    const expected = [{ ...partial, turnError: "503 Service unavailable. Trying again (2 of 4)." }, { ...partial, id: failure!.id, turnError: failure!.reason }];
     expect(formatTranscript(await committedTurnMessages(conversation)).filter((item) => item.turnError)).toMatchObject(expected);
     await harness.close(ctx);
     expect(retainedTranscript(dir, "", "session")?.items.filter((item) => item.turnError)).toMatchObject(expected);
