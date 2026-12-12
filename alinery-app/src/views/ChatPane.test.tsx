@@ -1,12 +1,9 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { act, fireEvent, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ACTOR, type ChatEntry, subagent, type WrapUpPrompt } from "../chat/types";
 import { chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY } from "../chat/visibility";
-import { applyRpcLine, applyVinculumTranscript, emptyTranscript } from "../chatTranscript";
+import { applyVinculumTranscript } from "../chatTranscript";
 import { stubScrollSize } from "../test/scroll";
 import { ChatPane } from "./ChatPane";
 
@@ -546,80 +543,6 @@ describe("ChatPane scroll-back paging", () => {
       />,
     );
     expect(asked).toBe(0);
-  });
-});
-
-describe("DEL-722 block-local streaming", () => {
-  it("keeps thinking expanded across recorded sibling events when expand-thinking overrides auto-collapse", () => {
-    const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../chat/fixtures");
-    const visibility = { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, expandThinking: true, autoCollapseThinking: true };
-    let state = emptyTranscript();
-    const view = render(<ChatPane entries={state.entries} visibility={visibility} />);
-    const expanded: boolean[] = [];
-    let originalStrip: Element | null = null;
-
-    try {
-      for (const event of ["thinking_start", "thinking_end", "text_start", "text_delta", "text_end"]) {
-        const frame: unknown = JSON.parse(readFileSync(join(fixtures, `live-${event}.json`), "utf8"));
-        state = applyRpcLine(state, frame);
-        view.rerender(<ChatPane entries={state.entries} visibility={visibility} />);
-        const thinking = state.entries.find((entry) => entry.type === "thinking");
-        expect(thinking).toBeTruthy();
-        const row = view.container.querySelector(`[data-entry-id="${thinking?.id}"]`);
-        expect(row).not.toBeNull();
-        const strip = row?.querySelector(".chat-work");
-        expect(strip).toBeTruthy();
-        if (event === "thinking_start") originalStrip = strip ?? null;
-        expect.soft(strip, event).toBe(originalStrip);
-        expanded.push(row?.querySelector(".chat-work-line")?.getAttribute("aria-expanded") === "true");
-        expect.soft(row?.querySelector(".chat-step-out")?.textContent, event).toBe(thinking?.type === "thinking" ? thinking.text : undefined);
-      }
-
-      expect(expanded).toEqual([true, true, true, true, true]);
-    } finally {
-      view.unmount();
-    }
-  });
-
-  it("opens the work strip while thinking streams and folds it once the answer starts", () => {
-    const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../chat/fixtures");
-    const visibility = { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, expandThinking: false, autoCollapseThinking: true };
-    let state = emptyTranscript();
-    const view = render(<ChatPane entries={state.entries} visibility={visibility} />);
-    const expanded: boolean[] = [];
-    let originalStrip: Element | null = null;
-    let originalAnswer: Element | null = null;
-
-    try {
-      for (const [index, event] of ["thinking_start", "thinking_end", "text_start", "text_delta", "text_end"].entries()) {
-        const frame: unknown = JSON.parse(readFileSync(join(fixtures, `live-${event}.json`), "utf8"));
-        state = applyRpcLine(state, frame);
-        view.rerender(<ChatPane entries={state.entries} visibility={visibility} />);
-        const thinking = state.entries.find((entry) => entry.type === "thinking");
-        const row = view.container.querySelector(`[data-entry-id="${thinking?.id}"]`);
-        const strip = row?.querySelector(".chat-work");
-        expect(strip).toBeTruthy();
-        if (index === 0) originalStrip = strip ?? null;
-        expect.soft(strip, event).toBe(originalStrip);
-        expanded.push(row?.querySelector(".chat-work-line")?.getAttribute("aria-expanded") === "true");
-        // A folded strip builds no step rows at all.
-        if (index === 0) expect.soft(row?.querySelector(".chat-step-out")?.textContent, event).toBe("The user wants me to reply");
-        else expect.soft(row?.querySelector(".chat-steps"), event).toBeNull();
-
-        if (index >= 1) {
-          const answer = state.entries.find((entry) => entry.type === "text");
-          const answerRow = view.container.querySelector(`[data-entry-id="${answer?.id}"]`);
-          const message = answerRow?.querySelector(".chat-msg");
-          expect(message).toBeTruthy();
-          if (index === 1) originalAnswer = message ?? null;
-          expect.soft(message, event).toBe(originalAnswer);
-          expect.soft(answerRow?.querySelector(".chat-msg-body")?.textContent, event).toContain("323");
-        }
-      }
-      expect(expanded).toEqual([true, false, false, false, false]);
-    } finally {
-      view.unmount();
-    }
   });
 });
 

@@ -57,11 +57,11 @@ export function boardHooks(actual: typeof Board): typeof Board {
         const tasks = tasksOf(s, wanted);
         const states = Object.fromEntries(wanted.map((r) => [r, { loaded: true, reachable: !s.down.includes(r), stale: false }]));
         return { tasks, repos: states, loaded: s.ready };
-      }, [s, key]);
+      }, [s, key, tasksOf]);
     },
     useRepoTasks(repo) {
       const s = use();
-      return useMemo(() => (repo && s.ready ? [...s.anyRepoTasks, ...tasksOf(s, [repo]).filter((t) => !s.anyRepoTasks.some((x) => x.slug === t.slug))] : null), [s, repo]);
+      return useMemo(() => (repo && s.ready ? [...s.anyRepoTasks, ...tasksOf(s, [repo]).filter((t) => !s.anyRepoTasks.some((x) => x.slug === t.slug))] : null), [s, repo, tasksOf]);
     },
     useBoardTask(repo, slug) {
       const s = use();
@@ -83,7 +83,7 @@ export function boardHooks(actual: typeof Board): typeof Board {
           if (found) out[`${r.repoPath}:${r.taskSlug}`] = found;
         }
         return out;
-      }, [s, JSON.stringify(refs)]);
+      }, [s, refs]);
     },
     useTaskSessions(repo, slug) {
       const s = use();
@@ -108,6 +108,18 @@ export function boardHooks(actual: typeof Board): typeof Board {
           loaded: s.ready,
         };
       }, [s, repo, taskSlug, id]);
+    },
+    useSessionItemsForTasks(tasks, includeArchived, enabled = true) {
+      const s = use();
+      const key = JSON.stringify(enabled ? tasks.map((t) => [t.repo_path, t.slug]) : []);
+      return useMemo(() => {
+        const wanted = new Set((JSON.parse(key) as [string, string][]).map((pair) => JSON.stringify(pair)));
+        return {
+          currentTasks: wanted,
+          items: s.sessions.filter((x) => wanted.has(JSON.stringify([x.repo_path, x.task_slug])) && !s.down.includes(x.repo_path) && (includeArchived || !x.archived)),
+          loaded: s.ready,
+        };
+      }, [s, key, includeArchived]);
     },
     useSessionItems(repos, includeArchived, enabled = true) {
       const s = use();
