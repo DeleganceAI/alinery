@@ -177,6 +177,9 @@
   align-items: baseline;
   gap: 12px;
   flex-wrap: wrap;
+  /* The top bar's header rule fixes every <header> at its own height; this one wraps, and its second line ran over
+     the rows. */
+  height: auto;
   padding: 18px 20px 12px;
   border-bottom: 1px solid var(--border);
 }
@@ -603,6 +606,17 @@
   color: var(--warning);
 }
 
+/* Under this width the library's title, count and guide no longer fit one line. The count takes its own line, so the
+   guide stays level with the title instead of wrapping to a third row. Explore's header has no guide and still fits. */
+@container (max-width: 1210px) {
+  .pb-mhead:has(.pb-guide) {
+    row-gap: 6px;
+  }
+  .pb-mhead:has(.pb-guide) > span {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
 @container (max-width: 1120px) {
   .pb-body {
     grid-template-columns: 180px minmax(0, 1fr) 280px;
