@@ -89,6 +89,15 @@ describe("NotificationsList", () => {
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
   });
 
+  it("names the session on a row's second line, and falls back to its id", () => {
+    renderList({ rows: [row("s-named", "waiting_for_input", { name: "Compare clock injection with a retry" }), row("s-unnamed", "failure")] });
+    const named = screen.getByText("Compare clock injection with a retry");
+    expect(named.title).toBe("s-named");
+    expect(screen.queryByText("s-named")).toBeNull();
+    expect(screen.getByText("s-unnamed").className).toBe("mono");
+    expect(screen.getByText("s-unnamed").title).toBe("");
+  });
+
   it("filters only presentation scope and keeps repository-qualified rows", () => {
     const rows = [row("same", "waiting_for_input", { repo_path: "/repos/a" }), row("same", "waiting_for_approval", { repo_path: "/repos/b" })];
     const { container, rerender } = renderList({ rows });
