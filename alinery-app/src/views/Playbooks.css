@@ -606,6 +606,20 @@
   color: var(--warning);
 }
 
+/* Origin and Range show only where the name still has about 300px beside them. Under that their room goes to the name
+   and its description; the inspector names both for the selected row. */
+@container (max-width: 1400px) {
+  .pb-cols,
+  .pb-row {
+    grid-template-columns: 40px minmax(0, 1fr) 186px;
+  }
+  .pb-cols span:nth-child(3),
+  .pb-cols span:nth-child(4),
+  .pb-origin,
+  .pb-range {
+    display: none;
+  }
+}
 /* Under this width the library's title, count and guide no longer fit one line. The count takes its own line, so the
    guide stays level with the title instead of wrapping to a third row. Explore's header has no guide and still fits. */
 @container (max-width: 1210px) {
@@ -624,12 +638,6 @@
   .pb-cols,
   .pb-row {
     grid-template-columns: 40px minmax(0, 1fr) 150px;
-  }
-  .pb-cols span:nth-child(3),
-  .pb-cols span:nth-child(4),
-  .pb-origin,
-  .pb-range {
-    display: none;
   }
 }
 /* Three panes in under 1000px leave the name about 90px beside a 150px status column. The status drops under the name
