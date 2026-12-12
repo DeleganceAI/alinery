@@ -4280,7 +4280,7 @@ header:has(~ main .task-info-panel) nav.tabs {
 .task-info-panel.compact .task-info-title {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 40%;
+  max-width: 45%;
 }
 .task-info-panel.compact h2 {
   margin: 0;
@@ -4288,18 +4288,36 @@ header:has(~ main .task-info-panel) nav.tabs {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The branch and worktree give up all their room before the task's name gives up any: they are also in Details, and
+   each has its copy button. The shrink factor is large enough that the name's share of a shortfall rounds to nothing;
+   any share at all would put an ellipsis on a name that fits. One that no longer fits a label, a few characters and
+   its button wraps out of the row whole, where the fixed height hides it, so nothing draws over the actions. */
 .task-info-compact {
-  flex: 1 1 auto;
+  flex: 1 1000000 auto;
   min-width: 0;
+  /* The copy buttons' own height (.btn.small), so the header stays as tall as it was. */
+  height: 26px;
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  /* clip, not hidden: focus on a copy button that has wrapped out must not scroll the row to it. */
+  overflow: clip;
+}
+/* An empty first item holds the row at its full height, so even the first value can wrap out of it. */
+.task-info-compact::before {
+  content: "";
+  flex: 0 0 0;
+  height: 100%;
+  margin-inline-end: -16px;
 }
 .task-info-compact .kv .k {
   width: auto;
 }
 .task-info-compact .kv {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 1 1 calc(160px * var(--ui-scale));
+  min-width: calc(160px * var(--ui-scale));
+  max-width: max-content;
+  height: 100%;
   align-items: center;
   gap: 6px;
   padding: 0;
