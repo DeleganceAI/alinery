@@ -1937,5 +1937,10 @@ describe("library lifecycle", () => {
     expect(within(panel).getByText("Team · read-only")).toBeTruthy();
     expect(within(panel).getByRole("button", { name: "Copy to edit" })).toBeTruthy();
     expect(within(panel).queryByRole("button", { name: /^Publish/ })).toBeNull();
+    // Only the action the status calls for is filled; Open and Create task sit beside it.
+    const filled = within(panel)
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("btn") && !button.classList.contains("ghost"));
+    expect(filled.map((button) => button.textContent)).toEqual(["Copy to edit"]);
   });
 });
