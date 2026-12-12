@@ -440,3 +440,38 @@ it("labels a never-started held owner queued in both graph modes (issue #151)", 
   expect(within(node()).getByText("queued")).toBeTruthy();
   expect(within(node()).queryByText("Exited")).toBeNull();
 });
+
+it("follows its pane's width: centred while it fits, at the left edge once it does not", () => {
+  let resized = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const { container } = render(<TaskRunGraph sessions={[session("a")]} state={null} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />);
+    const viewport = screen.getByRole("region", { name: "Run graph canvas" });
+    const stage = container.querySelector<HTMLElement>(".task-run-stage");
+    const canvas = container.querySelector<HTMLElement>(".task-run-canvas");
+    if (!stage || !canvas) throw new Error("run graph canvas missing");
+    let pane = 0;
+    Object.defineProperty(viewport, "clientWidth", { get: () => pane });
+    canvas.getBoundingClientRect = () => ({ width: 400 }) as DOMRect;
+    const widen = (width: number) => {
+      pane = width;
+      resized();
+      return stage.style.transform;
+    };
+    expect(widen(1000)).toBe("translate(300px, 0px)");
+    expect(widen(600)).toBe("translate(100px, 0px)");
+    expect(widen(300)).toBe("translate(0px, 0px)");
+    expect(widen(1000)).toBe("translate(300px, 0px)");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
