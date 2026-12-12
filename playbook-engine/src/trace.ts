@@ -96,7 +96,7 @@ function outputChoices(step: Step, members: number[]): string[][] {
   }
   let choices = subsets.map((s) => [...required, ...s]);
   for (const family of step.outputs.filter((o) => o.path.includes('*'))) {
-    choices = choices.flatMap((c) => members.map((n) => [...c, ...Array.from({ length: n }, (_, i) => family.path.replaceAll('*', String(i + 1)))]));
+    choices = choices.flatMap((c) => members.map((n) => [...c, ...Array.from({ length: n }, (_, i) => family.path.replace(/\*/g, String(i + 1)))]));
   }
   // An accepted execution publishes at least one artifact.
   return choices.filter((c) => c.length > 0);
