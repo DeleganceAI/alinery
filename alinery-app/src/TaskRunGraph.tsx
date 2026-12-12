@@ -152,6 +152,26 @@ export function TaskRunGraph({
     const width = canvas.getBoundingClientRect().width / viewRef.current.scale;
     setView({ scale: 1, tx: Math.max(0, (viewport.clientWidth - width) / 2), ty: 0 });
   }, [setView, viewRef]);
+  // The pane changes width when a file opens beside it or its divider moves. The view moves with where resetView would
+  // put the graph in the new width (centred, or at the left edge when it does not fit), so a pan the reader made carries
+  // over; left where it was, a centred graph hangs off a narrower pane.
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!enabled || !viewport || typeof ResizeObserver === "undefined") return;
+    let width = viewport.clientWidth;
+    const observer = new ResizeObserver(() => {
+      const next = viewport.clientWidth;
+      const canvas = canvasRef.current;
+      if (next === width || !canvas) return;
+      const graph = canvas.getBoundingClientRect().width;
+      const home = (pane: number) => Math.max(0, (pane - graph) / 2);
+      const { scale, tx, ty } = viewRef.current;
+      setView({ scale, tx: tx + home(next) - home(width), ty });
+      width = next;
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [enabled, setView, viewRef]);
   const viewKey = JSON.stringify([displayMode, displayMode === "dependencies" ? selectedArtifact?.id : null]);
   const previousViewKey = useRef<string | null>(null);
   useLayoutEffect(() => {

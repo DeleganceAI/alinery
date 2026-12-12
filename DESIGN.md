@@ -440,6 +440,7 @@ AI components are not chat bubbles by default. Choose the structure that best ex
 - Do not invent a mobile layout for the desktop app.
 - At constrained widths, collapse secondary metadata before primary state or action.
 - Split views may collapse into a single active pane with an explicit way back.
+- In the task's two panes the open document is the primary surface. Until the reader drags the divider, Sessions starts at 560px only where the window still leaves the document and its comments about 760px beside the file list; in a smaller window it starts narrower, down to the divider's 320px floor. A dragged width is kept as chosen.
 - Dialogs stay within the viewport and preserve access to actions.
 - Long tables use truncation, horizontal scrolling, column prioritization, or an inspector rather than shrinking text below the type scale.
 - Hover enhancements must not be required for keyboard or accessibility operation.
