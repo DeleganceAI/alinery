@@ -1228,12 +1228,13 @@ export function StatusDot({
   if (kind === "failed" && !exitAcknowledged && exitCode != null && exitCode !== 0) {
     return (
       <span
-        className="statusdot statusdot-badge statusdot-failed"
+        className="statusdot statusdot-badge statusdot-failed statusdot-chip"
         title={`Process exited with code ${exitCode}`}
         role="img"
         aria-label={`Failed: process exited with code ${exitCode}`}
       >
         <StateIcon state="failed" />
+        Failed
       </span>
     );
   }
