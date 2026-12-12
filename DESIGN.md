@@ -145,7 +145,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 - Repository setup screen: add, open, or create a repository on this computer or an SSH host.
 - Task list (default startup view).
 - Grid views.
-- Task detail: compact header, artifacts and sessions as tabs, a Files panel over the worktree, and a read-only Git tab.
+- Task detail: compact header, artifacts and sessions as tabs, a Files panel over the worktree, and a read-only Git tab. In the compact header the task's name keeps its room: Branch and Worktree give up theirs first and drop out of the row whole when they no longer fit, Worktree before Branch, since Details holds both.
 - Plan and document review with inline comments.
 - First-run onboarding (Models, then Playbooks).
 - Session conversation, terminal, and session action state.
