@@ -632,6 +632,23 @@
     display: none;
   }
 }
+/* Three panes in under 1000px leave the name about 90px beside a 150px status column. The status drops under the name
+   and its description, so the name has the row. Under 820px the panes stack and the column has its room again. */
+@container (min-width: 821px) and (max-width: 1000px) {
+  .pb-cols,
+  .pb-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .pb-row {
+    row-gap: 4px;
+  }
+  .pb-cols span:nth-child(5) {
+    display: none;
+  }
+  .pb-row .pb-status {
+    grid-column: 2;
+  }
+}
 @container (max-width: 820px) {
   .pb-body {
     grid-template-columns: minmax(0, 1fr);
