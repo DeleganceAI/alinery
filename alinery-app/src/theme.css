@@ -10333,8 +10333,8 @@ button.chat-prompt-image:focus-visible {
   flex: 0 0 auto;
 }
 /* Waits and exceptional states. Weight tracks urgency (DESIGN.md §Session
-   indicators): the two states blocking on a human keep chip weight, a failure
-   drops to a glyph and colored label, and an unreadable session is muted — that
+   indicators): the states blocking on a human keep chip weight, a failure among
+   them since nothing retries it, and an unreadable session is muted — that
    is missing information, not a fault, and it should not sit in danger beside a
    session that actually broke. State is always text-labeled; color and glyph
    reinforce the label, never replace it. */

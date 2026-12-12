@@ -263,7 +263,10 @@ describe("SessionsList attention order", () => {
     });
     const unacknowledgedRow = screen.getByText("Unacknowledged task").closest(".row") as HTMLElement;
     const acknowledgedRow = screen.getByText("Acknowledged task").closest(".row") as HTMLElement;
-    expect(within(unacknowledgedRow).getByRole("img", { name: "Failed: process exited with code 143" })).toBeDefined();
+    // The failure is a chip that says so: the glyph alone left the word to a tooltip.
+    const failed = within(unacknowledgedRow).getByRole("img", { name: "Failed: process exited with code 143" });
+    expect(failed.textContent).toBe("Failed");
+    expect(failed.classList.contains("statusdot-chip")).toBe(true);
     expect(within(acknowledgedRow).queryByRole("img", { name: /Failed/ })).toBeNull();
     expect(within(acknowledgedRow).getByText("Exited")).toBeDefined();
   });
