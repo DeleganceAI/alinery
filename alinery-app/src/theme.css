@@ -1643,12 +1643,19 @@ main {
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
 }
-.notification-identity .mono {
+.notification-identity .mono,
+.notification-session {
   overflow: hidden;
-  color: var(--text-faint);
-  font-size: calc(11px * var(--ui-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.notification-identity .mono {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-scale));
+}
+.notification-session {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
 }
 @media (max-width: 760px) {
   .notification-row {
