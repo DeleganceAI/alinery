@@ -140,7 +140,12 @@
   color: var(--accent);
 }
 
-/* The tree of open repositories under the Library views. */
+/* The tree of open repositories under the Library views. It sits inside the Library group, so it sets its own label
+   apart from the views above it: 14px and the group's 2px gap, less than the 22px between groups, which would make the
+   rail scroll at 900 x 600 with two repositories open. */
+.pb-rail .pb-repos {
+  margin-top: 14px;
+}
 .pb-repos .pb-repo-node {
   display: grid;
   gap: 2px;
