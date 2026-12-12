@@ -22,9 +22,14 @@
 .task-list-view .task-table .task-col-playbook { width: 12%; }
 .task-list-view .task-table .task-col-repository,
 .task-list-view .task-table .task-col-server { width: 12%; }
-.task-list-view .task-table .task-col-sessions { width: calc(72px * var(--ui-scale)); }
+.task-list-view .task-table .task-col-sessions { width: calc(92px * var(--ui-scale)); }
 .task-list-view .task-table .task-col-created { width: calc(76px * var(--ui-scale)); }
 .task-list-view .task-table .task-col-updated { width: calc(80px * var(--ui-scale)); }
+/* With one location, a wide Status column holds the state in words: 148px at the default scale, of which the cell and
+   chip padding (36px) does not scale. Above the Customize rules below, so a hidden Status column still goes to nothing. */
+@container task-list (min-width: 1200px) {
+  .task-list-view .task-table[data-one-location] .task-col-status { width: calc(36px + 112px * var(--ui-scale)); text-align: left; }
+}
 /* The row menu opens over the rows below it, so its cell must not clip. */
 .task-list-view .task-table .task-col-pr { width: 40px; padding-inline: 4px; text-align: center; }
 .task-list-view .task-table[data-hidden~="status"] .task-col-status,
@@ -36,6 +41,10 @@
 .task-list-view .task-table[data-hidden~="repository"] .task-col-repository,
 .task-list-view .task-table[data-hidden~="server"] .task-col-server,
 .task-list-view .task-table[data-hidden~="pr"] .task-col-pr { display: none; width: 0; padding: 0; }
+/* One repository on one server: both columns would say the same thing on every row. The name takes their room, the
+   Status column takes enough of it to say each state in words, and the row's detail still names both. */
+.task-list-view .task-table[data-one-location] .task-col-repository,
+.task-list-view .task-table[data-one-location] .task-col-server { display: none; width: 0; padding: 0; }
 .task-column-choices { display: flex; flex-direction: column; gap: 8px; }
 .task-list-view .task-table .task-col-actions { width: 40px; padding-inline: 4px 8px; overflow: visible; }
 /* A heavier rule closes the pinned families off from the sorted rows below. */
@@ -87,10 +96,9 @@
   .task-list-view .task-table .task-col-server { width: 18%; }
   .task-list-view .task-compact-meta { display: inline; }
   .task-list-view .task-compact-sort { display: inline-flex; }
-  /* One repository on one server: both columns would say the same thing on every row, so the name takes their room.
-     The row's detail still names both. */
-  .task-list-view .task-table[data-one-location] .task-col-repository,
-  .task-list-view .task-table[data-one-location] .task-col-server { display: none; width: 0; padding: 0; }
+  /* A narrow table keeps the status glyph alone, as before; the word comes back with the room for it. */
+  .task-list-view .task-status-word { display: none; }
+  .task-list-view .task-table .task-status { gap: 0; padding: 0; border: 0; background: transparent; }
 }
 @container task-list (max-width: 759px) {
   .task-list-view .task-table .task-col-repository,

@@ -117,6 +117,7 @@ export function TaskListTaskRow({
   controls,
   actions,
   pullRequest,
+  statusLabels,
   rowKey,
   rootKey,
   selected,
@@ -125,6 +126,8 @@ export function TaskListTaskRow({
   onPointerDown,
   onOpenActiveSession,
 }: {
+  /** The Status column has room for the state in words. */
+  statusLabels: boolean;
   task: BoardTask;
   depth: number;
   parentHidden: boolean;
@@ -214,7 +217,7 @@ export function TaskListTaskRow({
         </span>
       </td>
       <td headers={cell("status")} className="task-col-status status-col">
-        <TaskActivityIndicators activity={summary} />
+        <TaskActivityIndicators activity={summary} labeled={statusLabels} />
       </td>
       <td headers={cell("active")} className="task-col-active">
         {active()}
