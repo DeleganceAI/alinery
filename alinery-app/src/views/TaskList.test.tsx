@@ -830,7 +830,11 @@ describe("Task List filters", () => {
     await navReady(() => nav);
     expect(selectedName()).toBe("Payments epic");
 
-    const search = screen.getByRole("searchbox", { name: "Search ordinary tasks" });
+    const search = screen.getByRole("searchbox", { name: "Search tasks" });
+    // Nothing is pinned here, so the toolbar says "tasks" and has no pinned-versus-ordinary sentence to show.
+    expect(screen.queryByText(/apply to ordinary tasks/)).toBeNull();
+    expect(document.querySelector(".collection-count")?.textContent).toMatch(/^\d+ tasks$/);
+    expect(screen.getByRole("button", { name: "Include archived" }).title).toBe("Show archived tasks and archived sessions.");
     fireEvent.change(search, { target: { value: "REFUNDS" } });
     expect(names()).toEqual(["Fix refund rounding"]);
     expect(screen.getByText("Child of Payments epic")).toBeDefined();
@@ -856,7 +860,7 @@ describe("Task List filters", () => {
 
     fireEvent.change(search, { target: { value: "no such task" } });
     expect(names()).toEqual([]);
-    expect(screen.getByText("No ordinary tasks match these filters.")).toBeDefined();
+    expect(screen.getByText("No tasks match these filters.")).toBeDefined();
     expect(screen.queryByTestId("grid-starter-gate")).toBeNull();
     onOpen.mockClear();
     onDuplicate.mockClear();
@@ -1215,7 +1219,7 @@ describe("Task List nested sessions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
     await screen.findByText("Fix the login flake");
 
-    const search = screen.getByRole("searchbox", { name: "Search ordinary tasks" });
+    const search = screen.getByRole("searchbox", { name: "Search tasks" });
     fireEvent.change(search, { target: { value: "login" } });
     expect([...document.querySelectorAll(".task-name-text")].map((node) => node.textContent)).toEqual(["Payments epic"]);
     expect(sessionTitles()).toEqual(["Fix the login flake"]);
@@ -1232,7 +1236,7 @@ describe("Task List nested sessions", () => {
     fireEvent.change(search, { target: { value: "login" } });
     await waitFor(() => expect(sessionRows()).toHaveLength(0));
     expect(screen.queryByText("Payments epic")).toBeNull();
-    expect(screen.getByText("No ordinary tasks match these filters.")).toBeDefined();
+    expect(screen.getByText("No tasks match these filters.")).toBeDefined();
   });
 });
 
@@ -1443,7 +1447,7 @@ it("renders pinned families above ordinary rows in one table with complete metad
   expect(pinned.querySelector(".task-compact-meta")?.textContent).toMatch(/Playbook:.*Sessions:.*Created:.*Updated:/);
   expect(pinned.querySelector(".task-compact-location")?.textContent).toContain("Server: This computer");
   expect(screen.getByRole("combobox", { name: "Sort" }).querySelectorAll("option")).toHaveLength(9);
-  expect(screen.getByText("1 ordinary tasks")).toBeDefined();
+  expect(screen.getByText("1 ordinary task")).toBeDefined();
   expect(screen.getByRole("searchbox", { name: "Search ordinary tasks" })).toBeDefined();
   expect(screen.getByRole("button", { name: "Include archived" }).title).toContain("pinned tasks remain visible");
 });

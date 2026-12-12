@@ -353,6 +353,10 @@ export function TaskList({
   const unreachable = Object.values(c.ordinaryStates).some((state) => !state.loaded || !state.reachable || state.stale);
   const starter = c.loaded && !unreachable && !c.filtered && !c.pins.roots.length && !board.tasks.some((t) => inputs.repos.includes(t.repo_path)) && !err;
   const sortColumn = TASK_COLUMNS.find((column) => column.field === sort.field) ?? TASK_COLUMNS[0];
+  // "Ordinary" sets these rows apart from pinned families. With nothing pinned they are simply the tasks.
+  const pinned = c.pinnedRows.length > 0;
+  const noun = pinned ? "ordinary tasks" : "tasks";
+  const countNoun = c.ordinaryTotal === 1 ? noun.slice(0, -1) : noun;
   return (
     <section className="listwrap collection-view task-list-view">
       <p id="task-pin-reorder-instructions" className="sr-only">
@@ -391,9 +395,9 @@ export function TaskList({
       <div className="task-collection-scroll" ref={collectionRef}>
         <ListToolbar
           label="Tasks"
-          countLabel="ordinary tasks"
-          searchLabel="ordinary tasks"
-          scopeDescription="Search, status, playbook and archive filters apply to ordinary tasks in this repository scope. Show Sessions affects both areas."
+          countLabel={countNoun}
+          searchLabel={noun}
+          scopeDescription={pinned ? "Search, status, playbook and archive filters apply to ordinary tasks in this repository scope. Show Sessions affects both areas." : undefined}
           query={query}
           onQueryChange={(v) => controls.change("query", v)}
           shown={c.ordinaryShown}
@@ -451,8 +455,8 @@ export function TaskList({
           </button>
           {!allRepos && (
             <ArchiveFilter
-              title="Show archived ordinary tasks and archived sessions; pinned tasks remain visible."
-              checkedTitle="Hide archived ordinary tasks and archived sessions; pinned tasks remain visible."
+              title={`Show archived ${noun} and archived sessions${pinned ? "; pinned tasks remain visible" : ""}.`}
+              checkedTitle={`Hide archived ${noun} and archived sessions${pinned ? "; pinned tasks remain visible" : ""}.`}
               checked={showArchived}
               onChange={(v) => controls.change("showArchived", v)}
             />
@@ -466,7 +470,7 @@ export function TaskList({
           repos={board.repos}
           reconnectDisabled={(repo) => pinRecoveryEligibility(repo, inputs.knownRepos, inputs.configuredHosts, inputs.hostStates, board.repos[repo])?.disabled ?? true}
         />
-        {!c.loaded && <LoadingState label="Loading ordinary tasks" state={ORB_STATE} />}
+        {!c.loaded && <LoadingState label={`Loading ${noun}`} state={ORB_STATE} />}
         {starter ? (
           <div className="task-list-starter">
             <PlaybookStarterDeck onCreate={onCreate} onReplayOnboarding={onReplayOnboarding} />
@@ -474,8 +478,8 @@ export function TaskList({
         ) : c.loaded && c.ordinaryShown === 0 ? (
           <div className="task-list-no-matches">
             <EmptyState
-              title={c.filtered ? "No ordinary tasks match these filters." : "No ordinary tasks in this repository scope."}
-              hint={c.filtered && c.ordinaryTotal > 0 ? `Clear filters to show ${c.ordinaryTotal} ordinary tasks.` : undefined}
+              title={c.filtered ? `No ${noun} match these filters.` : `No ${noun} in this repository scope.`}
+              hint={c.filtered && c.ordinaryTotal > 0 ? `Clear filters to show ${c.ordinaryTotal} ${countNoun}.` : undefined}
             />
           </div>
         ) : null}
