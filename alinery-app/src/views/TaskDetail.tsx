@@ -1412,7 +1412,8 @@ export function TaskDetail({
                 <section aria-label="Task executions">
                   <h3 className="task-history-title">{executionView.definition.title}</h3>
                   <p className="task-history-summary">
-                    {activeExecutions.length} active executions / {executionView.state.max_live_sessions} slots · Creation: {executionView.state.creation}
+                    {activeExecutions.length} active {activeExecutions.length === 1 ? "execution" : "executions"} / {executionView.state.max_live_sessions}{" "}
+                    {executionView.state.max_live_sessions === 1 ? "slot" : "slots"} · Creation: {executionView.state.creation}
                   </p>
                   {executionView.state.creation_error && <InlineStatus tone="error">{executionView.state.creation_error}</InlineStatus>}
                   {executions.map((execution) => (
