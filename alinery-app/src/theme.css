@@ -620,6 +620,14 @@ nav.tabs .tab:hover:not(.on) {
   padding: 0 4px;
   border-radius: var(--radius-sm);
 }
+/* A hint shows its whole chord, as the hotkey bar and the command palette do. A bare digit in a box reads as a
+   count: "Notifications 8", "Tasks 2". */
+.tab .k::before,
+.account-chip-action .k::before,
+.iconbtn.search .k::before,
+.iconbtn.new-task .k::before {
+  content: "⌘";
+}
 .spacer {
   flex: 1;
   min-width: 0;
@@ -795,8 +803,8 @@ nav.tabs .tab:hover:not(.on) {
 .repo-add {
   margin-left: 0;
 }
-/* Shortcut-hinted icon buttons carry their key like the tabs do: bare letter, the ⌘
-   implied. No border on these chips — the button already supplies one. */
+/* Shortcut-hinted icon buttons carry their key like the tabs do. No border on these
+   chips — the button already supplies one. */
 .iconbtn.search,
 .iconbtn.new-task {
   flex: 0 0 auto;
