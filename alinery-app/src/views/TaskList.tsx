@@ -274,6 +274,10 @@ export function TaskList({
     if (!items.length) return null;
     return <ActionMenu label={`${task?.name ?? (visible.kind === "unavailable" ? visible.pin.recognition.taskName : visible.row.task.name)} actions`} items={items} />;
   };
+  // The list's scope and its pinned families name one repository, so its rows would repeat one Repository and one Server
+  // down the list. The table drops those two columns then, and Status takes some of their room to say each state in
+  // words. Decided from what the list can show, not from the rows on screen: a search must not make columns come and go.
+  const oneLocation = new Set([...inputs.repos, ...c.pins.roots.map((pin) => pin.repoKey)]).size <= 1;
   const renderRow = (visible: TaskListVisibleRow) => {
     const root = visible.rootKey;
     const common = {
@@ -330,6 +334,7 @@ export function TaskList({
         key={visible.key}
         {...common}
         {...visible.row}
+        statusLabels={oneLocation}
         section={visible.section}
         current={visible.availability === "current"}
         location={c.locations.get(task.repo_path)}
@@ -357,10 +362,6 @@ export function TaskList({
   const pinned = c.pinnedRows.length > 0;
   const noun = pinned ? "ordinary tasks" : "tasks";
   const countNoun = c.ordinaryTotal === 1 ? noun.slice(0, -1) : noun;
-  // The list's scope and its pinned families name one repository, so its rows would repeat one Repository and one Server
-  // down the list; the stylesheet gives those two columns' room to the name when the table is narrow. Decided from what
-  // the list can show, not from the rows on screen: a search must not make columns come and go.
-  const oneLocation = new Set([...inputs.repos, ...c.pins.roots.map((pin) => pin.repoKey)]).size <= 1;
   return (
     <section className="listwrap collection-view task-list-view">
       <p id="task-pin-reorder-instructions" className="sr-only">
@@ -515,6 +516,7 @@ export function TaskList({
             {TASK_TOGGLE_COLUMNS.map((column) => (
               <Checkbox key={column.field} checked={!hiddenColumns.includes(column.field)} onChange={(shown) => showColumn(column.field, shown)} label={column.label} />
             ))}
+            {oneLocation && <span className="dim">Repository and Server show when the list spans more than one repository.</span>}
           </div>
         </Dialog>
       )}

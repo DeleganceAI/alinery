@@ -40,6 +40,7 @@ import type {
   Task,
   TaskActivityMap,
   TaskActivityRef,
+  TaskActivityStatus,
   TaskActivitySummary,
   TaskExecutionReply,
   TaskExecutionState,
@@ -1488,12 +1489,49 @@ export const EMPTY_TASK_ACTIVITY: TaskActivitySummary = {
   active_session: null,
 };
 
-export function TaskActivityIndicators({ activity }: { activity: TaskActivitySummary }) {
+const TASK_STATUS_DETAIL: Record<TaskActivityStatus, string> = {
+  running: "is running",
+  waiting_for_input: "is waiting for user input",
+  waiting_for_approval: "is waiting for user approval",
+  failed: "failed",
+  completed: "completed and has not been opened",
+};
+
+const TASK_STATUS_WORD: Record<TaskActivityStatus, string> = {
+  running: "Running",
+  waiting_for_input: "Needs input",
+  waiting_for_approval: "Needs approval",
+  failed: "Failed",
+  completed: "Completed",
+};
+
+/** `labeled`: the state in words beside its glyph, in the treatment a session's own status takes. The stylesheet hides the word where the column is narrow. */
+export function TaskActivityIndicators({ activity, labeled = false }: { activity: TaskActivitySummary; labeled?: boolean }) {
+  if (labeled && activity.status) {
+    const status = activity.status;
+    const word = <span className="task-status-word">{TASK_STATUS_WORD[status]}</span>;
+    const named = { title: `Highest-priority session ${TASK_STATUS_DETAIL[status]}`, role: "img", "aria-label": TASK_STATUS_WORD[status] };
+    if (status === "running")
+      return (
+        <span className="statusdot running task-status" {...named}>
+          <span className="ind-wrap">
+            <RunningIndicator />
+          </span>
+          {word}
+        </span>
+      );
+    return (
+      <span className={`statusdot statusdot-badge statusdot-${status}${status === "failed" ? " statusdot-chip" : ""} task-status`} {...named}>
+        {status === "completed" ? <IdleDot /> : <StateIcon state={status} />}
+        {word}
+      </span>
+    );
+  }
   let indicator: ReactNode;
   switch (activity.status) {
     case "running":
       indicator = (
-        <span className="ind-wrap task-state-indicator task-status-icon" title="Highest-priority session is running" role="img" aria-label="Running">
+        <span className="ind-wrap task-state-indicator task-status-icon" title={`Highest-priority session ${TASK_STATUS_DETAIL.running}`} role="img" aria-label="Running">
           <RunningIndicator />
         </span>
       );
@@ -1502,7 +1540,7 @@ export function TaskActivityIndicators({ activity }: { activity: TaskActivitySum
       indicator = (
         <span
           className="task-state-indicator task-status-icon statusdot-badge statusdot-waiting_for_input"
-          title="Highest-priority session is waiting for user input"
+          title={`Highest-priority session ${TASK_STATUS_DETAIL.waiting_for_input}`}
           role="img"
           aria-label="Needs input"
         >
@@ -1514,7 +1552,7 @@ export function TaskActivityIndicators({ activity }: { activity: TaskActivitySum
       indicator = (
         <span
           className="task-state-indicator task-status-icon statusdot-badge statusdot-waiting_for_approval"
-          title="Highest-priority session is waiting for user approval"
+          title={`Highest-priority session ${TASK_STATUS_DETAIL.waiting_for_approval}`}
           role="img"
           aria-label="Needs approval"
         >
@@ -1524,7 +1562,12 @@ export function TaskActivityIndicators({ activity }: { activity: TaskActivitySum
       break;
     case "failed":
       indicator = (
-        <span className="task-state-indicator task-status-icon statusdot-badge statusdot-failed" title="Highest-priority session failed" role="img" aria-label="Failed">
+        <span
+          className="task-state-indicator task-status-icon statusdot-badge statusdot-failed"
+          title={`Highest-priority session ${TASK_STATUS_DETAIL.failed}`}
+          role="img"
+          aria-label="Failed"
+        >
           <StateIcon state="failed" />
         </span>
       );
@@ -1533,7 +1576,7 @@ export function TaskActivityIndicators({ activity }: { activity: TaskActivitySum
       indicator = (
         <span
           className="task-state-indicator task-status-icon statusdot-badge statusdot-completed"
-          title="Highest-priority session completed and has not been opened"
+          title={`Highest-priority session ${TASK_STATUS_DETAIL.completed}`}
           role="img"
           aria-label="Completed"
         >

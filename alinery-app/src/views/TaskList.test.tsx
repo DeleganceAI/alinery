@@ -1485,15 +1485,24 @@ it("links a task's pull request, and Customize hides a column, stops its lookups
   expect(listTaskPullRequests).not.toHaveBeenCalled();
 });
 it("marks the table when its scope and its pins name one repository, and not when they name two", () => {
-  fakeBoard.set({ tasks: [task("here"), task("there", { repo_path: "/other" })] });
+  fakeBoard.set({ tasks: [task("here"), task("there", { repo_path: "/other" })], activity: { "/r:here": summary({ status: "waiting_for_input" }) } });
   const view = render(<TaskList {...columnProps} />);
-  // The stylesheet drops the Repository and Server columns of a narrow table that carries this mark.
+  // The stylesheet drops the Repository and Server columns of a table that carries this mark,
+  // its Status column says the state in words beside the glyph, and Customize says why two ticked columns are not showing.
   expect(screen.getByRole("table", { name: "Tasks" }).dataset.oneLocation).toBe("true");
+  expect(screen.getByRole("img", { name: "Needs input" }).textContent).toBe("Needs input");
+  fireEvent.click(screen.getByRole("button", { name: "Customize" }));
+  expect(screen.getByText("Repository and Server show when the list spans more than one repository.")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   // Decided from what the list can show, not from the rows on screen: a search that matches nothing keeps the mark.
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "no such task" } });
   expect(screen.getByRole("table", { name: "Tasks" }).dataset.oneLocation).toBe("true");
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
   view.rerender(<TaskList {...columnProps} knownRepos={["/r", "/other"]} repos={["/r", "/other"]} allRepos />);
   expect(screen.getByRole("table", { name: "Tasks" }).dataset.oneLocation).toBeUndefined();
+  expect(screen.getByRole("img", { name: "Needs input" }).textContent).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Customize" }));
+  expect(screen.queryByText(/show when the list spans more than one repository/)).toBeNull();
   view.unmount();
   // A family pinned from another repository brings a second location into a one-repository scope.
   window.localStorage.setItem(
@@ -1502,4 +1511,16 @@ it("marks the table when its scope and its pins name one repository, and not whe
   );
   render(<TaskList {...columnProps} knownRepos={["/r", "/other"]} />);
   expect(screen.getByRole("table", { name: "Tasks" }).dataset.oneLocation).toBeUndefined();
+});
+it("says each task state in words when the list has one location", () => {
+  const states = [
+    ["running", "Running"],
+    ["waiting_for_input", "Needs input"],
+    ["waiting_for_approval", "Needs approval"],
+    ["failed", "Failed"],
+    ["completed", "Completed"],
+  ] as const;
+  fakeBoard.set({ tasks: states.map(([status]) => task(status)), activity: Object.fromEntries(states.map(([status]) => [`/r:${status}`, summary({ status })])) });
+  render(<TaskList {...columnProps} />);
+  for (const [, word] of states) expect(screen.getByRole("img", { name: word }).textContent).toBe(word);
 });
