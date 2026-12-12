@@ -1343,7 +1343,7 @@ export function Playbooks({
         {ringOf(row.title, stepsOf(row), "panel")}
         <div className="pb-acts">
           {row.reference && row.state !== "broken" && (
-            <button type="button" className="btn" disabled={busy} onClick={() => openRow(row)}>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => openRow(row)}>
               Open
             </button>
           )}
