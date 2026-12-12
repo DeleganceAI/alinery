@@ -357,6 +357,10 @@ export function TaskList({
   const pinned = c.pinnedRows.length > 0;
   const noun = pinned ? "ordinary tasks" : "tasks";
   const countNoun = c.ordinaryTotal === 1 ? noun.slice(0, -1) : noun;
+  // The list's scope and its pinned families name one repository, so its rows would repeat one Repository and one Server
+  // down the list; the stylesheet gives those two columns' room to the name when the table is narrow. Decided from what
+  // the list can show, not from the rows on screen: a search must not make columns come and go.
+  const oneLocation = new Set([...inputs.repos, ...c.pins.roots.map((pin) => pin.repoKey)]).size <= 1;
   return (
     <section className="listwrap collection-view task-list-view">
       <p id="task-pin-reorder-instructions" className="sr-only">
@@ -485,7 +489,7 @@ export function TaskList({
         ) : null}
         <div className="task-table-wrap">
           {/* The stylesheet hides a listed column, the way it already drops columns at narrow widths. */}
-          <table className="task-table sticky-head" aria-label="Tasks" data-hidden={hiddenColumns.join(" ")}>
+          <table className="task-table sticky-head" aria-label="Tasks" data-hidden={hiddenColumns.join(" ")} data-one-location={oneLocation || undefined}>
             <TaskListColGroup />
             <TaskListHeaders sort={sort} chooseSort={chooseSort} />
             {/* Pinned families lead the table in the user's own order, whatever the sort and filters say. */}
