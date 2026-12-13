@@ -1,23 +1,7 @@
-import {
-  AlertCircle,
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Circle,
-  Copy,
-  EllipsisVertical,
-  ExternalLink,
-  Minus,
-  Monitor,
-  Moon,
-  Plus,
-  Sun,
-  Trash2,
-} from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Circle, Copy, ExternalLink, Minus, Monitor, Moon, Plus, RefreshCw, Sun, Trash2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ThinkingOrb } from "thinking-orbs";
+import { ActionMenu } from "../ActionMenu";
 import {
   ARTIFACT_FONT_MAX,
   ARTIFACT_FONT_MIN,
@@ -53,6 +37,7 @@ import { createGridViewId, gridViewShortcut, MAX_GRID_VIEWS, nextGridViewName, n
 import { ORB_STATE } from "../Indicators";
 import * as ipc from "../ipc";
 import { NumberField } from "../NumberField";
+import { PlaybookWarnings } from "../PlaybookDebugger";
 import { isRemoteRepo } from "../remoteRepo";
 import { Checkbox, EmptyState, InlineStatus, LoadingState, ModelInput, playbookRefKey, repoName, samePlaybookRef, vinculumDefaultModel } from "../shared";
 import { startupViewOptions } from "../startupView";
@@ -92,6 +77,7 @@ import { ProviderSetupDialog } from "./ProviderSetupDialog";
 import { RemoteHostsSettings } from "./RemoteHostsSettings";
 import { MCP_STATE, RuntimePanel } from "./RuntimePanel";
 import "./Settings.css";
+import { CustomMcpServers } from "./CustomMcpServers";
 import { SettingsSpecs } from "./SettingsSpecs";
 import { confirmDiscardSettingsDraft, customSystemPromptDirty } from "./settingsDraftGuard";
 import { groupOf, matchSettings, SETTINGS_GROUPS, visibleGroups } from "./settingsIndex";
@@ -99,89 +85,17 @@ import { VinculumCustomizations } from "./VinculumCustomizations";
 
 const NO_REPOS: string[] = [];
 
-/** Kebab menu for a connected row: the actions that only make sense once a connection exists.
- *  Follows RepoSelect's dropdown idiom — outside click and Escape close it, Escape returns focus. */
+/** A connected row's actions, the ones that only make sense once a connection exists. */
 function ConnectionMenu({ label, busy, onReconnect, onRemove }: { label: string; busy: boolean; onReconnect: () => void; onRemove?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement | null>(null);
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  const menu = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLElement>("button")?.focus();
-    const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    // Tabbing out has to close it too. Without this the popup stays mounted over the row below,
-    // and since Enter fires click rather than mousedown, a keyboard user can leave two menus open.
-    const onFocusOut = (e: FocusEvent) => {
-      if (!box.current?.contains(e.relatedTarget as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    box.current?.addEventListener("focusout", onFocusOut);
-    const boxEl = box.current;
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-      boxEl?.removeEventListener("focusout", onFocusOut);
-    };
-  }, [open]);
-
-  // Arrow keys, because aria-haspopup promises a menu and RepoSelect's idiom has them.
-  const onMenuKey = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>("button") ?? []);
-    if (items.length === 0) return;
-    const at = items.findIndex((el) => el === document.activeElement);
-    const next = e.key === "ArrowDown" ? (at + 1 + items.length) % items.length : (at - 1 + items.length) % items.length;
-    items[next]?.focus();
-  };
-
-  // Focus goes back to the trigger, which is why the trigger must not be the thing `busy` disables:
-  // focusing a button that this same commit disables drops focus to <body> for the whole OAuth wait.
-  const run = (action: () => void) => () => {
-    setOpen(false);
-    trigger.current?.focus();
-    action();
-  };
-
   return (
-    <div className="connection-menu" ref={box}>
-      <button
-        type="button"
-        ref={trigger}
-        className="connection-menu-trigger"
-        aria-label={`${label} connection actions`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <EllipsisVertical size={16} strokeWidth={2} aria-hidden="true" />
-      </button>
-      {open && (
-        // biome-ignore lint/a11y/useSemanticElements: a menu of buttons is the pattern RepoSelect uses.
-        <div className="repo-menu connection-menu-list" role="menu" ref={menu} onKeyDown={onMenuKey}>
-          <button type="button" role="menuitem" className="repo-opt-main" disabled={busy} onClick={run(onReconnect)}>
-            Reconnect
-          </button>
-          {/* The backend marks credentials Alinery owns as removable; GitHub belongs to gh. */}
-          {onRemove && (
-            <button type="button" role="menuitem" className="repo-opt-main danger" disabled={busy} onClick={run(onRemove)}>
-              Remove connection
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <ActionMenu
+      label={`${label} connection actions`}
+      items={[
+        { label: "Reconnect", icon: <RefreshCw size={16} aria-hidden="true" />, disabled: busy, onSelect: onReconnect },
+        // The backend marks credentials Alinery owns as removable; GitHub belongs to gh.
+        ...(onRemove ? [{ label: "Remove connection", icon: <Trash2 size={16} aria-hidden="true" />, danger: true, disabled: busy, onSelect: onRemove }] : []),
+      ]}
+    />
   );
 }
 
@@ -427,6 +341,8 @@ export function Settings({
   const displayedUpdate = update ?? localUpdate;
   const checkingUpdates = onCheckNow ? updateChecking : localChecking;
   const [providersOpen, setProvidersOpen] = useState(false);
+  const [mcpAddRequest, setMcpAddRequest] = useState<{ id: number } | null>(null);
+  const mcpAddId = useRef(0);
   // Keyed by the choice row that opened it, so one hosted dialog serves every default-model field.
   const [pickModelFor, setPickModelFor] = useState<string | null>(null);
   const [playbookCatalog, setPlaybookCatalog] = useState<PlaybookCatalog | null>(null);
@@ -1487,6 +1403,7 @@ export function Settings({
             {diagnostic.message}
           </InlineStatus>
         ))}
+        <PlaybookWarnings steps={selected?.steps} name={selected?.title ?? undefined} />
       </>
     );
   };
@@ -2798,13 +2715,56 @@ export function Settings({
           </div>
         )}
         <p className="mcp-caption">
-          One MCP per user on this computer serves every repository whose daemon runs here, the app open or not; an SSH host&apos;s repositories use that host&apos;s own MCP. Its
-          status, restart, optional token and HTTP are in{" "}
+          One Alinery machine MCP per user on this computer serves every repository whose daemon runs here, the app open or not; an SSH host&apos;s repositories use that
+          host&apos;s own MCP. Its status, restart, optional token and HTTP are in{" "}
           <button type="button" className="settings-link" onClick={() => jumpTo("system.updates")}>
             System → Updates → Runtime
           </button>
           , for this computer and each connected SSH host.
         </p>
+        <section className="mcp-section mcp-custom-servers">
+          <div className="mcp-section-head">
+            <div>
+              <h4 className="mcp-section-title">Custom MCP servers for Vinculum</h4>
+              <p className="mcp-caption">
+                Add or remove guided stdio and streamable HTTP servers in the selected installation’s Customizations manager. This is separate from the Alinery machine MCP host
+                configuration below.
+              </p>
+            </div>
+            <div className="vinculum-customization-actions">
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  // The servers list lives in this section now: Manage takes focus to it, not to the Providers panel.
+                  const target = panelRef.current?.querySelector<HTMLElement>("#custom-mcp-servers-list");
+                  if (panelRef.current && target) panelRef.current.scrollTop = target.offsetTop;
+                  target?.focus();
+                }}
+              >
+                Manage custom servers
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  setMcpAddRequest({ id: ++mcpAddId.current });
+                }}
+              >
+                Add MCP
+              </button>
+            </div>
+          </div>
+          <CustomMcpServers
+            repositories={repoOptions}
+            openAddRequest={mcpAddRequest}
+            onExternalAddClose={() => {
+              setMcpAddRequest(null);
+              jumpTo("mcp");
+            }}
+          />
+        </section>
         <section className="mcp-section">
           <div className="mcp-section-head">
             <div>

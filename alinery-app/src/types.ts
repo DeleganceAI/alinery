@@ -268,7 +268,23 @@ export type ExperimentalFeatures = {
 export type GridViewDefinition = { id: string; name: string; slot: number };
 export type UpdateRelease = { version: string; url: string; sha256: string; size: number; protocol_version: number; published_at: string };
 export type UpdateStatus = { current: string; available: UpdateRelease | null; checked_at: number };
-export type VinculumCustomization = { name: string; kind: string; source: string; path: string | null; offered?: boolean; included?: boolean; enabled?: boolean };
+export type VinculumMcpSource = "primary" | "dotfile" | "conflict" | "unknown";
+export type McpServerDefinition = { name: string; enabled: boolean } & (
+  | { transport: "stdio"; command: string; args: string[]; cwd?: string; env: Record<string, string> }
+  | { transport: "http"; url: string; headers: Record<string, string> }
+);
+export type McpProbeFailureKind = "launch" | "timeout" | "connection" | "protocol" | "unsupported_authentication";
+export type McpProbeResult = { kind: "connected"; tools: string[] } | { kind: "failed"; failure: McpProbeFailureKind; message: string };
+export type VinculumCustomization = {
+  name: string;
+  kind: string;
+  source: string;
+  path: string | null;
+  mcpSource?: VinculumMcpSource;
+  offered?: boolean;
+  included?: boolean;
+  enabled?: boolean;
+};
 /** `skills`: how many skills the model is offered against the limit, the length of that list, and the removed included ones. */
 export type SkillSummary = { on: number; limit: number; catalogChars: number; removed: string[] };
 export type VinculumCustomizations = { items: VinculumCustomization[]; errors: string[]; skills?: SkillSummary };
@@ -752,7 +768,8 @@ export type ChatPart =
   | { type: "thinking"; thinking: string; streaming?: boolean }
   | { type: "redactedThinking" }
   | { type: "text"; text: string; streaming?: boolean }
-  | { type: "toolCall"; id?: string; name?: string; args?: unknown; streaming?: boolean }
+  // Frontend-only lifecycle evidence; never a provider/protobuf or persisted transcript field.
+  | { type: "toolCall"; id?: string; name?: string; args?: unknown; streaming?: boolean; toolPhase?: "generating" | "tool_round" | "unconfirmed" }
   | { type: "toolResult"; body?: string }
   | { type: "image"; mimeType: string; data?: string; name?: string };
 
@@ -1194,7 +1211,16 @@ export type View =
   | { kind: "playbooks" }
   | { kind: "team" }
   | { kind: "settings"; section?: SettingsSectionKey }
-  | { kind: "create"; from: View; draft?: BoardTask; initialPlaybook?: PlaybookRef; initialPreset?: { name: string; description: string; evidence?: string } }
+  | {
+      kind: "create";
+      from: View;
+      draft?: BoardTask;
+      initialPlaybook?: PlaybookRef;
+      initialPreset?: { name: string; description: string; evidence?: string };
+      /** Where the form starts: a source chosen on the chat task card, over the active repository and its HEAD. */
+      initialRepo?: string;
+      initialBaseRef?: string | null;
+    }
   | { kind: "createSession"; from: View; initialTask?: { repo_path: string; slug: string } }
   | { kind: "task"; slug: string; from: View; repoPath?: string; initialTask?: Task /** Just created: the page opens on its Run tab. */; created?: boolean }
   | {

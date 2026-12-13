@@ -27,7 +27,7 @@ import type {
   TaskActivitySummary,
 } from "../types";
 import { executionRecord, executionReply, partiallyPublishedExecution } from "./executionTestFixture";
-import { lastSideTab, shortWorktreePath, TaskDetail, type TaskSessionTarget } from "./TaskDetail";
+import { defaultSessionsWidth, lastSideTab, shortWorktreePath, TaskDetail, type TaskSessionTarget } from "./TaskDetail";
 
 let daemon = sessionDaemon();
 vi.mock("../daemon/transport", () => ({ daemonTransport: vi.fn() }));
@@ -2784,4 +2784,14 @@ describe("artifact preview images", () => {
     await waitFor(() => expect(fakeArtifacts.readBytes).toHaveBeenCalledWith("/repo", "parent", "snapshot-shot"));
     expect(fakeArtifacts.readNode).toHaveBeenCalledWith("/repo", "parent", "snapshot-findings");
   });
+});
+
+it("starts Sessions narrower in a window that could not also give an open document its room", () => {
+  // 560px beside a 360px file list leaves a document 760px only from a 1680px window up.
+  expect(defaultSessionsWidth(1920, 360)).toBe(560);
+  expect(defaultSessionsWidth(1680, 360)).toBe(560);
+  expect(defaultSessionsWidth(1600, 360)).toBe(480);
+  expect(defaultSessionsWidth(1440, 360)).toBe(320);
+  // Never under the floor the divider itself holds.
+  expect(defaultSessionsWidth(900, 360)).toBe(320);
 });
