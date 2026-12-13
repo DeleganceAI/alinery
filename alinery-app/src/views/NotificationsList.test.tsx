@@ -98,6 +98,20 @@ describe("NotificationsList", () => {
     expect(screen.getByText("s-unnamed").title).toBe("");
   });
 
+  it("says when a completion or an exited failure began, and gives a wait no time", () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { container } = renderList({
+      rows: [
+        row("input"),
+        row("live-failure", "failure"),
+        row("completion", "unread_completion", { semantic: { phase_completed_at: now - 2 * 3600 } }),
+        row("exit", "failure", { exit_code: 1, ended_at: now - 3 * 60 }),
+      ],
+    });
+    const times = [...container.querySelectorAll(".notification-row")].map((node) => node.querySelector("time .session-time-value")?.textContent ?? null);
+    expect(times).toEqual([null, null, "2h", "3m"]);
+  });
+
   it("filters only presentation scope and keeps repository-qualified rows", () => {
     const rows = [row("same", "waiting_for_input", { repo_path: "/repos/a" }), row("same", "waiting_for_approval", { repo_path: "/repos/b" })];
     const { container, rerender } = renderList({ rows });
