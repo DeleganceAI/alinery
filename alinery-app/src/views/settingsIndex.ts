@@ -32,7 +32,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         label: "Session defaults",
         keywords: "model default model thinking level reasoning effort compaction auto-compaction context tokens harness preferences",
       },
-      { id: "agents.providers", label: "Providers", keywords: "sign in login accounts api key openai anthropic claude xai customizations skills extensions agent directory" },
+      {
+        id: "agents.providers",
+        label: "Providers",
+        keywords: "sign in login accounts api key openai anthropic claude xai customizations custom servers add remove stdio http skills extensions agent directory",
+      },
       { id: "agents.playbooks", label: "Playbooks", keywords: "default playbook superdevelop" },
       { id: "agents.requirements", label: "Repo requirements", keywords: "specs standards rules lint linter tooling architecture kiro steering conventions" },
     ],
@@ -47,7 +51,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { id: "data.backup", label: "Backup", keywords: "backups restore archive zip retention destination folder automatic" },
     ],
   },
-  { key: "mcp", label: "MCP server", keywords: "mcp socket host config tools integration claude desktop cursor json", parts: [] },
+  {
+    key: "mcp",
+    label: "MCP server",
+    keywords: "mcp socket host config tools integration claude desktop cursor json custom servers add remove stdio http customizations manage",
+    parts: [],
+  },
   {
     key: "system",
     label: "System",
