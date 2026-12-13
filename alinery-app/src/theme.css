@@ -1642,9 +1642,18 @@ main {
   flex: 1 1 240px;
 }
 .notification-context {
-  flex: 1 1 180px;
+  flex: 0 1 180px;
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
+}
+.notification-time {
+  flex: 0 0 calc(56px * var(--ui-scale));
+  text-align: right;
+}
+/* The badge already says what happened, so the time drops the Sessions list's "Updated" label; its tooltip and
+   screen-reader text keep the date. */
+.notification-time .session-time-label {
+  display: none;
 }
 .notification-identity .mono,
 .notification-session {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IdleDot, StateIcon } from "../Indicators";
-import { type SessionNotice, type SessionNoticeRow, sessionListItemKey } from "../sessionAttention";
-import { EmptyState, InlineStatus, LoadingState, repoName } from "../shared";
+import { hasUnacknowledgedExit, type SessionNotice, type SessionNoticeRow, sessionListItemKey } from "../sessionAttention";
+import { EmptyState, InlineStatus, LoadingState, repoName, SessionTimestamp, useMinuteNow } from "../shared";
 import type { BoardNav, SessionListItem } from "../types";
 import type { SessionNoticeError } from "../useSessionNoticeSnapshot";
 
@@ -30,6 +30,14 @@ function NoticeBadge({ notice }: { notice: SessionNotice }) {
   );
 }
 
+// When the row began to need the person. A completion and an exited failure carry their own stamp; a wait or a live
+// failure carries none, so its row shows no time rather than an older one.
+function noticeSince({ item, notice }: SessionNoticeRow): number | null {
+  if (notice === "unread_completion") return item.semantic?.phase_completed_at ?? null;
+  if (notice === "failure" && hasUnacknowledgedExit(item)) return item.ended_at ?? null;
+  return null;
+}
+
 export function NotificationsList({
   allRepos,
   activeRepo,
@@ -54,6 +62,7 @@ export function NotificationsList({
   registerNav: (nav: BoardNav | null) => void;
 }) {
   const [selectedKey, setSelectedKey] = useState("");
+  const now = useMinuteNow();
   const displayedRows = useMemo(() => (allRepos ? rows : rows.filter((row) => row.item.repo_path === activeRepo)), [activeRepo, allRepos, rows]);
   const rowsRef = useRef(displayedRows);
   rowsRef.current = displayedRows;
@@ -114,6 +123,7 @@ export function NotificationsList({
         <div className="list notification-list">
           {displayedRows.map(({ item, notice }) => {
             const key = sessionListItemKey(item);
+            const since = noticeSince({ item, notice });
             return (
               <button key={key} type="button" className={`row notification-row${key === selectedKey ? " sel" : ""}`} onClick={() => onOpen(item)}>
                 <span className="notification-condition">
@@ -131,6 +141,7 @@ export function NotificationsList({
                   <span>{item.step_title || item.phase || "Generic"}</span>
                   {allRepos && <span className="repochip">{repoName(item.repo_path)}</span>}
                 </span>
+                <span className="notification-time">{since != null && <SessionTimestamp kind="updated" value={since} now={now} />}</span>
               </button>
             );
           })}
