@@ -1646,6 +1646,13 @@ main {
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
 }
+.notification-context .repochip {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .notification-time {
   flex: 0 0 calc(56px * var(--ui-scale));
   text-align: right;
