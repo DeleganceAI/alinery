@@ -29,7 +29,7 @@
   --sessions-status-w: calc(136px * var(--ui-scale));
   --sessions-time-w: calc(80px * var(--ui-scale));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--sessions-status-w) calc(var(--sessions-time-w) * 2 + 12px) calc(48px * var(--ui-scale)) 16px;
+  grid-template-columns: minmax(0, 1fr) var(--sessions-status-w) calc(var(--sessions-time-w) * 2 + 12px) calc(20px + 68px * var(--ui-scale)) 16px;
   align-items: center;
   column-gap: 12px;
   min-height: 46px;
@@ -183,7 +183,7 @@
 @container (max-width: 760px) {
   .sessions-list > .session-list-row {
     --sessions-status-w: calc(120px * var(--ui-scale));
-    grid-template-columns: minmax(0, 1fr) var(--sessions-status-w) var(--sessions-time-w) calc(44px * var(--ui-scale)) 16px;
+    grid-template-columns: minmax(0, 1fr) var(--sessions-status-w) var(--sessions-time-w) calc(20px + 68px * var(--ui-scale)) 16px;
     column-gap: 10px;
     padding-left: 12px;
   }

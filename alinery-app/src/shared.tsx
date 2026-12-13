@@ -1364,7 +1364,7 @@ export function StatusMarker({
   );
 }
 
-// A per-session [Kill] affordance for rows the running daemon still owns (live process).
+// A per-session [Kill session] affordance for rows the running daemon still owns (live process).
 // Gated on lifecycle.state === "live" — agent idle/waiting/completed never blocks kill.
 // A parent that already batches status may provide `live`; standalone uses retain their poller.
 // `repoPath` makes the kill repository-explicit; omitting it (the drawer's root session, which
@@ -1392,7 +1392,7 @@ export function KillButton({
       type="button"
       className={danger ? "btn danger small" : "btn ghost small"}
       disabled={busy}
-      title="Terminate this session's harness (and its child processes) now"
+      title="Kill this session's harness and its child processes now"
       onClick={(e) => {
         e.stopPropagation();
         setBusy(true);
@@ -1405,7 +1405,7 @@ export function KillButton({
           .finally(() => setBusy(false));
       }}
     >
-      Kill
+      Kill session
     </button>
   );
 }

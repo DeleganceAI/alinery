@@ -565,7 +565,7 @@ The Queued panel is accepted input waiting for delivery. It sits above the compo
 
 - Tone: calm, direct, exact, and respectful of technical users.
 - Use sentence case.
-- Lead buttons with verbs: “Create task”, “Start session”, “Open artifact”, “Stop session”.
+- Lead buttons with verbs: “Create task”, “Start session”, “Open artifact”, “Kill session”.
 - Name the object and consequence in destructive actions: “Archive task” rather than “Archive”; “Stop 3 sessions” rather than “Continue”.
 - Prefer concrete system language over vague reassurance.
 - Avoid “magic”, “smart”, “effortless”, “AI-powered”, “something went wrong”, and anthropomorphic filler.

@@ -946,16 +946,16 @@ describe("leftover harness refuse", () => {
     expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Set resume token" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Kill" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kill session" })).toBeNull();
   });
 
-  it("renders Kill for a live leftover row and not Start fresh", async () => {
+  it("renders Kill session for a live leftover row and not Start fresh", async () => {
     sessionStatus.mockResolvedValue({ lifecycle: { state: "live" as const }, state: null, checkpoint: {} });
     renderSession({ harness: "claude", model: "sonnet", intent: "spawn" });
-    const panel = (await screen.findByText("This session can't be started or resumed. History, archive, and Kill remain available.")).closest(".session-action-panel");
+    const panel = (await screen.findByText("This session can't be started or resumed. History, archive, and Kill session remain available.")).closest(".session-action-panel");
     expect(panel).not.toBeNull();
     expect(panel?.querySelector(".sap-state")?.textContent).toBe("Unsupported");
-    expect(screen.getByRole("button", { name: "Kill" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kill session" })).toBeDefined();
     expect(screen.queryByTestId("terminal")).toBeNull();
     expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull();
