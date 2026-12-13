@@ -1373,6 +1373,50 @@ fn remote_app_toml_drops_hosts_and_other_machines_repos() {
     assert!(!rendered.contains("alinery+ssh"));
 }
 
+/// A real host-service child, without ssh, backed by a temporary config directory.
+/// Runs the real sidecar, which `copy-sidecar.sh debug` places beside the manifest; without it there
+/// is nothing to launch and the calling test returns None and skips, unless ALINERY_REQUIRE_SIDECAR
+/// is set (`scripts/check.sh` sets it after copying the sidecar), when the missing binary fails the
+/// test — the same contract as the relaunch test in `tests/daemon.rs`.
+pub(super) fn in_process_session(host_id: &str, config_dir: &Path) -> Option<RemoteSession> {
+    let triple = if cfg!(target_os = "macos") {
+        format!("{}-apple-darwin", std::env::consts::ARCH)
+    } else {
+        format!("{}-unknown-linux-gnu", std::env::consts::ARCH)
+    };
+    let binary = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("alinery-vinculum-daemon-{triple}"));
+    if !binary.exists() {
+        assert!(
+            std::env::var_os("ALINERY_REQUIRE_SIDECAR").is_none(),
+            "ALINERY_REQUIRE_SIDECAR is set and no alinery-vinculum-daemon sidecar sits at {} (run src-tauri/scripts/copy-sidecar.sh debug)",
+            binary.display()
+        );
+        eprintln!(
+            "skipped: no alinery-vinculum-daemon sidecar at {} (build it with src-tauri/scripts/copy-sidecar.sh debug)",
+            binary.display()
+        );
+        return None;
+    }
+    let child = std::process::Command::new(binary)
+        .arg("--host-service")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let channel = HostChannel::attach(child).unwrap();
+    Some(RemoteSession {
+        conn: HostConn::new(host_id, &["unused".into()]).unwrap(),
+        channel,
+        launcher: Launcher::Nohup,
+        root: String::new(),
+        triple,
+        runtime_hash: String::new(),
+        config_dir: config_dir.to_string_lossy().into_owned(),
+        secrets_dir: config_dir.join("secrets"),
+    })
+}
+
 /// The host's settings file is an allowlist: what its processes read, and nothing this Mac keeps
 /// private. Everything below is set on the Mac and must not reach the host.
 #[test]
@@ -1383,6 +1427,7 @@ fn remote_app_toml_carries_only_what_the_host_reads() {
     };
     local.global.defaults.model = "alinery/some-model".into();
     local.global.defaults.thinking = "high".into();
+    local.global.custom_system_prompt = "  host prompt\nkeep these spaces  \n  and this line  ".into();
     local.global.experiments.grok_api_key = "xai-shared-key".into();
     local.global.github.token = "ghp_mac_only_token".into();
     local.global.telemetry = alinery_core::TelemetryPrefs {
@@ -1418,6 +1463,7 @@ fn remote_app_toml_carries_only_what_the_host_reads() {
     let host = alinery_core::load_global_settings(&path);
     assert_eq!(host.defaults.model, "alinery/some-model");
     assert_eq!(host.defaults.thinking, "high");
+    assert_eq!(host.custom_system_prompt, local.global.custom_system_prompt);
     assert_eq!(host.experiments.grok_api_key, "xai-shared-key");
     assert!(host.github.token.is_empty());
     assert_eq!(host.telemetry, local.global.telemetry, "the host's daemon sends under this install and this consent");
@@ -1443,6 +1489,34 @@ fn remote_app_toml_carries_a_refusal_of_telemetry_as_a_refusal() {
         assert_eq!((host.enabled, host.prompted), (enabled, prompted), "{rendered}");
         assert!(!(host.enabled && host.prompted), "{rendered}");
     }
+}
+
+#[test]
+fn sync_remote_app_config_writes_only_the_allowlisted_app_toml() {
+    let dir = std::env::temp_dir().join(format!("alinery-app-config-sync-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let Some(session) = in_process_session("box-a1b2c3", &dir) else {
+        return;
+    };
+    let mut local = crate::AppConfig {
+        known_repos: vec!["alinery+ssh://box-a1b2c3/srv/repo".into(), "/Users/me/private".into()],
+        ..Default::default()
+    };
+    local.global.custom_system_prompt = " host-only prompt\nwith spacing  ".into();
+    local.global.github.token = "ghp-never-copy".into();
+    sync_remote_app_config(&session.channel, &local, "box-a1b2c3", &session.config_dir, false).unwrap();
+    let app = std::fs::read_to_string(dir.join("app.toml")).unwrap();
+    let global = alinery_core::load_global_settings(&dir.join("app.toml"));
+    assert_eq!(global.custom_system_prompt, local.global.custom_system_prompt);
+    assert_eq!(toml::from_str::<crate::AppConfig>(&app).unwrap().known_repos, ["/srv/repo"]);
+    assert!(!app.contains("ghp-never-copy") && !app.contains("/Users/me/private"));
+    let entries: BTreeSet<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(entries, BTreeSet::from(["app.toml".into()]));
+    drop(session);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A Mac config directory with API keys, a browser sign-in, custom providers and a hosted token.

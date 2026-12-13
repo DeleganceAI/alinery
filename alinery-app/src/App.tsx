@@ -17,7 +17,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { type CSSProperties, lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, lazy, type ReactNode, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ThinkingOrb } from "thinking-orbs";
 import { belongsToTeam } from "./AccountMenu";
@@ -99,6 +99,7 @@ import { SessionsList } from "./views/SessionsList";
 import type { SessionBare } from "./views/SessionView";
 import { SECTIONS as SETTINGS_SECTIONS, Settings } from "./views/Settings";
 import { SetupScreen, type SetupTab } from "./views/SetupScreen";
+import { confirmDiscardSettingsDraft } from "./views/settingsDraftGuard";
 import { TaskList } from "./views/TaskList";
 import { TeamView } from "./views/Team";
 import { ResizeHandles, useWindowFullscreen, WindowControls } from "./WindowChrome";
@@ -179,7 +180,48 @@ function drawerAfterClose(handle: DrawerHandle, id: string): DrawerHandle | null
   return { ...handle, tabs, activeId: next.id };
 }
 export default function App() {
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [view, commitView] = useState<View>({ kind: "list" });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const settingsPromptDirtyRef = useRef(false);
+  const setSettingsPromptDirty = useCallback((dirty: boolean) => {
+    settingsPromptDirtyRef.current = dirty;
+  }, []);
+  // Effectful transitions ask before changing a repository, acknowledging a notification,
+  // starting a session, or tearing down drawer state. A negative decision changes nothing.
+  const confirmSettingsDraftLoss = useCallback(async (): Promise<boolean> => {
+    if (viewRef.current.kind !== "settings" || !settingsPromptDirtyRef.current) return true;
+    return confirmDiscardSettingsDraft();
+  }, []);
+  const commitViewAfterDraftDecision = useCallback((target: View) => {
+    const current = viewRef.current;
+    if (current.kind === "settings" && (target.kind !== "settings" || target.section !== current.section)) settingsPromptDirtyRef.current = false;
+    viewRef.current = target;
+    commitView(target);
+  }, []);
+  // The one route every committed view change takes; the commit helper above is private to it.
+  // `confirmed` is the explicit pre-confirmed path for an effectful transition (repository switch,
+  // task/session open, session creation, removal, cross-repository back) whose draft question
+  // already ran before its side effects — confirmation must precede those, so the transition
+  // resolves it first and commits with this option. A plain call guards itself and prompts when a
+  // Settings custom-prompt draft would be lost.
+  const setView = useCallback(
+    (next: SetStateAction<View>, opts?: { confirmed?: boolean }) => {
+      const current = viewRef.current;
+      const target = typeof next === "function" ? next(current) : next;
+      const replacesSettings = current.kind === "settings" && (target.kind !== "settings" || target.section !== current.section);
+      if (!opts?.confirmed && replacesSettings && settingsPromptDirtyRef.current) {
+        return confirmSettingsDraftLoss().then((discard) => {
+          if (!discard) return false;
+          commitViewAfterDraftDecision(target);
+          return true;
+        });
+      }
+      commitViewAfterDraftDecision(target);
+      return true;
+    },
+    [commitViewAfterDraftDecision, confirmSettingsDraftLoss],
+  );
   const sessionFollow = useSessionFollow();
   const [navInstant, setNavInstant] = useState(true);
   const playbooksReturnView = useRef<View | null>(null);
@@ -340,6 +382,12 @@ export default function App() {
   const [setupTab, setSetupTab] = useState<SetupTab | null>(null);
   const remoteHosts = useRemoteHosts(remoteDialog !== null || setupTab !== null || !appConfig?.active_repo || Boolean(appConfig?.known_repos.some(isRemoteRepo)));
   const remoteStates = useMemo(() => Object.fromEntries(remoteHosts.hosts.map((host) => [host.host_id, host.state])), [remoteHosts.hosts]);
+  // Settings reports host refresh failures by id; the configured labels are what the user knows.
+  const remoteHostLabels = useMemo(() => {
+    const labels: Record<string, string> = {};
+    for (const [hostId, host] of Object.entries(appConfig?.remote_hosts ?? {})) labels[hostId] = host.label;
+    return labels;
+  }, [appConfig?.remote_hosts]);
   const mcp = useMcpStatus();
   const noticeRepos = useMemo(() => [...new Set(appConfig?.known_repos ?? [])], [appConfig?.known_repos]);
   const noticeSnapshot = useSessionNoticeSnapshot(noticeRepos, Boolean(appConfig?.active_repo));
@@ -577,11 +625,14 @@ export default function App() {
       setRemoteDialog({ kind: "reconnect", hostId: remote.hostId, repoKey: p });
       return false;
     }
+    if (!(await confirmSettingsDraftLoss())) return false;
     try {
       const cfg = await switchActiveRepo(p);
+      const target = viewAfterScopeChange(viewRef.current);
+      settingsPromptDirtyRef.current = false;
       setAppConfig(cfg);
       setScope("active");
-      setView(viewAfterScopeChange);
+      setView(target, { confirmed: true });
       // A host just connected (set up or reconnected) whose daemon another version started: offer the restart now, not only
       // as the banner it would otherwise wait behind.
       if (remote && connected) void offerRemoteRestart(p);
@@ -599,13 +650,18 @@ export default function App() {
 
   const selectRepoValue = (value: string) => {
     if (value === ALL_REPOS) {
-      // Scope-only change: active_repo unchanged → do not kill drawer.
-      setRepoErr("");
-      setScope("all");
-      setView(viewAfterScopeChange);
+      void (async () => {
+        if (!(await confirmSettingsDraftLoss())) return;
+        // Scope-only change: active_repo unchanged → do not kill drawer.
+        const target = viewAfterScopeChange(viewRef.current);
+        settingsPromptDirtyRef.current = false;
+        setRepoErr("");
+        setScope("all");
+        setView(target, { confirmed: true });
+      })();
       return;
     }
-    setRepo(value);
+    void setRepo(value);
   };
 
   // Drawer shells outlive a normal quit (the daemon keeps the pty) but their tabs are only React state, so an empty
@@ -673,7 +729,7 @@ export default function App() {
   };
 
   const openBoardTask = async (task: BoardTask) => {
-    if (!appConfig) return;
+    if (!appConfig || !(await confirmSettingsDraftLoss())) return;
     setRepoErr("");
     try {
       if (task.repo_path !== appConfig.active_repo) {
@@ -681,9 +737,9 @@ export default function App() {
       }
 
       if (task.draft && !task.archived) {
-        setView({ kind: "create", from: view, draft: task });
+        setView({ kind: "create", from: view, draft: task }, { confirmed: true });
       } else {
-        setView({ kind: "task", slug: task.slug, repoPath: task.repo_path, from: view, initialTask: task });
+        setView({ kind: "task", slug: task.slug, repoPath: task.repo_path, from: view, initialTask: task }, { confirmed: true });
       }
     } catch (e) {
       setRepoErr(String(e));
@@ -691,19 +747,22 @@ export default function App() {
   };
 
   const openRelatedTask = async (relatedSlug: string, relatedRepoPath?: string) => {
-    if (!appConfig) return;
+    if (!appConfig || !(await confirmSettingsDraftLoss())) return;
     const target = relatedRepoPath || appConfig.active_repo;
     setRepoErr("");
     try {
       if (target !== appConfig.active_repo) {
         setAppConfig(await switchActiveRepo(target));
       }
-      setView({
-        kind: "task",
-        slug: relatedSlug,
-        repoPath: target,
-        from: view.kind === "task" ? { ...view, repoPath: view.repoPath || appConfig.active_repo } : view,
-      });
+      setView(
+        {
+          kind: "task",
+          slug: relatedSlug,
+          repoPath: target,
+          from: view.kind === "task" ? { ...view, repoPath: view.repoPath || appConfig.active_repo } : view,
+        },
+        { confirmed: true },
+      );
     } catch (e) {
       setRepoErr(String(e));
     }
@@ -716,6 +775,7 @@ export default function App() {
     from,
     intent,
     resumeToken,
+    confirmed = false,
   }: {
     repoPath: string;
     taskSlug: string;
@@ -723,8 +783,11 @@ export default function App() {
     from: View;
     intent?: "attach" | "spawn" | "resume" | "history";
     resumeToken?: string;
+    /** The same explicit pre-confirmed option `setView` takes: the caller already resolved the draft question. */
+    confirmed?: boolean;
   }) => {
     if (!appConfig || !session.worktree) return;
+    if (!confirmed && viewRef.current.kind === "settings" && settingsPromptDirtyRef.current && !(await confirmSettingsDraftLoss())) return;
     setRepoErr("");
     try {
       if (repoPath !== appConfig.active_repo) {
@@ -733,20 +796,24 @@ export default function App() {
       const acknowledged = markSessionNotificationRead(repoPath, taskSlug, session.id).catch((error) => setRepoErr(String(error)));
       // A handoff inside the open session must not redirect a later manual selection when its acknowledgment returns.
       if (view.kind !== "session") await acknowledged;
-      setView({
-        kind: "session",
-        id: session.id,
-        cwd: session.worktree,
-        taskSlug,
-        phase: session.phase,
-        harness: session.harness,
-        model: session.model,
-        playbook: session.playbook,
-        generic: session.generic,
-        intent,
-        resumeToken,
-        from,
-      });
+      // The draft question is resolved by here (the pre-check above), so this is the pre-confirmed path.
+      setView(
+        {
+          kind: "session",
+          id: session.id,
+          cwd: session.worktree,
+          taskSlug,
+          phase: session.phase,
+          harness: session.harness,
+          model: session.model,
+          playbook: session.playbook,
+          generic: session.generic,
+          intent,
+          resumeToken,
+          from,
+        },
+        { confirmed: true },
+      );
     } catch (error) {
       setRepoErr(String(error));
     }
@@ -766,7 +833,7 @@ export default function App() {
   };
 
   const createSessionFromTask = async (task: BoardTask, choice: SessionTypeChoice, harness: string, model: string, prompt?: string) => {
-    if (!appConfig || !task.worktree) return;
+    if (!appConfig || !task.worktree || !(await confirmSettingsDraftLoss())) return;
     setRepoErr("");
     if (task.repo_path !== appConfig.active_repo) {
       setAppConfig(await switchActiveRepo(task.repo_path));
@@ -783,7 +850,7 @@ export default function App() {
     if (reply.start !== "started") toast(`Session ${reply.start}`);
     const targetTaskView: View = view.kind === "createSession" ? { kind: "task", slug: task.slug, repoPath: task.repo_path, from: view.from } : view;
     if (reply.start !== "started") {
-      setView(targetTaskView);
+      setView(targetTaskView, { confirmed: true });
       return;
     }
     await openTaskSession({
@@ -792,6 +859,7 @@ export default function App() {
       session: reply.session,
       from: targetTaskView,
       intent: "attach",
+      confirmed: true,
     });
   };
 
@@ -815,8 +883,12 @@ export default function App() {
   // to reach it. That ends live sessions, so it is confirmed here with the count first;
   // cancel changes nothing at all (no config write, no daemon call).
   const removeRepo = async (path: string) => {
-    setRepoErr("");
     const wasActive = path === appConfig?.active_repo;
+    // The unsaved-draft question is asked first: cancelling it stops here, before the user
+    // commits to the removal flow, so nothing must be restarted after a second dialog.
+    // Once removal starts, configuration replacement and the follow-on repository
+    // switch cannot be undone by the central view guard. Decide while nothing changed.
+    if (wasActive && !(await confirmSettingsDraftLoss())) return;
     if (isRemoteRepo(path)) {
       const choice = await askConfirm({
         title: `Remove ${repoName(path)}?`,
@@ -827,12 +899,13 @@ export default function App() {
         ],
       });
       if (choice !== "remove") return;
+      setRepoErr("");
       try {
         const cfg = await ipc.removeRemoteRepoKeepRunning(path);
         setAppConfig({ ...cfg, appearance: applyAppearance(cfg.appearance) });
         if (wasActive) {
           setScope("active");
-          setView({ kind: "list" });
+          setView({ kind: "list" }, { confirmed: true });
           if (cfg.known_repos.length > 0) await setRepo(cfg.known_repos[0]);
         }
         toast(`Removed ${repoName(path)}`, "success");
@@ -855,13 +928,14 @@ export default function App() {
       "Remove repository",
     );
     if (!ok) return;
+    setRepoErr("");
     try {
       if (wasActive) await killDrawer();
       const cfg = await ipc.removeRepo(path);
       setAppConfig({ ...cfg, appearance: applyAppearance(cfg.appearance) });
       if (wasActive) {
         setScope("active");
-        setView({ kind: "list" });
+        setView({ kind: "list" }, { confirmed: true });
         if (cfg.known_repos.length > 0) await setRepo(cfg.known_repos[0]);
       }
       toast(`Closed ${repoName(path)}`, "success");
@@ -1155,10 +1229,11 @@ export default function App() {
     const destRepo = dest.kind === "task" ? dest.repoPath : undefined;
     if (destRepo && appConfig && destRepo !== appConfig.active_repo) {
       void (async () => {
+        if (!(await confirmSettingsDraftLoss())) return;
         setRepoErr("");
         try {
           setAppConfig(await switchActiveRepo(destRepo));
-          setView(dest);
+          setView(dest, { confirmed: true });
         } catch (e) {
           setRepoErr(String(e));
         }
@@ -1195,7 +1270,10 @@ export default function App() {
     // form. The form clears the toast on its first frame; catalog loading follows.
     const from = view;
     flushSync(() => setBusy("open-create"));
-    void afterPaint().then(() => setView({ kind: "create", from, initialPlaybook, initialPreset, initialRepo: source?.repoPath, initialBaseRef: source?.baseRef }));
+    void afterPaint().then(async () => {
+      const opened = await setView({ kind: "create", from, initialPlaybook, initialPreset, initialRepo: source?.repoPath, initialBaseRef: source?.baseRef });
+      if (!opened) setBusy((current) => (current === "open-create" ? null : current));
+    });
   };
 
   const duplicateTask = async ({ repoPath, sourceSlug }: { repoPath: string; sourceSlug: string }) => {
@@ -1792,6 +1870,8 @@ export default function App() {
                 onAppearanceChange={onAppearanceChange}
                 onGlobalSettingsChange={(global) => setAppConfig((current) => (current ? { ...current, global } : current))}
                 onNotificationsChange={onNotificationsChange}
+                onCustomSystemPromptDirtyChange={setSettingsPromptDirty}
+                remoteHostLabels={remoteHostLabels}
                 initialSection={view.section}
                 update={update.status}
                 updateChecking={update.checking}

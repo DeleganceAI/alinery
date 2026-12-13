@@ -23,6 +23,7 @@ const agentMocks = vi.hoisted(() => ({
 vi.mock("../sync/agent", () => agentMocks);
 
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,

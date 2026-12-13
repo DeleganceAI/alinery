@@ -37,6 +37,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         label: "Providers",
         keywords: "sign in login accounts api key openai anthropic claude xai customizations custom servers add remove stdio http skills extensions agent directory",
       },
+      { id: "agents.systemPrompt", label: "Custom system prompt", keywords: "system prompt custom instructions prepend persona behavior" },
       { id: "agents.playbooks", label: "Playbooks", keywords: "default playbook superdevelop" },
       { id: "agents.requirements", label: "Repo requirements", keywords: "specs standards rules lint linter tooling architecture kiro steering conventions" },
     ],
