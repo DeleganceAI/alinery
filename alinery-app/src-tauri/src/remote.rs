@@ -1986,6 +1986,8 @@ pub(crate) fn set_sharing<R: tauri::Runtime>(app: &AppHandle<R>, host_id: &str, 
     shared.sort();
     shared.dedup();
     let state = app.state::<AppState>();
+    let host_lock = state.remotes.lock(host_id);
+    let _guard = host_lock.lock().unwrap_or_else(|e| e.into_inner());
     let session = connected_session(&state, host_id)?;
     let app_config = app_config_path(app)?;
     let mut config = load_app_config(app);
@@ -2257,6 +2259,8 @@ pub(crate) async fn remote_init(app: AppHandle, host_id: String, path: String) -
 /// `remote_classify` reported. Returns the key to pass to `set_active_repo`.
 pub(crate) fn add_remote_repo<R: tauri::Runtime>(app: &AppHandle<R>, host_id: &str, path: &str) -> Result<String, String> {
     let state = app.state::<AppState>();
+    let host_lock = state.remotes.lock(host_id);
+    let _guard = host_lock.lock().unwrap_or_else(|e| e.into_inner());
     let session = connected_session(&state, host_id)?;
     let class = session.channel.call(HostOp::Classify { path: path.into() }, SERVICE_TIMEOUT)?;
     if class["kind"] != "checkout" || class["root"] != path {
@@ -2386,7 +2390,7 @@ pub(crate) struct RemoteManager {
     /// Hosts the user connected and has not disconnected: the ones to bring back when they drop.
     wanted: Mutex<HashSet<String>>,
     retries: Mutex<HashMap<String, Retry>>,
-    /// One connect or disconnect at a time per host.
+    /// One connect, disconnect, or remote app-config write at a time per host.
     locks: Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
 }
 
@@ -2554,7 +2558,9 @@ impl RemoteManager {
 
 /// Refresh each still-live host serially under its existing connection lock. A stale or failed
 /// host never rolls back the local save and does not prevent the remaining hosts from updating.
-pub(crate) fn refresh_connected_host_configs(remotes: &RemoteManager, local: &AppConfig) -> Vec<RemoteSettingsSyncFailure> {
+pub(crate) fn refresh_connected_host_configs<R: tauri::Runtime>(app: &AppHandle<R>) -> Vec<RemoteSettingsSyncFailure> {
+    let state = app.state::<AppState>();
+    let remotes = &state.remotes;
     let mut failures = Vec::new();
     for (host_id, _) in remotes.connected_sessions() {
         let lock = remotes.lock(&host_id);
@@ -2562,7 +2568,10 @@ pub(crate) fn refresh_connected_host_configs(remotes: &RemoteManager, local: &Ap
         let Some(session) = remotes.session(&host_id).filter(|session| session.channel.is_alive()) else {
             continue;
         };
-        let result = remote_share_grok(local, &host_id).and_then(|share_grok| sync_remote_app_config(&session.channel, local, &host_id, &session.config_dir, share_grok));
+        // Sharing may have changed while an earlier host held this worker. Read the permission
+        // only after taking this host's lock, which is the same boundary used by `set_sharing`.
+        let local = load_app_config(app);
+        let result = remote_share_grok(&local, &host_id).and_then(|share_grok| sync_remote_app_config(&session.channel, &local, &host_id, &session.config_dir, share_grok));
         if let Err(error) = result {
             failures.push(RemoteSettingsSyncFailure { host_id, error });
         }
