@@ -102,11 +102,24 @@ export function NotificationsList({
         <h1 className="view-title">Notifications</h1>
         <span className="dim">{displayedRows.length === 1 ? "1 notice" : `${displayedRows.length} notices`}</span>
         <div className="notification-actions">
-          <button type="button" className="btn ghost small" disabled={actionsDisabled} onClick={() => void onClear()}>
-            Clear
+          {/* Both act on every repository's notices, not only the rows in view. */}
+          <button
+            type="button"
+            className="btn ghost small"
+            disabled={actionsDisabled}
+            title="Mark completions and failed exits read, in every repository. Sessions waiting for you and other failures stay listed."
+            onClick={() => void onClear()}
+          >
+            Clear finished
           </button>
-          <button type="button" className="btn ghost small" disabled={actionsDisabled} onClick={() => void onClearAll()}>
-            Clear all
+          <button
+            type="button"
+            className="btn ghost small"
+            disabled={actionsDisabled}
+            title="Mark completions and failed exits read, and hide sessions waiting for you and other failures, in every repository. Each of those comes back when it asks or changes again."
+            onClick={() => void onClearAll()}
+          >
+            Clear all, including waiting
           </button>
         </div>
       </div>
