@@ -320,6 +320,13 @@ fn log_global_unreadable(app_config: &Path, reason: SettingsLogReason) {
 
 fn log_global_diff(app_config: &Path, prev: &GlobalSettings, next: &GlobalSettings) {
     let mut fields = Vec::new();
+    if prev.custom_system_prompt != next.custom_system_prompt {
+        fields.push(if next.custom_system_prompt.is_empty() {
+            "custom_system_prompt=cleared".into()
+        } else {
+            "custom_system_prompt=changed".into()
+        });
+    }
     push_changed_bool(&mut fields, "notifications.enabled", prev.notifications.enabled, next.notifications.enabled);
     push_changed_bool(&mut fields, "notifications.sound", prev.notifications.sound, next.notifications.sound);
     push_changed_bool(&mut fields, "notifications.bounce", prev.notifications.bounce, next.notifications.bounce);
@@ -413,6 +420,55 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         (dir.clone(), dir.join("app.toml"))
+    }
+
+    #[test]
+    fn custom_system_prompt_round_trips_exactly_and_preserves_unrelated_fields() {
+        let (dir, app_config) = temp_app("alinery_custom_system_prompt_round_trip");
+        assert_eq!(load_global_settings_strict(&app_config).unwrap().custom_system_prompt, "");
+        fs::write(
+            &app_config,
+            "settings_version = 1\n[global]\ncustom_system_prompt = '''  first line\nsecond  \n  third line  '''\n[global.updates]\ncheck_enabled = false\n[unrelated]\nkeep = 'yes'\n",
+        )
+        .unwrap();
+        let prompt = "  first line\nsecond  \n  third line  ";
+        let loaded = load_global_settings_strict(&app_config).unwrap();
+        assert_eq!(loaded.custom_system_prompt, prompt);
+        assert!(!loaded.updates.check_enabled);
+        write_global_settings(&app_config, &loaded).unwrap();
+        assert_eq!(load_global_settings_strict(&app_config).unwrap().custom_system_prompt, prompt);
+        let root: toml::Value = toml::from_str(&fs::read_to_string(&app_config).unwrap()).unwrap();
+        assert_eq!(root["unrelated"]["keep"].as_str(), Some("yes"));
+        assert_eq!(root["settings_version"].as_integer(), Some(1));
+
+        fs::write(&app_config, "[global]\ncustom_system_prompt = 12\n").unwrap();
+        assert!(load_global_settings_strict(&app_config).is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn custom_system_prompt_multiline_conformance_fixture_loads_exactly() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../conformance/settings/custom_system_prompt_multiline/input/app.toml");
+        let loaded = load_global_settings_strict(&fixture).unwrap();
+        assert_eq!(loaded.custom_system_prompt, "  First line\nsecond  \n  third line  ");
+    }
+
+    #[test]
+    fn custom_system_prompt_logs_only_changed_and_cleared_markers() {
+        let (dir, app_config) = temp_app("alinery_custom_system_prompt_log");
+        write_global_settings(&app_config, &default_global_settings()).unwrap();
+        let mut next = default_global_settings();
+        next.custom_system_prompt = "private prompt fixture\nwith another private line".into();
+        write_global_settings(&app_config, &next).unwrap();
+        next.custom_system_prompt.clear();
+        write_global_settings(&app_config, &next).unwrap();
+        let text = all_log_generations(&app_config);
+        assert_eq!(text.matches("custom_system_prompt=changed").count(), 1, "{text}");
+        assert_eq!(text.matches("custom_system_prompt=cleared").count(), 1, "{text}");
+        assert!(!text.contains("private prompt fixture"), "{text}");
+        assert!(!text.contains("with another private line"), "{text}");
+        assert!(!text.contains("custom_system_prompt=23"), "{text}");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

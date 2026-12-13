@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-type Event = { payload: { id: string; attach_id: number; stream_token?: number } | { url: string } | Record<string, never> };
+type Event = { payload: unknown };
 const listeners: { name: string; handler: (event: Event) => void }[] = [];
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async (name: string, handler: (typeof listeners)[number]["handler"]) => {
@@ -9,7 +9,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
-const { onProviderCallback, onProviderCallbackExpired, onRemoteHostConnected } = await import("./ipc");
+const { onGlobalSettingsRemoteSync, onProviderCallback, onProviderCallbackExpired, onRemoteHostConnected } = await import("./ipc");
 
 function fire(name: string, payload: Event["payload"]) {
   for (const listener of listeners) if (listener.name === name) listener.handler({ payload });
@@ -26,6 +26,28 @@ describe("onRemoteHostConnected", () => {
     stop();
     fireHost();
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("onGlobalSettingsRemoteSync", () => {
+  it("validates host failures, clears them, tolerates malformed payloads, and unlistens", async () => {
+    const handler = vi.fn();
+    const stop = onGlobalSettingsRemoteSync(handler);
+    await Promise.resolve();
+    const emit = (failures: unknown) => fire("global_settings_remote_sync", { failures });
+    emit([]);
+    expect(handler).toHaveBeenLastCalledWith([]);
+    emit([{ host_id: "host-a", error: "offline" }]);
+    expect(handler).toHaveBeenLastCalledWith([{ host_id: "host-a", error: "offline" }]);
+    emit([]);
+    expect(handler).toHaveBeenLastCalledWith([]);
+    emit([{ host_id: "host-a", error: 12 }]);
+    expect(handler).toHaveBeenLastCalledWith([]);
+    fire("global_settings_remote_sync", null);
+    expect(handler).toHaveBeenLastCalledWith([]);
+    stop();
+    emit([{ host_id: "late", error: "ignored" }]);
+    expect(handler).toHaveBeenCalledTimes(5);
   });
 });
 

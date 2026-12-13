@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { type OrbState, ThinkingOrb } from "thinking-orbs";
 import { AccountMenu } from "./AccountMenu";
 import type { ArchiveTaskPhase } from "./archiveTask";
+import { confirmDanger } from "./confirm";
 import { pickEmptyStateArt } from "./emptyStateArt";
 import { gridViewShortcut, gridViewShortcutDigit, trailingTabDigit } from "./gridViews";
 import { IdleDot, ORB_SPEED, ORB_STATE, RunningIndicator, StateIcon } from "./Indicators";
@@ -1364,8 +1365,9 @@ export function StatusMarker({
   );
 }
 
-// A per-session [Kill] affordance for rows the running daemon still owns (live process).
+// A per-session [Kill session] affordance for rows the running daemon still owns (live process).
 // Gated on lifecycle.state === "live" — agent idle/waiting/completed never blocks kill.
+// It asks first: a kill loses the turn in progress, and DESIGN.md has destructive actions confirm.
 // A parent that already batches status may provide `live`; standalone uses retain their poller.
 // `repoPath` makes the kill repository-explicit; omitting it (the drawer's root session, which
 // has no per-repo identity) falls back to the active-repo command — same idiom as
@@ -1392,9 +1394,10 @@ export function KillButton({
       type="button"
       className={danger ? "btn danger small" : "btn ghost small"}
       disabled={busy}
-      title="Terminate this session's harness (and its child processes) now"
-      onClick={(e) => {
+      title="Kill this session's harness and its child processes now"
+      onClick={async (e) => {
         e.stopPropagation();
+        if (!(await confirmDanger("Kill this session?", <p>Its harness and child processes end now. A turn in progress is lost; its history stays.</p>, "Kill session"))) return;
         setBusy(true);
         (repoPath ? killSession(repoPath, id, slug ?? "") : ipc.readAppConfig().then((config) => killSession(config.active_repo, id, slug ?? "")))
           .then(() => {
@@ -1405,7 +1408,7 @@ export function KillButton({
           .finally(() => setBusy(false));
       }}
     >
-      Kill
+      Kill session
     </button>
   );
 }
