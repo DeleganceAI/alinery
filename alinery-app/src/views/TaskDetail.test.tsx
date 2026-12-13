@@ -1092,7 +1092,7 @@ describe("task session row Stop", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(ipcSpies.sessionAbort).toHaveBeenCalledTimes(2));
     await waitFor(() => expect((screen.getByRole("button", { name: "Stop" }) as HTMLButtonElement).disabled).toBe(true));
-    expect(screen.getByRole("button", { name: "Kill" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kill session" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Archive" })).toBeDefined();
   });
 

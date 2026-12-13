@@ -195,7 +195,7 @@ describe("a session kill issued from task detail", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Show list view" }));
 
-    const kill = await waitFor(() => screen.getByText("Kill"));
+    const kill = await waitFor(() => screen.getByText("Kill session"));
     fireEvent.click(kill);
 
     await waitFor(() => expect(mocks.killSessionForRepo).toHaveBeenCalledWith(repoB, "s1", "task-x"));
