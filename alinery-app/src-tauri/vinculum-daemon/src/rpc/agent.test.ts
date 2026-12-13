@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { AgentService } from "alinery-proto/alinery/v1/agent_pb";
@@ -12,6 +12,8 @@ import { BlobStore } from "../domain/blobs.ts";
 import { JobRunner } from "../jobs/runner.ts";
 import { Store } from "../sync/store.ts";
 import { serveRpc } from "./server.ts";
+import { tryLockExclusive } from "../platform/lock.ts";
+import { AGENT_RPCS } from "./auth.ts";
 
 const SECRET = "ab".repeat(32);
 const cleanup: Array<() => void> = [];
@@ -125,4 +127,105 @@ test("the MCP hub's state reads back with each server's connection and a failure
     ["docs", false, "error", "could not start"],
     ["alinery", true, "connected", undefined],
   ]);
+});
+
+test("custom MCP add, inventory source, deduped remove, and direct safeguards use the host directory", async () => {
+  const t = await start();
+  const server = { name: " docs ", enabled: false, transport: { case: "stdio" as const, value: { command: "safe-command", args: ["", "two"], env: { TOKEN: "secret-value" } } } };
+  const meta = t.meta();
+  const a = await t.svc.addMcpServer({ meta, server });
+  const retry = await t.svc.addMcpServer({ meta, server });
+  expect([a.name, retry.name]).toEqual(["docs", "docs"]);
+  expect(JSON.parse(readFileSync(join(t.agentDir, "mcp.json"), "utf8"))).toEqual({ mcpServers: { docs: { command: "safe-command", args: ["", "two"], enabled: false, env: { TOKEN: "secret-value" } } } });
+  expect((await t.svc.readCustomizations({})).items.find((row) => row.name === "docs")?.mcpSource).toBe(1);
+  writeFileSync(join(t.agentDir, ".mcp.json"), JSON.stringify({ mcpServers: { docs: { command: "sibling-secret" }, side: { url: "secret-url" } } }));
+  const sources = (await t.svc.readCustomizations({})).items.filter((row) => row.kind === "MCP server");
+  expect(sources.map((row) => [row.name, row.mcpSource])).toEqual([["docs", 3], ["docs", 3], ["side", 2]]);
+  const conflict = ConnectError.from(await t.svc.removeMcpServer({ meta: t.meta(), name: "docs" }).then(() => null, (error) => error));
+  expect(conflict.code).toBe(Code.FailedPrecondition);
+  expect(conflict.rawMessage).not.toContain("sibling-secret");
+  const reserved = ConnectError.from(await t.svc.removeMcpServer({ meta: t.meta(), name: "alinery" }).then(() => null, (error) => error));
+  expect(reserved.code).toBe(Code.InvalidArgument);
+  rmSync(join(t.agentDir, ".mcp.json"));
+  const removal = t.meta(); await t.svc.removeMcpServer({ meta: removal, name: "docs" }); await t.svc.removeMcpServer({ meta: removal, name: "docs" });
+  expect(JSON.parse(readFileSync(join(t.agentDir, "mcp.json"), "utf8"))).toEqual({ mcpServers: {} });
+  expect((await t.svc.readCustomizations({})).items.some((row) => row.name === "docs")).toBe(false);
+  const missing = ConnectError.from(await t.svc.removeMcpServer({ meta: t.meta(), name: "docs" }).then(() => null, (error) => error));
+  expect(missing.code).toBe(Code.NotFound);
+  expect(existsSync(join(t.agentDir, "mcp.json"))).toBe(true);
+});
+
+test("MCP setup and lock failures return fixed safe errors and preserve contention semantics", async () => {
+  const t = await start();
+  mkdirSync(dirname(t.agentDir), { recursive: true });
+  writeFileSync(t.agentDir, "sentinel internal setup failure");
+  const server = { name: "new", enabled: true, transport: { case: "stdio" as const, value: { command: "run", args: [], env: {} } } };
+  for (const operation of [() => t.svc.addMcpServer({ meta: t.meta(), server }), () => t.svc.removeMcpServer({ meta: t.meta(), name: "new" })]) {
+    const error = ConnectError.from(await operation().then(() => null, (cause) => cause));
+    expect(error.code).toBe(Code.Internal);
+    expect(error.rawMessage).toBe("The MCP configuration could not be written. No change was made.");
+    expect(error.rawMessage).not.toContain(t.agentDir);
+    expect(error.rawMessage).not.toContain("sentinel internal setup failure");
+  }
+  rmSync(t.agentDir);
+  mkdirSync(t.agentDir, { recursive: true });
+  const held = tryLockExclusive(join(t.agentDir, ".mcp-json.lock"));
+  expect(held).not.toBeNull();
+  try {
+    const add = ConnectError.from(await t.svc.addMcpServer({ meta: t.meta(), server }).then(() => null, (cause) => cause));
+    const remove = ConnectError.from(await t.svc.removeMcpServer({ meta: t.meta(), name: "new" }).then(() => null, (cause) => cause));
+    expect(add.code).toBe(Code.Aborted);
+    expect(remove.code).toBe(Code.Aborted);
+  } finally { held?.release(); }
+});
+
+test("ACT-only probes have a bounded per-daemon cap and release capacity after cancellation", async () => {
+  const t = await start();
+  expect([...AGENT_RPCS.keys()].filter((route) => /AgentService\/(AddMcpServer|RemoveMcpServer|TestMcpConnection)$/.test(route))).toEqual([]);
+  mkdirSync(t.agentDir, { recursive: true });
+  const script = join(t.agentDir, "busy-probe.js");
+  const starts = join(t.agentDir, "starts.txt");
+  writeFileSync(script, `const fs=require("node:fs");fs.appendFileSync(process.env.START_LOG,String(process.pid)+"\\n");process.stdin.on("data",()=>{});`);
+  const server = { name: "probe", enabled: true, transport: { case: "stdio" as const, value: { command: process.execPath, args: [script], cwd: t.agentDir, env: { START_LOG: starts } } } };
+  const controllers = Array.from({ length: 4 }, () => new AbortController());
+  const pending = controllers.map((controller) => t.svc.testMcpConnection({ server }, { signal: controller.signal }).then(() => null, (error) => error));
+  try {
+    for (let attempt = 0; attempt < 100 && (!existsSync(starts) || readFileSync(starts, "utf8").trim().split("\n").filter(Boolean).length < 4); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(readFileSync(starts, "utf8").trim().split("\n").filter(Boolean)).toHaveLength(4);
+    const limited = ConnectError.from(await t.svc.testMcpConnection({ server }).then(() => null, (error) => error));
+    expect(limited.code).toBe(Code.ResourceExhausted);
+    expect(limited.rawMessage).toBe("Too many MCP probes are already running. Wait for one to finish, then retry.");
+  } finally {
+    for (const controller of controllers) controller.abort();
+    await Promise.all(pending);
+  }
+  const valid = join(t.agentDir, "valid-probe.js");
+  writeFileSync(valid, `let b="";process.stdin.on("data",c=>{b+=c;let n;while((n=b.indexOf("\\n"))>=0){const m=JSON.parse(b.slice(0,n));b=b.slice(n+1);if(m.id===undefined)continue;process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result:m.method==="initialize"?{protocolVersion:"2025-03-26"}:{tools:[]}})+"\\n")}});`);
+  let after: Awaited<ReturnType<typeof t.svc.testMcpConnection>> | undefined;
+  for (let attempt = 0; attempt < 100 && !after; attempt++) {
+    const result = await t.svc.testMcpConnection({ server: { ...server, transport: { case: "stdio", value: { ...server.transport.value, args: [valid] } } } }).then(
+      (response) => ({ response }),
+      (error) => ({ error: ConnectError.from(error) }),
+    );
+    if ("response" in result) after = result.response;
+    else {
+      expect(result.error.code).toBe(Code.ResourceExhausted);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+  expect(after?.outcome.case).toBe("connected");
+});
+
+test("an AgentService probe returns every tool without refreshing the hub or saving", async () => {
+  const t = await start();
+  mkdirSync(t.agentDir, { recursive: true });
+  const script = join(t.agentDir, "probe.js");
+  writeFileSync(script, `let b="";process.stdin.on("data",c=>{b+=c;let n;while((n=b.indexOf("\\n"))>=0){const m=JSON.parse(b.slice(0,n));b=b.slice(n+1);if(m.id===undefined)continue;process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result:m.method==="initialize"?{protocolVersion:"2025-03-26"}:{tools:[{name:"one"},{name:"two.full"}]}})+"\\n")}});`);
+  const response = await t.svc.testMcpConnection({ server: { name: "probe", enabled: false, transport: { case: "stdio", value: { command: process.execPath, args: [script], cwd: t.agentDir, env: { SECRET: "sentinel-probe" } } } } });
+  expect(response.outcome.case).toBe("connected");
+  expect(response.outcome.case === "connected" ? response.outcome.value.tools : []).toEqual(["one", "two.full"]);
+  expect(existsSync(join(t.agentDir, "mcp.json"))).toBe(false);
+  expect(JSON.stringify(response)).not.toContain("sentinel-probe");
 });

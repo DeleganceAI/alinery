@@ -4,8 +4,8 @@
 // @generated from file alinery/v1/agent.proto (package alinery.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Applied, MutationMeta } from "./common_pb";
 import { file_alinery_v1_common } from "./common_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file alinery/v1/agent.proto.
  */
 export const file_alinery_v1_agent: GenFile = /*@__PURE__*/
-  fileDesc("ChZhbGluZXJ5L3YxL2FnZW50LnByb3RvEgphbGluZXJ5LnYxIhgKFlJlYWRPZmZpY2VUb29sc1JlcXVlc3QiKAoKT2ZmaWNlVG9vbBIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkiWAoXUmVhZE9mZmljZVRvb2xzUmVzcG9uc2USJQoFdG9vbHMYASADKAsyFi5hbGluZXJ5LnYxLk9mZmljZVRvb2wSFgoOYnVuZGxlZF9weXRob24YAiABKAgiFgoUUmVhZE1jcFN0YXR1c1JlcXVlc3QiXQoPTWNwU2VydmVyU3RhdHVzEgwKBG5hbWUYASABKAkSDwoHYnVpbHRpbhgCIAEoCBINCgVzdGF0ZRgDIAEoCRISCgVlcnJvchgEIAEoCUgAiAEBQggKBl9lcnJvciJUChVSZWFkTWNwU3RhdHVzUmVzcG9uc2USDQoFdG9vbHMYASADKAkSLAoHc2VydmVycxgCIAMoCzIbLmFsaW5lcnkudjEuTWNwU2VydmVyU3RhdHVzIhcKFVJlYWRNb2RlbFJvbGVzUmVxdWVzdCKXAQoWUmVhZE1vZGVsUm9sZXNSZXNwb25zZRI8CgVyb2xlcxgBIAMoCzItLmFsaW5lcnkudjEuUmVhZE1vZGVsUm9sZXNSZXNwb25zZS5Sb2xlc0VudHJ5EhEKCWFnZW50X2RpchgCIAEoCRosCgpSb2xlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEirAEKFldyaXRlTW9kZWxSb2xlc1JlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEjwKBXJvbGVzGAIgAygLMi0uYWxpbmVyeS52MS5Xcml0ZU1vZGVsUm9sZXNSZXF1ZXN0LlJvbGVzRW50cnkaLAoKUm9sZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqwBChdXcml0ZU1vZGVsUm9sZXNSZXNwb25zZRIkCgdhcHBsaWVkGAEgASgLMhMuYWxpbmVyeS52MS5BcHBsaWVkEj0KBXJvbGVzGAIgAygLMi4uYWxpbmVyeS52MS5Xcml0ZU1vZGVsUm9sZXNSZXNwb25zZS5Sb2xlc0VudHJ5GiwKClJvbGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIbChlSZWFkQ3VzdG9taXphdGlvbnNSZXF1ZXN0Ir8BCg1DdXN0b21pemF0aW9uEgwKBG5hbWUYASABKAkSDAoEa2luZBgCIAEoCRIOCgZzb3VyY2UYAyABKAkSEQoEcGF0aBgEIAEoCUgAiAEBEhQKB29mZmVyZWQYBSABKAhIAYgBARIVCghpbmNsdWRlZBgGIAEoCEgCiAEBEhQKB2VuYWJsZWQYByABKAhIA4gBAUIHCgVfcGF0aEIKCghfb2ZmZXJlZEILCglfaW5jbHVkZWRCCgoIX2VuYWJsZWQiyAEKGlJlYWRDdXN0b21pemF0aW9uc1Jlc3BvbnNlEigKBWl0ZW1zGAEgAygLMhkuYWxpbmVyeS52MS5DdXN0b21pemF0aW9uEg4KBmVycm9ycxgCIAMoCRIRCglhZ2VudF9kaXIYAyABKAkSEQoJc2tpbGxzX29uGAQgASgNEhMKC3NraWxsX2xpbWl0GAUgASgNEhsKE3NraWxsX2NhdGFsb2dfY2hhcnMYBiABKA0SGAoQcmVtb3ZlZF9pbmNsdWRlZBgHIAMoCSJ0ChNJbnN0YWxsU2tpbGxSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIRCgl1cGxvYWRfaWQYAiABKAkSEQoJZmlsZV9uYW1lGAMgASgJEg8KB3JlcGxhY2UYBCABKAgiWgoUSW5zdGFsbFNraWxsUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZBIMCgRuYW1lGAIgASgJEg4KBmV4aXN0cxgDIAEoCCJcChJEZWxldGVTa2lsbFJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEgwKBG5hbWUYAiABKAkSEAoIaW5jbHVkZWQYAyABKAgiXwoWU2V0U2tpbGxFbmFibGVkUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESDAoEbmFtZRgCIAEoCRIPCgdlbmFibGVkGAMgASgIIj8KF1NldFNraWxsRW5hYmxlZFJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiRgocUmVzdG9yZUluY2x1ZGVkU2tpbGxzUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGEiRQodUmVzdG9yZUluY2x1ZGVkU2tpbGxzUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCI7ChNEZWxldGVTa2lsbFJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiHAoaQ3VzdG9taXphdGlvblByb21wdFJlcXVlc3QiLQobQ3VzdG9taXphdGlvblByb21wdFJlc3BvbnNlEg4KBnByb21wdBgBIAEoCTKvBwoMQWdlbnRTZXJ2aWNlElcKDlJlYWRNb2RlbFJvbGVzEiEuYWxpbmVyeS52MS5SZWFkTW9kZWxSb2xlc1JlcXVlc3QaIi5hbGluZXJ5LnYxLlJlYWRNb2RlbFJvbGVzUmVzcG9uc2USWgoPV3JpdGVNb2RlbFJvbGVzEiIuYWxpbmVyeS52MS5Xcml0ZU1vZGVsUm9sZXNSZXF1ZXN0GiMuYWxpbmVyeS52MS5Xcml0ZU1vZGVsUm9sZXNSZXNwb25zZRJjChJSZWFkQ3VzdG9taXphdGlvbnMSJS5hbGluZXJ5LnYxLlJlYWRDdXN0b21pemF0aW9uc1JlcXVlc3QaJi5hbGluZXJ5LnYxLlJlYWRDdXN0b21pemF0aW9uc1Jlc3BvbnNlElEKDEluc3RhbGxTa2lsbBIfLmFsaW5lcnkudjEuSW5zdGFsbFNraWxsUmVxdWVzdBogLmFsaW5lcnkudjEuSW5zdGFsbFNraWxsUmVzcG9uc2USTgoLRGVsZXRlU2tpbGwSHi5hbGluZXJ5LnYxLkRlbGV0ZVNraWxsUmVxdWVzdBofLmFsaW5lcnkudjEuRGVsZXRlU2tpbGxSZXNwb25zZRJaCg9TZXRTa2lsbEVuYWJsZWQSIi5hbGluZXJ5LnYxLlNldFNraWxsRW5hYmxlZFJlcXVlc3QaIy5hbGluZXJ5LnYxLlNldFNraWxsRW5hYmxlZFJlc3BvbnNlEmwKFVJlc3RvcmVJbmNsdWRlZFNraWxscxIoLmFsaW5lcnkudjEuUmVzdG9yZUluY2x1ZGVkU2tpbGxzUmVxdWVzdBopLmFsaW5lcnkudjEuUmVzdG9yZUluY2x1ZGVkU2tpbGxzUmVzcG9uc2USZgoTQ3VzdG9taXphdGlvblByb21wdBImLmFsaW5lcnkudjEuQ3VzdG9taXphdGlvblByb21wdFJlcXVlc3QaJy5hbGluZXJ5LnYxLkN1c3RvbWl6YXRpb25Qcm9tcHRSZXNwb25zZRJUCg1SZWFkTWNwU3RhdHVzEiAuYWxpbmVyeS52MS5SZWFkTWNwU3RhdHVzUmVxdWVzdBohLmFsaW5lcnkudjEuUmVhZE1jcFN0YXR1c1Jlc3BvbnNlEloKD1JlYWRPZmZpY2VUb29scxIiLmFsaW5lcnkudjEuUmVhZE9mZmljZVRvb2xzUmVxdWVzdBojLmFsaW5lcnkudjEuUmVhZE9mZmljZVRvb2xzUmVzcG9uc2ViBnByb3RvMw", [file_alinery_v1_common]);
+  fileDesc("ChZhbGluZXJ5L3YxL2FnZW50LnByb3RvEgphbGluZXJ5LnYxIhgKFlJlYWRPZmZpY2VUb29sc1JlcXVlc3QiKAoKT2ZmaWNlVG9vbBIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkiWAoXUmVhZE9mZmljZVRvb2xzUmVzcG9uc2USJQoFdG9vbHMYASADKAsyFi5hbGluZXJ5LnYxLk9mZmljZVRvb2wSFgoOYnVuZGxlZF9weXRob24YAiABKAgiFgoUUmVhZE1jcFN0YXR1c1JlcXVlc3QiXQoPTWNwU2VydmVyU3RhdHVzEgwKBG5hbWUYASABKAkSDwoHYnVpbHRpbhgCIAEoCBINCgVzdGF0ZRgDIAEoCRISCgVlcnJvchgEIAEoCUgAiAEBQggKBl9lcnJvciJUChVSZWFkTWNwU3RhdHVzUmVzcG9uc2USDQoFdG9vbHMYASADKAkSLAoHc2VydmVycxgCIAMoCzIbLmFsaW5lcnkudjEuTWNwU2VydmVyU3RhdHVzIhcKFVJlYWRNb2RlbFJvbGVzUmVxdWVzdCKXAQoWUmVhZE1vZGVsUm9sZXNSZXNwb25zZRI8CgVyb2xlcxgBIAMoCzItLmFsaW5lcnkudjEuUmVhZE1vZGVsUm9sZXNSZXNwb25zZS5Sb2xlc0VudHJ5EhEKCWFnZW50X2RpchgCIAEoCRosCgpSb2xlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEirAEKFldyaXRlTW9kZWxSb2xlc1JlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEjwKBXJvbGVzGAIgAygLMi0uYWxpbmVyeS52MS5Xcml0ZU1vZGVsUm9sZXNSZXF1ZXN0LlJvbGVzRW50cnkaLAoKUm9sZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqwBChdXcml0ZU1vZGVsUm9sZXNSZXNwb25zZRIkCgdhcHBsaWVkGAEgASgLMhMuYWxpbmVyeS52MS5BcHBsaWVkEj0KBXJvbGVzGAIgAygLMi4uYWxpbmVyeS52MS5Xcml0ZU1vZGVsUm9sZXNSZXNwb25zZS5Sb2xlc0VudHJ5GiwKClJvbGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIbChlSZWFkQ3VzdG9taXphdGlvbnNSZXF1ZXN0Iv4BCg1DdXN0b21pemF0aW9uEgwKBG5hbWUYASABKAkSDAoEa2luZBgCIAEoCRIOCgZzb3VyY2UYAyABKAkSEQoEcGF0aBgEIAEoCUgAiAEBEhQKB29mZmVyZWQYBSABKAhIAYgBARIVCghpbmNsdWRlZBgGIAEoCEgCiAEBEhQKB2VuYWJsZWQYByABKAhIA4gBARIuCgptY3Bfc291cmNlGAggASgOMhUuYWxpbmVyeS52MS5NY3BTb3VyY2VIBIgBAUIHCgVfcGF0aEIKCghfb2ZmZXJlZEILCglfaW5jbHVkZWRCCgoIX2VuYWJsZWRCDQoLX21jcF9zb3VyY2UirwEKEk1jcFN0ZGlvRGVmaW5pdGlvbhIPCgdjb21tYW5kGAEgASgJEgwKBGFyZ3MYAiADKAkSEAoDY3dkGAMgASgJSACIAQESNAoDZW52GAQgAygLMicuYWxpbmVyeS52MS5NY3BTdGRpb0RlZmluaXRpb24uRW52RW50cnkaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIGCgRfY3dkIo0BChFNY3BIdHRwRGVmaW5pdGlvbhILCgN1cmwYASABKAkSOwoHaGVhZGVycxgCIAMoCzIqLmFsaW5lcnkudjEuTWNwSHR0cERlZmluaXRpb24uSGVhZGVyc0VudHJ5Gi4KDEhlYWRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqEBChNNY3BTZXJ2ZXJEZWZpbml0aW9uEgwKBG5hbWUYASABKAkSDwoHZW5hYmxlZBgCIAEoCBIvCgVzdGRpbxgDIAEoCzIeLmFsaW5lcnkudjEuTWNwU3RkaW9EZWZpbml0aW9uSAASLQoEaHR0cBgEIAEoCzIdLmFsaW5lcnkudjEuTWNwSHR0cERlZmluaXRpb25IAEILCgl0cmFuc3BvcnQibgoTQWRkTWNwU2VydmVyUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESLwoGc2VydmVyGAIgASgLMh8uYWxpbmVyeS52MS5NY3BTZXJ2ZXJEZWZpbml0aW9uIkoKFEFkZE1jcFNlcnZlclJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQSDAoEbmFtZRgCIAEoCSJOChZSZW1vdmVNY3BTZXJ2ZXJSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIMCgRuYW1lGAIgASgJIj8KF1JlbW92ZU1jcFNlcnZlclJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiSwoYVGVzdE1jcENvbm5lY3Rpb25SZXF1ZXN0Ei8KBnNlcnZlchgBIAEoCzIfLmFsaW5lcnkudjEuTWNwU2VydmVyRGVmaW5pdGlvbiKHAQoZVGVzdE1jcENvbm5lY3Rpb25SZXNwb25zZRIwCgljb25uZWN0ZWQYASABKAsyGy5hbGluZXJ5LnYxLk1jcFByb2JlU3VjY2Vzc0gAEi0KBmZhaWxlZBgCIAEoCzIbLmFsaW5lcnkudjEuTWNwUHJvYmVGYWlsdXJlSABCCQoHb3V0Y29tZSIgCg9NY3BQcm9iZVN1Y2Nlc3MSDQoFdG9vbHMYASADKAkiTwoPTWNwUHJvYmVGYWlsdXJlEisKBGtpbmQYASABKA4yHS5hbGluZXJ5LnYxLk1jcFByb2JlRXJyb3JLaW5kEg8KB21lc3NhZ2UYAiABKAkiyAEKGlJlYWRDdXN0b21pemF0aW9uc1Jlc3BvbnNlEigKBWl0ZW1zGAEgAygLMhkuYWxpbmVyeS52MS5DdXN0b21pemF0aW9uEg4KBmVycm9ycxgCIAMoCRIRCglhZ2VudF9kaXIYAyABKAkSEQoJc2tpbGxzX29uGAQgASgNEhMKC3NraWxsX2xpbWl0GAUgASgNEhsKE3NraWxsX2NhdGFsb2dfY2hhcnMYBiABKA0SGAoQcmVtb3ZlZF9pbmNsdWRlZBgHIAMoCSJ0ChNJbnN0YWxsU2tpbGxSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIRCgl1cGxvYWRfaWQYAiABKAkSEQoJZmlsZV9uYW1lGAMgASgJEg8KB3JlcGxhY2UYBCABKAgiWgoUSW5zdGFsbFNraWxsUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZBIMCgRuYW1lGAIgASgJEg4KBmV4aXN0cxgDIAEoCCJcChJEZWxldGVTa2lsbFJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEgwKBG5hbWUYAiABKAkSEAoIaW5jbHVkZWQYAyABKAgiXwoWU2V0U2tpbGxFbmFibGVkUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESDAoEbmFtZRgCIAEoCRIPCgdlbmFibGVkGAMgASgIIj8KF1NldFNraWxsRW5hYmxlZFJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiRgocUmVzdG9yZUluY2x1ZGVkU2tpbGxzUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGEiRQodUmVzdG9yZUluY2x1ZGVkU2tpbGxzUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCI7ChNEZWxldGVTa2lsbFJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiHAoaQ3VzdG9taXphdGlvblByb21wdFJlcXVlc3QiLQobQ3VzdG9taXphdGlvblByb21wdFJlc3BvbnNlEg4KBnByb21wdBgBIAEoCSqIAQoJTWNwU291cmNlEhoKFk1DUF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIWChJNQ1BfU09VUkNFX1BSSU1BUlkQARIWChJNQ1BfU09VUkNFX0RPVEZJTEUQAhIXChNNQ1BfU09VUkNFX0NPTkZMSUNUEAMSFgoSTUNQX1NPVVJDRV9VTktOT1dOEAQq+QEKEU1jcFByb2JlRXJyb3JLaW5kEiQKIE1DUF9QUk9CRV9FUlJPUl9LSU5EX1VOU1BFQ0lGSUVEEAASHwobTUNQX1BST0JFX0VSUk9SX0tJTkRfTEFVTkNIEAESIAocTUNQX1BST0JFX0VSUk9SX0tJTkRfVElNRU9VVBACEiMKH01DUF9QUk9CRV9FUlJPUl9LSU5EX0NPTk5FQ1RJT04QAxIhCh1NQ1BfUFJPQkVfRVJST1JfS0lORF9QUk9UT0NPTBAEEjMKL01DUF9QUk9CRV9FUlJPUl9LSU5EX1VOU1VQUE9SVEVEX0FVVEhFTlRJQ0FUSU9OEAUywAkKDEFnZW50U2VydmljZRJXCg5SZWFkTW9kZWxSb2xlcxIhLmFsaW5lcnkudjEuUmVhZE1vZGVsUm9sZXNSZXF1ZXN0GiIuYWxpbmVyeS52MS5SZWFkTW9kZWxSb2xlc1Jlc3BvbnNlEloKD1dyaXRlTW9kZWxSb2xlcxIiLmFsaW5lcnkudjEuV3JpdGVNb2RlbFJvbGVzUmVxdWVzdBojLmFsaW5lcnkudjEuV3JpdGVNb2RlbFJvbGVzUmVzcG9uc2USYwoSUmVhZEN1c3RvbWl6YXRpb25zEiUuYWxpbmVyeS52MS5SZWFkQ3VzdG9taXphdGlvbnNSZXF1ZXN0GiYuYWxpbmVyeS52MS5SZWFkQ3VzdG9taXphdGlvbnNSZXNwb25zZRJRCgxJbnN0YWxsU2tpbGwSHy5hbGluZXJ5LnYxLkluc3RhbGxTa2lsbFJlcXVlc3QaIC5hbGluZXJ5LnYxLkluc3RhbGxTa2lsbFJlc3BvbnNlEk4KC0RlbGV0ZVNraWxsEh4uYWxpbmVyeS52MS5EZWxldGVTa2lsbFJlcXVlc3QaHy5hbGluZXJ5LnYxLkRlbGV0ZVNraWxsUmVzcG9uc2USWgoPU2V0U2tpbGxFbmFibGVkEiIuYWxpbmVyeS52MS5TZXRTa2lsbEVuYWJsZWRSZXF1ZXN0GiMuYWxpbmVyeS52MS5TZXRTa2lsbEVuYWJsZWRSZXNwb25zZRJsChVSZXN0b3JlSW5jbHVkZWRTa2lsbHMSKC5hbGluZXJ5LnYxLlJlc3RvcmVJbmNsdWRlZFNraWxsc1JlcXVlc3QaKS5hbGluZXJ5LnYxLlJlc3RvcmVJbmNsdWRlZFNraWxsc1Jlc3BvbnNlEmYKE0N1c3RvbWl6YXRpb25Qcm9tcHQSJi5hbGluZXJ5LnYxLkN1c3RvbWl6YXRpb25Qcm9tcHRSZXF1ZXN0GicuYWxpbmVyeS52MS5DdXN0b21pemF0aW9uUHJvbXB0UmVzcG9uc2USVAoNUmVhZE1jcFN0YXR1cxIgLmFsaW5lcnkudjEuUmVhZE1jcFN0YXR1c1JlcXVlc3QaIS5hbGluZXJ5LnYxLlJlYWRNY3BTdGF0dXNSZXNwb25zZRJaCg9SZWFkT2ZmaWNlVG9vbHMSIi5hbGluZXJ5LnYxLlJlYWRPZmZpY2VUb29sc1JlcXVlc3QaIy5hbGluZXJ5LnYxLlJlYWRPZmZpY2VUb29sc1Jlc3BvbnNlElEKDEFkZE1jcFNlcnZlchIfLmFsaW5lcnkudjEuQWRkTWNwU2VydmVyUmVxdWVzdBogLmFsaW5lcnkudjEuQWRkTWNwU2VydmVyUmVzcG9uc2USWgoPUmVtb3ZlTWNwU2VydmVyEiIuYWxpbmVyeS52MS5SZW1vdmVNY3BTZXJ2ZXJSZXF1ZXN0GiMuYWxpbmVyeS52MS5SZW1vdmVNY3BTZXJ2ZXJSZXNwb25zZRJgChFUZXN0TWNwQ29ubmVjdGlvbhIkLmFsaW5lcnkudjEuVGVzdE1jcENvbm5lY3Rpb25SZXF1ZXN0GiUuYWxpbmVyeS52MS5UZXN0TWNwQ29ubmVjdGlvblJlc3BvbnNlYgZwcm90bzM", [file_alinery_v1_common]);
 
 /**
  * @generated from message alinery.v1.ReadOfficeToolsRequest
@@ -286,6 +286,13 @@ export type Customization = Message<"alinery.v1.Customization"> & {
    * @generated from field: optional bool enabled = 7;
    */
   enabled?: boolean | undefined;
+
+  /**
+   * MCP only; unspecified/unknown is read-only
+   *
+   * @generated from field: optional alinery.v1.McpSource mcp_source = 8;
+   */
+  mcpSource?: McpSource | undefined;
 };
 
 /**
@@ -294,6 +301,267 @@ export type Customization = Message<"alinery.v1.Customization"> & {
  */
 export const CustomizationSchema: GenMessage<Customization> = /*@__PURE__*/
   messageDesc(file_alinery_v1_agent, 11);
+
+/**
+ * @generated from message alinery.v1.McpStdioDefinition
+ */
+export type McpStdioDefinition = Message<"alinery.v1.McpStdioDefinition"> & {
+  /**
+   * @generated from field: string command = 1;
+   */
+  command: string;
+
+  /**
+   * @generated from field: repeated string args = 2;
+   */
+  args: string[];
+
+  /**
+   * @generated from field: optional string cwd = 3;
+   */
+  cwd?: string | undefined;
+
+  /**
+   * @generated from field: map<string, string> env = 4;
+   */
+  env: { [key: string]: string };
+};
+
+/**
+ * Describes the message alinery.v1.McpStdioDefinition.
+ * Use `create(McpStdioDefinitionSchema)` to create a new message.
+ */
+export const McpStdioDefinitionSchema: GenMessage<McpStdioDefinition> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 12);
+
+/**
+ * @generated from message alinery.v1.McpHttpDefinition
+ */
+export type McpHttpDefinition = Message<"alinery.v1.McpHttpDefinition"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: map<string, string> headers = 2;
+   */
+  headers: { [key: string]: string };
+};
+
+/**
+ * Describes the message alinery.v1.McpHttpDefinition.
+ * Use `create(McpHttpDefinitionSchema)` to create a new message.
+ */
+export const McpHttpDefinitionSchema: GenMessage<McpHttpDefinition> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 13);
+
+/**
+ * @generated from message alinery.v1.McpServerDefinition
+ */
+export type McpServerDefinition = Message<"alinery.v1.McpServerDefinition"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: bool enabled = 2;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from oneof alinery.v1.McpServerDefinition.transport
+   */
+  transport: {
+    /**
+     * @generated from field: alinery.v1.McpStdioDefinition stdio = 3;
+     */
+    value: McpStdioDefinition;
+    case: "stdio";
+  } | {
+    /**
+     * @generated from field: alinery.v1.McpHttpDefinition http = 4;
+     */
+    value: McpHttpDefinition;
+    case: "http";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message alinery.v1.McpServerDefinition.
+ * Use `create(McpServerDefinitionSchema)` to create a new message.
+ */
+export const McpServerDefinitionSchema: GenMessage<McpServerDefinition> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 14);
+
+/**
+ * @generated from message alinery.v1.AddMcpServerRequest
+ */
+export type AddMcpServerRequest = Message<"alinery.v1.AddMcpServerRequest"> & {
+  /**
+   * @generated from field: alinery.v1.MutationMeta meta = 1;
+   */
+  meta?: MutationMeta | undefined;
+
+  /**
+   * @generated from field: alinery.v1.McpServerDefinition server = 2;
+   */
+  server?: McpServerDefinition | undefined;
+};
+
+/**
+ * Describes the message alinery.v1.AddMcpServerRequest.
+ * Use `create(AddMcpServerRequestSchema)` to create a new message.
+ */
+export const AddMcpServerRequestSchema: GenMessage<AddMcpServerRequest> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 15);
+
+/**
+ * @generated from message alinery.v1.AddMcpServerResponse
+ */
+export type AddMcpServerResponse = Message<"alinery.v1.AddMcpServerResponse"> & {
+  /**
+   * @generated from field: alinery.v1.Applied applied = 1;
+   */
+  applied?: Applied | undefined;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message alinery.v1.AddMcpServerResponse.
+ * Use `create(AddMcpServerResponseSchema)` to create a new message.
+ */
+export const AddMcpServerResponseSchema: GenMessage<AddMcpServerResponse> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 16);
+
+/**
+ * @generated from message alinery.v1.RemoveMcpServerRequest
+ */
+export type RemoveMcpServerRequest = Message<"alinery.v1.RemoveMcpServerRequest"> & {
+  /**
+   * @generated from field: alinery.v1.MutationMeta meta = 1;
+   */
+  meta?: MutationMeta | undefined;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message alinery.v1.RemoveMcpServerRequest.
+ * Use `create(RemoveMcpServerRequestSchema)` to create a new message.
+ */
+export const RemoveMcpServerRequestSchema: GenMessage<RemoveMcpServerRequest> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 17);
+
+/**
+ * @generated from message alinery.v1.RemoveMcpServerResponse
+ */
+export type RemoveMcpServerResponse = Message<"alinery.v1.RemoveMcpServerResponse"> & {
+  /**
+   * @generated from field: alinery.v1.Applied applied = 1;
+   */
+  applied?: Applied | undefined;
+};
+
+/**
+ * Describes the message alinery.v1.RemoveMcpServerResponse.
+ * Use `create(RemoveMcpServerResponseSchema)` to create a new message.
+ */
+export const RemoveMcpServerResponseSchema: GenMessage<RemoveMcpServerResponse> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 18);
+
+/**
+ * @generated from message alinery.v1.TestMcpConnectionRequest
+ */
+export type TestMcpConnectionRequest = Message<"alinery.v1.TestMcpConnectionRequest"> & {
+  /**
+   * @generated from field: alinery.v1.McpServerDefinition server = 1;
+   */
+  server?: McpServerDefinition | undefined;
+};
+
+/**
+ * Describes the message alinery.v1.TestMcpConnectionRequest.
+ * Use `create(TestMcpConnectionRequestSchema)` to create a new message.
+ */
+export const TestMcpConnectionRequestSchema: GenMessage<TestMcpConnectionRequest> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 19);
+
+/**
+ * @generated from message alinery.v1.TestMcpConnectionResponse
+ */
+export type TestMcpConnectionResponse = Message<"alinery.v1.TestMcpConnectionResponse"> & {
+  /**
+   * @generated from oneof alinery.v1.TestMcpConnectionResponse.outcome
+   */
+  outcome: {
+    /**
+     * @generated from field: alinery.v1.McpProbeSuccess connected = 1;
+     */
+    value: McpProbeSuccess;
+    case: "connected";
+  } | {
+    /**
+     * @generated from field: alinery.v1.McpProbeFailure failed = 2;
+     */
+    value: McpProbeFailure;
+    case: "failed";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message alinery.v1.TestMcpConnectionResponse.
+ * Use `create(TestMcpConnectionResponseSchema)` to create a new message.
+ */
+export const TestMcpConnectionResponseSchema: GenMessage<TestMcpConnectionResponse> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 20);
+
+/**
+ * @generated from message alinery.v1.McpProbeSuccess
+ */
+export type McpProbeSuccess = Message<"alinery.v1.McpProbeSuccess"> & {
+  /**
+   * @generated from field: repeated string tools = 1;
+   */
+  tools: string[];
+};
+
+/**
+ * Describes the message alinery.v1.McpProbeSuccess.
+ * Use `create(McpProbeSuccessSchema)` to create a new message.
+ */
+export const McpProbeSuccessSchema: GenMessage<McpProbeSuccess> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 21);
+
+/**
+ * @generated from message alinery.v1.McpProbeFailure
+ */
+export type McpProbeFailure = Message<"alinery.v1.McpProbeFailure"> & {
+  /**
+   * @generated from field: alinery.v1.McpProbeErrorKind kind = 1;
+   */
+  kind: McpProbeErrorKind;
+
+  /**
+   * @generated from field: string message = 2;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message alinery.v1.McpProbeFailure.
+ * Use `create(McpProbeFailureSchema)` to create a new message.
+ */
+export const McpProbeFailureSchema: GenMessage<McpProbeFailure> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_agent, 22);
 
 /**
  * @generated from message alinery.v1.ReadCustomizationsResponse
@@ -348,7 +616,7 @@ export type ReadCustomizationsResponse = Message<"alinery.v1.ReadCustomizationsR
  * Use `create(ReadCustomizationsResponseSchema)` to create a new message.
  */
 export const ReadCustomizationsResponseSchema: GenMessage<ReadCustomizationsResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 12);
+  messageDesc(file_alinery_v1_agent, 23);
 
 /**
  * @generated from message alinery.v1.InstallSkillRequest
@@ -380,7 +648,7 @@ export type InstallSkillRequest = Message<"alinery.v1.InstallSkillRequest"> & {
  * Use `create(InstallSkillRequestSchema)` to create a new message.
  */
 export const InstallSkillRequestSchema: GenMessage<InstallSkillRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 13);
+  messageDesc(file_alinery_v1_agent, 24);
 
 /**
  * @generated from message alinery.v1.InstallSkillResponse
@@ -409,7 +677,7 @@ export type InstallSkillResponse = Message<"alinery.v1.InstallSkillResponse"> & 
  * Use `create(InstallSkillResponseSchema)` to create a new message.
  */
 export const InstallSkillResponseSchema: GenMessage<InstallSkillResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 14);
+  messageDesc(file_alinery_v1_agent, 25);
 
 /**
  * @generated from message alinery.v1.DeleteSkillRequest
@@ -440,7 +708,7 @@ export type DeleteSkillRequest = Message<"alinery.v1.DeleteSkillRequest"> & {
  * Use `create(DeleteSkillRequestSchema)` to create a new message.
  */
 export const DeleteSkillRequestSchema: GenMessage<DeleteSkillRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 15);
+  messageDesc(file_alinery_v1_agent, 26);
 
 /**
  * @generated from message alinery.v1.SetSkillEnabledRequest
@@ -467,7 +735,7 @@ export type SetSkillEnabledRequest = Message<"alinery.v1.SetSkillEnabledRequest"
  * Use `create(SetSkillEnabledRequestSchema)` to create a new message.
  */
 export const SetSkillEnabledRequestSchema: GenMessage<SetSkillEnabledRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 16);
+  messageDesc(file_alinery_v1_agent, 27);
 
 /**
  * @generated from message alinery.v1.SetSkillEnabledResponse
@@ -484,7 +752,7 @@ export type SetSkillEnabledResponse = Message<"alinery.v1.SetSkillEnabledRespons
  * Use `create(SetSkillEnabledResponseSchema)` to create a new message.
  */
 export const SetSkillEnabledResponseSchema: GenMessage<SetSkillEnabledResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 17);
+  messageDesc(file_alinery_v1_agent, 28);
 
 /**
  * @generated from message alinery.v1.RestoreIncludedSkillsRequest
@@ -501,7 +769,7 @@ export type RestoreIncludedSkillsRequest = Message<"alinery.v1.RestoreIncludedSk
  * Use `create(RestoreIncludedSkillsRequestSchema)` to create a new message.
  */
 export const RestoreIncludedSkillsRequestSchema: GenMessage<RestoreIncludedSkillsRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 18);
+  messageDesc(file_alinery_v1_agent, 29);
 
 /**
  * @generated from message alinery.v1.RestoreIncludedSkillsResponse
@@ -518,7 +786,7 @@ export type RestoreIncludedSkillsResponse = Message<"alinery.v1.RestoreIncludedS
  * Use `create(RestoreIncludedSkillsResponseSchema)` to create a new message.
  */
 export const RestoreIncludedSkillsResponseSchema: GenMessage<RestoreIncludedSkillsResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 19);
+  messageDesc(file_alinery_v1_agent, 30);
 
 /**
  * @generated from message alinery.v1.DeleteSkillResponse
@@ -535,7 +803,7 @@ export type DeleteSkillResponse = Message<"alinery.v1.DeleteSkillResponse"> & {
  * Use `create(DeleteSkillResponseSchema)` to create a new message.
  */
 export const DeleteSkillResponseSchema: GenMessage<DeleteSkillResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 20);
+  messageDesc(file_alinery_v1_agent, 31);
 
 /**
  * @generated from message alinery.v1.CustomizationPromptRequest
@@ -548,7 +816,7 @@ export type CustomizationPromptRequest = Message<"alinery.v1.CustomizationPrompt
  * Use `create(CustomizationPromptRequestSchema)` to create a new message.
  */
 export const CustomizationPromptRequestSchema: GenMessage<CustomizationPromptRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 21);
+  messageDesc(file_alinery_v1_agent, 32);
 
 /**
  * @generated from message alinery.v1.CustomizationPromptResponse
@@ -565,12 +833,93 @@ export type CustomizationPromptResponse = Message<"alinery.v1.CustomizationPromp
  * Use `create(CustomizationPromptResponseSchema)` to create a new message.
  */
 export const CustomizationPromptResponseSchema: GenMessage<CustomizationPromptResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_agent, 22);
+  messageDesc(file_alinery_v1_agent, 33);
+
+/**
+ * @generated from enum alinery.v1.McpSource
+ */
+export enum McpSource {
+  /**
+   * @generated from enum value: MCP_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: MCP_SOURCE_PRIMARY = 1;
+   */
+  PRIMARY = 1,
+
+  /**
+   * @generated from enum value: MCP_SOURCE_DOTFILE = 2;
+   */
+  DOTFILE = 2,
+
+  /**
+   * @generated from enum value: MCP_SOURCE_CONFLICT = 3;
+   */
+  CONFLICT = 3,
+
+  /**
+   * @generated from enum value: MCP_SOURCE_UNKNOWN = 4;
+   */
+  UNKNOWN = 4,
+}
+
+/**
+ * Describes the enum alinery.v1.McpSource.
+ */
+export const McpSourceSchema: GenEnum<McpSource> = /*@__PURE__*/
+  enumDesc(file_alinery_v1_agent, 0);
+
+/**
+ * @generated from enum alinery.v1.McpProbeErrorKind
+ */
+export enum McpProbeErrorKind {
+  /**
+   * @generated from enum value: MCP_PROBE_ERROR_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: MCP_PROBE_ERROR_KIND_LAUNCH = 1;
+   */
+  LAUNCH = 1,
+
+  /**
+   * @generated from enum value: MCP_PROBE_ERROR_KIND_TIMEOUT = 2;
+   */
+  TIMEOUT = 2,
+
+  /**
+   * @generated from enum value: MCP_PROBE_ERROR_KIND_CONNECTION = 3;
+   */
+  CONNECTION = 3,
+
+  /**
+   * @generated from enum value: MCP_PROBE_ERROR_KIND_PROTOCOL = 4;
+   */
+  PROTOCOL = 4,
+
+  /**
+   * @generated from enum value: MCP_PROBE_ERROR_KIND_UNSUPPORTED_AUTHENTICATION = 5;
+   */
+  UNSUPPORTED_AUTHENTICATION = 5,
+}
+
+/**
+ * Describes the enum alinery.v1.McpProbeErrorKind.
+ */
+export const McpProbeErrorKindSchema: GenEnum<McpProbeErrorKind> = /*@__PURE__*/
+  enumDesc(file_alinery_v1_agent, 1);
 
 /**
  * The host's agent directory: `<config>/vinculum/config/agent/` beside the app config the daemon was started with,
  * so each host has its own and the daemon on it owns it. It holds the model roles (`config.yml`), the skills, the extensions
- * and the user MCP servers a session of that host loads. Nothing here is executed: the inventory only reads names and metadata.
+ * and the user MCP servers a session of that host loads. Passive inventory reads names and source metadata only;
+ * explicit TestMcpConnection probes connect once without saving or registering tools, while enabled live loading stays in McpHub.
+ * All mutations use the daemon-selected host's primary user mcp.json with repository-relative stdio cwd; .mcp.json and conflicts
+ * are read-only. ACT mutations dedupe retries under MutationMeta, commit durably before the caller refreshes status, and return
+ * no secrets, submitted definitions or raw transport diagnostics.
  *
  * @generated from service alinery.v1.AgentService
  */
@@ -686,6 +1035,36 @@ export const AgentService: GenService<{
     methodKind: "unary";
     input: typeof ReadOfficeToolsRequestSchema;
     output: typeof ReadOfficeToolsResponseSchema;
+  },
+  /**
+   * ACT
+   *
+   * @generated from rpc alinery.v1.AgentService.AddMcpServer
+   */
+  addMcpServer: {
+    methodKind: "unary";
+    input: typeof AddMcpServerRequestSchema;
+    output: typeof AddMcpServerResponseSchema;
+  },
+  /**
+   * ACT
+   *
+   * @generated from rpc alinery.v1.AgentService.RemoveMcpServer
+   */
+  removeMcpServer: {
+    methodKind: "unary";
+    input: typeof RemoveMcpServerRequestSchema;
+    output: typeof RemoveMcpServerResponseSchema;
+  },
+  /**
+   * ACT; no save/live registration
+   *
+   * @generated from rpc alinery.v1.AgentService.TestMcpConnection
+   */
+  testMcpConnection: {
+    methodKind: "unary";
+    input: typeof TestMcpConnectionRequestSchema;
+    output: typeof TestMcpConnectionResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_alinery_v1_agent, 0);

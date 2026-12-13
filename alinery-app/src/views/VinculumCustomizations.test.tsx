@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   deleteSkill: vi.fn(),
   setSkillEnabled: vi.fn(),
   restoreIncludedSkills: vi.fn(),
+  addMcpServer: vi.fn(),
+  testMcpConnection: vi.fn(),
   confirmDanger: vi.fn(async () => true),
   askConfirm: vi.fn(async () => "replace"),
 }));
@@ -34,6 +36,8 @@ vi.mock("../sync/agent", () => ({
   deleteSkill: mocks.deleteSkill,
   setSkillEnabled: mocks.setSkillEnabled,
   restoreIncludedSkills: mocks.restoreIncludedSkills,
+  addMcpServer: mocks.addMcpServer,
+  testMcpConnection: mocks.testMcpConnection,
 }));
 vi.mock("../confirm", () => ({ confirmDanger: mocks.confirmDanger, askConfirm: mocks.askConfirm }));
 
@@ -61,6 +65,8 @@ beforeEach(() => {
   mocks.restoreIncludedSkills.mockResolvedValue(undefined);
   mocks.confirmDanger.mockResolvedValue(true);
   mocks.askConfirm.mockResolvedValue("replace");
+  mocks.addMcpServer.mockResolvedValue("new");
+  mocks.testMcpConnection.mockResolvedValue({ kind: "connected", tools: [] });
 });
 
 afterEach(() => {
@@ -69,12 +75,10 @@ afterEach(() => {
 });
 
 describe("Vinculum customizations", () => {
-  it("shows read and the built-in alinery server even when no user MCP file is installed", async () => {
+  it("shows read among the built-in tools even when no user MCP file is installed", async () => {
     render(<VinculumCustomizations />);
     const tools = await screen.findByRole("list", { name: "Built-in tools" });
     expect(within(tools).getByText("read")).toBeTruthy();
-    const mcp = screen.getByRole("list", { name: "MCP servers" });
-    expect(within(mcp).getByText("alinery")).toBeTruthy();
     expect(screen.getByText(/Vinculum harness/)).toBeTruthy();
     expect(screen.queryByText(/\bPi\b|\.pi\b/)).toBeNull();
     expect(screen.queryByText(/this Vinculum installation/)).toBeNull();
@@ -97,10 +101,10 @@ describe("Vinculum customizations", () => {
     expect(await screen.findByText("64 of 64 on · about 2,000 tokens in every prompt")).toBeTruthy();
     expect((screen.getByRole("switch", { name: "nda-generator on" }) as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("switch", { name: "pdf on" }));
-    await waitFor(() => expect(mocks.setSkillEnabled).toHaveBeenCalledWith("pdf", false));
+    await waitFor(() => expect(mocks.setSkillEnabled).toHaveBeenCalledWith("pdf", false, "/repo"));
     expect(screen.queryByRole("button", { name: "Delete pdf" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove pdf" }));
-    await waitFor(() => expect(mocks.deleteSkill).toHaveBeenCalledWith("pdf", undefined, true));
+    await waitFor(() => expect(mocks.deleteSkill).toHaveBeenCalledWith("pdf", "/repo", true));
     fireEvent.click(screen.getByRole("button", { name: "Restore 1 removed included skill" }));
     await waitFor(() => expect(mocks.restoreIncludedSkills).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Delete Ponytail" })).toBeTruthy();
@@ -116,9 +120,9 @@ describe("Vinculum customizations", () => {
     render(<VinculumCustomizations />);
     await screen.findByText("Ponytail");
     fireEvent.click(screen.getByRole("button", { name: "Upload skill" }));
-    await waitFor(() => expect(mocks.installSkill).toHaveBeenCalledWith("/tmp/demo.md", true));
+    await waitFor(() => expect(mocks.installSkill).toHaveBeenCalledWith("/tmp/demo.md", true, "/repo"));
     fireEvent.click(screen.getByRole("button", { name: "Delete Ponytail" }));
-    await waitFor(() => expect(mocks.deleteSkill).toHaveBeenCalledWith("ponytail"));
+    await waitFor(() => expect(mocks.deleteSkill).toHaveBeenCalledWith("ponytail", "/repo"));
   });
 
   it("does not offer the Finder for an agent directory on another machine", async () => {
@@ -209,6 +213,5 @@ describe("Vinculum customizations", () => {
     render(<VinculumCustomizations />);
     expect(await screen.findByText("The session daemon is not running.")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Built-in tools" })).toBeNull();
-    expect(screen.getByText("alinery")).toBeTruthy();
   });
 });
