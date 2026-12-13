@@ -117,14 +117,19 @@
   color: var(--text-faint);
 }
 
+/* The task keeps its room; it still ellipsizes if it alone overflows the line. */
 .session-row-meta > .session-row-task {
+  flex-shrink: 0;
+  max-width: 100%;
   color: var(--text);
 }
 
-/* Agent and repository give way before task and step context. */
+/* Agent and repository take only the room left after task and step, so they
+   give way first and the step only once they are gone. */
 .session-row-meta > .session-row-agent,
 .session-row-meta > .session-row-repo {
-  flex-shrink: 3;
+  flex: 1 1 0;
+  max-width: max-content;
 }
 
 .session-row-main .inline-status {
