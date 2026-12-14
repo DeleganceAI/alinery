@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type ArtifactComment, type ArtifactCommentAnchor, ArtifactMarkdown } from "./ArtifactMarkdown";
+import { type ArtifactComment, type ArtifactCommentAnchor, ArtifactMarkdown, CommentableMarkdownBlock, CommentSurface } from "./ArtifactMarkdown";
 
 const mermaidMocks = vi.hoisted(() => ({
   initialize: vi.fn(),
@@ -56,7 +56,10 @@ describe("ArtifactMarkdown draft updates", () => {
       <ArtifactMarkdown text={TEXT} comments={COMMENTS} draftAnchorIds={[]} onAddComment={onAddComment} onDiagramZoomOpenChange={onDiagramZoomOpenChange} />,
     );
 
+    // A click on a block opens nothing; Enter on it does.
     fireEvent.click(commentableBlock());
+    expect(onAddComment).not.toHaveBeenCalled();
+    fireEvent.keyDown(commentableBlock(), { key: "Enter" });
     expect(onAddComment).toHaveBeenCalledOnce();
     const anchorId = onAddComment.mock.calls[0][0].anchor_id;
 
@@ -108,7 +111,7 @@ describe("ArtifactMarkdown draft updates", () => {
     const onOpenThread = vi.fn((_anchorId: string) => {});
     const { rerender } = render(<ArtifactMarkdown text={TEXT} comments={[]} draftAnchorIds={[]} onAddComment={onAddComment} onOpenThread={onOpenThread} />);
 
-    fireEvent.click(commentableBlock());
+    fireEvent.keyDown(commentableBlock(), { key: "Enter" });
     const anchor = onAddComment.mock.calls[0][0];
     onAddComment.mockClear();
     const comment: ArtifactComment = { id: "c1", artifact: "artifact.md", ...anchor, body: "Existing review note", created_at_ms: 1 };
@@ -223,6 +226,83 @@ describe("ArtifactMarkdown draft updates", () => {
 describe("ArtifactMarkdown mermaid leftovers", () => {
   afterEach(() => {
     for (const node of leftoverMermaidNodes()) node.remove();
+  });
+
+  it("takes comments on blocks that are not markdown: a drawn page, its text and an area of it", async () => {
+    const onAddComment = vi.fn((_anchor: ArtifactCommentAnchor) => {});
+    const page: ArtifactCommentAnchor = { anchor_id: "page:2", anchor_kind: "page", anchor_label: "Page 2", anchor_excerpt: "Results improved.", line_start: 0, line_end: 0 };
+    const area: ArtifactComment = {
+      id: "c1",
+      artifact: "paper.pdf",
+      ...page,
+      anchor_id: "region:10,20,30,40@page:2",
+      anchor_kind: "region",
+      body: "Bigger figure",
+      created_at_ms: 1,
+    };
+    const review = { comments: [area], draftAnchorIds: [], onAddComment };
+    render(
+      <div>
+        <CommentSurface review={review} rendered={1}>
+          <CommentableMarkdownBlock tag="div" anchorKind="page" anchor={page} comments={review.comments} draftAnchorIds={["region:50,50,10,10@page:2"]} onAddComment={onAddComment}>
+            <canvas />
+            <div className="textLayer">
+              <span>Results improved.</span>
+            </div>
+          </CommentableMarkdownBlock>
+        </CommentSurface>
+      </div>,
+    );
+    // The saved area is drawn on its page, and the page says it has a comment.
+    // So is the area of a comment still being written.
+    expect([...document.querySelectorAll<HTMLElement>(".comment-region-box")].map((box) => box.style.left)).toEqual(["10%", "50%"]);
+    expect(screen.getByRole("button", { name: "1 comment" })).toBeDefined();
+
+    const span = screen.getByText("Results improved.");
+    const range = document.createRange();
+    range.setStart(span.firstChild as Text, 0);
+    range.setEnd(span.firstChild as Text, 7);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    fireEvent.mouseUp(span);
+    fireEvent.click(await screen.findByRole("button", { name: "Comment" }));
+    // A page has no lines: the label names the page.
+    expect(onAddComment).toHaveBeenCalledWith(expect.objectContaining({ anchor_kind: "text", anchor_label: "Page 2: Results", anchor_excerpt: "Results" }));
+    expect(onAddComment.mock.calls[0][0].anchor_id).toMatch(/^text:[0-9a-f]{8}\.0@page:2$/);
+    window.getSelection()?.removeAllRanges();
+
+    // Option-drag over the page: an area of it, with the words under the area as its excerpt.
+    onAddComment.mockClear();
+    const block = document.querySelector<HTMLElement>("[data-anchor-id='page:2']") as HTMLElement;
+    const rect = (left: number, top: number, width: number, height: number) => () => ({
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      x: left,
+      y: top,
+      toJSON: () => ({}),
+    });
+    block.getBoundingClientRect = rect(0, 0, 200, 400);
+    span.getBoundingClientRect = rect(20, 40, 100, 10);
+    fireEvent.mouseDown(block, { altKey: true, button: 0, clientX: 10, clientY: 20 });
+    fireEvent.mouseUp(document, { clientX: 110, clientY: 220 });
+    expect(onAddComment).toHaveBeenCalledWith(expect.objectContaining({ anchor_id: "region:5,5,50,50@page:2", anchor_kind: "region", anchor_excerpt: "Results improved." }));
+
+    // A drag that starts on the page off its words is an area with no key held, and the click that ends it is not a comment on the page.
+    onAddComment.mockClear();
+    const layer = document.querySelector(".textLayer") as HTMLElement;
+    fireEvent.mouseDown(layer, { button: 0, clientX: 10, clientY: 20 });
+    fireEvent.mouseUp(document, { clientX: 110, clientY: 220 });
+    fireEvent.click(layer);
+    expect(onAddComment.mock.calls.map(([anchor]) => anchor.anchor_id)).toEqual(["region:5,5,50,50@page:2"]);
+    // A press with no drag is a click on the page, which opens nothing.
+    fireEvent.mouseDown(layer, { button: 0, clientX: 10, clientY: 20 });
+    fireEvent.mouseUp(document, { clientX: 11, clientY: 21 });
+    fireEvent.click(layer);
+    expect(onAddComment).toHaveBeenCalledOnce();
   });
 
   it("does not leave mermaid error nodes on document.body", async () => {

@@ -1,3 +1,4 @@
+import { toolResultsByCall } from "./journal";
 import type { ChatEntry, WrapUpPrompt } from "./types";
 
 /**
@@ -13,6 +14,9 @@ export type JournalItem =
   | { kind: "turn"; key: string; steps: number; durationMs?: number };
 
 export type ChatTaskRef = { repoPath: string; slug: string; name: string };
+
+/** Where a proposed task would be created: the repository and starting branch chosen on its card. */
+export type ChatTaskTarget = { repoPath: string; baseRef: string | null };
 
 /** What a task card says: an offer the user's Create task makes and starts, or the request behind a task the agent made. */
 export type ChatTaskOffer = { name: string; description: string; playbook?: { scope: string; key: string } };
@@ -63,7 +67,7 @@ export function isWorkEntry(entry: ChatEntry): boolean {
 
 export function isLiveWork(entry: ChatEntry): boolean {
   if (entry.type === "thinking") return Boolean(entry.streaming) && !entry.aborted;
-  if (entry.type === "tool_call") return entry.status === "running";
+  if (entry.type === "tool_call") return entry.status === "running" || entry.status === "generating";
   if (entry.type === "subagent_status") return entry.status === "running";
   return false;
 }
@@ -135,20 +139,19 @@ export function journalItems(entries: ChatEntry[], running: boolean, shown: (ent
     items.push({ kind: "turn", key: `turn:${first.entry.id}`, steps, durationMs: start != null && Number.isFinite(end) && end > start ? end - start : undefined });
   };
 
-  // A result answers the call its id names: a running call's live output is placed before an earlier call's stored
-  // result. A result with no id (older transcripts) answers the earliest call still waiting.
-  const waiting: ChatEntry[] = [];
-  // A task the agent made or offers gets its own row, so it shows where the reader hides tool calls.
+  const results = toolResultsByCall(entries);
+  const callsByResult = new Map<string, ChatEntry>();
+  for (const call of entries) {
+    const result = results.get(call.id);
+    if (result && result.status !== "running") callsByResult.set(result.id, call);
+  }
+  // Keep cards at their terminal result, even when tools are hidden.
   const addTask = (entry: ChatEntry) => {
-    if (entry.type === "tool_call") waiting.push(entry);
-    // A call's live output is not its answer: the stored result for the same call can follow in the same snapshot.
-    if (entry.type !== "tool_result" || (entry.toolCallId && entry.status === "running")) return;
-    const at = entry.toolCallId ? waiting.findIndex((c) => c.type === "tool_call" && c.toolId === entry.toolCallId) : 0;
-    if (at < 0 || at >= waiting.length) return;
-    const [call] = waiting.splice(at, 1);
+    if (entry.type !== "tool_result") return;
+    const call = callsByResult.get(entry.id);
+    if (!call) return;
     const task = createdTask(call, entry.text);
     const offer = task ? (offerOf(call) ?? { name: task.name, description: "" }) : entry.status === "ok" ? proposedTask(call) : null;
-    // Keyed by the call, which is what the card remembers an offer's task under.
     if (offer) items.push({ kind: "task", key: `task:${call.id}`, offer, task: task ?? undefined });
   };
 

@@ -70,3 +70,10 @@ describe("artifactPaneTreeNodes", () => {
     expect(tree[0].children).toHaveLength(2);
   });
 });
+
+it("names an area comment's picture in its excerpt and reads it back", async () => {
+  const { areaImageExcerpt, areaImageName } = await import("./artifactClassification");
+  expect(areaImageName(areaImageExcerpt("comment-area-1.png"))).toBe("comment-area-1.png");
+  expect(areaImageName("Results improved.")).toBeNull();
+  expect(areaImageName("![area](attachments/../secret.png)")).toBeNull();
+});

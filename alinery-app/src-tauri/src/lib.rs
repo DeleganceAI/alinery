@@ -126,6 +126,30 @@ fn register_runtime_plugins<R: tauri::Runtime>(builder: tauri::Builder<R>) -> ta
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(
+            // The window is the app and never a browser: a link that would load another page in it (the webview's own
+            // Open Link menu item, a bare `<a href>` click, a redirect) opens in the system browser instead.
+            tauri::plugin::Builder::<R>::new("external-links")
+                .on_navigation(|_webview, url| {
+                    if stays_in_window(url) {
+                        return true;
+                    }
+                    if matches!(url.scheme(), "http" | "https" | "mailto") {
+                        let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+                    }
+                    false
+                })
+                .build(),
+        )
+}
+
+/// Whether a navigation is the app loading itself (the bundle, the dev server, an inline frame) and not another site.
+pub(crate) fn stays_in_window(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "http" | "https" => matches!(url.host_str(), Some("localhost" | "tauri.localhost" | "127.0.0.1")),
+        "tauri" | "about" | "blob" | "data" | "asset" | "ipc" => true,
+        _ => false,
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

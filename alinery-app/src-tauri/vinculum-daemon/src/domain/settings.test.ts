@@ -10,6 +10,7 @@ import { normalize } from "../sync/testkit.ts";
 import { BUNDLED_PLAYBOOKS, DEFAULT_BUNDLED_PLAYBOOK, RETIRED_BUNDLED_PLAYBOOKS } from "./bundledPlaybooks.ts";
 import {
   clearOverride,
+  currentGlobal,
   defaultGlobal,
   effectiveSettings,
   ensureRepoReady,
@@ -138,6 +139,16 @@ describe("precedence", () => {
 });
 
 describe("parsing", () => {
+  test("the shared custom system prompt fixture preserves exact multiline text", () => {
+    const input = join(CONFORMANCE, "settings", "custom_system_prompt_multiline", "input", "app.toml");
+    expect(currentGlobal(input).customSystemPrompt).toBe("  First line\nsecond  \n  third line  ");
+  });
+  test("custom system prompt defaults when absent and refuses a wrong type", () => {
+    expect(defaultGlobal().customSystemPrompt).toBe("");
+    expect(parseGlobal("[global]")?.customSystemPrompt).toBe("");
+    expect(parseGlobal("[global]\ncustom_system_prompt = 12\n")).toBeUndefined();
+    expect(currentGlobal(join(CONFORMANCE, "settings", "custom_system_prompt_multiline", "input", "missing.toml")).customSystemPrompt).toBe("");
+  });
   test("a legacy bare playbook key is scoped by the bundled list", () => {
     expect(parseGlobal('[global.defaults]\nplaybook = "review"\n')?.defaults.playbook).toEqual({ scope: "bundled", key: "review" });
     expect(parseGlobal('[global.defaults]\nplaybook = "superdevelop"\n')?.defaults.playbook).toEqual({ scope: "bundled", key: DEFAULT_BUNDLED_PLAYBOOK });

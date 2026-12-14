@@ -1,0 +1,4 @@
+[global]
+custom_system_prompt = """  First line
+second  
+  third line  """

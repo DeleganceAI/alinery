@@ -9,6 +9,7 @@ import type { McpStatus } from "../useMcpStatus";
 const SCOPE_EMPTY = "Select a repo to see these settings";
 
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,

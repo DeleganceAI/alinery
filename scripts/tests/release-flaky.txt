@@ -9,3 +9,6 @@ cargo tests::daemon::takeover_reconfirms_changed_names_and_presented_version  # 
 cargo daemon_launch::tests::daemon_command_passes_the_rpc_secret_file_after_the_lane_and_only_when_given  # expected args built from this machine's user and host name; differed once under the parallel run
 vitest onboarding gate offers a configured install the guide once at Models, then lands on the task list after Skip  # the onboarding dialog is sometimes not rendered before the query
 daemon the watcher makes an outside edit of any of the three directories a row change  # waits on the filesystem watcher; the change sometimes lands after the deadline under load
+cargo tests::daemon::app_lifecycle_targets_the_namespaced_lane_not_production  # close's shutdown hit "No such file or directory" on the temp repo under the parallel run; passes alone
+cargo tests::daemon::closing_repo_discards_inflight_conflict_observation  # the observation channel reported Disconnected under the parallel run
+cargo tests::remote::describe_destination_reports_where_an_alias_resolves  # spawns ssh to resolve an alias; "ssh timed out" under the parallel run

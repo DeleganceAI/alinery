@@ -100,7 +100,12 @@
   color: var(--text-strong);
 }
 
-.collection-filters,
+/* The filters wrap in the toolbar's own row, beside the search field and the count. As a block of
+   their own they took a whole row whenever they did not fit, and the count took another. */
+.collection-filters {
+  display: contents;
+}
+
 .collection-results {
   display: flex;
   align-items: center;

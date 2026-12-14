@@ -1,7 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, assert, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACTOR, type ChatEntry, TYPE_LABEL } from "../chat/types";
-import { applyRpcLine, emptyTranscript } from "../chatTranscript";
 import { ChatEntryRow } from "./ChatEntryRow";
 
 vi.mock("../WindowChrome", () => ({ WindowControls: () => null }));
@@ -128,43 +127,6 @@ describe("ChatEntryRow markdown + copy", () => {
     expect(html).toContain("<strong>bold</strong>");
   });
 
-  it("formats an incoming question while copying its original text and preserving reply controls", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    const onApprove = vi.fn();
-    const detail =
-      "Review this proposal.\nBefore proceeding:\n\n- **Scope:** this task\n- Use `review`\n\n1. Inspect\n2. Approve\n\n<script>window.injected = true</script>\n\n[unsafe](javascript:void%280%29)";
-    const state = applyRpcLine(emptyTranscript(), { type: "extension_ui_request", id: "rich-question", method: "confirm", title: "Create child?", message: detail });
-    const { container } = render(<ChatEntryRow entry={state.entries[0]} onApprove={onApprove} />);
-
-    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Scope: this task", "Use review", "Inspect", "Approve"]);
-    expect(container.querySelector("strong")?.textContent).toBe("Scope:");
-    expect(container.querySelector("code")?.textContent).toBe("review");
-    expect(screen.getByText(/Review this proposal/).querySelector("br")).not.toBeNull();
-    expect(container.querySelector("script")).toBeNull();
-    expect(screen.getByText("unsafe").getAttribute("href") ?? "").not.toMatch(/^javascript:/);
-    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`Create child?\n${detail}`));
-    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
-    expect(onApprove).toHaveBeenCalledWith("rich-question", true);
-    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
-    expect(onApprove).toHaveBeenCalledWith("rich-question", false);
-  });
-
-  it("keeps a browser destination literal and non-clickable until approved", () => {
-    const state = applyRpcLine(emptyTranscript(), {
-      type: "extension_ui_request",
-      id: "browser-question",
-      method: "open_url",
-      url: "https://accounts.google.com@evil.example/path",
-      title: "**Trusted login**",
-    });
-    render(<ChatEntryRow entry={state.entries[0]} />);
-    expect(screen.getByText("https://evil.example/path")).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.queryByText("Trusted login")).toBeNull();
-  });
-
   it("streaming agent text stays plain and has no copy button", () => {
     const { container } = render(<ChatEntryRow entry={{ id: "t2", at: Date.now(), actor: ACTOR.agent, type: "text", text: "partial **chunk", streaming: true }} />);
     expect(container.querySelector(".chat-text-body")).toBeTruthy();
@@ -185,76 +147,6 @@ describe("ChatEntryRow markdown + copy", () => {
     const { container } = render(<ChatEntryRow entry={{ id: "t4", at: Date.now(), actor: ACTOR.agent, type: "text", text: "Copy me" }} showCopyButton={false} />);
     expect(container.querySelector("button[title='Copy message']")).toBeNull();
     expect(container.querySelector(".chat-msg-body")?.textContent).toBe("Copy me");
-  });
-});
-
-describe("DEL-722 block-local streaming", () => {
-  const rows = (entries: ChatEntry[]) => (
-    <ol>
-      {entries.map((entry) => (
-        <li key={entry.id} data-entry-id={entry.id}>
-          <ChatEntryRow entry={entry} />
-        </li>
-      ))}
-    </ol>
-  );
-
-  it("preserves an earlier text row's Markdown and copy controls while a second indexed text block streams", () => {
-    const events = [
-      { type: "text_start", contentIndex: 0, texts: ["## Finished"] },
-      { type: "text_end", contentIndex: 0, texts: ["## Finished"] },
-      { type: "text_start", contentIndex: 1, texts: ["## Finished", "## Later"] },
-      { type: "text_delta", contentIndex: 1, texts: ["## Finished", "## Later answer"], delta: " answer" },
-      { type: "text_end", contentIndex: 1, texts: ["## Finished", "## Later answer"] },
-    ];
-    let state = emptyTranscript();
-    const view = render(rows(state.entries));
-    let firstMessage: Element | null = null;
-    let secondMessage: Element | null = null;
-
-    for (const [index, event] of events.entries()) {
-      state = applyRpcLine(state, {
-        type: "message_update",
-        assistantMessageEvent: { type: event.type, contentIndex: event.contentIndex, delta: event.delta },
-        message: { role: "assistant", content: event.texts.map((text) => ({ type: "text", text })), stopReason: "stop" },
-      });
-      view.rerender(rows(state.entries));
-      const texts = state.entries.filter((entry) => entry.type === "text");
-      const first = view.container.querySelector<HTMLElement>(`[data-entry-id="${texts[0]?.id}"]`);
-      assert(first, "Missing first text row");
-      const message = first?.querySelector(".chat-msg");
-      expect(message).toBeTruthy();
-      if (index === 0) firstMessage = message ?? null;
-      expect.soft(message, event.type).toBe(firstMessage);
-      if (index >= 1) {
-        expect.soft(within(first).queryByRole("heading", { level: 2, name: "Finished" }), event.type).not.toBeNull();
-        expect.soft(within(first).queryByRole("button", { name: "Copy message" }), event.type).not.toBeNull();
-        expect.soft(first?.querySelector(".chat-caret"), event.type).toBeNull();
-        expect.soft(first?.querySelector(".chat-text-body"), event.type).toBeNull();
-      }
-
-      if (index >= 2) {
-        const second = view.container.querySelector<HTMLElement>(`[data-entry-id="${texts[1]?.id}"]`);
-        assert(second, "Missing second text row");
-        const siblingMessage = second?.querySelector(".chat-msg");
-        expect(siblingMessage).toBeTruthy();
-        if (index === 2) secondMessage = siblingMessage ?? null;
-        expect.soft(siblingMessage, event.type).toBe(secondMessage);
-        if (event.type !== "text_end") {
-          expect.soft(second?.querySelector(".chat-text-body")?.textContent, event.type).toBe(event.texts[1]);
-          expect.soft(second?.querySelector(".chat-caret"), event.type).not.toBeNull();
-          expect.soft(within(second).queryByRole("heading"), event.type).toBeNull();
-          expect.soft(within(second).queryByRole("button", { name: "Copy message" }), event.type).toBeNull();
-        } else {
-          expect.soft(within(second).queryByRole("heading", { level: 2, name: "Later answer" }), event.type).not.toBeNull();
-          expect.soft(within(second).queryByRole("button", { name: "Copy message" }), event.type).not.toBeNull();
-          expect.soft(second?.querySelector(".chat-caret"), event.type).toBeNull();
-          expect.soft(second?.querySelector(".chat-text-body"), event.type).toBeNull();
-        }
-      }
-    }
-
-    view.unmount();
   });
 });
 

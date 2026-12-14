@@ -440,3 +440,58 @@ it("labels a never-started held owner queued in both graph modes (issue #151)", 
   expect(within(node()).getByText("queued")).toBeTruthy();
   expect(within(node()).queryByText("Exited")).toBeNull();
 });
+
+it("follows its pane's width: centred while it fits, at the left edge once it does not", () => {
+  let resized = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const { container } = render(<TaskRunGraph sessions={[session("a")]} state={null} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />);
+    const viewport = screen.getByRole("region", { name: "Run graph canvas" });
+    const stage = container.querySelector<HTMLElement>(".task-run-stage");
+    const canvas = container.querySelector<HTMLElement>(".task-run-canvas");
+    if (!stage || !canvas) throw new Error("run graph canvas missing");
+    let pane = 0;
+    Object.defineProperty(viewport, "clientWidth", { get: () => pane });
+    canvas.getBoundingClientRect = () => ({ width: 400 }) as DOMRect;
+    const widen = (width: number) => {
+      pane = width;
+      resized();
+      return stage.style.transform;
+    };
+    expect(widen(1000)).toBe("translate(300px, 0px)");
+    expect(widen(600)).toBe("translate(100px, 0px)");
+    expect(widen(300)).toBe("translate(0px, 0px)");
+    expect(widen(1000)).toBe("translate(300px, 0px)");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the display mode and its legend back until there is a session to draw", () => {
+  const { rerender } = render(<TaskRunGraph sessions={[]} state={null} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />);
+  expect(screen.getByText("No sessions yet.")).toBeDefined();
+  expect(screen.queryByRole("group", { name: "Run graph display mode" })).toBeNull();
+  rerender(<TaskRunGraph sessions={[session("worker")]} state={null} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />);
+  expect(screen.getByRole("group", { name: "Run graph display mode" })).toBeDefined();
+});
+
+it("falls back to flow and its inputs when the last session leaves a dependencies view", () => {
+  const state = executionReply([execution("worker", { "ticket.md": ["ticket"] })]).state;
+  state.occurrences = { ticket: occurrence("ticket", null, "00-ticket.md") };
+  const graph = (sessions: SessionDisplayMeta[]) => <TaskRunGraph sessions={sessions} state={state} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />;
+  const { rerender } = render(graph([session("worker")]));
+  fireEvent.click(screen.getByRole("button", { name: "Artifact dependencies" }));
+  expect(screen.queryByText("Inputs & other artifacts")).toBeNull();
+  rerender(graph([]));
+  expect(screen.getByText("Inputs & other artifacts")).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "Artifact occurrence" })).toBeNull();
+});

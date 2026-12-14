@@ -1,23 +1,7 @@
-import {
-  AlertCircle,
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Circle,
-  Copy,
-  EllipsisVertical,
-  ExternalLink,
-  Minus,
-  Monitor,
-  Moon,
-  Plus,
-  Sun,
-  Trash2,
-} from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Circle, Copy, ExternalLink, Minus, Monitor, Moon, Plus, RefreshCw, Sun, Trash2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ThinkingOrb } from "thinking-orbs";
+import { ActionMenu } from "../ActionMenu";
 import {
   ARTIFACT_FONT_MAX,
   ARTIFACT_FONT_MIN,
@@ -53,6 +37,7 @@ import { createGridViewId, gridViewShortcut, MAX_GRID_VIEWS, nextGridViewName, n
 import { ORB_STATE } from "../Indicators";
 import * as ipc from "../ipc";
 import { NumberField } from "../NumberField";
+import { PlaybookWarnings } from "../PlaybookDebugger";
 import { isRemoteRepo } from "../remoteRepo";
 import { Checkbox, EmptyState, InlineStatus, LoadingState, ModelInput, playbookRefKey, repoName, samePlaybookRef, vinculumDefaultModel } from "../shared";
 import { startupViewOptions } from "../startupView";
@@ -79,6 +64,7 @@ import type {
   HarnessChoice,
   PlaybookCatalog,
   PurgeFailure,
+  RemoteSettingsSyncFailure,
   RepoBackupOverrides,
   RepoOverrides,
   SettingSource,
@@ -91,95 +77,25 @@ import { ProviderSetupDialog } from "./ProviderSetupDialog";
 import { RemoteHostsSettings } from "./RemoteHostsSettings";
 import { MCP_STATE, RuntimePanel } from "./RuntimePanel";
 import "./Settings.css";
+import { CustomMcpServers } from "./CustomMcpServers";
 import { SettingsSpecs } from "./SettingsSpecs";
+import { confirmDiscardSettingsDraft, customSystemPromptDirty } from "./settingsDraftGuard";
 import { groupOf, matchSettings, SETTINGS_GROUPS, visibleGroups } from "./settingsIndex";
 import { VinculumCustomizations } from "./VinculumCustomizations";
 
 const NO_REPOS: string[] = [];
 
-/** Kebab menu for a connected row: the actions that only make sense once a connection exists.
- *  Follows RepoSelect's dropdown idiom — outside click and Escape close it, Escape returns focus. */
+/** A connected row's actions, the ones that only make sense once a connection exists. */
 function ConnectionMenu({ label, busy, onReconnect, onRemove }: { label: string; busy: boolean; onReconnect: () => void; onRemove?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement | null>(null);
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  const menu = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLElement>("button")?.focus();
-    const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    // Tabbing out has to close it too. Without this the popup stays mounted over the row below,
-    // and since Enter fires click rather than mousedown, a keyboard user can leave two menus open.
-    const onFocusOut = (e: FocusEvent) => {
-      if (!box.current?.contains(e.relatedTarget as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    box.current?.addEventListener("focusout", onFocusOut);
-    const boxEl = box.current;
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-      boxEl?.removeEventListener("focusout", onFocusOut);
-    };
-  }, [open]);
-
-  // Arrow keys, because aria-haspopup promises a menu and RepoSelect's idiom has them.
-  const onMenuKey = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>("button") ?? []);
-    if (items.length === 0) return;
-    const at = items.findIndex((el) => el === document.activeElement);
-    const next = e.key === "ArrowDown" ? (at + 1 + items.length) % items.length : (at - 1 + items.length) % items.length;
-    items[next]?.focus();
-  };
-
-  // Focus goes back to the trigger, which is why the trigger must not be the thing `busy` disables:
-  // focusing a button that this same commit disables drops focus to <body> for the whole OAuth wait.
-  const run = (action: () => void) => () => {
-    setOpen(false);
-    trigger.current?.focus();
-    action();
-  };
-
   return (
-    <div className="connection-menu" ref={box}>
-      <button
-        type="button"
-        ref={trigger}
-        className="connection-menu-trigger"
-        aria-label={`${label} connection actions`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <EllipsisVertical size={16} strokeWidth={2} aria-hidden="true" />
-      </button>
-      {open && (
-        // biome-ignore lint/a11y/useSemanticElements: a menu of buttons is the pattern RepoSelect uses.
-        <div className="repo-menu connection-menu-list" role="menu" ref={menu} onKeyDown={onMenuKey}>
-          <button type="button" role="menuitem" className="repo-opt-main" disabled={busy} onClick={run(onReconnect)}>
-            Reconnect
-          </button>
-          {/* The backend marks credentials Alinery owns as removable; GitHub belongs to gh. */}
-          {onRemove && (
-            <button type="button" role="menuitem" className="repo-opt-main danger" disabled={busy} onClick={run(onRemove)}>
-              Remove connection
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <ActionMenu
+      label={`${label} connection actions`}
+      items={[
+        { label: "Reconnect", icon: <RefreshCw size={16} aria-hidden="true" />, disabled: busy, onSelect: onReconnect },
+        // The backend marks credentials Alinery owns as removable; GitHub belongs to gh.
+        ...(onRemove ? [{ label: "Remove connection", icon: <Trash2 size={16} aria-hidden="true" />, danger: true, disabled: busy, onSelect: onRemove }] : []),
+      ]}
+    />
   );
 }
 
@@ -278,6 +194,19 @@ function globalAsConfig(global: GlobalSettings): Config {
 // MiB, always two fraction digits — sub-MB must read "0.00 MB", never "0 MB".
 // Mirrors alinery-core's `format_mb`; keep the divisor and precision identical.
 const formatMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+const CUSTOM_SYSTEM_PROMPT_MAX_CHARS = 20_000;
+// The limit counts characters (Unicode code points), not UTF-16 code units: an astral character
+// such as an emoji is one character, so the "20,000 characters" copy stays literally true.
+const customSystemPromptChars = (text: string) => [...text].length;
+
+function globalSaveDelta(base: GlobalSettings | null, next: GlobalSettings): Partial<GlobalSettings> {
+  if (!base) return next;
+  const delta: Partial<GlobalSettings> = {};
+  for (const key of Object.keys(next) as (keyof GlobalSettings)[]) {
+    if (!Object.is(base[key], next[key])) Object.assign(delta, { [key]: next[key] });
+  }
+  return delta;
+}
 
 export function Settings({
   mcp,
@@ -287,6 +216,8 @@ export function Settings({
   onAppearanceChange,
   onGlobalSettingsChange,
   onNotificationsChange,
+  onCustomSystemPromptDirtyChange,
+  remoteHostLabels = {},
   initialSection,
   update = null,
   updateChecking = false,
@@ -303,6 +234,9 @@ export function Settings({
   onAppearanceChange: (next: AppearancePrefs) => void;
   onGlobalSettingsChange?: (next: GlobalSettings) => void;
   onNotificationsChange: (next: GlobalSettings["notifications"]) => void;
+  onCustomSystemPromptDirtyChange?: (dirty: boolean) => void;
+  /** Configured SSH host labels keyed by host id; a failure with no label falls back to its id. */
+  remoteHostLabels?: Record<string, string>;
   initialSection?: SettingsSectionKey;
   update?: UpdateStatus | null;
   updateChecking?: boolean;
@@ -318,6 +252,12 @@ export function Settings({
   const [gridViewErrors, setGridViewErrors] = useState<Record<string, string>>({});
   const [focusGridViewId, setFocusGridViewId] = useState("");
   const globalSaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const confirmedGlobal = useRef<GlobalSettings | null>(null);
+  const [globalSavePending, setGlobalSavePending] = useState(0);
+  const [customPromptDraft, setCustomPromptDraft] = useState<string | null>(null);
+  const customPromptDraftRef = useRef<string | null>(null);
+  const [confirmedCustomPrompt, setConfirmedCustomPrompt] = useState<string | null>(null);
+  const [remoteSyncFailures, setRemoteSyncFailures] = useState<RemoteSettingsSyncFailure[]>([]);
   const [overrides, setOverrides] = useState<RepoOverrides>(EMPTY_OVERRIDES);
   // A repository's values come from the daemon's settings row. A write shows at once through the overlay and is
   // dropped once the row has passed the write's cursor.
@@ -335,6 +275,23 @@ export function Settings({
   useEffect(() => {
     if (repoError) toast.error(`Couldn't load settings: ${repoError}`);
   }, [repoError]);
+  const shownCustomPrompt = customPromptDraft ?? global?.custom_system_prompt ?? "";
+  const shownCustomPromptChars = customSystemPromptChars(shownCustomPrompt);
+  // Optimistic global state is not durable. Until the shell confirms the write, the last
+  // confirmed prompt remains the dirty baseline and therefore keeps navigation protected.
+  const customPromptIsDirty = customSystemPromptDirty(confirmedCustomPrompt ?? undefined, shownCustomPrompt);
+  useEffect(() => {
+    onCustomSystemPromptDirtyChange?.(customPromptIsDirty);
+    return () => onCustomSystemPromptDirtyChange?.(false);
+  }, [customPromptIsDirty, onCustomSystemPromptDirtyChange]);
+  useEffect(() => {
+    const unsubscribe = ipc.onGlobalSettingsRemoteSync((failures) => {
+      setRemoteSyncFailures(failures);
+    });
+    return () => {
+      if (typeof unsubscribe === "function") unsubscribe();
+    };
+  }, []);
   const report = (text: string, length?: ToastLength) => toast.success(text, length);
   const reportError = (e: unknown, what = "The action failed") => toast.error(`${what}: ${String(e)}`);
   const [storage, setStorage] = useState<StorageInfo | null>(null);
@@ -384,6 +341,8 @@ export function Settings({
   const displayedUpdate = update ?? localUpdate;
   const checkingUpdates = onCheckNow ? updateChecking : localChecking;
   const [providersOpen, setProvidersOpen] = useState(false);
+  const [mcpAddRequest, setMcpAddRequest] = useState<{ id: number } | null>(null);
+  const mcpAddId = useRef(0);
   // Keyed by the choice row that opened it, so one hosted dialog serves every default-model field.
   const [pickModelFor, setPickModelFor] = useState<string | null>(null);
   const [playbookCatalog, setPlaybookCatalog] = useState<PlaybookCatalog | null>(null);
@@ -531,7 +490,9 @@ export function Settings({
       ipc
         .readGlobalSettings()
         .then((loaded) => {
+          confirmedGlobal.current = loaded;
           setGlobal(loaded);
+          setConfirmedCustomPrompt(loaded.custom_system_prompt);
           setCfg(globalAsConfig(loaded));
           setOverrides(EMPTY_OVERRIDES);
         })
@@ -542,7 +503,11 @@ export function Settings({
     // The repository's own values arrive from its settings row; the global tier is the shell's.
     ipc
       .readGlobalSettings()
-      .then(setGlobal)
+      .then((loaded) => {
+        confirmedGlobal.current = loaded;
+        setGlobal(loaded);
+        setConfirmedCustomPrompt(loaded.custom_system_prompt);
+      })
       .catch((e) => reportError(e, "Couldn't load settings"));
   };
 
@@ -556,6 +521,9 @@ export function Settings({
       .catch((e) => setStorageErr(String(e)));
 
   useEffect(() => {
+    customPromptDraftRef.current = null;
+    setCustomPromptDraft(null);
+    setConfirmedCustomPrompt(null);
     loadScope(scope);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope.kind, scope.kind === "repo" ? scope.repoPath : "global"]);
@@ -626,21 +594,69 @@ export function Settings({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backupJobRunning]);
 
-  const saveGlobal = (next: GlobalSettings, message = "Saved") => {
+  const saveGlobal = (next: GlobalSettings, message = "Saved"): Promise<GlobalSettings | null> => {
     const notificationsChanged = next.notifications !== global?.notifications;
+    const delta = globalSaveDelta(global, next);
     setGlobal(next);
     setCfg(globalAsConfig(next));
-    globalSaveQueue.current = globalSaveQueue.current
+    setGlobalSavePending((count) => count + 1);
+    const result = globalSaveQueue.current
       .catch(() => {})
-      .then(() => ipc.writeGlobalSettings(next))
-      .then((saved) => {
-        setGlobal(saved);
-        setCfg(globalAsConfig(saved));
-        onGlobalSettingsChange?.(saved);
-        report(message);
-        if (notificationsChanged) onNotificationsChange(saved.notifications);
-      })
-      .catch((e) => reportError(e, "Couldn't save settings"));
+      .then(async () => {
+        try {
+          // A queued control captured optimistic values from earlier writes. Replay only
+          // its own delta on the last durable result so a rejected prompt cannot leak in.
+          const saved = await ipc.writeGlobalSettings({ ...(confirmedGlobal.current ?? next), ...delta });
+          confirmedGlobal.current = saved;
+          setGlobal(saved);
+          setCfg(globalAsConfig(saved));
+          onGlobalSettingsChange?.(saved);
+          report(message);
+          if (notificationsChanged) onNotificationsChange(saved.notifications);
+          return saved;
+        } catch (e) {
+          reportError(e, "Couldn't save settings");
+          return null;
+        } finally {
+          setGlobalSavePending((count) => count - 1);
+        }
+      });
+    globalSaveQueue.current = result.then(() => {});
+    return result;
+  };
+
+  const changeScope = async (next: SettingsScope) => {
+    if (scope.kind === "global" && next.kind === "global") return;
+    if (scope.kind === "repo" && next.kind === "repo" && scope.repoPath === next.repoPath) return;
+    if (customPromptIsDirty && !(await confirmDiscardSettingsDraft())) return;
+    customPromptDraftRef.current = null;
+    setCustomPromptDraft(null);
+    setScope(next);
+  };
+
+  const editCustomPrompt = (value: string) => {
+    customPromptDraftRef.current = value;
+    setCustomPromptDraft(value);
+  };
+
+  const saveCustomPrompt = async () => {
+    if (!global || !customPromptIsDirty || shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS || globalSavePending > 0) return;
+    const previous = confirmedCustomPrompt ?? global.custom_system_prompt;
+    const submitted = shownCustomPrompt;
+    const saved = await saveGlobal({ ...global, custom_system_prompt: submitted }, "Custom system prompt saved");
+    if (saved) {
+      setConfirmedCustomPrompt(saved.custom_system_prompt);
+      // The textarea stays editable during IPC. Only an unchanged submission can clear its
+      // override; text typed after Save belongs to a newer dirty version.
+      if (customPromptDraftRef.current === submitted || customPromptDraftRef.current === null) {
+        customPromptDraftRef.current = null;
+        setCustomPromptDraft(null);
+      }
+    } else {
+      // Restore the optimistic field only when it still belongs to this failed request. The
+      // separate confirmed baseline keeps either this or newer text dirty until a real save.
+      setGlobal((current) => (current?.custom_system_prompt === submitted ? { ...current, custom_system_prompt: previous } : current));
+    }
   };
 
   const saveRepoOverrides = (next: RepoOverrides, message = "Saved") => {
@@ -1084,10 +1100,58 @@ export function Settings({
     </span>
   );
 
+  const renderCustomSystemPrompt = () => (
+    <div className="settings-custom-prompt">
+      <p id="custom-system-prompt-explanation" className="settings-global-note">
+        Prepended to chat and playbook agents and sent to model providers on local repositories and configured connected SSH hosts. Takes effect on the next turn. Do not enter
+        secrets. Clear the text and Save to disable it for future turns; clearing does not erase past session records. Closing the window or quitting the app discards an unsaved
+        custom prompt draft.
+      </p>
+      {!isGlobal && <p className="settings-global-note">This value is global and Save applies to every repository.</p>}
+      <div className="settings-custom-prompt-label">
+        <label htmlFor="custom-system-prompt-input">Custom system prompt</label>
+        <span className="settings-custom-prompt-count">{shownCustomPromptChars} / 20000</span>
+      </div>
+      <textarea
+        id="custom-system-prompt-input"
+        aria-describedby="custom-system-prompt-explanation custom-system-prompt-count"
+        aria-invalid={shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS}
+        className={`settings-custom-prompt-editor${shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS ? " settings-over" : ""}`}
+        rows={10}
+        spellCheck={false}
+        value={shownCustomPrompt}
+        onChange={(event) => editCustomPrompt(event.target.value)}
+      />
+      <span id="custom-system-prompt-count" className="sr-only">
+        {shownCustomPromptChars} of 20,000 characters
+      </span>
+      {shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS && <p role="alert">The custom system prompt must be no more than 20,000 characters.</p>}
+      {remoteSyncFailures.length > 0 && (
+        <InlineStatus tone="warning">
+          <p>
+            Couldn’t update {remoteSyncFailures.length} configured SSH {remoteSyncFailures.length === 1 ? "host" : "hosts"}:{" "}
+            {remoteSyncFailures.map((failure) => remoteHostLabels[failure.host_id] || failure.host_id).join(", ")}. Local settings were saved.
+          </p>
+          <p>These hosts will update when reconnected.</p>
+        </InlineStatus>
+      )}
+      <div className="settings-inline">
+        <button
+          type="button"
+          className="btn small"
+          disabled={!customPromptIsDirty || shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS || globalSavePending > 0}
+          onClick={() => void saveCustomPrompt()}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  );
+
   const globalOnly = (label: string) => (
     <p className="settings-global-note">
       {label} are global-only.{" "}
-      <button type="button" className="settings-link" onClick={() => setScope({ kind: "global" })}>
+      <button type="button" className="settings-link" onClick={() => void changeScope({ kind: "global" })}>
         Edit in All repositories
       </button>
     </p>
@@ -1339,6 +1403,7 @@ export function Settings({
             {diagnostic.message}
           </InlineStatus>
         ))}
+        <PlaybookWarnings steps={selected?.steps} name={selected?.title ?? undefined} />
       </>
     );
   };
@@ -2650,13 +2715,56 @@ export function Settings({
           </div>
         )}
         <p className="mcp-caption">
-          One MCP per user on this computer serves every repository whose daemon runs here, the app open or not; an SSH host&apos;s repositories use that host&apos;s own MCP. Its
-          status, restart, optional token and HTTP are in{" "}
+          One Alinery machine MCP per user on this computer serves every repository whose daemon runs here, the app open or not; an SSH host&apos;s repositories use that
+          host&apos;s own MCP. Its status, restart, optional token and HTTP are in{" "}
           <button type="button" className="settings-link" onClick={() => jumpTo("system.updates")}>
             System → Updates → Runtime
           </button>
           , for this computer and each connected SSH host.
         </p>
+        <section className="mcp-section mcp-custom-servers">
+          <div className="mcp-section-head">
+            <div>
+              <h4 className="mcp-section-title">Custom MCP servers for Vinculum</h4>
+              <p className="mcp-caption">
+                Add or remove guided stdio and streamable HTTP servers in the selected installation’s Customizations manager. This is separate from the Alinery machine MCP host
+                configuration below.
+              </p>
+            </div>
+            <div className="vinculum-customization-actions">
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  // The servers list lives in this section now: Manage takes focus to it, not to the Providers panel.
+                  const target = panelRef.current?.querySelector<HTMLElement>("#custom-mcp-servers-list");
+                  if (panelRef.current && target) panelRef.current.scrollTop = target.offsetTop;
+                  target?.focus();
+                }}
+              >
+                Manage custom servers
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  setMcpAddRequest({ id: ++mcpAddId.current });
+                }}
+              >
+                Add MCP
+              </button>
+            </div>
+          </div>
+          <CustomMcpServers
+            repositories={repoOptions}
+            openAddRequest={mcpAddRequest}
+            onExternalAddClose={() => {
+              setMcpAddRequest(null);
+              jumpTo("mcp");
+            }}
+          />
+        </section>
         <section className="mcp-section">
           <div className="mcp-section-head">
             <div>
@@ -2727,6 +2835,7 @@ export function Settings({
         return (
           <>
             {renderHarness()}
+            {part("agents.systemPrompt", renderCustomSystemPrompt())}
             {part("agents.playbooks", renderPlaybooks())}
             {part("agents.requirements", renderSpecs())}
           </>
@@ -2783,7 +2892,7 @@ export function Settings({
             <select
               aria-label="Editing"
               value={isGlobal ? "" : selectedRepo}
-              onChange={(event) => setScope(event.target.value ? { kind: "repo", repoPath: event.target.value } : { kind: "global" })}
+              onChange={(event) => void changeScope(event.target.value ? { kind: "repo", repoPath: event.target.value } : { kind: "global" })}
             >
               <option value="">All repositories</option>
               {repoOptions.map((repo) => (

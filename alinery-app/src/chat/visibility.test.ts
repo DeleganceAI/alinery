@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACTOR, type ChatEntry, subagent } from "./types";
-import { chatActivityLabel, chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY, visibleChatEntries, workRailDefaultExpanded } from "./visibility";
+import { chatActivityLabel, chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY, modelBeat, modelQuietFor, visibleChatEntries, workRailDefaultExpanded } from "./visibility";
 
 const thinking: ChatEntry = { id: "1", actor: ACTOR.agent, type: "thinking", text: "plan" };
 const tool: ChatEntry = { id: "2", actor: ACTOR.agent, type: "tool_call", tool: "read", status: "ok" };
@@ -119,6 +119,36 @@ describe("chatActivityLabel", () => {
     expect(chatActivityLabel("waiting_approval", [])).toBe("Waiting for approval…");
     expect(chatActivityLabel("running", [])).toBe("Working…");
     expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "thinking", text: "plan", streaming: true }])).toBe("Thinking…");
-    expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "tool_call", tool: "read", status: "running" }])).toBe("Working…");
+    expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "tool_call", tool: "read", status: "running" }])).toBe("Tool active…");
   });
+});
+
+describe("waiting for the model", () => {
+  it("counts silence only while the model is the one being waited on", () => {
+    const streaming: ChatEntry = { id: "1", actor: ACTOR.agent, type: "text", text: "hel", streaming: true };
+    expect(modelBeat(false, [streaming])).toBeNull();
+    expect(modelBeat(true, [{ id: "2", actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }])).toBeNull();
+    expect(modelBeat(true, [streaming])).not.toBe(modelBeat(true, [{ ...streaming, text: "hello" }]));
+    expect(modelBeat(true, [streaming])).toBe(modelBeat(true, [{ ...streaming }]));
+  });
+
+  it("warns after fifteen seconds, with how long in plain words", () => {
+    expect(modelQuietFor(14_000)).toBeNull();
+    expect(modelQuietFor(38_400)).toBe("38 seconds");
+    expect(modelQuietFor(65_000)).toBe("1 minute");
+    expect(modelQuietFor(185_000)).toBe("3 minutes");
+  });
+});
+
+it("counts growing generated arguments as model progress without treating them as tool execution", () => {
+  const call: ChatEntry = { id: "c", actor: ACTOR.agent, type: "tool_call", tool: "write", args: "{}", status: "generating" };
+  const beat = modelBeat(true, [call]);
+  expect(beat).not.toBeNull();
+  expect(modelBeat(true, [{ ...call }])).toBe(beat);
+  expect(modelBeat(true, [{ ...call, args: '{"content":"abc"}' }])).not.toBe(beat);
+  expect(modelBeat(true, [{ ...call, status: "running" }])).toBeNull();
+  expect(modelBeat(false, [call])).toBeNull();
+  expect(chatActivityLabel("running", [call])).toBe("Generating arguments…");
+  expect(chatActivityLabel("waiting_approval", [call])).toBe("Waiting for approval…");
+  expect(chatActivityLabel("idle", [call])).toBeNull();
 });

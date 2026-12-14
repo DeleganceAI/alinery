@@ -1,6 +1,7 @@
 import { Check, ChevronRight, X } from "lucide-react";
 import { memo, type ReactNode, useEffect, useState } from "react";
 import { formatDuration } from "../chat/format";
+import { resolveToolCallStatuses, toolResultsByCall } from "../chat/journal";
 import { countsAsStep, isLiveWork } from "../chat/journalRows";
 import type { ChatEntry } from "../chat/types";
 
@@ -8,21 +9,38 @@ import type { ChatEntry } from "../chat/types";
 type Step = { entry: ChatEntry; result?: Extract<ChatEntry, { type: "tool_result" }> };
 
 function stepsOf(entries: ChatEntry[]): Step[] {
-  const steps: Step[] = [];
-  // Results arrive in call order and may only be named "tool", so each answers the earliest call still waiting. A queue
-  // keeps that linear: the live strip of a long run re-renders on every token.
-  const waiting: Step[] = [];
-  let next = 0;
-  for (const entry of entries) {
-    const step: Step = { entry };
-    if (entry.type === "tool_result" && next < waiting.length) {
-      waiting[next++].result = entry;
-      continue;
+  // Include superseded live output in the association so it cannot become a second step, while unmatched
+  // results remain inspectable. The same matcher handles named calls and ID-less legacy output.
+  const attached = new Set<string>();
+  const results = toolResultsByCall(entries, attached);
+  return resolveToolCallStatuses(entries).flatMap((entry): Step[] => {
+    if (entry.type === "tool_result" && attached.has(entry.id)) return [];
+    return [{ entry, result: results.get(entry.id) }];
+  });
+}
+
+function callPresentation(entry: Extract<ChatEntry, { type: "tool_call" }>) {
+  const labels = {
+    generating: "Generating arguments",
+    running: "Tool active",
+    unconfirmed: "Result unavailable",
+    error: "Failed",
+    denied: "Denied",
+    aborted: "Aborted",
+    blocked: "Blocked",
+    ok: "",
+  };
+  let args = entry.args ?? "";
+  if (entry.status === "generating") {
+    try {
+      const parsed: unknown = JSON.parse(args);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && Object.keys(parsed).length === 0) args = "";
+    } catch {
+      // Malformed or nonempty partial text remains inspectable.
     }
-    steps.push(step);
-    if (entry.type === "tool_call") waiting.push(step);
+    if (!args.trim()) args = "";
   }
-  return steps;
+  return { label: labels[entry.status], args };
 }
 
 /** A shell call reads best as the command it ran; everything else by its target, then its raw arguments. */
@@ -33,7 +51,7 @@ function callLine(entry: Extract<ChatEntry, { type: "tool_call" }>): string {
   } catch {
     // Not JSON: fall through to the target or the raw text.
   }
-  return entry.target || entry.args || "";
+  return entry.target || callPresentation(entry).args;
 }
 
 function stepKind(entry: ChatEntry): string {
@@ -47,7 +65,7 @@ function stepKind(entry: ChatEntry): string {
 function stepLine(entry: ChatEntry): string {
   switch (entry.type) {
     case "tool_call":
-      return callLine(entry);
+      return [callPresentation(entry).label, callLine(entry)].filter(Boolean).join(" · ");
     case "tool_result":
       return entry.text.split("\n")[0] ?? "";
     case "thinking":
@@ -70,7 +88,7 @@ export function workPreview(entries: ChatEntry[]): { text: string; ms?: number }
     const entry = entries[i];
     if (entry.type === "thinking") return { text: "Thinking", ms: entry.durationMs };
     if (entry.type === "tool_call" || entry.type === "text" || entry.type === "subagent_status") {
-      const text = stepLine(entry).trim();
+      const text = (entry.type === "tool_call" ? `${entry.tool} · ${stepLine(entry)}` : stepLine(entry)).trim();
       if (text) return { text, ms: entry.type === "tool_call" ? entry.durationMs : undefined };
     }
   }
@@ -88,7 +106,7 @@ function stepBody(step: Step, live: boolean): ReactNode {
     );
   }
   if (entry.type === "tool_call") {
-    const parts = [entry.args && !entry.target && !callLine(entry).startsWith("$ ") ? entry.args : "", entry.detail ?? "", result?.text ?? ""].filter(Boolean);
+    const parts = [!entry.target && !callLine(entry).startsWith("$ ") ? callPresentation(entry).args : "", entry.detail ?? "", result?.text ?? ""].filter(Boolean);
     return parts.length > 0 ? <pre className="chat-step-out">{parts.join("\n\n")}</pre> : null;
   }
   if (entry.type === "tool_result" || entry.type === "text" || entry.type === "harness") return <pre className="chat-step-out">{entry.text}</pre>;
@@ -96,7 +114,10 @@ function stepBody(step: Step, live: boolean): ReactNode {
 }
 
 function stepFailed(entry: ChatEntry) {
-  return (entry.type === "tool_call" && (entry.status === "error" || entry.status === "denied")) || (entry.type === "subagent_status" && entry.status === "failed");
+  return (
+    ((entry.type === "tool_call" || entry.type === "tool_result") && (entry.status === "error" || entry.status === "denied")) ||
+    (entry.type === "subagent_status" && entry.status === "failed")
+  );
 }
 
 function StepRow({ step, defaultOpen }: { step: Step; defaultOpen: boolean }) {
@@ -117,7 +138,7 @@ function StepRow({ step, defaultOpen }: { step: Step; defaultOpen: boolean }) {
         <span className={`chat-step-text${step.entry.type === "thinking" ? " thought" : ""}`}>{thoughtOpen ? "" : stepLine(step.entry)}</span>
         <span className="chat-step-time">{ms != null ? formatDuration(ms) : ""}</span>
         <span className="chat-step-mark" aria-hidden>
-          {stepFailed(step.entry) ? <X size={12} /> : live ? null : step.entry.type === "tool_call" ? <Check size={12} /> : null}
+          {stepFailed(step.entry) ? <X size={12} /> : live ? null : step.entry.type === "tool_call" && step.entry.status === "ok" ? <Check size={12} /> : null}
         </span>
       </button>
       {body}
@@ -163,17 +184,32 @@ function ChatWorkStripImpl({
     if ("durationMs" in entry && entry.durationMs != null) ms += entry.durationMs;
   }
   const current = live ? [...steps].reverse().find((s) => isLiveWork(s.entry)) : undefined;
+  const liveSteps = steps.filter((s) => isLiveWork(s.entry));
+  const liveLabel = !live
+    ? ""
+    : liveSteps.length && liveSteps.every((s) => s.entry.type === "tool_call" && s.entry.status === "generating")
+      ? "Generating call"
+      : liveSteps.length && liveSteps.every((s) => s.entry.type === "tool_call" && s.entry.status === "running")
+        ? "Tool active"
+        : "Working";
+  const confirmed = steps.every(({ entry }) =>
+    entry.type === "tool_call" || entry.type === "tool_result"
+      ? entry.status === "ok"
+      : entry.type === "thinking"
+        ? !entry.aborted
+        : entry.type === "subagent_status"
+          ? entry.status === "completed"
+          : true,
+  );
   const counted = `${count} ${count === 1 ? "step" : "steps"}`;
   const toolLabels = [...tools].map(([tool, n]) => (n > 1 ? `${tool} ×${n}` : tool));
-  const summary = [live ? "running" : "", counted, ...toolLabels, thoughts ? "thinking" : "", ms ? formatDuration(ms) : "", failed ? `${failed} failed` : ""]
-    .filter(Boolean)
-    .join(" · ");
+  const summary = [liveLabel, counted, ...toolLabels, thoughts ? "thinking" : "", ms ? formatDuration(ms) : "", failed ? `${failed} failed` : ""].filter(Boolean).join(" · ");
 
   return (
     <div className={`chat-work${live ? " live" : ""}`}>
       <button type="button" className="chat-work-line" aria-expanded={open} aria-label={summary} onClick={() => setOpen((v) => !v)}>
         <ChevronRight className="chat-work-chev" size={13} aria-hidden />
-        {live ? <span className="chat-work-live">running</span> : null}
+        {live ? <span className="chat-work-live">{liveLabel}</span> : null}
         <span className="chat-work-count">{counted}</span>
         {toolLabels.map((label) => (
           <span key={label} className="chat-work-tool">
@@ -183,7 +219,7 @@ function ChatWorkStripImpl({
         {thoughts ? <span className="chat-work-tool">thinking</span> : null}
         {current ? <span className="chat-work-now">{stepLine(current.entry)}</span> : null}
         {ms ? <span className="chat-work-time">{formatDuration(ms)}</span> : null}
-        {failed ? <span className="chat-work-failed">{failed} failed</span> : !live ? <Check className="chat-work-ok" size={12} aria-hidden /> : null}
+        {failed ? <span className="chat-work-failed">{failed} failed</span> : !live && confirmed ? <Check className="chat-work-ok" size={12} aria-hidden /> : null}
       </button>
       {open ? (
         <ol className="chat-steps">

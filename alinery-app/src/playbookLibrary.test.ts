@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { libraryRows, lineDiff, originLabel, SIGNAL_STATES, statusOf } from "./playbookLibrary";
+import { libraryRows, lineDiff, originLabel, playbookFixPrompt, playbookWarnings, SIGNAL_STATES, statusOf } from "./playbookLibrary";
 import type { CommunityImportRow, CommunitySummary, DownloadStatusRow, PlaybookCandidate } from "./types";
 
 const candidate = (scope: "bundled" | "global" | "repo", key: string, broken = false, body_sha256?: string, path: string | null = null): PlaybookCandidate => ({
@@ -184,4 +184,23 @@ it("diffs lines: what only your copy has is del, what only theirs has is add", (
     ["add", "d"],
   ]);
   expect(lineDiff("same", "same")).toEqual([{ at: 0, kind: "same", text: "same" }]);
+});
+
+describe("playbookWarnings", () => {
+  const step = (key: string, inputs: string[], outputs: string[]) =>
+    ({ key, inputs: inputs.map((path) => ({ path, mode: "single" })), outputs: outputs.map((path) => ({ path })) }) as never;
+  const loop = (decide: string[]) => [step("gather", ["ticket.md"], ["evidence.md"]), step("draft", ["evidence.md"], ["draft.md"]), step("decide", decide, ["ticket.md"])];
+  it("warns about a step a loop can start on a new input and an old one", () => {
+    expect(playbookWarnings(loop(["evidence.md", "draft.md"]))).toHaveLength(1);
+    expect(playbookWarnings(loop(["evidence.md", "draft.md"]))[0]).toContain("decide");
+  });
+  it("says nothing for the file made last, or for a row with no steps", () => {
+    expect(playbookWarnings(loop(["draft.md"]))).toEqual([]);
+    expect(playbookWarnings(undefined)).toEqual([]);
+  });
+  it("writes a fix prompt that names the playbook and each problem", () => {
+    const prompt = playbookFixPrompt("Survey", ["problem one"]);
+    expect(prompt).toContain('my Alinery playbook "Survey"');
+    expect(prompt).toContain("- problem one");
+  });
 });

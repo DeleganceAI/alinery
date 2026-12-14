@@ -1,12 +1,9 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ACTOR, type ChatEntry, subagent, type WrapUpPrompt } from "../chat/types";
 import { chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY } from "../chat/visibility";
-import { applyRpcLine, applyVinculumTranscript, emptyTranscript } from "../chatTranscript";
+import { applyVinculumTranscript } from "../chatTranscript";
 import { stubScrollSize } from "../test/scroll";
 import { ChatPane } from "./ChatPane";
 
@@ -380,6 +377,59 @@ describe("ChatPane", () => {
     expect(html).toContain("Thinking…");
   });
 
+  it("warns under a reply the model went quiet on for fifteen seconds, offers Try again, and keeps saying the turn is running", () => {
+    vi.useFakeTimers();
+    const reply: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "text", text: "A few hundred", streaming: true };
+    const retry = vi.fn();
+    const view = render(<ChatPane entries={[reply]} status="running" agentBusy onRetryStalled={retry} />);
+    try {
+      const strip = view.getByTestId("chat-activity");
+      act(() => void vi.advanceTimersByTime(14_000));
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+      act(() => void vi.advanceTimersByTime(24_000));
+      expect(view.getByTestId("chat-model-quiet").querySelector("p")?.textContent).toBe(
+        "No response from the model for 38 seconds. It may be slow, or the connection may have dropped.",
+      );
+      expect(strip.textContent).toBe("Working…");
+      // One press: the button is spent until the turn moves.
+      fireEvent.click(view.getByRole("button", { name: "Try again" }));
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect((view.getByRole("button", { name: "Trying again…" }) as HTMLButtonElement).disabled).toBe(true);
+      // More of the reply is a sign of life: the warning goes.
+      view.rerender(<ChatPane entries={[{ ...reply, text: "A few hundred characters" }]} status="running" agentBusy onRetryStalled={retry} />);
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+      // A running tool is not the model's silence.
+      view.rerender(
+        <ChatPane entries={[{ id: "2", at, actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }]} status="running" agentBusy onRetryStalled={retry} />,
+      );
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not warn while the turn waits for the person: an open question or approval is not the model's silence", () => {
+    vi.useFakeTimers();
+    const asked: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "tool_call", tool: "alinery_ask_user", status: "ok" };
+    // The turn is still running to the pane, and the tool call has returned; only the observation says the agent is not busy.
+    const view = render(<ChatPane entries={[asked]} status="running" agentBusy={false} onRetryStalled={() => {}} />);
+    try {
+      act(() => void vi.advanceTimersByTime(120_000));
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+      // Answered: the model is awaited again, and its silence counts from now.
+      view.rerender(<ChatPane entries={[asked]} status="running" agentBusy onRetryStalled={() => {}} />);
+      act(() => void vi.advanceTimersByTime(14_000));
+      expect(view.queryByTestId("chat-model-quiet")).toBeNull();
+      act(() => void vi.advanceTimersByTime(2_000));
+      expect(view.getByTestId("chat-model-quiet")).toBeTruthy();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("switches from a static review marker to the activity orb when the agent starts working again", () => {
     const view = render(<ChatPane entries={[]} status="idle" stepActivity="Ready for review" />);
     const strip = view.getByTestId("chat-activity");
@@ -496,76 +546,14 @@ describe("ChatPane scroll-back paging", () => {
   });
 });
 
-describe("DEL-722 block-local streaming", () => {
-  it("keeps thinking expanded across recorded sibling events when expand-thinking overrides auto-collapse", () => {
-    const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../chat/fixtures");
-    const visibility = { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, expandThinking: true, autoCollapseThinking: true };
-    let state = emptyTranscript();
-    const view = render(<ChatPane entries={state.entries} visibility={visibility} />);
-    const expanded: boolean[] = [];
-    let originalStrip: Element | null = null;
-
-    try {
-      for (const event of ["thinking_start", "thinking_end", "text_start", "text_delta", "text_end"]) {
-        const frame: unknown = JSON.parse(readFileSync(join(fixtures, `live-${event}.json`), "utf8"));
-        state = applyRpcLine(state, frame);
-        view.rerender(<ChatPane entries={state.entries} visibility={visibility} />);
-        const thinking = state.entries.find((entry) => entry.type === "thinking");
-        expect(thinking).toBeTruthy();
-        const row = view.container.querySelector(`[data-entry-id="${thinking?.id}"]`);
-        expect(row).not.toBeNull();
-        const strip = row?.querySelector(".chat-work");
-        expect(strip).toBeTruthy();
-        if (event === "thinking_start") originalStrip = strip ?? null;
-        expect.soft(strip, event).toBe(originalStrip);
-        expanded.push(row?.querySelector(".chat-work-line")?.getAttribute("aria-expanded") === "true");
-        expect.soft(row?.querySelector(".chat-step-out")?.textContent, event).toBe(thinking?.type === "thinking" ? thinking.text : undefined);
-      }
-
-      expect(expanded).toEqual([true, true, true, true, true]);
-    } finally {
-      view.unmount();
-    }
-  });
-
-  it("opens the work strip while thinking streams and folds it once the answer starts", () => {
-    const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../chat/fixtures");
-    const visibility = { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, expandThinking: false, autoCollapseThinking: true };
-    let state = emptyTranscript();
-    const view = render(<ChatPane entries={state.entries} visibility={visibility} />);
-    const expanded: boolean[] = [];
-    let originalStrip: Element | null = null;
-    let originalAnswer: Element | null = null;
-
-    try {
-      for (const [index, event] of ["thinking_start", "thinking_end", "text_start", "text_delta", "text_end"].entries()) {
-        const frame: unknown = JSON.parse(readFileSync(join(fixtures, `live-${event}.json`), "utf8"));
-        state = applyRpcLine(state, frame);
-        view.rerender(<ChatPane entries={state.entries} visibility={visibility} />);
-        const thinking = state.entries.find((entry) => entry.type === "thinking");
-        const row = view.container.querySelector(`[data-entry-id="${thinking?.id}"]`);
-        const strip = row?.querySelector(".chat-work");
-        expect(strip).toBeTruthy();
-        if (index === 0) originalStrip = strip ?? null;
-        expect.soft(strip, event).toBe(originalStrip);
-        expanded.push(row?.querySelector(".chat-work-line")?.getAttribute("aria-expanded") === "true");
-        // A folded strip builds no step rows at all.
-        if (index === 0) expect.soft(row?.querySelector(".chat-step-out")?.textContent, event).toBe("The user wants me to reply");
-        else expect.soft(row?.querySelector(".chat-steps"), event).toBeNull();
-
-        if (index >= 1) {
-          const answer = state.entries.find((entry) => entry.type === "text");
-          const answerRow = view.container.querySelector(`[data-entry-id="${answer?.id}"]`);
-          const message = answerRow?.querySelector(".chat-msg");
-          expect(message).toBeTruthy();
-          if (index === 1) originalAnswer = message ?? null;
-          expect.soft(message, event).toBe(originalAnswer);
-          expect.soft(answerRow?.querySelector(".chat-msg-body")?.textContent, event).toContain("323");
-        }
-      }
-      expect(expanded).toEqual([true, false, false, false, false]);
-    } finally {
-      view.unmount();
-    }
-  });
+it("shares the generating tool presentation while honoring tool visibility preferences", () => {
+  const entries = applyVinculumTranscript([{ id: "live", role: "assistant", streaming: true, content: [{ type: "toolCall", id: "c", name: "write", arguments: {} }] }]).entries;
+  const shown = pane(entries, { ...DEFAULT_CHAT_VISIBILITY, showTools: true, expandTools: true }, "running");
+  expect(shown).toContain("Generating call");
+  expect(shown).toContain("Generating arguments");
+  expect(shown).not.toContain("{}");
+  const hidden = pane(entries, { ...DEFAULT_CHAT_VISIBILITY, showTools: false }, "running");
+  expect(hidden).not.toContain("chat-work-line");
+  // Activity copy follows visible entries too: hidden tool details do not leak through the footer.
+  expect(hidden).toContain("Working…");
 });

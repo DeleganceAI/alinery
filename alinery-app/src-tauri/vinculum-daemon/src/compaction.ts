@@ -1,7 +1,7 @@
 // Pi compacts inside the harness. The Settings checkbox is the automatic policy; a manual /compact runs
 // regardless of it. The limit is a percent of the model window or a token ceiling, whichever the user picked.
 import { readFileSync } from "node:fs";
-import type { CompactionPolicy, CompactionSettings } from "@earendil-works/pi-durable";
+import type { CompactionPolicy, CompactionSettings, HarnessSettings } from "@earendil-works/pi-durable";
 import { parse } from "smol-toml";
 
 export type CompactionBasis = "percent" | "tokens";
@@ -80,14 +80,30 @@ export function harnessCompaction(choice: CompactionChoice, models: readonly Com
   return { ...compactionPolicyFor(choice, 0), modelOverrides };
 }
 
-/** Read on each Pi request. A missing or broken config keeps Pi's own defaults. */
-export function readCompactionSettings(
-  appConfig: string,
-  models: { getModels(): readonly CompactionModel[] },
-): { compaction: CompactionSettings } | undefined {
+/**
+ * How long a model stream may stay silent before the request fails and the turn is retried. pi-ai has no
+ * default: without it a connection that dies with no close frame (seen on the Codex WebSocket about five
+ * minutes after it opens) leaves the session waiting for ever. Long, because the pane shows the wait and
+ * has Stop, so a false timeout on a model that thinks without emitting anything, or a local model still
+ * loading, costs more than a slow catch of a dead connection. For an HTTP provider it bounds the wait for headers.
+ */
+export const STREAM_TIMEOUT_MS = 300_000;
+
+// Every harness open asks for these, whether or not the config reads. Pi supplies the existing 2s base delay and
+// 60s cap when those fields are omitted, so only the counts are set.
+const HARNESS_RETRY_SETTINGS = {
+  retry: { maxRetries: 5 },
+  stream: { timeoutMs: STREAM_TIMEOUT_MS, maxRetries: 3 },
+} satisfies HarnessSettings;
+
+/** Read on each Pi request. A missing or broken config keeps Pi's own compaction defaults, and still the retries and timeout. */
+export function readHarnessSettings(appConfig: string, models: { getModels(): readonly CompactionModel[] }): HarnessSettings {
   try {
-    return { compaction: harnessCompaction(compactionChoiceFromConfig(readFileSync(appConfig, "utf8")), models.getModels()) };
+    return {
+      ...HARNESS_RETRY_SETTINGS,
+      compaction: harnessCompaction(compactionChoiceFromConfig(readFileSync(appConfig, "utf8")), models.getModels()),
+    };
   } catch {
-    return undefined;
+    return { ...HARNESS_RETRY_SETTINGS };
   }
 }

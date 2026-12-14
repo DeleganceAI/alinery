@@ -6,7 +6,7 @@ import { daemonTransport } from "./daemon/transport";
 import { fakeChat } from "./test/chatHooks";
 import { mockIpc } from "./test/mockIpc";
 import { sessionDaemon } from "./test/sessionDaemon";
-import type { AppConfig, ChatThread, SessionMeta } from "./types";
+import type { AppConfig, ChatThread, SessionMeta, TargetedCreateResult } from "./types";
 
 vi.mock("./daemon/transport", () => ({ daemonTransport: vi.fn() }));
 let daemon = sessionDaemon();
@@ -36,8 +36,27 @@ const BESIDE_TASK = {
   ],
 };
 
+const PROPOSED_TASK = {
+  messages: [
+    {
+      id: "proposal",
+      role: "assistant",
+      content: [
+        {
+          type: "toolCall",
+          id: "offer",
+          name: "alinery_propose_task",
+          arguments: { name: "Proposed task", description: "Build it.", playbook: { scope: "bundled", key: "superdevelop" } },
+        },
+      ],
+    },
+    { id: "reply", role: "toolResult", toolName: "alinery_propose_task", toolCallId: "offer", content: [{ type: "text", text: "Shown to the user" }] },
+  ],
+};
+
 const mocks = vi.hoisted(() => ({
   readAppConfig: vi.fn(),
+  markSessionNotificationRead: vi.fn(async () => {}),
   listChatRepos: vi.fn(async () => ["/repo"]),
   liveDrawerShellsNow: vi.fn(async () => []),
 }));
@@ -45,6 +64,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./sync/chat", async (actual) => ({
   ...(await import("./test/chatHooks")).chatHooks(await actual()),
   liveDrawerShellsNow: mocks.liveDrawerShellsNow,
+}));
+vi.mock("./sync/sessions", async (actual) => ({
+  ...(await actual<typeof import("./sync/sessions")>()),
+  markSessionNotificationRead: mocks.markSessionNotificationRead,
 }));
 vi.mock("./sync/board", async (actual) => (await import("./test/boardHooks")).boardHooks(await actual()));
 vi.mock("./sync/execution", async (importOriginal) => ({ ...(await importOriginal<typeof import("./sync/execution")>()), useCheckInHits: () => {} }));
@@ -75,11 +98,66 @@ vi.mock("./HotkeyBar", () => ({ HotkeyBar: () => null }));
 vi.mock("./views/Grid", () => ({ Grid: () => null }));
 vi.mock("./views/TaskList", () => ({ TaskList: () => <div data-testid="task-list" /> }));
 vi.mock("./views/TaskDetail", () => ({
-  TaskDetail: ({ slug, pane }: { slug: string; pane?: unknown }) => (
+  TaskDetail: ({ slug, pane, onBack }: { slug: string; pane?: unknown; onBack: () => void }) => (
     <div data-testid="beside-task" data-pane={pane ? "yes" : "no"}>
-      {slug}
+      <span>{slug}</span>
+      <button type="button" onClick={onBack}>
+        Back from task
+      </button>
     </div>
   ),
+}));
+
+vi.mock("./views/SessionView", () => ({
+  SessionView: ({ onBack }: { onBack: () => void }) => (
+    <button type="button" onClick={onBack}>
+      Back from session
+    </button>
+  ),
+}));
+vi.mock("./views/CreateTaskPage", () => ({
+  CreateTaskPage: ({ initialPreset, initialPlaybook, onCancel, onCreated }: Parameters<typeof import("./views/CreateTaskPage").CreateTaskPage>[0]) => {
+    const result: TargetedCreateResult = {
+      repoPath: "/repo",
+      task: {
+        name: initialPreset?.name ?? "New task",
+        slug: "proposed-task",
+        branch: "proposed-task",
+        worktree: "/repo",
+        has_worktree: true,
+        created: 1,
+        archived: false,
+        pr_url: "",
+        linear_id: "",
+        github_issue: "",
+        playbook: "superdevelop",
+        auto_advance: [],
+        draft: false,
+      },
+      sessions: [meta("created-session")],
+      executions: [],
+      creation: "ready",
+      start: "started",
+      errors: [],
+      attachment_errors: [],
+    };
+    return (
+      <section aria-label="Task editor">
+        <span>{initialPreset?.name}</span>
+        <span>{initialPreset?.description}</span>
+        <span>{initialPlaybook?.key}</span>
+        <button type="button" onClick={onCancel}>
+          Cancel editor
+        </button>
+        <button type="button" onClick={() => void onCreated(result)}>
+          Finish task creation
+        </button>
+        <button type="button" onClick={() => void onCreated({ ...result, selectedSessionId: "created-session" })}>
+          Finish and open session
+        </button>
+      </section>
+    );
+  },
 }));
 
 function meta(id: string): SessionMeta {
@@ -113,7 +191,7 @@ function expectPaneOpen() {
   expect(root.dataset.rail).toBe("closed");
   expect(screen.queryByTestId("chat-rail")).toBeNull();
   expect(screen.getByRole("region", { name: "Task" })).toBeTruthy();
-  expect(screen.getByTestId("beside-task").textContent).toBe("beside-pane");
+  expect(within(screen.getByTestId("beside-task")).getByText("beside-pane")).toBeTruthy();
   expect(screen.getByTestId("beside-task").dataset.pane).toBe("yes");
 }
 
@@ -142,14 +220,14 @@ async function openPaneAndHide() {
   expect((document.querySelector(".chat-main") as HTMLElement).hidden).toBe(true);
 }
 
-async function renderChat() {
+async function renderChat(proposed = false) {
   fakeChat.set([thread("s-beside"), thread("s-other")]);
-  daemon.setTranscript("s-beside", BESIDE_TASK);
+  daemon.setTranscript("s-beside", proposed ? PROPOSED_TASK : BESIDE_TASK);
   mocks.readAppConfig.mockResolvedValue(appConfig);
   const { default: App } = await import("./App");
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: threadRow("s-beside") }));
-  await screen.findByRole("button", { name: "View here" });
+  await screen.findByRole("button", { name: proposed ? "Open in editor" : "View here" });
 }
 
 beforeEach(() => {
@@ -215,5 +293,41 @@ describe("Chat activation closes a task opened beside the thread", () => {
     fireEvent.click(chatTab());
     expectStandardChat();
     expect(screen.queryByTestId("beside-task")).toBeNull();
+  });
+});
+
+describe("Chat proposal task creation navigation", () => {
+  it("returns to the conversation when the editor is cancelled", async () => {
+    await renderChat(true);
+    fireEvent.click(screen.getByRole("button", { name: "Open in editor" }));
+    const editor = await screen.findByRole("region", { name: "Task editor" });
+    expect(within(editor).getByText("Proposed task")).toBeTruthy();
+    expect(within(editor).getByText("Build it.")).toBeTruthy();
+    expect(within(editor).getByText("superdevelop")).toBeTruthy();
+    fireEvent.click(within(editor).getByRole("button", { name: "Cancel editor" }));
+    expect(chatTab().getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: "Open in editor" })).toBeTruthy();
+  });
+
+  it.each([false, true])("owns the created task in Tasks (open session: %s)", async (openSession) => {
+    await renderChat(true);
+    fireEvent.click(screen.getByRole("button", { name: "Open in editor" }));
+    fireEvent.click(await screen.findByRole("button", { name: openSession ? "Finish and open session" : "Finish task creation" }));
+    if (openSession) {
+      const back = await screen.findByRole("button", { name: "Back from session" });
+      expect(tasksTab().getAttribute("aria-current")).toBe("page");
+      expect(chatTab().getAttribute("aria-current")).toBeNull();
+      expect(mocks.markSessionNotificationRead).toHaveBeenCalledWith("/repo", "proposed-task", "created-session");
+      fireEvent.click(back);
+    }
+    expect(await screen.findByTestId("beside-task")).toMatchObject({ dataset: { pane: "no" } });
+    expect(screen.getByText("proposed-task")).toBeTruthy();
+    expect(tasksTab().getAttribute("aria-current")).toBe("page");
+    expect(chatTab().getAttribute("aria-current")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back from task" }));
+    expect(await screen.findByTestId("task-list")).toBeTruthy();
+    fireEvent.click(chatTab());
+    expect(screen.getByRole("heading", { name: "Chat s-beside" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open in editor" })).toBeTruthy();
   });
 });

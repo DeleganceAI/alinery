@@ -39,9 +39,20 @@ export function buildRollout(
   isLive: (session: SessionDisplayMeta) => boolean,
   /** Whether a file is on disk. A step waiting for review has written its file before the engine records it as published. */
   exists: (path: string) => boolean = () => false,
+  /** Every artifact of the task. A step that wrote more than it owed (a PDF beside its `result.md`) shows those files too. */
+  written: string[] = [],
 ): RolloutRow[] {
   const executions = Object.values(state?.executions ?? {});
   const occurrences = Object.values(state?.occurrences ?? {});
+  // What some step owes or published: never another step's extra file, even when two steps write into one folder.
+  const claimed = new Set([...occurrences.map((occurrence) => occurrence.relative_path), ...executions.flatMap((record) => record.outputs.map((output) => output.relative_path))]);
+  // By folder, once: a large task has a thousand files and hundreds of sessions, and this runs on every render.
+  const extras = new Map<string, string[]>();
+  for (const path of written) {
+    if (claimed.has(path)) continue;
+    const folder = path.slice(0, path.lastIndexOf("/") + 1);
+    extras.set(folder, [...(extras.get(folder) ?? []), path]);
+  }
   const entries = [...sessions]
     .sort((left, right) => startOf(left) - startOf(right) || left.id.localeCompare(right.id))
     .map<RolloutEntry>((session) => {
@@ -62,6 +73,9 @@ export function buildRollout(
           }
         }
       }
+      // Only an output in a folder says whose the neighbours are: the top level is every step's.
+      const folders = new Set(artifacts.map((item) => item.path.slice(0, item.path.lastIndexOf("/") + 1)).filter(Boolean));
+      for (const folder of folders) for (const path of extras.get(folder) ?? []) artifacts.push({ path, pending: false });
       const start = startOf(session);
       const ready = execution?.owner_session_id === session.id && execution.lifecycle === "running" && !execution.receipt_id ? execution.ready : undefined;
       return {
