@@ -3,8 +3,8 @@ import { askedOption, formatAnswers } from "./questionAnswers";
 
 const q = (question: string) => ({ question, options: [] });
 
-test("one question is answered with the answer alone", () => {
-  expect(formatAnswers([q("Which provider?")], [" GitHub "])).toBe("GitHub");
+test("one question is answered as an explicit pair, never a bare answer", () => {
+  expect(formatAnswers([q("Which provider?")], [" GitHub "])).toBe("Q: Which provider?\nA: GitHub");
 });
 
 test("several questions go back paired, and a blank one says so", () => {

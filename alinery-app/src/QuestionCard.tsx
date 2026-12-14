@@ -1,6 +1,6 @@
 // The card above the composer while a session's agent waits on alinery_ask_user: one question at a time, its options,
-// and a row to type another answer. The composer below stays as it is; a message sent from there also answers, because
-// the daemon clears the wait on any user message.
+// and a row to type another answer. The composer below stays as it is. The two effects are separate: any message sent
+// from the composer clears the wait, but only a message in `Q: … / A: …` form answers the questions shown.
 //
 // The whole card can be driven from the keyboard: one row is always selected (the agent's recommendation, else the
 // first), up and down move it, Enter takes it and goes on, left and right flip between questions.

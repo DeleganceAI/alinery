@@ -1,7 +1,8 @@
 // alinery_ask_user: how a task session's agent asks the user something. It does not block. The questions go into the
 // Attention doc, so they survive a restart, mark the session as waiting for input and show as a card above the composer
-// (QuestionCard.tsx); the agent ends its turn. The answers are the user's next message, which clears the wait
-// (`prompt` in main.ts).
+// (QuestionCard.tsx); the agent ends its turn. The answers are the user's next message in `Q: … / A: …` form — one pair
+// per question — which clears the wait (`prompt` in main.ts). Any other message the user sends also clears the wait but
+// is new input, not an answer.
 import { randomUUID } from "node:crypto";
 import { Type } from "@earendil-works/pi-ai";
 import { type ConversationId, defineDoc, defineExtension, defineTool, section } from "@earendil-works/pi-durable";
@@ -18,7 +19,7 @@ export const Attention = defineDoc<{ wait: null | { kind: "input" | "approval"; 
 });
 
 const ASK_INSTRUCTION =
-  "When you need the user to decide or clarify something before you can continue, call alinery_ask_user with every open question, then end your turn. Do not ask in prose alone: only the tool shows the user that you are waiting.";
+  "When you need the user to decide or clarify something before you can continue, call alinery_ask_user with every open question, then end your turn. Do not ask in prose alone: only the tool shows the user that you are waiting. The user's reply answers your questions when it is in `Q: … / A: …` form; any other message is new input, not an answer.";
 
 /** `isTask` says whether the calling conversation is a task session; `hasQueued`, whether a message of the user's already waits on it. */
 export function askUserExtension(isTask: (env: unknown, conversationId: ConversationId) => boolean, hasQueued: (env: unknown, conversationId: ConversationId) => Promise<boolean> = async () => false) {
@@ -26,7 +27,7 @@ export function askUserExtension(isTask: (env: unknown, conversationId: Conversa
     name: "alinery_ask_user",
     description:
       "Ask the user one or more questions. They see a card with each question and its options, and can also type their own answer. " +
-      "The call returns at once; end your turn after it. The answers arrive as the user's next message.",
+      "The call returns at once; end your turn after it. The answers arrive as the user's next message in `Q: … / A: …` form, one pair per question. Any other message is new input, not an answer to these questions.",
     parameters: Type.Object({
       questions: Type.Array(
         Type.Object({
@@ -60,7 +61,7 @@ export function askUserExtension(isTask: (env: unknown, conversationId: Conversa
         }, context);
         return overtaken;
       }
-      return { output: [{ type: "text", text: `Shown to the user (${questions.length} question${questions.length === 1 ? "" : "s"}). End your turn now; the answers arrive as their next message.` }] };
+      return { output: [{ type: "text", text: `Shown to the user (${questions.length} question${questions.length === 1 ? "" : "s"}). End your turn now; the reply arrives as your next message in Q: … / A: … form — anything else is new input.` }] };
     },
   });
   return { tool, extension: defineExtension({ name: "alinery-ask-user", tools: [tool], sections: [section("ask-user", (input) => (isTask(input.env, input.conversationId) ? ASK_INSTRUCTION : undefined))] }) };
