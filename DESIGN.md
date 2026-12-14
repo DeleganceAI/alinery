@@ -553,7 +553,7 @@ Rules:
 
 #### Queued panel
 
-The Queued panel is accepted input waiting for delivery. It sits above the composer, in every surface that can send. Each line is stable text — the message, its image names, and one marker — and never an orb or an animation. A follow-up is marked "after this turn". A steer is marked "interrupts the running turn". The panel's title `Queued` is this waiting list. It is not the lifecycle label `Queued`, which means a playbook session is waiting for engine capacity.
+The Queued panel is accepted input waiting for delivery. It sits above the composer, in every surface that can send. Each line is stable text — the message, its image names, its delivery marker ("after this turn" / "interrupts the running turn"), and, when the input was auto-sent by the Continue/Wait toggle, one provenance mark carrying the label `Sent when the Continue/Wait toggle was flipped` — and never an orb or an animation. A follow-up is marked "after this turn". A steer is marked "interrupts the running turn". The same provenance label marks the transcript row of such an input. The queue-fold rules are unchanged: a line's identity stays the queue id whatever marks it carries. An auto-sent line is never presented as text the person typed. The panel's title `Queued` is this waiting list. It is not the lifecycle label `Queued`, which means a playbook session is waiting for engine capacity.
 
 ## Content voice
 

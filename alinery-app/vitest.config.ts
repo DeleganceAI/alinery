@@ -8,7 +8,7 @@ import { defineConfig } from "vitest/config";
 // runner's `node --test` suites stay out on their own.
 export default defineConfig({
   test: {
-    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts", "shared/**/*.test.ts"],
     // jsdom globally rather than a per-file `@vitest-environment` pragma: the pure-logic
     // tests do not care, and a pragma is one more thing to remember (and to forget) when
     // writing a component test.

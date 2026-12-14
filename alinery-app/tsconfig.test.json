@@ -20,6 +20,9 @@
   "include": [
     "src",
     "scripts/**/*.ts",
+    // shared/ holds product-authored constants beside the sources that import them; its own
+    // test file (shared/stepModeNotes.test.ts) must typecheck like every other suite.
+    "shared/**/*.ts",
     // Neither the production build (outside `include: ["src"]`) nor vitest (excluded with
     // the rest of src-tauri) sees this file, so until now ~490 lines of TypeScript shipped
     // with no typechecking whatsoever. Its own suite runs under `node --test`.
