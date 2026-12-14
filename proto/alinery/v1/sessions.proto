@@ -252,12 +252,15 @@ message QueuedMessages {
 // One waiting input. `id` is the submission id the prompt call returned, so a client matches its own line to this
 // item by identity. `mode` is the harness's own word ("steer" interrupts the running turn, "followUp" is delivered
 // after it). `text` is the submitted text, unclipped. `images` are the attached images by name and type, never
-// their bytes, exactly as a placed prompt's images travel.
+// their bytes, exactly as a placed prompt's images travel. An auto-sent input is a follow-up whose line also
+// carries the provenance label `Sent when the Continue/Wait toggle was flipped`.
 message QueuedMessage {
   string id = 1;
   string mode = 2;
   string text = 3;
   repeated TranscriptImage images = 4;
+  // Set on an input auto-sent by the Continue/Wait toggle: its direction, "continue" or "wait". Empty for a person's input.
+  string step_mode_note = 5;
 }
 
 // The model and thinking level the next turn will use. No levels means no thinking menu.
@@ -285,6 +288,8 @@ message TranscriptItem {
   string turn_error = 10;  // Final provider failure on this assistant entry after automatic retries have stopped.
   string nudge_delivery_id = 11;  // The original click's mutation_id when this prompt is a placed wrap-up nudge.
   string compaction_reason = 12;  // Set when role is compaction: why that compaction ran (manual, threshold or overflow).
+  // Set on a placed note row auto-sent by the Continue/Wait toggle: its direction, "continue" or "wait". Empty for a person's input.
+  string step_mode_note = 13;
 }
 
 message TranscriptPart {

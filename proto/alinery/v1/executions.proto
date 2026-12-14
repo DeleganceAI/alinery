@@ -44,6 +44,9 @@ message SetStepContinuationRequest {
   string step_key = 3;
   bool automatic = 4;
   uint64 expected_revision = 5;
+  // Set by the deliberate single-step control: after the mode write, the daemon sends every live session of that
+  // step the toggle note. Bulk controls and older clients leave it unset and nothing is sent.
+  bool send_note = 6;
 }
 message SetStepContinuationResponse {
   Applied applied = 1;
