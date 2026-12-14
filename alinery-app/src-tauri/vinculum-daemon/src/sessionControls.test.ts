@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -13,6 +14,7 @@ import {
   ensureModel,
   launchModelFromFiles,
   launchThinkingFromFiles,
+  readStepModeNotes,
   roleModel,
   offeredThinkingLevels,
   seedLevel,
@@ -77,6 +79,26 @@ test("a missing session or a blank model is refused before anything is written",
   expect(setModelRefusal(false, "xai/grok")).toBe("unknown-session");
   expect(setModelRefusal(true, "  ")).toBe("no model is configured");
   expect(setModelRefusal(true, "xai/grok")).toBeNull();
+});
+
+test("the step-mode notes switch reads off only for an explicit false", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "step-mode-notes-"));
+  try {
+    const path = join(dir, "app.toml");
+    writeFileSync(path, "[global.step_mode_notes]\nenabled = false\n");
+    expect(readStepModeNotes(path)).toBe(false);
+    writeFileSync(path, "[global.step_mode_notes]\nenabled = true\n");
+    expect(readStepModeNotes(path)).toBe(true);
+    writeFileSync(path, "");
+    expect(readStepModeNotes(path)).toBe(true);
+    writeFileSync(path, "[global.step_mode_notes]\n");
+    expect(readStepModeNotes(path)).toBe(true);
+    writeFileSync(path, "[global.updates\n");
+    expect(readStepModeNotes(path)).toBe(true);
+    expect(readStepModeNotes(join(dir, "missing.toml"))).toBe(true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("set_model sticks, a later prompt does not put the old model back, and thinking does not touch the meta", async () => {

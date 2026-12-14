@@ -11,7 +11,8 @@ import type { Playbook } from "playbook-engine/src/playbook.ts";
 import type { Execution } from "playbook-engine/src/state.ts";
 import { historyDir, loadEngineState, saveEngineState, stateHasStart } from "./domain/executionStore.ts";
 import { DomainError } from "./platform/lock.ts";
-import { readLaunchModel } from "./sessionControls.ts";
+import { readLaunchModel, readStepModeNotes } from "./sessionControls.ts";
+import { STEP_MODE_CONTINUE_NOTE, STEP_MODE_WAIT_NOTE, type StepModeNoteDirection } from "../../../shared/stepModeNotes.ts";
 import { recordWorktreeTree } from "./domain/gitActions.ts";
 import { requirementsFor } from "./domain/repoSpecs.ts";
 import { readTaskChecked } from "./domain/taskFiles.ts";
@@ -25,6 +26,9 @@ export type SessionHooks = {
   reviewFollowUpFinished?(sessionId: string, requestId: string): Promise<boolean>;
   send(id: string, text: string, onlyIfIdle?: () => boolean): Promise<void>;
   nudge?(id: string, runId: string, deliveryId: string, checkOwner: (executionId: string) => void): Promise<void>;
+  /** Admit the Continue/Wait toggle's note as one queued input with its provenance entry. Best effort: a session that
+   * is stopping or exited throws, and the flip's fan-out swallows it. */
+  note?(id: string, text: string, direction: StepModeNoteDirection, mutationId: string): Promise<void>;
   stop(id: string, taskSlug: string): Promise<void>;
   /** End the session's current turn and leave the session open, as the person's own stop does. */
   interrupt?(id: string): Promise<void>;
@@ -188,17 +192,52 @@ export async function permitExecution(slug: string, execId: string): Promise<voi
   });
 }
 
-export async function setStepContinuation(slug: string, stepKey: string, automatic: boolean, checkRevision: () => void): Promise<void> {
+export async function setStepContinuation(slug: string, stepKey: string, automatic: boolean, checkRevision: () => void, sendNote = false, mutationId = ""): Promise<void> {
   const task = readTaskChecked(repoRoot, slug);
   if (task.archived || task.draft) throw new DomainError("failed_precondition", "only an active task can change step continuation");
   const engine = running.get(slug)?.engine;
   if (!engine) throw new DomainError("failed_precondition", "this task has no active playbook engine");
   try {
+    // The mode write and its promotion pass run exactly as they always have, before any note is admitted: on a ready,
+    // settled step today's instant acceptance wins and a note racing the shutdown is silently lost.
     await engine.setStepContinuation(stepKey, automatic, checkRevision);
   } catch (error) {
     if (error instanceof StepContinuationRefusal) throw new DomainError(error.reason === "unknown-step" ? "not_found" : "failed_precondition", error.message);
     throw error;
   }
+  if (!sendNote || !hooks?.note || !readStepModeNotes(appConfigPath)) return;
+  const direction: StepModeNoteDirection = automatic ? "continue" : "wait";
+  const text = automatic ? STEP_MODE_CONTINUE_NOTE : STEP_MODE_WAIT_NOTE;
+  // Every live execution of that step with an owner session: not-yet-started, finishing, failed and ownerless rows are
+  // not recipients. Each admission settles on its own — a session that died in between is skipped silently.
+  const recipients = [...engine.state.executions.values()].filter((execution) => execution.step === stepKey && execution.status === "live" && execution.sessionId);
+  await Promise.allSettled(
+    recipients.map(async (execution) => {
+      const sessionId = execution.sessionId!;
+      const note = hooks?.note;
+      if (!note) return;
+      try {
+        await submitSessionWork(
+          slug,
+          sessionId,
+          () => note(sessionId, text, direction, mutationId),
+          // A row-less skip when the session no longer belongs to this live execution that accepts work.
+          async (boundExecution) => {
+            let task;
+            try {
+              task = readTaskChecked(repoRoot, slug);
+            } catch {
+              return false;
+            }
+            return boundExecution === execution.id && execution.status === "live" && !execution.receipt && execution.sessionId === sessionId && !task.archived && !task.draft;
+          },
+          `alinery:step-mode-note:${mutationId}:${sessionId}`,
+        );
+      } catch {
+        // Stopping, exited, or the execution accepted while the note travelled: no row, no complaint.
+      }
+    }),
+  );
 }
 
 /** Step override, then the playbook, then the task default, then Settings. A blank is not the hosted fallback. */

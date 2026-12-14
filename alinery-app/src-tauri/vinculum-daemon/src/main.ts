@@ -6,7 +6,7 @@ import type { SubmissionId, WatchHandle } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Type } from "@earendil-works/pi-ai";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
-import { AgentDoc, Harness, InboxDoc, LiveDoc, createRegistry, defineDoc, defineExtension, defineTool, section, type Conversation, type Harness as OpenedHarness } from "@earendil-works/pi-durable";
+import { AgentDoc, Harness, InboxDoc, LiveDoc, createRegistry, defineDoc, defineExtension, defineTool, section, type Conversation, type Harness as OpenedHarness, type InputEntry, type UserInput } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createBashTool, createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
@@ -23,6 +23,7 @@ import { handleLiveDocTick } from "./runtime/compactionState.ts";
 import { latestFailedTurn, retryFailedTurn, committedTurnMessages } from "./runtime/failedTurn.ts";
 import { answeredReviewFollowUp, hasSettledAnswer } from "./runtime/reviewFollowUp.ts";
 import { steerWrapUp } from "./runtime/nudge.ts";
+import { STEP_MODE_NOTE_ENTRY } from "../../../shared/stepModeNotes.ts";
 import { eventsChanges, queuedInputs, type QueuedInput } from "./runtime/transcript.ts";
 import { modelMessages, seedPrompt, userMessageCount } from "./conversationCounts.ts";
 import { compactionFocus } from "./rpc/sessions.ts";
@@ -61,7 +62,7 @@ import { acquireRepoOwnership } from "./domain/ownership.ts";
 import { KeepAwake } from "./platform/keepawake.ts";
 import type { SessionControl, TurnControl } from "./rpc/sessions.ts";
 import { hasPty, isPty, killPty, startShell } from "./terminal.ts";
-import { changeSessionModel, changeThinkingLevel, ensureModel, readLaunchModel, readLaunchThinking, roleModel, seedLevel, seedUnsetThinking, setModelRefusal, turnControls } from "./sessionControls.ts";
+import { changeSessionModel, changeThinkingLevel, ensureModel, readLaunchModel, readLaunchThinking, readStepModeNotes, roleModel, seedLevel, seedUnsetThinking, setModelRefusal, turnControls } from "./sessionControls.ts";
 import { readModelRoles } from "./domain/agentDir.ts";
 import { rememberSessionEnv, sessionByToolEnv } from "./sessionLookup.ts";
 import { McpHub } from "./mcp.ts";
@@ -966,6 +967,44 @@ async function harnessSession(id: string): Promise<{ row: Live; conversation: Co
   return { row, conversation };
 }
 
+/** The admission every user input takes: model resolved, input submitted behind whatever the person already typed
+ * (`whenBusy: "followUp"`), the admit status read back, and an open question wait it answers cleared. `entry` places
+ * the input as a provenance-marked entry (the Continue/Wait toggle's note); a person's own prompt has none. */
+async function admitUserInput(
+  row: Live,
+  conversation: Conversation,
+  opts: { content: UserInput; entry?: InputEntry; requestId: string },
+): Promise<{ submissionId: string; status: string }> {
+  providers.refreshCustom(); // a model another daemon saved runs on this turn, no picker call needed
+  const resolved = resolveModel(appConfig, String(readMeta(row.taskSlug, row.id).model ?? ""));
+  if (!resolved) throw new DomainError("failed_precondition", "no model is configured");
+  // A team model is registered from the pot token, which the shell writes just before this call. Reconfigure so a
+  // switch that happened before the token existed picks the team's key up.
+  await ensureModel(conversation, resolved, context, resolved.provider.startsWith("alinery:"));
+  if (live.get(row.id) !== row || row.stopping || row.process === "exited") throw new DomainError("failed_precondition", "the session owner changed");
+  // The submission's id is the queued item's id while it waits, and its status says whether it waits or was placed at
+  // once. A deliberate skip (the check refuses) admits nothing, so the caller gets no id and behaves as before.
+  // Read before the submit: on an idle session the submit starts the turn, whose own new question must survive the clear.
+  // From the document, not row.wait: the row follows the document through a watch and can still lack a question just asked.
+  const before = (await row.harness?.snapshot(Attention, conversation.id, context))?.wait;
+  const asked = before?.kind === "input" ? before.correlationId : undefined;
+  const submission = await conversation.submit({ type: "input", content: opts.content, whenBusy: "followUp", requestId: opts.requestId, ...(opts.entry ? { entry: opts.entry } : {}) }, context);
+  const record = await submission.status(context);
+  // A message queued behind a running turn clears whatever that turn has asked by now, whichever was written first;
+  // a question the turn asks after this is withdrawn by alinery_ask_user itself, which sees the message waiting.
+  const queued = record.status === "queued";
+  // Any message from the user clears the wait alinery_ask_user raised, whether it came from the card or the composer;
+  // only a message in `Q: … / A: …` form answers its questions.
+  // The message is already admitted, so a failure here must not read as a failed send (the user would send twice).
+  await conversation
+    .commit(async (tx) => {
+      const attention = await tx.doc(Attention, conversation.id);
+      if (attention.wait?.kind === "input" && (queued || attention.wait.correlationId === asked)) attention.wait = null;
+    }, context)
+    .catch((error) => console.error(`clearing the wait failed for ${row.id}: ${error}`));
+  return { submissionId: String(submission.id), status: record.status };
+}
+
 /** The turn controls of a live harness session: SessionService and ChatService call these (they were the `prompt`, `abort`, `set_model`
  * and `set_thinking_level` ops of the JSON-lines wire). Compact is another turn control; it admits and returns, and abort remains the write with no mutation identity. */
 const rawTurns: TurnControl = {
@@ -998,44 +1037,10 @@ const rawTurns: TurnControl = {
   async prompt(id, text, images = []) {
     const { row, conversation } = await harnessSession(id);
     if (!text.trim()) throw new DomainError("invalid_argument", "empty-prompt");
-    providers.refreshCustom(); // a model another daemon saved runs on this turn, no picker call needed
-    const resolved = resolveModel(appConfig, String(readMeta(row.taskSlug, row.id).model ?? ""));
-    if (!resolved) throw new DomainError("failed_precondition", "no model is configured");
-    // A team model is registered from the pot token, which the shell writes just before this call. Reconfigure so a
-    // switch that happened before the token existed picks the team's key up.
-    await ensureModel(conversation, resolved, context, resolved.provider.startsWith("alinery:"));
     // Images ride in the same user message; a model that reads none gets Pi's placeholder in their place.
     const content = images.length > 0 ? [{ type: "text" as const, text }, ...images] : text;
     const requestId = randomUUID();
-    // The submission's id is the queued item's id while it waits, and its status says whether it waits or was placed at
-    // once. A deliberate skip (the check refuses) admits nothing, so the caller gets no id and behaves as before.
-    return submitSessionWork(
-      row.taskSlug,
-      id,
-      async () => {
-        if (live.get(id) !== row || row.stopping || row.process === "exited") throw new DomainError("failed_precondition", "the session owner changed");
-        // Read before the submit: on an idle session the submit starts the turn, whose own new question must survive the clear.
-        // From the document, not row.wait: the row follows the document through a watch and can still lack a question just asked.
-        const before = (await row.harness?.snapshot(Attention, conversation.id, context))?.wait;
-        const asked = before?.kind === "input" ? before.correlationId : undefined;
-        const submission = await conversation.submit({ type: "input", content, whenBusy: "followUp", requestId }, context);
-        const record = await submission.status(context);
-        // A message queued behind a running turn answers whatever that turn has asked by now, whichever was written first;
-        // a question the turn asks after this is withdrawn by alinery_ask_user itself, which sees the message waiting.
-        const queued = record.status === "queued";
-        // Any message from the user answers what alinery_ask_user asked, whether it came from the card or the composer.
-        // The message is already admitted, so a failure here must not read as a failed send (the user would send twice).
-        await conversation
-          .commit(async (tx) => {
-            const attention = await tx.doc(Attention, conversation.id);
-            if (attention.wait?.kind === "input" && (queued || attention.wait.correlationId === asked)) attention.wait = null;
-          }, context)
-          .catch((error) => console.error(`clearing the wait failed for ${id}: ${error}`));
-        return { submissionId: String(submission.id), status: record.status };
-      },
-      undefined,
-      requestId,
-    );
+    return submitSessionWork(row.taskSlug, id, () => admitUserInput(row, conversation, { content, requestId }), undefined, requestId);
   },
   async removeQueued(id, submissionId) {
     const { row, conversation } = await harnessSession(id);
@@ -1391,6 +1396,16 @@ void resumeInterrupted().then(() => startGraphs(repo, {
         throw new DomainError("failed_precondition", "The owning session is unavailable to nudge.");
       }
       checkOwner(row.executionId);
+    });
+  },
+  async note(id, text, direction, mutationId) {
+    // The exact admission a composer message takes, carrying the flip's provenance entry. Best effort: a session that
+    // is stopping or exited throws from harnessSession and the flip's fan-out swallows it.
+    const { row, conversation } = await harnessSession(id);
+    await admitUserInput(row, conversation, {
+      content: text,
+      entry: { kind: STEP_MODE_NOTE_ENTRY, data: { direction, mutationId } },
+      requestId: `alinery:step-mode-note:${mutationId}:${id}`,
     });
   },
   async send(id, text, onlyIfIdle) {

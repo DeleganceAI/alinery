@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parse } from "smol-toml";
 import type { Context } from "@earendil-works/chord/context";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { Conversation } from "@earendil-works/pi-durable";
@@ -67,6 +68,19 @@ export function readLaunchModel(repo: string, appConfig: string): string {
     }
   };
   return launchModelFromFiles(text(appConfig), text(join(repo, ".alinery", "config.toml")));
+}
+
+/** The Continue/Wait toggle's notes switch, read at the flip. An absent section, an unreadable file or an
+ * unparseable one is on — the "absent is the default" idiom `remote.auto_reconnect` uses. */
+export function readStepModeNotes(appConfig: string): boolean {
+  let global: unknown;
+  try {
+    global = (parse(readFileSync(appConfig, "utf8")) as { global?: unknown }).global;
+  } catch {
+    return true;
+  }
+  const notes = (global as { step_mode_notes?: { enabled?: unknown } } | undefined)?.step_mode_notes;
+  return notes?.enabled !== false;
 }
 
 /** Once, at open. Later turns do not read this again. */
