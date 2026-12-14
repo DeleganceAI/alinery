@@ -8,6 +8,7 @@ import { ExecutionService } from "alinery-proto/alinery/v1/executions_pb";
 import { setAutoApproveAll } from "../domain/tasks.ts";
 import { commitExecution, executionKey } from "../domain/executions.ts";
 import { completeSession, engineExecutions, forgetTask, submitSessionWork, prepareGraphs, resetGraphs, tickGraphs, type SessionHooks } from "../graph.ts";
+import { STEP_MODE_CONTINUE_NOTE, STEP_MODE_WAIT_NOTE, type StepModeNoteDirection } from "../../../../shared/stepModeNotes.ts";
 import { JobRunner } from "../jobs/runner.ts";
 import { Store } from "../sync/store.ts";
 import { serveRpc } from "./server.ts";
@@ -40,6 +41,7 @@ async function start(hostExecutable: string | undefined = process.execPath, with
   lockedTask(repo, "t", withSuccessor);
   const store = new Store({ coalesceMs: 1 });
   const sent: string[] = [];
+  const notes: Array<{ id: string; text: string; direction: StepModeNoteDirection; mutationId: string }> = [];
   const hooks: SessionHooks = {
     async open() {},
     async status() {
@@ -47,6 +49,9 @@ async function start(hostExecutable: string | undefined = process.execPath, with
     },
     async send(_id, text) {
       sent.push(text);
+    },
+    async note(id, text, direction, mutationId) {
+      notes.push({ id, text, direction, mutationId });
     },
     async stop() {},
     bind() {},
@@ -80,7 +85,7 @@ async function start(hostExecutable: string | undefined = process.execPath, with
         interceptors: [(next) => (req) => (header ? (req.header.set("authorization", header), next(req)) : next(req))],
       }),
     );
-  return { repo, hooks, store, sent, client, revision: () => store.get(executionKey("t"))!.revision };
+  return { repo, hooks, store, sent, notes, client, revision: () => store.get(executionKey("t"))!.revision };
 }
 
 const meta = (id: string) => ({ clientId: "c1", mutationId: id });
@@ -106,6 +111,24 @@ test("changing step continuation persists the task policy and updates its curren
   await client().setStepContinuation(change);
   expect(revision()).toBe(after);
   expect(await code(client().setStepContinuation({ ...change, meta: meta("stale"), automatic: false }))).toBe(Code.Aborted);
+});
+
+test("a deliberate flip sends the toggle note to every live session, the bulk call shape sends nothing, and a replay sends once", async () => {
+  const { client, notes } = await start();
+  const [execution] = engineExecutions("t");
+  const sessionId = execution.sessionId!;
+  // The bulk controls' call shape: `send_note` unset, so nothing is sent whatever the mode write does.
+  await client().setStepContinuation({ taskSlug: "t", stepKey: "work", automatic: true, expectedRevision: 0n, meta: meta("bulk") });
+  expect(notes).toEqual([]);
+  // The deliberate single-step flip: the notes are admitted inside the mutation's dedupe, so a replay sends once.
+  const deliberate = { taskSlug: "t", stepKey: "work", automatic: true, expectedRevision: 0n, meta: meta("flip"), sendNote: true };
+  await client().setStepContinuation(deliberate);
+  expect(notes).toEqual([{ id: sessionId, text: STEP_MODE_CONTINUE_NOTE, direction: "continue", mutationId: "flip" }]);
+  await client().setStepContinuation(deliberate);
+  expect(notes).toHaveLength(1);
+  // The reverse flip sends the counterpart wording.
+  await client().setStepContinuation({ taskSlug: "t", stepKey: "work", automatic: false, expectedRevision: 0n, meta: meta("flip-back"), sendNote: true });
+  expect(notes.at(-1)).toEqual({ id: sessionId, text: STEP_MODE_WAIT_NOTE, direction: "wait", mutationId: "flip-back" });
 });
 
 test("Wait for me revokes a legacy one-time grant before an intermediate owner reports readiness", async () => {

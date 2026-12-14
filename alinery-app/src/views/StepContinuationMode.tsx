@@ -32,7 +32,8 @@ export function StepContinuationToggle({ repo, slug, stepKey, automatic, all, re
     if (all || unavailable || saving || enable === pressedAutomatic) return;
     setSaving(true);
     try {
-      await setStepContinuation(repo, slug, stepKey, enable, revision);
+      // The one deliberate single-step path: this flip also sends every live session of the step the toggle note.
+      await setStepContinuation(repo, slug, stepKey, enable, revision, true);
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -54,8 +55,8 @@ export function StepContinuationToggle({ repo, slug, stepKey, automatic, all, re
             (all
               ? AUTO_APPROVE_ALL_WAIT_TITLE
               : pressedAutomatic
-                ? "Continues automatically when this step’s outputs pass validation. Click to wait for you instead."
-                : "Waits for you when this step’s outputs are ready. Click to continue automatically.")
+                ? "Continues automatically when this step’s outputs pass validation. Click to wait for you instead. Also sends the running session a note."
+                : "Waits for you when this step’s outputs are ready. Click to continue automatically. Also sends the running session a note.")
           }
           disabled={disabled}
           onClick={() => void changeMode(!pressedAutomatic)}
@@ -71,7 +72,12 @@ export function StepContinuationToggle({ repo, slug, stepKey, automatic, all, re
         className="btn ghost small"
         aria-label="Wait for me"
         aria-pressed={!pressedAutomatic}
-        title={unavailable ?? (all ? AUTO_APPROVE_ALL_WAIT_TITLE : "Pause for review when this step’s outputs are ready. Applies each time this step runs in this task.")}
+        title={
+          unavailable ??
+          (all
+            ? AUTO_APPROVE_ALL_WAIT_TITLE
+            : "Pause for review when this step’s outputs are ready. Applies each time this step runs in this task. Also sends the running session a note.")
+        }
         disabled={disabled}
         onClick={() => void changeMode(false)}
       >
@@ -84,7 +90,9 @@ export function StepContinuationToggle({ repo, slug, stepKey, automatic, all, re
         aria-pressed={pressedAutomatic}
         title={
           unavailable ??
-          (all ? "Auto Approval All is enabled for this task." : "Continue automatically after this step’s outputs pass validation. Final steps stay open for review.")
+          (all
+            ? "Auto Approval All is enabled for this task."
+            : "Continue automatically after this step’s outputs pass validation. Final steps stay open for review. Also sends the running session a note.")
         }
         disabled={disabled}
         onClick={() => void changeMode(true)}

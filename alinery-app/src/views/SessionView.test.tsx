@@ -2100,20 +2100,27 @@ describe("Vinculum session chat", () => {
     const controls = within(group);
     const manual = controls.getByRole("button", { name: "Wait for me", pressed: true });
     const automatic = controls.getByRole("button", { name: "Continue automatically", pressed: false });
+    // The flip has a visible side effect now: both titles say so.
+    expect(manual.getAttribute("title")).toBe(
+      "Pause for review when this step’s outputs are ready. Applies each time this step runs in this task. Also sends the running session a note.",
+    );
+    expect(automatic.getAttribute("title")).toBe(
+      "Continue automatically after this step’s outputs pass validation. Final steps stay open for review. Also sends the running session a note.",
+    );
     fireEvent.click(manual);
     expect(fakeExecution.setStepContinuation).not.toHaveBeenCalled();
     fireEvent.click(automatic);
     expect(manual).toHaveProperty("disabled", true);
     expect(automatic).toHaveProperty("disabled", true);
     fireEvent.click(automatic);
-    expect(fakeExecution.setStepContinuation).toHaveBeenCalledExactlyOnceWith("/repo", "task", "worker", true, 8n);
+    expect(fakeExecution.setStepContinuation).toHaveBeenCalledExactlyOnceWith("/repo", "task", "worker", true, 8n, true);
     await act(async () => pending.resolve());
     await controls.findByRole("button", { name: "Continue automatically", pressed: true });
     fireEvent.click(automatic);
     expect(fakeExecution.setStepContinuation).toHaveBeenCalledTimes(1);
     fireEvent.click(manual);
     await controls.findByRole("button", { name: "Wait for me", pressed: true });
-    expect(fakeExecution.setStepContinuation).toHaveBeenLastCalledWith("/repo", "task", "worker", false, 8n);
+    expect(fakeExecution.setStepContinuation).toHaveBeenLastCalledWith("/repo", "task", "worker", false, 8n, true);
     getTaskExecution.mockResolvedValue({ ...reply, state: { ...reply.state, auto_approve_all: true } });
     await act(async () => fakeExecution.refresh());
     expect(controls.getByRole("button", { name: "Continue automatically", pressed: true })).toBeDefined();

@@ -172,8 +172,10 @@ export function nudgeExecution(repo: string, taskSlug: string, executionId: stri
   });
 }
 
-export function setStepContinuation(repo: string, slug: string, stepKey: string, automatic: boolean, expectedRevision: bigint): Promise<void> {
-  return writeExecution(repo, (client) => client.setStepContinuation({ meta: newMutationMeta(), taskSlug: slug, stepKey, automatic, expectedRevision }));
+/** `sendNote` is the deliberate single-step flip's bit: the daemon then sends every live session of that step the
+ * toggle note. Bulk controls and creation-time choices leave it out and nothing is sent. */
+export function setStepContinuation(repo: string, slug: string, stepKey: string, automatic: boolean, expectedRevision: bigint, sendNote = false): Promise<void> {
+  return writeExecution(repo, (client) => client.setStepContinuation({ meta: newMutationMeta(), taskSlug: slug, stepKey, automatic, expectedRevision, sendNote }));
 }
 
 async function writeExecution(repo: string, write: (client: Client<typeof ExecutionService>) => Promise<{ applied?: { cursor?: Cursor } }>): Promise<void> {

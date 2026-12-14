@@ -19,7 +19,8 @@ export const fakeExecution = {
   source: undefined as Stub | undefined,
   /** The approval a view made: (repo, slug, executionId, sessionId, workRevision). */
   continueReviewed: vi.fn(async (_repo: string, _slug: string, _executionId: string, _sessionId: string, _workRevision: number): Promise<void> => {}),
-  setStepContinuation: vi.fn(async (_repo: string, _slug: string, _stepKey: string, _automatic: boolean, _revision: bigint): Promise<void> => {}),
+  /** One step's wait / continue choice: (repo, slug, stepKey, automatic, revision, sendNote). `sendNote` is the deliberate flip's bit. */
+  setStepContinuation: vi.fn(async (_repo: string, _slug: string, _stepKey: string, _automatic: boolean, _revision: bigint, _sendNote = false): Promise<void> => {}),
   /** A delta arrived: every mounted feed reads again. */
   refresh() {
     for (const l of [...listeners]) l();
@@ -68,8 +69,8 @@ export function executionHooks(actual: typeof Execution): typeof Execution {
       }, [repo, slug]);
       return value;
     },
-    async setStepContinuation(repo, slug, step, automatic, revision) {
-      await fakeExecution.setStepContinuation(repo, slug, step, automatic, revision);
+    async setStepContinuation(repo, slug, step, automatic, revision, sendNote = false) {
+      await fakeExecution.setStepContinuation(repo, slug, step, automatic, revision, sendNote);
       fakeExecution.refresh();
     },
     async continueReviewed(repo, slug, executionId, sessionId, revision) {

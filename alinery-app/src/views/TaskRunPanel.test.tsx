@@ -134,10 +134,22 @@ describe("TaskRunPanel", () => {
     expect(screen.getByText("Waiting for you at Plan")).toBeDefined();
   });
 
+  it("the per-step toggle's title says the flip also sends the running session a note", () => {
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
+    const flip = within(screen.getByRole("group", { name: "Plan continuation" })).getByRole("button", { name: "Wait for me" });
+    expect(flip.getAttribute("title")).toBe(
+      "Continues automatically when this step’s outputs pass validation. Click to wait for you instead. Also sends the running session a note.",
+    );
+    cleanup();
+    render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ enabled_steps: [] })} />);
+    const wait = within(screen.getByRole("group", { name: "Plan continuation" })).getByRole("button", { name: "Wait for me" });
+    expect(wait.getAttribute("title")).toBe("Waits for you when this step’s outputs are ready. Click to continue automatically. Also sends the running session a note.");
+  });
+
   it("sets one step to wait with its key", async () => {
     render(<TaskRunPanel repo="/repo" slug="t" task={task} view={view()} />);
     fireEvent.click(within(screen.getByRole("group", { name: "Plan continuation" })).getByRole("button", { name: "Wait for me" }));
-    await waitFor(() => expect(spies.setStepContinuation).toHaveBeenCalledWith("/repo", "t", "plan", false, 7n));
+    await waitFor(() => expect(spies.setStepContinuation).toHaveBeenCalledWith("/repo", "t", "plan", false, 7n, true));
   });
 
   it("Wait at next step turns Auto Approval All off, then sets each automatic non-endpoint step to wait", async () => {

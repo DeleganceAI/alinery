@@ -36,10 +36,13 @@ export function executionService(dedupe: Dedupe, store: Store): ServiceImpl<type
     },
     setStepContinuation: (req, ctx) => {
       requireCapability(ctx, Capability.APPROVE);
-      return dedupe.once(metaOf(req.meta), () =>
+      const meta = metaOf(req.meta);
+      return dedupe.once(meta, () =>
         domain(async () => {
           if (!SLUG.test(req.taskSlug) || !req.stepKey) throw fail(Code.InvalidArgument, "invalid_argument", "SetStepContinuation needs task_slug and step_key");
-          await setStepContinuation(req.taskSlug, req.stepKey, req.automatic, () => checkRevision(req.taskSlug, req.expectedRevision));
+          // `sendNote` is the deliberate single-step flip: the fan-out awaits every admission inside this mutation's
+          // dedupe, so a replayed mutation never double-sends.
+          await setStepContinuation(req.taskSlug, req.stepKey, req.automatic, () => checkRevision(req.taskSlug, req.expectedRevision), req.sendNote === true, meta.mutationId);
           return { applied: { cursor: store.cursor() } };
         }),
       );
