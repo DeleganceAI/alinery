@@ -65,6 +65,20 @@ describe("QueuedPanel", () => {
     expect(onSendNow).toHaveBeenCalledExactlyOnceWith("sub-3");
   });
 
+  it("shows the provenance mark beside the delivery marker on an auto-sent toggle-note line, and only the delivery marker otherwise", () => {
+    render(
+      <QueuedPanel
+        items={[line({ id: "n1", text: "I've set this step to continue automatically.", stepModeNote: "continue" }), line({ id: "2", text: "Typed" })]}
+        onRemove={vi.fn()}
+      />,
+    );
+    const items = screen.getAllByRole("listitem");
+    expect(items[0]?.textContent).toContain("after this turn");
+    expect(items[0]?.textContent).toContain("Sent when the Continue/Wait toggle was flipped");
+    expect(items[1]?.textContent).toContain("after this turn");
+    expect(items[1]?.textContent).not.toContain("Sent when the Continue/Wait toggle was flipped");
+  });
+
   it("is absent when nothing is queued", () => {
     const { container } = render(<QueuedPanel items={[]} onRemove={vi.fn()} />);
     expect(container.innerHTML).toBe("");

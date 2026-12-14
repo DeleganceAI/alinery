@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
+import { STEP_MODE_NOTE_LABEL } from "../../shared/stepModeNotes";
 import { ChatMarkdown, CopyChatMessageButton } from "../chat/CopyMessage";
 import { type ChatStampParts, formatChatStamp, formatIso } from "../chat/format";
 import { PromptImages } from "../chat/PromptImages";
@@ -296,6 +297,8 @@ function ChatEntryRowImpl({
                 <span>Wrap-up nudge</span>
                 {entry.nudgeStatus && <Status tone={entry.nudgeStatus === "failed" ? "bad" : undefined}>{nudgeStatusLabel[entry.nudgeStatus]}</Status>}
               </>
+            ) : entry.stepModeNote ? (
+              <span>{STEP_MODE_NOTE_LABEL}</span>
             ) : entry.failed ? (
               <Status tone="bad">not sent</Status>
             ) : undefined

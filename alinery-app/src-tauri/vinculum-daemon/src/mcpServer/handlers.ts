@@ -400,6 +400,7 @@ const clip = (value: string) => (value.length > PART_MAX ? `${value.slice(0, PAR
 
 /** One transcript item for a model to read: its text, thinking and tool calls as strings, each clipped, and only the fields it has.
  *  A `compaction` role is the context-compaction summary, unwrapped and clipped like any other long text — not a user prompt.
+ *  A row auto-sent by the Continue/Wait toggle carries `step_mode_note`, its flip direction: it is not something the person typed.
  *  `queuedJson` is its counterpart for one input that waits. */
 export function itemJson(item: TranscriptItem): Args {
   const of = (kind: "text" | "thinking") => item.content.flatMap((p) => (p.kind.case === kind ? [p.kind.value] : [])).join("\n");
@@ -416,12 +417,13 @@ export function itemJson(item: TranscriptItem): Args {
     ...(item.toolName ? { tool_name: item.toolName } : {}),
     ...(item.isError ? { is_error: true } : {}),
     ...(item.streaming ? { streaming: true } : {}),
+    ...(item.stepModeNote ? { step_mode_note: item.stepModeNote } : {}),
   };
 }
 
 /** One waiting input for a model to read: its id, mode, text and image names, and the fact that it is not a message yet. */
 export function queuedJson(item: QueuedInput): Args {
-  return { id: item.id, mode: item.mode, text: clip(item.text), images: item.images.map((image) => image.name), status: "accepted_not_delivered" };
+  return { id: item.id, mode: item.mode, text: clip(item.text), images: item.images.map((image) => image.name), status: "accepted_not_delivered", ...(item.stepModeNote ? { step_mode_note: item.stepModeNote } : {}) };
 }
 
 /**

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, assert, describe, expect, it, vi } from "vitest";
 import { ACTOR, type ChatEntry, TYPE_LABEL } from "../chat/types";
-import { applyRpcLine, emptyTranscript } from "../chatTranscript";
+import { appendOptimisticUser, applyRpcLine, emptyTranscript } from "../chatTranscript";
 import { ChatEntryRow } from "./ChatEntryRow";
 
 vi.mock("../WindowChrome", () => ({ WindowControls: () => null }));
@@ -56,6 +56,24 @@ describe("ChatEntryRow", () => {
   it("does not put the queued kicker on a prompt", () => {
     const html = render(<ChatEntryRow entry={{ id: "p1", at: Date.now(), actor: ACTOR.you, type: "prompt", text: "Continue." }} showActorLabels={false} />).container.innerHTML;
     expect(html).not.toContain("queued · after this turn");
+  });
+
+  it("marks a row auto-sent by the Continue/Wait toggle, never one the person typed, and nothing before the accepted submission lands", () => {
+    const marked = render(
+      <ChatEntryRow
+        entry={{ id: "p1", at: Date.now(), actor: ACTOR.you, type: "prompt", text: "I've set this step to continue automatically.", stepModeNote: "continue" }}
+        showActorLabels={false}
+      />,
+    ).container;
+    expect(marked.textContent).toContain("Sent when the Continue/Wait toggle was flipped");
+    cleanup();
+    const typed = render(<ChatEntryRow entry={{ id: "p2", at: Date.now(), actor: ACTOR.you, type: "prompt", text: "Continue." }} showActorLabels={false} />).container;
+    expect(typed.textContent).not.toContain("Sent when the Continue/Wait toggle was flipped");
+    // Rows come from the server-fed transcript only: the composer's own copy of a send carries no provenance mark,
+    // so nothing renders before the daemon accepted the submission.
+    const optimistic = appendOptimisticUser(emptyTranscript(), "I've set this step to continue automatically.");
+    const row = optimistic.entries.find((entry) => entry.type === "prompt");
+    expect(row && "stepModeNote" in row ? row.stepModeNote : undefined).toBeUndefined();
   });
 
   it("renders image thumbnails and file chips on prompt and follow_up, including empty captions", () => {

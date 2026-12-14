@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useId, useState } from "react";
+import { STEP_MODE_NOTE_LABEL } from "../shared/stepModeNotes";
 import type { QueuedPanelLine } from "./chatTranscript";
 
 /** Accepted input waiting for delivery. Absent when nothing waits; collapse state dies with the panel, so a reload starts open. */
@@ -46,6 +47,7 @@ export function QueuedPanel({
                 </span>
                 {item.text.trim() && names.length > 0 ? <span className="queued-panel-names">{names.join(", ")}</span> : null}
                 <span className="queued-panel-marker">{markerOf(item.mode)}</span>
+                {item.stepModeNote ? <span className="queued-panel-marker">{STEP_MODE_NOTE_LABEL}</span> : null}
                 {onSendNow ? (
                   <button
                     type="button"

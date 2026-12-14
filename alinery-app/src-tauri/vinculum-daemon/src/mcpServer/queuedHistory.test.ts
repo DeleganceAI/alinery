@@ -3,17 +3,18 @@
 import { expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { create } from "@bufbuild/protobuf";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { SessionService } from "alinery-proto/alinery/v1/sessions_pb";
+import { SessionService, TranscriptItemSchema } from "alinery-proto/alinery/v1/sessions_pb";
 import { firstFrame, heldProvider, startedTask, waitForSession, writeInference } from "./busySession.testutil.ts";
 import { newMeta } from "./client.ts";
 import { startDaemon } from "./daemonFixture.testutil.ts";
 import { Endpoints } from "./endpoints.ts";
 import { buildFixture } from "./fixtureRepo.testutil.ts";
-import { callTool, queuedJson } from "./handlers.ts";
+import { callTool, itemJson, queuedJson } from "./handlers.ts";
 
 test("a waiting input rides beside the messages in the agent's history read, is never counted, and is absent on a retained read", async () => {
   const fx = await buildFixture();
@@ -112,4 +113,13 @@ test("one waiting input for a model: its id, mode, text and image names, and the
   expect(queuedJson({ id: "13", mode: "followUp", text: "", images: [{ mimeType: "image/png", name: "b.png" }] })).toMatchObject({ text: "", images: ["b.png"] });
   // Long text is clipped like every other part the tool answers.
   expect(String(queuedJson({ id: "14", mode: "followUp", text: "x".repeat(5000), images: [] }).text)).toContain("[1000 more characters]");
+});
+
+test("a note auto-sent by the Continue/Wait toggle carries step_mode_note, and an ordinary item or input does not", () => {
+  const note = itemJson(create(TranscriptItemSchema, { id: "u1", role: "user", content: [{ kind: { case: "text", value: "carry on" } }], stepModeNote: "continue" }));
+  expect(note).toMatchObject({ role: "user", text: "carry on", step_mode_note: "continue" });
+  const typed = itemJson(create(TranscriptItemSchema, { id: "u2", role: "user", content: [{ kind: { case: "text", value: "typed" } }] }));
+  expect("step_mode_note" in typed).toBe(false);
+  expect(queuedJson({ id: "12", mode: "followUp", text: "carry on", images: [], stepModeNote: "wait" })).toMatchObject({ id: "12", step_mode_note: "wait" });
+  expect("step_mode_note" in queuedJson({ id: "13", mode: "followUp", text: "typed", images: [] })).toBe(false);
 });
