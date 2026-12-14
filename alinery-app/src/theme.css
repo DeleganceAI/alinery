@@ -620,6 +620,14 @@ nav.tabs .tab:hover:not(.on) {
   padding: 0 4px;
   border-radius: var(--radius-sm);
 }
+/* A hint shows its whole chord, as the hotkey bar and the command palette do. A bare digit in a box reads as a
+   count: "Notifications 8", "Tasks 2". */
+.tab .k::before,
+.account-chip-action .k::before,
+.iconbtn.search .k::before,
+.iconbtn.new-task .k::before {
+  content: "⌘";
+}
 .spacer {
   flex: 1;
   min-width: 0;
@@ -795,8 +803,8 @@ nav.tabs .tab:hover:not(.on) {
 .repo-add {
   margin-left: 0;
 }
-/* Shortcut-hinted icon buttons carry their key like the tabs do: bare letter, the ⌘
-   implied. No border on these chips — the button already supplies one. */
+/* Shortcut-hinted icon buttons carry their key like the tabs do. No border on these
+   chips — the button already supplies one. */
 .iconbtn.search,
 .iconbtn.new-task {
   flex: 0 0 auto;
@@ -1084,6 +1092,9 @@ main {
    pre-line keeps the breaks while still collapsing incidental indentation. */
 .inline-status-msg {
   white-space: pre-line;
+}
+.inline-status-msg p {
+  margin: 6px 0 0;
 }
 .inline-status-detail {
   margin: 6px 0 0;
@@ -1631,16 +1642,39 @@ main {
   flex: 1 1 240px;
 }
 .notification-context {
-  flex: 1 1 180px;
+  flex: 0 1 180px;
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
 }
-.notification-identity .mono {
+.notification-context .repochip {
+  align-self: flex-start;
+  max-width: 100%;
   overflow: hidden;
-  color: var(--text-faint);
-  font-size: calc(11px * var(--ui-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.notification-time {
+  flex: 0 0 calc(56px * var(--ui-scale));
+  text-align: right;
+}
+/* The badge already says what happened, so the time drops the Sessions list's "Updated" label; its tooltip and
+   screen-reader text keep the date. */
+.notification-time .session-time-label {
+  display: none;
+}
+.notification-identity .mono,
+.notification-session {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notification-identity .mono {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-scale));
+}
+.notification-session {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
 }
 @media (max-width: 760px) {
   .notification-row {
@@ -2177,6 +2211,10 @@ main {
   align-items: center;
   gap: 8px;
   color: var(--text-muted);
+  font-size: calc(11px * var(--ui-scale));
+}
+.playbook-option-warning {
+  color: var(--danger);
   font-size: calc(11px * var(--ui-scale));
 }
 .playbook-option-title {
@@ -2880,9 +2918,22 @@ textarea.field-input {
 /* Narrower than the repo switcher it borrows its shell from: two words, not file paths. */
 .connection-menu-list {
   min-width: 180px;
+  padding: 4px;
 }
 .connection-menu-list .repo-opt-main {
   width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  font-size: calc(13px * var(--ui-scale));
+}
+.connection-menu-list .repo-opt-main > svg {
+  flex: none;
+}
+.connection-menu-list .repo-opt-main:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 .connection-menu-list .repo-opt-main:hover,
 .connection-menu-list .repo-opt-main:focus-visible {
@@ -4267,7 +4318,7 @@ header:has(~ main .task-info-panel) nav.tabs {
 .task-info-panel.compact .task-info-title {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 40%;
+  max-width: 45%;
 }
 .task-info-panel.compact h2 {
   margin: 0;
@@ -4275,18 +4326,36 @@ header:has(~ main .task-info-panel) nav.tabs {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The branch and worktree give up all their room before the task's name gives up any: they are also in Details, and
+   each has its copy button. The shrink factor is large enough that the name's share of a shortfall rounds to nothing;
+   any share at all would put an ellipsis on a name that fits. One that no longer fits a label, a few characters and
+   its button wraps out of the row whole, where the fixed height hides it, so nothing draws over the actions. */
 .task-info-compact {
-  flex: 1 1 auto;
+  flex: 1 1000000 auto;
   min-width: 0;
+  /* The copy buttons' own height (.btn.small), so the header stays as tall as it was. */
+  height: 26px;
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  /* clip, not hidden: focus on a copy button that has wrapped out must not scroll the row to it. */
+  overflow: clip;
+}
+/* An empty first item holds the row at its full height, so even the first value can wrap out of it. */
+.task-info-compact::before {
+  content: "";
+  flex: 0 0 0;
+  height: 100%;
+  margin-inline-end: -16px;
 }
 .task-info-compact .kv .k {
   width: auto;
 }
 .task-info-compact .kv {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 1 1 calc(160px * var(--ui-scale));
+  min-width: calc(160px * var(--ui-scale));
+  max-width: max-content;
+  height: 100%;
   align-items: center;
   gap: 6px;
   padding: 0;
@@ -10262,8 +10331,8 @@ button.chat-prompt-image:focus-visible {
   flex: 0 0 auto;
 }
 /* Waits and exceptional states. Weight tracks urgency (DESIGN.md §Session
-   indicators): the two states blocking on a human keep chip weight, a failure
-   drops to a glyph and colored label, and an unreadable session is muted — that
+   indicators): the states blocking on a human keep chip weight, a failure among
+   them since nothing retries it, and an unreadable session is muted — that
    is missing information, not a fault, and it should not sit in danger beside a
    session that actually broke. State is always text-labeled; color and glyph
    reinforce the label, never replace it. */
@@ -12830,3 +12899,18 @@ button.chat-path-link:focus-visible {
   font-size: 11px;
   text-align: right;
 }
+
+/* Guided custom MCP entry stays aligned with the existing settings editors. */
+.add-mcp-dialog { width: min(760px, calc(100vw - 32px)); max-height: min(90vh, 900px); }
+/* Long drafts scroll in the body only: an explicit column keeps the header and the
+   Cancel/Add footer visible (and keyboard reachable) at the minimum supported height. */
+.add-mcp-dialog[open] { display: flex; flex-direction: column; }
+.add-mcp-dialog .mh, .add-mcp-dialog .mfoot { flex: 0 0 auto; }
+.add-mcp-dialog .mb { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.add-mcp-dialog fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.mcp-destination-summary { margin: 6px 0 12px; }
+.mcp-key-value-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.mcp-key-value-row .field-input { flex: 1 1 150px; min-width: 0; }
+.mcp-probe-tools ul { max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
+.mcp-custom-servers { margin-bottom: 16px; }
+.mcp-custom-servers .vinculum-customization-actions { flex-wrap: wrap; }

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { type OrbState, ThinkingOrb } from "thinking-orbs";
 import { AccountMenu } from "./AccountMenu";
 import type { ArchiveTaskPhase } from "./archiveTask";
+import { confirmDanger } from "./confirm";
 import { pickEmptyStateArt } from "./emptyStateArt";
 import { gridViewShortcut, gridViewShortcutDigit, trailingTabDigit } from "./gridViews";
 import { IdleDot, ORB_SPEED, ORB_STATE, RunningIndicator, StateIcon } from "./Indicators";
@@ -40,6 +41,7 @@ import type {
   Task,
   TaskActivityMap,
   TaskActivityRef,
+  TaskActivityStatus,
   TaskActivitySummary,
   TaskExecutionReply,
   TaskExecutionState,
@@ -1228,12 +1230,13 @@ export function StatusDot({
   if (kind === "failed" && !exitAcknowledged && exitCode != null && exitCode !== 0) {
     return (
       <span
-        className="statusdot statusdot-badge statusdot-failed"
+        className="statusdot statusdot-badge statusdot-failed statusdot-chip"
         title={`Process exited with code ${exitCode}`}
         role="img"
         aria-label={`Failed: process exited with code ${exitCode}`}
       >
         <StateIcon state="failed" />
+        Failed
       </span>
     );
   }
@@ -1362,8 +1365,9 @@ export function StatusMarker({
   );
 }
 
-// A per-session [Kill] affordance for rows the running daemon still owns (live process).
+// A per-session [Kill session] affordance for rows the running daemon still owns (live process).
 // Gated on lifecycle.state === "live" — agent idle/waiting/completed never blocks kill.
+// It asks first: a kill loses the turn in progress, and DESIGN.md has destructive actions confirm.
 // A parent that already batches status may provide `live`; standalone uses retain their poller.
 // `repoPath` makes the kill repository-explicit; omitting it (the drawer's root session, which
 // has no per-repo identity) falls back to the active-repo command — same idiom as
@@ -1390,9 +1394,10 @@ export function KillButton({
       type="button"
       className={danger ? "btn danger small" : "btn ghost small"}
       disabled={busy}
-      title="Terminate this session's harness (and its child processes) now"
-      onClick={(e) => {
+      title="Kill this session's harness and its child processes now"
+      onClick={async (e) => {
         e.stopPropagation();
+        if (!(await confirmDanger("Kill this session?", <p>Its harness and child processes end now. A turn in progress is lost; its history stays.</p>, "Kill session"))) return;
         setBusy(true);
         (repoPath ? killSession(repoPath, id, slug ?? "") : ipc.readAppConfig().then((config) => killSession(config.active_repo, id, slug ?? "")))
           .then(() => {
@@ -1403,7 +1408,7 @@ export function KillButton({
           .finally(() => setBusy(false));
       }}
     >
-      Kill
+      Kill session
     </button>
   );
 }
@@ -1423,7 +1428,7 @@ export function useBoardTaskActivity(tasks: BoardTask[], active = true): TaskAct
 
 /** Brings a repo's daemon back on demand: a remote repo reconnects its host (which reinstalls a stale runtime and reattaches every repo on
  *  it), a local one reattaches its daemon the way opening it does. The notice clears by itself when the daemon answers again. */
-function RepoReconnectButton({ repo, disabled = false }: { repo: string; disabled?: boolean }) {
+export function RepoReconnectButton({ repo, disabled = false }: { repo: string; disabled?: boolean }) {
   const [busy, setBusy] = useState(false);
   const remote = parseRemoteRepo(repo);
   const reconnect = () => {
@@ -1461,14 +1466,20 @@ function RemoteHostLinkStatus({ repo }: { repo: string }) {
   );
 }
 
-/** One warning per repo whose daemon is not answering: stale rows are the last known state, and a repo that never answered has none. */
-export function RepoLinkNotices({ repos }: { repos: Record<string, { loaded: boolean; reachable: boolean; stale: boolean }> }) {
+/** One warning per repo whose daemon is not answering: stale task data is last-known; a cold saved shortcut is recognition only. */
+export function RepoLinkNotices({
+  repos,
+  reconnectDisabled = () => false,
+}: {
+  repos: Record<string, { loaded: boolean; reachable: boolean; stale: boolean }>;
+  reconnectDisabled?: (repo: string) => boolean;
+}) {
   const down = Object.entries(repos).filter(([, state]) => !state.reachable);
   if (!down.length) return null;
   return (
     <>
       {down.map(([repo, state]) => (
-        <InlineStatus key={repo} tone="warning" action={<RepoReconnectButton repo={repo} />}>
+        <InlineStatus key={repo} tone="warning" action={<RepoReconnectButton repo={repo} disabled={reconnectDisabled(repo)} />}>
           {repoName(repo)}: {state.stale ? "daemon not connected, showing the last known tasks" : "no daemon connection"}
         </InlineStatus>
       ))}
@@ -1481,12 +1492,49 @@ export const EMPTY_TASK_ACTIVITY: TaskActivitySummary = {
   active_session: null,
 };
 
-export function TaskActivityIndicators({ activity }: { activity: TaskActivitySummary }) {
+const TASK_STATUS_DETAIL: Record<TaskActivityStatus, string> = {
+  running: "is running",
+  waiting_for_input: "is waiting for user input",
+  waiting_for_approval: "is waiting for user approval",
+  failed: "failed",
+  completed: "completed and has not been opened",
+};
+
+const TASK_STATUS_WORD: Record<TaskActivityStatus, string> = {
+  running: "Running",
+  waiting_for_input: "Needs input",
+  waiting_for_approval: "Needs approval",
+  failed: "Failed",
+  completed: "Completed",
+};
+
+/** `labeled`: the state in words beside its glyph, in the treatment a session's own status takes. The stylesheet hides the word where the column is narrow. */
+export function TaskActivityIndicators({ activity, labeled = false }: { activity: TaskActivitySummary; labeled?: boolean }) {
+  if (labeled && activity.status) {
+    const status = activity.status;
+    const word = <span className="task-status-word">{TASK_STATUS_WORD[status]}</span>;
+    const named = { title: `Highest-priority session ${TASK_STATUS_DETAIL[status]}`, role: "img", "aria-label": TASK_STATUS_WORD[status] };
+    if (status === "running")
+      return (
+        <span className="statusdot running task-status" {...named}>
+          <span className="ind-wrap">
+            <RunningIndicator />
+          </span>
+          {word}
+        </span>
+      );
+    return (
+      <span className={`statusdot statusdot-badge statusdot-${status}${status === "failed" ? " statusdot-chip" : ""} task-status`} {...named}>
+        {status === "completed" ? <IdleDot /> : <StateIcon state={status} />}
+        {word}
+      </span>
+    );
+  }
   let indicator: ReactNode;
   switch (activity.status) {
     case "running":
       indicator = (
-        <span className="ind-wrap task-state-indicator task-status-icon" title="Highest-priority session is running" role="img" aria-label="Running">
+        <span className="ind-wrap task-state-indicator task-status-icon" title={`Highest-priority session ${TASK_STATUS_DETAIL.running}`} role="img" aria-label="Running">
           <RunningIndicator />
         </span>
       );
@@ -1495,7 +1543,7 @@ export function TaskActivityIndicators({ activity }: { activity: TaskActivitySum
       indicator = (
         <span
           className="task-state-indicator task-status-icon statusdot-badge statusdot-waiting_for_input"
-          title="Highest-priority session is waiting for user input"
+          title={`Highest-priority session ${TASK_STATUS_DETAIL.waiting_for_input}`}
           role="img"
           aria-label="Needs input"
         >
@@ -1507,7 +1555,7 @@ export function TaskActivityIndicators({ activity }: { activity: TaskActivitySum
       indicator = (
         <span
           className="task-state-indicator task-status-icon statusdot-badge statusdot-waiting_for_approval"
-          title="Highest-priority session is waiting for user approval"
+          title={`Highest-priority session ${TASK_STATUS_DETAIL.waiting_for_approval}`}
           role="img"
           aria-label="Needs approval"
         >
@@ -1517,7 +1565,12 @@ export function TaskActivityIndicators({ activity }: { activity: TaskActivitySum
       break;
     case "failed":
       indicator = (
-        <span className="task-state-indicator task-status-icon statusdot-badge statusdot-failed" title="Highest-priority session failed" role="img" aria-label="Failed">
+        <span
+          className="task-state-indicator task-status-icon statusdot-badge statusdot-failed"
+          title={`Highest-priority session ${TASK_STATUS_DETAIL.failed}`}
+          role="img"
+          aria-label="Failed"
+        >
           <StateIcon state="failed" />
         </span>
       );
@@ -1526,7 +1579,7 @@ export function TaskActivityIndicators({ activity }: { activity: TaskActivitySum
       indicator = (
         <span
           className="task-state-indicator task-status-icon statusdot-badge statusdot-completed"
-          title="Highest-priority session completed and has not been opened"
+          title={`Highest-priority session ${TASK_STATUS_DETAIL.completed}`}
           role="img"
           aria-label="Completed"
         >

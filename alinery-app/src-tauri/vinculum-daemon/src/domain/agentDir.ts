@@ -9,6 +9,7 @@ import { writeAtomic } from "../platform/fs.ts";
 import { unzipInto, unzipNames, unzipSizes, unzipText, unzipTypes } from "../platform/zip.ts";
 import { includedSkills, MAX_SKILLS, offeredSkills, readSkillChoices, type SkillChoices, skillCatalog, skillChoicesPath, skillOn } from "../skills.ts";
 import { appConfigDirOf } from "./playbookLibrary.ts";
+import { scanMcpSources } from "./mcpConfig.ts";
 
 const MAX_METADATA_BYTES = 1024 * 1024;
 const ZIP_CAP = 25 * 1024 * 1024;
@@ -131,7 +132,7 @@ export function writeModelRoles(agentDir: string, roles: Record<string, string>)
 
 // ---- the inventory -------------------------------------------------------------------------------------------------------
 
-export type Customization = { name: string; kind: string; source: string; path: string | null; offered?: boolean; included?: boolean; enabled?: boolean };
+export type Customization = { name: string; kind: string; source: string; path: string | null; mcpSource?: "primary" | "dotfile" | "conflict" | "unknown"; offered?: boolean; included?: boolean; enabled?: boolean };
 /** `skills` sums up the skills: how many the model is offered against the cap, how long that list is, and which included
  * skills were removed (Settings offers to restore them). */
 export type Customizations = {
@@ -303,19 +304,9 @@ function scanExtensions(agentDir: string, inv: Customizations): void {
 }
 
 function scanMcp(agentDir: string, inv: Customizations): void {
-  for (const file of ["mcp.json", ".mcp.json"]) {
-    const path = join(agentDir, file);
-    const config = metadataJson(path, inv);
-    if (!config || config.mcpServers === undefined) continue;
-    if (!isObject(config.mcpServers)) {
-      fileError(inv, path, "mcpServers must be an object");
-      continue;
-    }
-    for (const [name, definition] of Object.entries(config.mcpServers)) {
-      if (!isObject(definition)) fileError(inv, path, "an MCP server definition must be an object");
-      item(inv, name, "MCP server", path, path);
-    }
-  }
+  const scan = scanMcpSources(agentDir);
+  inv.items.push(...scan.items.map((entry) => ({ ...entry, kind: "MCP server" })));
+  inv.errors.push(...scan.errors);
 }
 
 const cmp = (a: string | null | undefined, b: string | null | undefined) => ((a ?? "") < (b ?? "") ? -1 : (a ?? "") > (b ?? "") ? 1 : 0);
@@ -569,7 +560,7 @@ Inspect existing files locally first. Do not print, copy, or upload secrets. Bac
 
 Edit only the agent directory above.
 - Skills that sessions load live at skills/<name>/SKILL.md. The model is told the name, the description, and the path. It is not given the body. It reads the file with the read tool. Paths inside the skill are relative to that skill's directory.
-- mcp.json and .mcp.json in that directory are user MCP servers. The daemon connects stdio and streamable HTTP. It does not do OAuth. The alinery key is reserved for the built-in server. Do not add a server and claim it replaced the built-in.
+- mcp.json and .mcp.json in that directory are user MCP servers. The daemon connects stdio and streamable HTTP. It does not do OAuth. Ordinary creation and removal use Add and Manage in Settings → Agents → Providers → Customizations; only the primary mcp.json is writable there. Manual editing is still needed for edits, .mcp.json-only entries, and duplicate-name conflicts. The alinery key is reserved for the built-in server. Do not add a server and claim it replaced the built-in.
 - Extensions under extensions/ are listed and not loaded. Do not add one and claim the session picked it up.
 - The daemon's own tools are read, write, edit, bash, alinery_phase_complete, alinery_set_session_name, alinery_render_page, and alinery_ask_user. They are not files. Do not look for them in the agent directory. A write to xd://alinery_phase_complete is the phase tool.
 

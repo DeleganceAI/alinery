@@ -10,6 +10,7 @@ import type { McpStatus } from "../useMcpStatus";
 // is located by its accessible name, which also pins the label association.
 
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,

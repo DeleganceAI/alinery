@@ -7,6 +7,7 @@ import type { ArtifactCommentAnchor } from "../ArtifactMarkdown";
 import { ArtifactMarkdown } from "../ArtifactMarkdown";
 import { ArtifactTree, artifactTabPath, isDirectOwnedArtifactNode, treeArtifactImages } from "../ArtifactTree";
 import { AttachmentPreview } from "../AttachmentPreview";
+import { normalizeArtifactViewerWidth } from "../appearance";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
 import type { ArtifactPaneTab } from "../artifactClassification";
 import { artifactPaneItems, artifactPaneTreeNodes, commentCountByArtifact } from "../artifactClassification";
@@ -172,6 +173,12 @@ export const lastSideTab = new Map<string, SideTab>();
 const TASK_TWO_PANE_KEY = "alinery.taskTwoPane";
 const TASK_SESSIONS_SIDE_KEY = "alinery.taskSessionsSide";
 const TASK_SESSIONS_WIDTH_KEY = "alinery.taskSessionsWidth";
+/** What an open document and its comments need beside Sessions before the text column is readable. */
+const DOCUMENT_ROOM = 760;
+/** Sessions' side of two panes until the reader drags the divider: 560px where the window leaves a document its room beside
+ * the file list, less in a smaller window, never under the divider's own 320px floor. An estimate from the window alone: a
+ * collapsed file list or an open terminal drawer is not measured, so Sessions can start narrower than it had to. */
+export const defaultSessionsWidth = (windowWidth: number, fileListWidth: number) => Math.max(320, Math.min(560, windowWidth - fileListWidth - DOCUMENT_ROOM));
 function readStored(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -358,7 +365,9 @@ export function TaskDetail({
   // Two until the reader picks one, so a first artifact opens beside the rollout.
   const [twoPane, setTwoPane] = useState(() => Boolean(pane) || readStored(TASK_TWO_PANE_KEY) !== "0");
   const [sessionsRight, setSessionsRight] = useState(() => readStored(TASK_SESSIONS_SIDE_KEY) === "right");
-  const [sessionsWidth, setSessionsWidth] = useState(() => Number(readStored(TASK_SESSIONS_WIDTH_KEY)) || 560);
+  const [sessionsWidth, setSessionsWidth] = useState(
+    () => Number(readStored(TASK_SESSIONS_WIDTH_KEY)) || defaultSessionsWidth(window.innerWidth, normalizeArtifactViewerWidth(appearance.artifact_viewer_width)),
+  );
   const paneDrag = usePointerDrag();
   const startPaneResize = (ev: ReactPointerEvent<HTMLElement>) => {
     const startX = ev.clientX;
@@ -1403,7 +1412,8 @@ export function TaskDetail({
                 <section aria-label="Task executions">
                   <h3 className="task-history-title">{executionView.definition.title}</h3>
                   <p className="task-history-summary">
-                    {activeExecutions.length} active executions / {executionView.state.max_live_sessions} slots · Creation: {executionView.state.creation}
+                    {activeExecutions.length} active {activeExecutions.length === 1 ? "execution" : "executions"} / {executionView.state.max_live_sessions}{" "}
+                    {executionView.state.max_live_sessions === 1 ? "slot" : "slots"} · Creation: {executionView.state.creation}
                   </p>
                   {executionView.state.creation_error && <InlineStatus tone="error">{executionView.state.creation_error}</InlineStatus>}
                   {executions.map((execution) => (

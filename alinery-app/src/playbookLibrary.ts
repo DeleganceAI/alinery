@@ -1,6 +1,41 @@
 // One library, one status vocabulary. Each playbook answers three questions: where it came from (origin), where it
 // lives (range), and whether it matches the community copy (state). The Playbooks page reads only this.
-import type { CommunityImportRow, CommunitySummary, DownloadStatusRow, PlaybookCandidate, PlaybookRef, PublicationLink } from "./types";
+import { loopInputWarnings } from "playbook-engine/src/playbook.ts";
+import type { CommunityImportRow, CommunitySummary, DownloadStatusRow, NormalizedStep, PlaybookCandidate, PlaybookRef, PublicationLink } from "./types";
+
+/** What a playbook that parses should still be told (the engine's `loopInputWarnings`). Worked out from the step graph
+ *  wherever a playbook is shown, never stored, so it follows every change to the file. */
+export const playbookWarnings = (steps: NormalizedStep[] | undefined): string[] => (steps ? loopInputWarnings({ steps }).map((w) => w.message) : []);
+
+/** What Copy fix prompt puts on the clipboard: everything an outside AI needs to repair the playbook's warned steps. */
+/** `simulated`: the problems are what the Debug view's rollout search saw happen, in place of the warnings. */
+export const playbookFixPrompt = (name: string | undefined, warnings: string[], simulated = false): string =>
+  [
+    `Please fix a problem in my Alinery playbook${name ? ` "${name}"` : ""}.`,
+    "",
+    simulated ? "The problem. Alinery simulated runs of this playbook on its real scheduler, and this happened:" : "The problem:",
+    ...warnings.map((w) => `- ${w}`),
+    "",
+    "Why it happens: Alinery starts a step as soon as each of its inputs has a file. Inside a loop the files named above are rewritten at different times, so the step starts once with a mix of new and old files, and then starts again when the rest arrive.",
+    "",
+    "Common causes:",
+    "- A step that reviews or decides reads a file and also a second file that was made from the first (for example the evidence and the draft written from it).",
+    "- A step reads a file that it rewrites itself, together with a result that is made later from that file.",
+    "- A step joins two branches that run side by side, and reads one result file from each.",
+    "- A step re-reads a background file (a brief, a plan) that the loop rewrites on every pass, although it only needs it as fixed context.",
+    "",
+    "Ways to fix the structure. Pick the one that fits what the step is for, and explain your choice to me before you change anything:",
+    "- Remove an input the step does not really need. Often the file made last already contains what matters from the earlier one.",
+    "- Give the step only the file that is made last in the loop, and make sure the step that writes it includes what the later step needs.",
+    "- Have one step write both files, so they always arrive together.",
+    "- Move a file that should not change between passes out of the loop, so it is made once.",
+    "- For branches that run side by side, have them all write into one collection (a wildcard output) and read it in one merge step with a `complete` input. The engine then waits for every branch.",
+    "- Reorder or merge steps so each step in the loop reads from the step just before it.",
+    "",
+    "Declare every file a step reads as an input. Do not tell a step in its prompt to find a file by name, by path or by which is newest: the engine chooses the files.",
+    "",
+    "If you have the Alinery MCP tools, read the playbook with alinery_read_playbook and save it with alinery_save_playbook. The reply lists `warnings` until the problem is gone.",
+  ].join("\n");
 
 // A playbook's provenance on this disk: shipped with the app, written here (global or in a repo), committed to a repo's
 // alinery/playbooks, your published listing with no copy here, or a community download.

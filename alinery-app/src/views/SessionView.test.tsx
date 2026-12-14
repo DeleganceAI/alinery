@@ -946,16 +946,16 @@ describe("leftover harness refuse", () => {
     expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Set resume token" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Kill" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kill session" })).toBeNull();
   });
 
-  it("renders Kill for a live leftover row and not Start fresh", async () => {
+  it("renders Kill session for a live leftover row and not Start fresh", async () => {
     sessionStatus.mockResolvedValue({ lifecycle: { state: "live" as const }, state: null, checkpoint: {} });
     renderSession({ harness: "claude", model: "sonnet", intent: "spawn" });
-    const panel = (await screen.findByText("This session can't be started or resumed. History, archive, and Kill remain available.")).closest(".session-action-panel");
+    const panel = (await screen.findByText("This session can't be started or resumed. History, archive, and Kill session remain available.")).closest(".session-action-panel");
     expect(panel).not.toBeNull();
     expect(panel?.querySelector(".sap-state")?.textContent).toBe("Unsupported");
-    expect(screen.getByRole("button", { name: "Kill" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kill session" })).toBeDefined();
     expect(screen.queryByTestId("terminal")).toBeNull();
     expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull();
@@ -1816,14 +1816,17 @@ describe("Vinculum session chat", () => {
       sessionCompact.mockClear();
       sessionAbort.mockClear();
       const view = renderSession({ intent: "attach", messageDraft: { body, pendingActions: [], attachments: [] }, onMessageDraftChange: vi.fn() });
+      // Exercise admission after hydration, not replacement by a late initial transcript.
+      await screen.findByText("playbook prompt");
       fireEvent.click(await screen.findByRole("button", { name: "Send now" }));
       const instructions = body === "/compact" ? undefined : body.slice(body.indexOf(" ") + 1);
       await waitFor(() => expect(sessionCompact).toHaveBeenCalledWith("/repo", "session", instructions));
+      const pane = within(screen.getByTestId("chat-pane"));
+      // RPC initiation precedes admission and the corresponding UI commit.
+      expect(await pane.findByText("/compact")).toBeTruthy();
+      if (instructions) expect(pane.getByText(instructions)).toBeTruthy();
       expect(sessionPrompt).not.toHaveBeenCalled();
       expect(sessionAbort).not.toHaveBeenCalled();
-      const pane = within(screen.getByTestId("chat-pane"));
-      expect(pane.getByText("/compact")).toBeTruthy();
-      if (instructions) expect(pane.getByText(instructions)).toBeTruthy();
       view.unmount();
     }
     sessionPrompt.mockClear();
@@ -1837,15 +1840,16 @@ describe("Vinculum session chat", () => {
       messageDraft: { body: "/compact keep the names", pendingActions, attachments: [] },
       onMessageDraftChange: kept,
     });
+    await screen.findByText("playbook prompt");
     fireEvent.click(await screen.findByRole("button", { name: "Send now" }));
     await waitFor(() => expect(sessionCompact).toHaveBeenCalledWith("/repo", "session", "keep the names"));
+    const keptPane = within(screen.getByTestId("chat-pane"));
+    expect(await keptPane.findByText("/compact")).toBeTruthy();
+    expect(keptPane.getByText("keep the names")).toBeTruthy();
     expect(sessionPrompt).not.toHaveBeenCalled();
     expect(sessionAbort).not.toHaveBeenCalled();
     expect(fakeArtifacts.finalize).not.toHaveBeenCalled();
     expect(kept).toHaveBeenCalledWith({ body: "", pendingActions, attachments: [] });
-    const keptPane = within(screen.getByTestId("chat-pane"));
-    expect(keptPane.getByText("/compact")).toBeTruthy();
-    expect(keptPane.getByText("keep the names")).toBeTruthy();
     keptView.unmount();
     sessionPrompt.mockClear();
     sessionCompact.mockClear();
@@ -1859,6 +1863,7 @@ describe("Vinculum session chat", () => {
       messageDraft: { body: "/compact keep the names", pendingActions, attachments: [] },
       onMessageDraftChange: thrownDraft,
     });
+    await screen.findByText("playbook prompt");
     fireEvent.click(await screen.findByRole("button", { name: "Send now" }));
     await waitFor(() => expect(sessionCompact).toHaveBeenCalled());
     expect(sessionPrompt).not.toHaveBeenCalled();
@@ -1881,6 +1886,7 @@ describe("Vinculum session chat", () => {
       attachments: [{ id: "file-1", kind: "file" as const, name: "notes.md", mimeType: "text/markdown", bytes: 8, sourcePath: "/tmp/notes.md" }],
     };
     renderSession({ intent: "attach", messageDraft: staged, onMessageDraftChange: refused });
+    await screen.findByText("playbook prompt");
     fireEvent.click(await screen.findByRole("button", { name: "Send now" }));
     expect(error).toHaveBeenCalledWith("Remove attachments or clear the slash command");
     expect(sessionCompact).not.toHaveBeenCalled();
@@ -1896,6 +1902,7 @@ describe("Vinculum session chat", () => {
     sessionCompact.mockClear();
     sessionAbort.mockClear();
     renderSession({ intent: "attach", messageDraft: { body: "keep going", pendingActions: [], attachments: [] }, onMessageDraftChange: vi.fn() });
+    await screen.findByText("playbook prompt");
     fireEvent.click(await screen.findByRole("button", { name: "Send now" }));
     await waitFor(() => expect(sessionAbort).toHaveBeenCalledWith("/repo", "session"));
     expect(sessionPrompt).toHaveBeenCalledWith("/repo", "session", "keep going", undefined, undefined);

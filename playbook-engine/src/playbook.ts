@@ -133,6 +133,63 @@ export function collectionInput(step: Step): Input | undefined {
   return step.inputs.find((i) => i.mode !== 'single');
 }
 
+/** What `loopInputWarnings` reads of a step, so a caller holding only the step graph can ask. */
+type StepShape = { key: string; title?: string; inputs: Input[]; outputs: { path: string }[] };
+
+/**
+ * Steps a loop can start on a mix of new and old inputs. Warnings, not errors:
+ * the playbook runs, but such a step runs more than once per pass.
+ *
+ * The scheduler starts a step as soon as its inputs resolve, and every `single`
+ * input of a step without a collection can start it. If two of those inputs
+ * are each remade from the other around a loop, one always arrives first, the
+ * previous pass's copy of the other is upstream of it and binds, and the step
+ * runs again when the other arrives (issue #307: a new evidence ledger with
+ * the previous draft). Inputs written by the same steps arrive together and
+ * are fine; so is an input no loop remakes. A step with a collection starts
+ * only on the collection, once, so it is not reported.
+ *
+ * The cure is in the playbook: read the input made last and reach the others
+ * through the references it carries.
+ */
+export function loopInputWarnings(pb: { steps: StepShape[] }): Diagnostic[] {
+  const writers = (role: string) => pb.steps.filter((s) => s.outputs.some((o) => overlaps(o.path, role)));
+  /** Can a new `to` be made, however indirectly, from a `from`? */
+  const leads = (from: string, to: string): boolean => {
+    const seen = new Set<StepShape>();
+    const stack = pb.steps.filter((s) => s.inputs.some((i) => overlaps(i.path, from)));
+    for (let s = stack.pop(); s; s = stack.pop()) {
+      if (seen.has(s)) continue;
+      seen.add(s);
+      if (s.outputs.some((o) => overlaps(o.path, to))) return true;
+      const made = s;
+      stack.push(...pb.steps.filter((t) => made.outputs.some((o) => t.inputs.some((i) => overlaps(o.path, i.path)))));
+    }
+    return false;
+  };
+  const out: Diagnostic[] = [];
+  for (const step of pb.steps) {
+    if (step.inputs.some((i) => i.mode !== 'single')) continue;
+    const mixed = new Set<string>();
+    step.inputs.forEach((a, n) => {
+      for (const b of step.inputs.slice(n + 1)) {
+        const wa = writers(a.path);
+        const wb = writers(b.path);
+        const together = wa.length === wb.length && wa.every((w) => wb.includes(w));
+        if (!together && leads(a.path, b.path) && leads(b.path, a.path)) mixed.add(a.path).add(b.path);
+      }
+    });
+    if (!mixed.size) continue;
+    const names = [...mixed].join(' and ');
+    out.push({
+      code: 'loop_inputs',
+      step: step.key,
+      message: `The step "${step.title || step.key}" uses ${names}. In a loop these files are updated at different times, so the step can start with a new copy of one and an old copy of another, and then run a second time.`,
+    });
+  }
+  return out;
+}
+
 function pathProblem(p: string): string | null {
   if (p === '' || p.startsWith('/') || p.includes('\\')) return 'must be a relative path';
   const segments = p.split('/');

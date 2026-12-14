@@ -11,6 +11,7 @@ import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createBashTool, createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { readHarnessSettings } from "./compaction.ts";
+import { customPromptExtension, withoutCustomSystemPrompt } from "./customPrompt.ts";
 import { completeSession, engineAxis, enginePlaybook, sessionHarnessStatus, startGraphs, submitSessionWork } from "./graph.ts";
 import { CHAT_TITLE_PROMPT, SESSION_NAME_INSTRUCTION, chatTitleBucket, cleanChatTitle } from "./naming.ts";
 import { completeConfiguredText, modelSources, resolveModel } from "./provider.ts";
@@ -79,7 +80,7 @@ import appPackage from "../../../package.json" with { type: "json" };
 
 // Vinculum is the Alinery daemon. Its agent runtime is pi-durable (@earendil-works/pi-durable).
 // The same number as PROTOCOL_VERSION in alinery-core/src/protocol.rs. The app refuses a daemon that reports another.
-const PROTOCOL = 64;
+const PROTOCOL = 65;
 const context = BACKGROUND_CONTEXT;
 // 1.4.0 requires checkpointWhen. False keeps these as deltas; they are not bases.
 const PhaseRequest = defineDoc<{ phase: string; executionId: string; nonce: string }>({
@@ -340,6 +341,8 @@ const releaseKeepAwake = () => keepAwake.release();
 
 // These consts are initialized above. Calling the extensions any earlier reads sessionNameTool and releaseKeepAwake in the temporal dead zone, and the bundled daemon exits before it listens.
 keepAwake.start();
+// The custom-prompt extension must remain first: installation order is system-prompt order, and its section is intentionally untagged.
+registry.install(customPromptExtension(appConfig));
 registry.install(codingExtension());
 registry.install(phaseExtension());
 registry.install(namingExtension());
@@ -665,8 +668,11 @@ async function maybeTitleChat(row: Live) {
   }
   row.titleInFlight = true;
   try {
+    // Titling reuses stored model messages directly rather than opening the registry. Each
+    // entry's own metadata removes its custom contribution, even after the setting changes.
+    const titleMessages = (await modelMessages(conversation)).map(withoutCustomSystemPrompt);
     const reply = await completeConfiguredText(models, appConfig, String(readMeta(row.taskSlug, row.id).model ?? ""), [
-      ...(await modelMessages(conversation)),
+      ...titleMessages,
       { role: "user", content: CHAT_TITLE_PROMPT, timestamp: Date.now() },
     ]);
     const name = cleanChatTitle(reply);

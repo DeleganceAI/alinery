@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IdleDot, StateIcon } from "../Indicators";
-import { type SessionNotice, type SessionNoticeRow, sessionListItemKey } from "../sessionAttention";
-import { EmptyState, InlineStatus, LoadingState, repoName } from "../shared";
+import { hasUnacknowledgedExit, type SessionNotice, type SessionNoticeRow, sessionListItemKey } from "../sessionAttention";
+import { EmptyState, InlineStatus, LoadingState, repoName, SessionTimestamp, useMinuteNow } from "../shared";
 import type { BoardNav, SessionListItem } from "../types";
 import type { SessionNoticeError } from "../useSessionNoticeSnapshot";
 
@@ -30,6 +30,14 @@ function NoticeBadge({ notice }: { notice: SessionNotice }) {
   );
 }
 
+// When the row began to need the person. A completion and an exited failure carry their own stamp; a wait or a live
+// failure carries none, so its row shows no time rather than an older one.
+function noticeSince({ item, notice }: SessionNoticeRow): number | null {
+  if (notice === "unread_completion") return item.semantic?.phase_completed_at ?? null;
+  if (notice === "failure" && hasUnacknowledgedExit(item)) return item.ended_at ?? null;
+  return null;
+}
+
 export function NotificationsList({
   allRepos,
   activeRepo,
@@ -54,6 +62,7 @@ export function NotificationsList({
   registerNav: (nav: BoardNav | null) => void;
 }) {
   const [selectedKey, setSelectedKey] = useState("");
+  const now = useMinuteNow();
   const displayedRows = useMemo(() => (allRepos ? rows : rows.filter((row) => row.item.repo_path === activeRepo)), [activeRepo, allRepos, rows]);
   const rowsRef = useRef(displayedRows);
   rowsRef.current = displayedRows;
@@ -93,11 +102,24 @@ export function NotificationsList({
         <h1 className="view-title">Notifications</h1>
         <span className="dim">{displayedRows.length === 1 ? "1 notice" : `${displayedRows.length} notices`}</span>
         <div className="notification-actions">
-          <button type="button" className="btn ghost small" disabled={actionsDisabled} onClick={() => void onClear()}>
-            Clear
+          {/* Both act on every repository's notices, not only the rows in view. */}
+          <button
+            type="button"
+            className="btn ghost small"
+            disabled={actionsDisabled}
+            title="Mark completions and failed exits read, in every repository. Sessions waiting for you and other failures stay listed."
+            onClick={() => void onClear()}
+          >
+            Clear finished
           </button>
-          <button type="button" className="btn ghost small" disabled={actionsDisabled} onClick={() => void onClearAll()}>
-            Clear all
+          <button
+            type="button"
+            className="btn ghost small"
+            disabled={actionsDisabled}
+            title="Mark completions and failed exits read, and hide sessions waiting for you and other failures, in every repository. Each of those comes back when it asks or changes again."
+            onClick={() => void onClearAll()}
+          >
+            Clear all, including waiting
           </button>
         </div>
       </div>
@@ -114,6 +136,7 @@ export function NotificationsList({
         <div className="list notification-list">
           {displayedRows.map(({ item, notice }) => {
             const key = sessionListItemKey(item);
+            const since = noticeSince({ item, notice });
             return (
               <button key={key} type="button" className={`row notification-row${key === selectedKey ? " sel" : ""}`} onClick={() => onOpen(item)}>
                 <span className="notification-condition">
@@ -121,13 +144,17 @@ export function NotificationsList({
                 </span>
                 <span className="notification-identity">
                   <strong>{item.task_name}</strong>
-                  <span className="mono">{item.id}</span>
+                  {/* The session's name says what is waiting. Its id stays as the tooltip, and as the line itself for a session not yet named. */}
+                  <span className={item.name ? "notification-session" : "mono"} title={item.name ? item.id : undefined}>
+                    {item.name || item.id}
+                  </span>
                 </span>
                 <span className="notification-context">
                   <span>{item.playbook_title || item.playbook}</span>
                   <span>{item.step_title || item.phase || "Generic"}</span>
                   {allRepos && <span className="repochip">{repoName(item.repo_path)}</span>}
                 </span>
+                <span className="notification-time">{since != null && <SessionTimestamp kind="updated" value={since} now={now} />}</span>
               </button>
             );
           })}
