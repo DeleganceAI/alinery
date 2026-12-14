@@ -18,5 +18,8 @@
 
 - [ ] Run a playbook through **Wait for me**, **Continue automatically**, and **Auto Approval All**. Confirm a final step stays open for review and that **Follow next session** only changes which session is shown.
 - [ ] With an ordinary message queued during an active turn, send an explicit wrap-up nudge. Verify it reaches that turn at the next tool boundary, the ordinary message keeps its place, and a later automatic reminder cannot advance the step on its own.
+- [ ] With a genuinely new blocking question open, flip the step to continue automatically: the note clears the card and the agent re-raises the genuinely new question; answer it and the run finishes.
+- [ ] Flip to continue automatically while an approval question is open, walk away, and return to a finished step with no unanswered question.
+- [ ] Flip back to wait for me mid-step: the reverse note arrives, any question is welcome again, and the step stops for review.
 - [x] Run the affected engine, daemon, and UI regression tests, `cargo check -p alinery-app`, and `./scripts/check.sh` on the combined changes.
 - [ ] Record the integrated commits for both PRs once the desktop smoke test is complete.

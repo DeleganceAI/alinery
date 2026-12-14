@@ -287,6 +287,8 @@ The ancestry value 0 is not permission to rename existing physical `00-ticket.md
 
 `auto_advance_default` initializes the task's choice for each step. The person can change that choice for current and future attempts. Task-wide automatic approval overrides the choice while enabled.
 
+- The Continue/Wait toggle's queued note is input and advice, never a grant and never a scheduling rule.
+
 - The harness finishes its writes and verification and calls the completion tool. Invalid outputs leave the session open for correction.
 - On a manual step, validation records the current owner, work revision, outputs and downstream routing. Sending feedback hides **Continue**. Once the agent has successfully answered the latest follow-up and has no outstanding work, the engine checks the current files and routing again. Valid output returns to review, even when the follow-up was a question and the files stayed the same.
 - **Continue** beside Send accepts the observed revision. The engine rechecks the files and their routing and persists a receipt. Repeating that acceptance after a lost reply returns the recorded result.
