@@ -61,6 +61,16 @@ describe("decodeVinculumPage", () => {
     expect(decodeVinculumPage(page({ start: 0, end: 1, length: 1 }, [hidden, message("shown", "user", "x")])).messages.map((m) => m.rowId)).toEqual(["shown"]);
   });
 
+  // A journal row carries only the model message — never the input's entry kind, which lives on the stored
+  // entry the live transcript reads. So a note's history row degrades exactly as a wrap-up nudge's always has:
+  // an ordinary unmarked row [P1]. The fixture pins that graceful case.
+  it("maps a journal row with no entry kind as an unmarked message", () => {
+    const row = message("n1", "user", "I've set this step to continue automatically.");
+    const [mapped] = decodeVinculumPage(page({ start: 0, end: 1, length: 1 }, [row])).messages;
+    expect(mapped).toMatchObject({ role: "user", rowId: "n1" });
+    expect(mapped && "stepModeNote" in mapped ? mapped.stepModeNote : undefined).toBeUndefined();
+  });
+
   // A row over Bun's 64 KiB stream buffer can be split across write(2) calls, so a read taken
   // while Vinculum is writing can see a torn final row. One dropped row is recoverable; throwing away
   // the page is not.

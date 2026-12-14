@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { STEP_MODE_NOTE_ENTRY } from "../../../shared/stepModeNotes.ts";
 import { WRAP_UP_NUDGE_ENTRY } from "../../../shared/wrapUpNudge.ts";
 import { appendEntryMessages, COMPACTION_ENTRY, failedTurnText, formatTranscript, retryNotice, transcriptSource, type TranscriptSource, type TranscriptToolSlot } from "./transcript.ts";
 
@@ -231,6 +232,17 @@ test("an ordinary user entry and a wrap-up nudge stay user rows", () => {
   });
   expect(user).toEqual([{ id: "u1", role: "user", content: [{ type: "text", text: "hello" }] }]);
   expect(nudge).toEqual([{ id: "n1", role: "user", content: [{ type: "text", text: "wrap up" }], nudgeDeliveryId: "d1" }]);
+});
+
+test("a toggle note entry carries its direction, and a malformed one degrades to a plain user row", () => {
+  const note = fromEntry({ id: "t1", kind: STEP_MODE_NOTE_ENTRY, data: { direction: "continue", mutationId: "m1" }, model: [{ role: "user", content: "go on" }] });
+  const reverse = fromEntry({ id: "t2", kind: STEP_MODE_NOTE_ENTRY, data: { direction: "wait" }, model: [{ role: "user", content: "hold" }] });
+  const wrongDirection = fromEntry({ id: "t3", kind: STEP_MODE_NOTE_ENTRY, data: { direction: "sideways" }, model: [{ role: "user", content: "text" }] });
+  const noData = fromEntry({ id: "t4", kind: STEP_MODE_NOTE_ENTRY, model: [{ role: "user", content: "text" }] });
+  expect(note).toEqual([{ id: "t1", role: "user", content: [{ type: "text", text: "go on" }], stepModeNote: "continue" }]);
+  expect(reverse).toEqual([{ id: "t2", role: "user", content: [{ type: "text", text: "hold" }], stepModeNote: "wait" }]);
+  expect(wrongDirection).toEqual([{ id: "t3", role: "user", content: [{ type: "text", text: "text" }] }]);
+  expect(noData).toEqual([{ id: "t4", role: "user", content: [{ type: "text", text: "text" }] }]);
 });
 
 test("a timeout is told in plain words; any other provider error stays the provider's", () => {

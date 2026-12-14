@@ -365,6 +365,16 @@ describe("transcript frames", () => {
     expect(queuedOf(create(WatchTranscriptResponseSchema, { queued: { items: [] } }))).toEqual([]);
   });
 
+  it("carries the toggle note's direction across the frame mapping, on the message and the queue line", () => {
+    const marked = messageOf(item("u1", "carry on", { role: "user", stepModeNote: "continue" }));
+    expect(marked).toMatchObject({ id: "u1", role: "user", stepModeNote: "continue" });
+    expect("stepModeNote" in messageOf(item("u2", "typed"))).toBe(false);
+    const carried = create(WatchTranscriptResponseSchema, {
+      queued: { items: [{ id: "7", mode: "followUp", text: "carry on", images: [], stepModeNote: "wait" }] },
+    });
+    expect(queuedOf(carried)).toEqual([{ id: "7", mode: "followUp", text: "carry on", images: [], stepModeNote: "wait" }]);
+  });
+
   it("applyFrame appends at the end, replaces from the start index, and refuses a gap", () => {
     const base = [messageOf(item("a", "1")), messageOf(item("b", "2"))];
     expect(applyFrame(base, frame([item("c", "3")], 3))?.map((m) => m.id)).toEqual(["a", "b", "c"]);

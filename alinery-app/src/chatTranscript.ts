@@ -537,6 +537,7 @@ function hydrateEntries(messages: ChatMessage[]): { entries: ChatEntry[]; entryS
         type: "prompt",
         text: parsed.caption,
         ...(message.nudgeDeliveryId ? { nudgeDeliveryId: message.nudgeDeliveryId } : {}),
+        ...(message.stepModeNote ? { stepModeNote: message.stepModeNote } : {}),
         ...(attachments.length > 0 ? { attachments } : {}),
       });
       continue;
@@ -592,6 +593,8 @@ export type VinculumMessage = {
   isError?: boolean;
   turnError?: string;
   nudgeDeliveryId?: string;
+  /** Set on a user message auto-sent by the Continue/Wait toggle: its flip direction. */
+  stepModeNote?: "continue" | "wait";
   runningToolIds?: string[];
   /** Present when this item is a compaction summary. */
   compactionReason?: string;
@@ -625,6 +628,7 @@ function vinculumChatMessage(message: VinculumMessage, index: number): ChatMessa
   const mapped = mapHydratedMessage(raw, message.id && message.id.length > 0 ? message.id : `v${index}`);
   if (!mapped) return null;
   if (mapped.role === "user" && message.nudgeDeliveryId) mapped.nudgeDeliveryId = message.nudgeDeliveryId;
+  if (mapped.role === "user" && (message.stepModeNote === "continue" || message.stepModeNote === "wait")) mapped.stepModeNote = message.stepModeNote;
   if (mapped.role === "assistant" && message.turnError) mapped.turnError = { reason: message.turnError, failedEntryId: message.id };
   if (message.streaming && mapped.role === "toolResult") mapped.streaming = true;
   if (message.at) mapped.at = message.at;

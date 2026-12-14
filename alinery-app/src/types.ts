@@ -761,6 +761,8 @@ export type ChatMessage = {
   compactionReason?: string;
   content: ChatPart[];
   nudgeDeliveryId?: string;
+  /** Set on a user message auto-sent by the Continue/Wait toggle: its flip direction. */
+  stepModeNote?: "continue" | "wait";
   stopReason?: string;
   turnError?: { reason: string; failedEntryId?: string };
   customType?: string;

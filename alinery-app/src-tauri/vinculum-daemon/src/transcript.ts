@@ -4,6 +4,7 @@
 import { isRetryableAssistantError } from "@earendil-works/pi-ai/utils/retry";
 import { DEFAULT_RETRY_POLICY, type TaskId } from "@earendil-works/pi-durable";
 import { STREAM_TIMEOUT_MS } from "./compaction.ts";
+import { STEP_MODE_NOTE_ENTRY, type StepModeNoteDirection } from "../../../shared/stepModeNotes.ts";
 import { WRAP_UP_NUDGE_ENTRY } from "../../../shared/wrapUpNudge.ts";
 
 // The harness's compaction entry kind and summary envelope (pi-durable harness/compaction.js).
@@ -22,6 +23,8 @@ export type TranscriptSource = {
   /** Which attempt of its turn this failed reply was, when Pi tries the turn again after it. */
   retriedAttempt?: number;
   nudgeDeliveryId?: string;
+  /** Set on a user row auto-sent by the Continue/Wait toggle: its flip direction. */
+  stepModeNote?: StepModeNoteDirection;
   toolName?: string;
   toolCallId?: string;
   isError?: boolean;
@@ -56,6 +59,8 @@ export type TranscriptReply = {
   runningToolIds?: string[];
   turnError?: string;
   nudgeDeliveryId?: string;
+  /** Set on a user row auto-sent by the Continue/Wait toggle: its flip direction. */
+  stepModeNote?: StepModeNoteDirection;
   compactionReason?: string;
   at?: number;
 };
@@ -110,6 +115,11 @@ export function appendEntryMessages(messages: TranscriptSource[], entry: { id: u
     const source = transcriptSource(id, message);
     if (source.role === "user" && entry.kind === WRAP_UP_NUDGE_ENTRY && entry.data && typeof entry.data === "object" && "deliveryId" in entry.data && typeof entry.data.deliveryId === "string") {
       source.nudgeDeliveryId = entry.data.deliveryId;
+    }
+    // A toggle note whose entry lacks a direction stays a plain user row, so a malformed entry cannot hide text.
+    if (source.role === "user" && entry.kind === STEP_MODE_NOTE_ENTRY) {
+      const direction = (entry.data as { direction?: unknown } | undefined)?.direction;
+      if (direction === "continue" || direction === "wait") source.stepModeNote = direction;
     }
     // A compaction entry without a head marker stays a plain user row, so a malformed entry cannot hide text.
     if (source.role === "user" && entry.kind === COMPACTION_ENTRY && entry.head) {
@@ -297,7 +307,7 @@ export function formatTranscript(messages: readonly TranscriptSource[], tools: r
     if (message.role === "user") {
       const content = promptParts(message.content);
       if (content.length === 0) continue;
-      out.push({ id: message.id, role: "user", content, ...(message.nudgeDeliveryId ? { nudgeDeliveryId: message.nudgeDeliveryId } : {}), ...stamp(message) });
+      out.push({ id: message.id, role: "user", content, ...(message.nudgeDeliveryId ? { nudgeDeliveryId: message.nudgeDeliveryId } : {}), ...(message.stepModeNote ? { stepModeNote: message.stepModeNote } : {}), ...stamp(message) });
       continue;
     }
     if (message.role === "toolResult") {

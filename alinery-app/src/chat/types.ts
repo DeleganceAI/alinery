@@ -1,3 +1,4 @@
+import type { StepModeNoteDirection } from "../../shared/stepModeNotes";
 import type { UserRowAttachment } from "./attachments";
 
 export type ActorKind = "user" | "assistant" | "subagent" | "harness" | "system";
@@ -22,9 +23,11 @@ export type WrapUpPrompt = {
 /**
  * One input the daemon accepted but has not delivered: it waits in the Queued panel above the composer. `id` is the
  * submission's, the same id the send call answered with, and `mode` is the harness's own word — `followUp` (delivered
- * after this turn) or `steer` (interrupts the running turn).
+ * after this turn) or `steer` (interrupts the running turn). An input auto-sent by the Continue/Wait toggle is a
+ * follow-up that additionally carries `stepModeNote`, its flip direction, and shows the provenance label
+ * `Sent when the Continue/Wait toggle was flipped`; it is never text the person typed.
  */
-export type QueuedLine = { id: string; mode: string; text: string; images: { name: string; mimeType: string }[] };
+export type QueuedLine = { id: string; mode: string; text: string; images: { name: string; mimeType: string }[]; stepModeNote?: StepModeNoteDirection };
 
 export type ChatEntryType =
   | "prompt"
@@ -56,6 +59,8 @@ export type ChatEntry =
       text: string;
       nudgeDeliveryId?: string;
       nudgeStatus?: WrapUpPrompt["status"];
+      /** Set on a row auto-sent by the Continue/Wait toggle: its flip direction. Never text the person typed. */
+      stepModeNote?: StepModeNoteDirection;
       attachments?: UserRowAttachment[];
       /** Vinculum refused this send and the composer could not take the text back, so the row stays as "not sent". */
       failed?: boolean;

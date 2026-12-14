@@ -58,6 +58,7 @@ export function messageOf(item: TranscriptItem): VinculumMessage {
     ...(item.isError ? { isError: true } : {}),
     ...(item.turnError ? { turnError: item.turnError } : {}),
     ...(item.nudgeDeliveryId ? { nudgeDeliveryId: item.nudgeDeliveryId } : {}),
+    ...(item.stepModeNote === "continue" || item.stepModeNote === "wait" ? { stepModeNote: item.stepModeNote } : {}),
     ...(item.runningToolIds.length > 0 ? { runningToolIds: item.runningToolIds } : {}),
     ...(item.compactionReason ? { compactionReason: item.compactionReason } : {}),
     ...(item.at ? { at: Number(item.at) } : {}),
@@ -72,6 +73,7 @@ export function queuedOf(frame: WatchTranscriptResponse): QueuedLine[] | undefin
     mode: item.mode,
     text: item.text,
     images: item.images.map((image) => ({ name: image.name, mimeType: image.mimeType })),
+    ...(item.stepModeNote === "continue" || item.stepModeNote === "wait" ? { stepModeNote: item.stepModeNote } : {}),
   }));
 }
 

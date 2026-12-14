@@ -57,6 +57,7 @@ export function toItem(item: TranscriptReply): Item {
     at: BigInt(Math.trunc(item.at ?? 0)),
     turnError: item.turnError,
     nudgeDeliveryId: item.nudgeDeliveryId,
+    stepModeNote: item.stepModeNote,
     compactionReason: item.compactionReason,
   };
 }
@@ -73,7 +74,7 @@ export function toResponse(frame: TranscriptFrame): MessageInitShape<typeof Watc
 }
 
 function queuedOf(item: QueuedInput): NonNullable<NonNullable<MessageInitShape<typeof WatchTranscriptResponseSchema>["queued"]>["items"]>[number] {
-  return { id: item.id, mode: item.mode, text: item.text, images: item.images.map((image) => ({ mimeType: image.mimeType, name: image.name })) };
+  return { id: item.id, mode: item.mode, text: item.text, images: item.images.map((image) => ({ mimeType: image.mimeType, name: image.name })), stepModeNote: item.stepModeNote };
 }
 
 /**

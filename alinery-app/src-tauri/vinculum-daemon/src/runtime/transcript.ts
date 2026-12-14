@@ -2,6 +2,7 @@
 // The items are `formatTranscript`'s list; an item's index is its position in that list.
 import type { Context } from "@earendil-works/chord/context";
 import { watchEvents, type Harness } from "@earendil-works/pi-durable";
+import { STEP_MODE_NOTE_ENTRY, type StepModeNoteDirection } from "../../../../shared/stepModeNotes.ts";
 import type { SessionControls } from "../sessionControls.ts";
 import type { TranscriptReply } from "../transcript.ts";
 
@@ -13,10 +14,20 @@ export type QueuedInput = {
   mode: string; // the harness's own word: "steer" | "followUp"
   text: string;
   images: { mimeType: string; name: string }[];
+  /** Set on an input auto-sent by the Continue/Wait toggle: its flip direction. */
+  stepModeNote?: StepModeNoteDirection;
 };
 
 /** An inbox item as the harness stores it. `id` is a branded number at runtime; the wire wants a string. */
-export type InboxItemLike = { id: string | number; mode: string; content?: unknown };
+export type InboxItemLike = { id: string | number; mode: string; content?: unknown; entry?: { kind?: unknown; data?: unknown } };
+
+/** The flip direction an auto-sent input's provenance entry carries. Anything else — a person's input, a malformed
+ * entry — is none, and the input reads as what it is: ordinary user text. */
+function stepModeDirection(entry: InboxItemLike["entry"]): StepModeNoteDirection | undefined {
+  if (entry?.kind !== STEP_MODE_NOTE_ENTRY) return undefined;
+  const direction = (entry.data as { direction?: unknown } | undefined)?.direction;
+  return direction === "continue" || direction === "wait" ? direction : undefined;
+}
 
 /**
  * The inbox's items as waiting inputs, in delivery order (next first). A `write` is the harness's own entry edit, never
@@ -39,14 +50,15 @@ export function queuedInputs(items: readonly InboxItemLike[]): QueuedInput[] {
         else if (part.type === "image" && typeof part.mimeType === "string") images.push({ mimeType: part.mimeType, name: typeof part.name === "string" ? part.name : "" });
       }
     }
-    out.push({ id: String(item.id), mode: item.mode, text: texts.join("\n"), images });
+    const direction = stepModeDirection(item.entry);
+    out.push({ id: String(item.id), mode: item.mode, text: texts.join("\n"), images, ...(direction ? { stepModeNote: direction } : {}) });
   }
   return out;
 }
 
 /** A queued input read back off the wire. The two sides carry the same fields; this is the one place that says so. */
-export function queuedInputOf(message: { id: string; mode: string; text: string; images: { mimeType: string; name: string }[] }): QueuedInput {
-  return { id: message.id, mode: message.mode, text: message.text, images: message.images.map((image) => ({ mimeType: image.mimeType, name: image.name })) };
+export function queuedInputOf(message: { id: string; mode: string; text: string; images: { mimeType: string; name: string }[]; stepModeNote?: StepModeNoteDirection }): QueuedInput {
+  return { id: message.id, mode: message.mode, text: message.text, images: message.images.map((image) => ({ mimeType: image.mimeType, name: image.name })), ...(message.stepModeNote ? { stepModeNote: message.stepModeNote } : {}) };
 }
 
 export type TranscriptFeed = {

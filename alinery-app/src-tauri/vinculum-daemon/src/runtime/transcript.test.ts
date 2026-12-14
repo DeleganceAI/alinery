@@ -8,8 +8,9 @@ import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { WatchTranscriptResponseSchema } from "alinery-proto/alinery/v1/sessions_pb";
+import { STEP_MODE_NOTE_ENTRY } from "../../../../shared/stepModeNotes.ts";
 import type { TranscriptReply } from "../transcript.ts";
-import { eventsChanges, queuedInputs, watchTranscript, type QueuedInput, type TranscriptFrame, type TranscriptFeed } from "./transcript.ts";
+import { eventsChanges, queuedInputs, queuedInputOf, watchTranscript, type QueuedInput, type TranscriptFrame, type TranscriptFeed } from "./transcript.ts";
 
 const text = (id: string, role: "user" | "assistant", body: string, streaming = false): TranscriptReply => ({
   id,
@@ -275,6 +276,19 @@ test("queuedInputs lists steer and followUp in order, joins text parts, names im
   expect(got[2]?.text).toBe("look\nplease");
   expect(got[2]?.images).toEqual([{ mimeType: "image/png", name: "shot.png" }]);
   expect(JSON.stringify(got)).not.toContain("QUJD");
+});
+
+test("queuedInputs projects the toggle note's direction from its provenance entry, and nothing else", () => {
+  const got = queuedInputs([
+    { id: "n1", mode: "followUp", content: "carry on", entry: { kind: STEP_MODE_NOTE_ENTRY, data: { direction: "continue", mutationId: "m1" } } },
+    { id: "n2", mode: "followUp", content: "hold", entry: { kind: STEP_MODE_NOTE_ENTRY, data: { direction: "wait" } } },
+    { id: "n3", mode: "followUp", content: "text", entry: { kind: STEP_MODE_NOTE_ENTRY, data: { direction: "sideways" } } },
+    { id: "n4", mode: "followUp", content: "mine", entry: { kind: "pi.user" } },
+    { id: "n5", mode: "followUp", content: "plain" },
+  ]);
+  expect(got.map((item) => item.stepModeNote)).toEqual(["continue", "wait", undefined, undefined, undefined]);
+  expect(JSON.stringify(got)).not.toContain("mutationId");
+  expect(queuedInputOf({ id: "n1", mode: "followUp", text: "carry on", images: [], stepModeNote: "continue" })).toEqual({ id: "n1", mode: "followUp", text: "carry on", images: [], stepModeNote: "continue" });
 });
 
 test("queuedInputs names an image-only item by its name and never leaves it blank", () => {

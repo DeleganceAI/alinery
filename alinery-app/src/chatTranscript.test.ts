@@ -788,6 +788,28 @@ describe("queued panel reconciliation", () => {
   const waiting = { id: "7", mode: "followUp", text: "later", images: [] as { name: string; mimeType: string }[] };
   const pending = { ...waiting, origin: "pending" as const, stale: false };
 
+  it("an auto-sent toggle-note line folds and reconciles exactly like any follow-up line", () => {
+    const note = {
+      id: "9",
+      mode: "followUp",
+      text: "I've set this step to continue automatically.",
+      images: [] as { name: string; mimeType: string }[],
+      stepModeNote: "continue" as const,
+    };
+    const held = applyVinculumTranscript({ messages: [], queued: [note] });
+    expect(held.queued).toEqual([{ ...note, origin: "server", stale: false }]);
+    expect(held.sessionMeta.queuedMessageCount).toBe(1);
+    // The fold rules are untouched: the line's identity is its queue id, so the same id updates in place.
+    const again = applyVinculumTranscript({ messages: [], queued: [note] }, held);
+    expect(again.queued).toEqual([{ ...note, origin: "server", stale: false }]);
+    // And its delivery consumes exactly one line, as any follow-up's does.
+    const delivered = applyVinculumTranscript({ messages: [{ role: "user", content: [{ type: "text", text: note.text }] }], queued: [] }, held);
+    expect(delivered.queued).toEqual([]);
+    // A placed note row carries the field onto its prompt entry.
+    const rows = applyFilePage(emptyTranscript(), { start: 0, messages: [{ role: "user", content: [{ type: "text", text: note.text }], stepModeNote: "wait" }] }, "initial");
+    expect(rows.entries).toMatchObject([{ type: "prompt", text: note.text, stepModeNote: "wait" }]);
+  });
+
   it("a frame without the queue field leaves the list untouched", () => {
     expect(reconcileQueued([pending], undefined)).toEqual([pending]);
     const held = applyVinculumTranscript({ messages: [], queued: [waiting] });
