@@ -365,6 +365,7 @@ fn log_global_diff(app_config: &Path, prev: &GlobalSettings, next: &GlobalSettin
     push_changed_bool(&mut fields, "updates.check_enabled", prev.updates.check_enabled, next.updates.check_enabled);
     push_changed_bool(&mut fields, "power.keep_awake", prev.power.keep_awake, next.power.keep_awake);
     push_changed_bool(&mut fields, "remote.auto_reconnect", prev.remote.auto_reconnect, next.remote.auto_reconnect);
+    push_changed_bool(&mut fields, "step_mode_notes.enabled", prev.step_mode_notes.enabled, next.step_mode_notes.enabled);
     push_changed_bool(
         &mut fields,
         "experiments.show_original_kanban",
@@ -521,6 +522,29 @@ mod tests {
         write_global_settings(&app_config, &next).unwrap();
         let reloaded = load_global_settings(&app_config);
         assert!(reloaded.power.keep_awake);
+        assert!(!reloaded.updates.check_enabled, "other global fields survive the write");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    // Flipping Continue/Wait sends the toggle note unless the person turned it off; a config written before the
+    // key existed reads as on.
+    #[test]
+    fn step_mode_notes_defaults_on_and_round_trips() {
+        let (dir, app_config) = temp_app("alinery_step_mode_notes");
+        assert!(load_global_settings(&app_config).step_mode_notes.enabled, "missing file");
+        fs::write(&app_config, "").unwrap();
+        assert!(load_global_settings(&app_config).step_mode_notes.enabled, "empty file");
+        fs::write(&app_config, "[global]\n[global.updates]\ncheck_enabled = false\n").unwrap();
+        assert!(load_global_settings(&app_config).step_mode_notes.enabled, "[global] without [global.step_mode_notes]");
+        fs::write(&app_config, "[global.step_mode_notes]\nenabled = false\n").unwrap();
+        assert!(!load_global_settings(&app_config).step_mode_notes.enabled);
+
+        fs::write(&app_config, "[global.updates]\ncheck_enabled = false\n").unwrap();
+        let mut next = load_global_settings(&app_config);
+        next.step_mode_notes.enabled = false;
+        write_global_settings(&app_config, &next).unwrap();
+        let reloaded = load_global_settings(&app_config);
+        assert!(!reloaded.step_mode_notes.enabled);
         assert!(!reloaded.updates.check_enabled, "other global fields survive the write");
         let _ = fs::remove_dir_all(dir);
     }

@@ -30,7 +30,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       {
         id: "agents.defaults",
         label: "Session defaults",
-        keywords: "model default model thinking level reasoning effort compaction auto-compaction context tokens harness preferences",
+        keywords: "model default model thinking level reasoning effort compaction auto-compaction context tokens harness preferences continue wait toggle flip note continuation",
       },
       { id: "agents.providers", label: "Providers", keywords: "sign in login accounts api key openai anthropic claude xai customizations skills extensions agent directory" },
       { id: "agents.playbooks", label: "Playbooks", keywords: "default playbook superdevelop" },

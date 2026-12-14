@@ -177,6 +177,17 @@ describe("Settings General", () => {
     expect(lastWrite()).toEqual({ ...globalSettings, remote: { auto_reconnect: false } });
   });
 
+  it("sends the Continue/Wait toggle note by default and writes step_mode_notes.enabled when turned off", async () => {
+    renderGeneral();
+    const box = (await screen.findByRole("checkbox", { name: "Send a note when I flip Continue/Wait" })) as HTMLInputElement;
+    // An app config from before the setting existed has no `step_mode_notes` table: that reads as on.
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() => expect(ipc.writeGlobalSettings).toHaveBeenCalledTimes(1));
+    expect(lastWrite().step_mode_notes).toEqual({ enabled: false });
+    expect(lastWrite()).toEqual({ ...globalSettings, step_mode_notes: { enabled: false } });
+  });
+
   it("writes telemetry from Misc", async () => {
     renderGeneral();
     await keepAwake();

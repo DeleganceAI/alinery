@@ -289,6 +289,8 @@ export type GlobalSettings = {
   power?: PowerPrefs;
   /** Absent in app configs written before automatic reconnect could be turned off; absent is on. */
   remote?: RemotePrefs;
+  /** Absent in app configs written before the toggle notes existed; absent is on. */
+  step_mode_notes?: { enabled: boolean };
   /** Optional for app configs written before experiments existed. */
   experiments?: ExperimentalFeatures;
   /** Optional for app configs written before named Grid-based views existed. */

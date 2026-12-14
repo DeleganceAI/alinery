@@ -799,6 +799,11 @@ export function Settings({
     saveGlobal({ ...global, remote: { ...global.remote, auto_reconnect: value } });
   };
 
+  const setStepModeNotes = (value: boolean) => {
+    if (!global) return;
+    saveGlobal({ ...global, step_mode_notes: { enabled: value } });
+  };
+
   const setShowCanvas = (value: boolean) => {
     if (!global) return;
     saveGlobal({ ...global, experiments: { ...global.experiments, show_canvas: value } }, value ? "Canvas shown" : "Canvas hidden");
@@ -1885,6 +1890,7 @@ export function Settings({
             one; an empty model uses the harness default.
           </p>
           {choiceSection("defaults", "Default")}
+          <Checkbox checked={global?.step_mode_notes?.enabled !== false} disabled={!isGlobal} onChange={setStepModeNotes} label="Send a note when I flip Continue/Wait" />
         </section>
         <section className="settings-part vinculum-settings" data-anchor="agents.providers" hidden={hide("agents.providers")} aria-labelledby="providers-settings-title">
           <div className="vinculum-settings-heading">

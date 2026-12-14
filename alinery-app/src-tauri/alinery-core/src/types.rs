@@ -665,6 +665,24 @@ fn default_auto_reconnect() -> bool {
     true
 }
 
+fn default_step_mode_notes_enabled() -> bool {
+    true
+}
+
+/// Global-only: whether a deliberate Continue/Wait flip also sends every live session of that step the toggle
+/// note. Absent in app configs written before the toggle notes existed; absent is on.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StepModeNotes {
+    #[serde(default = "default_step_mode_notes_enabled")]
+    pub enabled: bool,
+}
+
+impl Default for StepModeNotes {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
 /// Global-only, this computer's: whether the app's supervisor (`spawn_remote_supervisor`) brings a dropped ssh host back by itself.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RemotePrefs {
@@ -888,6 +906,8 @@ pub struct GlobalSettings {
     #[serde(default)]
     pub remote: RemotePrefs,
     #[serde(default)]
+    pub step_mode_notes: StepModeNotes,
+    #[serde(default)]
     pub experiments: ExperimentalFeatures,
     #[serde(default = "default_grid_views")]
     pub grid_views: Vec<GridViewDefinition>,
@@ -906,6 +926,7 @@ impl Default for GlobalSettings {
             updates: UpdatePrefs::default(),
             power: PowerPrefs::default(),
             remote: RemotePrefs::default(),
+            step_mode_notes: StepModeNotes::default(),
             experiments: ExperimentalFeatures::default(),
             grid_views: default_grid_views(),
         }
