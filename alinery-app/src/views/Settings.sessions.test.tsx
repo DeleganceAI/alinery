@@ -382,3 +382,35 @@ describe("Harness providers", () => {
     expect(screen.getByRole("button", { name: /Stop all sessions/ })).toBeTruthy();
   });
 });
+
+it("describes bounded rollout columns only in the Sessions helper, preserving the Chat helper", async () => {
+  renderSection("sessionsView");
+  expect(
+    (await partOf("sessionsView")).getByText(
+      "Limits the session journal and the task rollout’s stream, question cards and composer. Standalone session meta and composer remain full width.",
+    ),
+  ).toBeTruthy();
+  expect((await partOf("chat")).getByText("Limits the width of the message thread, composer and notices.")).toBeTruthy();
+  expect(screen.queryByText("Limits journal thread width; meta and composer stay full width.")).toBeNull();
+});
+
+it.each(["600", "900", "1200", "none"] as const)("saves Sessions width %s independently of Chat and reads it on reopening", async (width) => {
+  const initial = { ...DEFAULT_APPEARANCE, chat_max_width: "900" as const, ava_chat: normalizeChatView({ chat_max_width: "1200" }) };
+  renderSection("sessionsView", initial);
+  fireEvent.click((await partOf("sessionsView")).getByRole("button", { name: width === "none" ? "None" : `${width}px` }));
+  await waitFor(() => expect(mocks.writeAppearance).toHaveBeenCalled());
+  const saved = lastSavedAppearance();
+  expect(saved.chat_max_width).toBe(width);
+  expect(saved.ava_chat).toEqual(initial.ava_chat);
+  cleanup();
+  renderSection("sessionsView", saved);
+  expect((await partOf("sessionsView")).getByRole("button", { name: width === "none" ? "None" : `${width}px` }).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("saves Chat width independently of Sessions", async () => {
+  renderSection("chat", { ...DEFAULT_APPEARANCE, chat_max_width: "600", ava_chat: normalizeChatView({ chat_max_width: "900" }) });
+  fireEvent.click((await partOf("chat")).getByRole("button", { name: "1200px" }));
+  await waitFor(() => expect(mocks.writeAppearance).toHaveBeenCalled());
+  expect(lastSavedAppearance().chat_max_width).toBe("600");
+  expect(lastSavedAppearance().ava_chat?.chat_max_width).toBe("1200");
+});

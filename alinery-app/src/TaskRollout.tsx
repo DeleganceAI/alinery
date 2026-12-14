@@ -1,9 +1,10 @@
 import { ArrowUpRight, ChevronDown, ChevronUp, FileText } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { chatMaxWidthCss } from "./appearance";
 import { defaultFocus, formatElapsed, needsNudge, type RolloutEntry, type RolloutRow } from "./rolloutModel";
 import { hasAcknowledgedExit, observationDisplayKind } from "./sessionAttention";
 import { formatAbsolute, StatusDot } from "./shared";
-import type { SessionDisplayMeta, SessionObservation } from "./types";
+import type { ChatMaxWidth, SessionDisplayMeta, SessionObservation } from "./types";
 import type { SessionBare } from "./views/SessionView";
 import { sessionIsRecoverable, sessionIsResumable, sessionTerminalLabel } from "./vinculumHarness";
 import "./TaskRollout.css";
@@ -42,6 +43,7 @@ export function TaskRollout({
   repoPath,
   slug,
   now,
+  maxWidth = "900",
   renderSession,
   onOpenSession,
   onOpenArtifact,
@@ -52,6 +54,7 @@ export function TaskRollout({
   slug: string;
   /** Epoch seconds. */
   now: number;
+  maxWidth?: ChatMaxWidth;
   /** The session of a row, without its own header; `collapse` closes the row (the session was archived). */
   renderSession: (session: SessionDisplayMeta, bare: SessionBare, collapse: () => void) => ReactNode;
   onOpenSession: (session: SessionDisplayMeta) => void;
@@ -239,7 +242,7 @@ export function TaskRollout({
   };
 
   return (
-    <div className="rollout">
+    <div className="rollout" style={{ "--rollout-max-width": chatMaxWidthCss(maxWidth) } as CSSProperties}>
       <div
         className="rollout-stream"
         ref={stream}

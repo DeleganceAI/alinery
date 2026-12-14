@@ -1,0 +1,24 @@
+// Valid, distinguishable tiny images; test-only and safe in browser and Bun.
+export const ROLLOUT_IMAGE_FIXTURES = [
+  {
+    name: "rollout-a.png",
+    mimeType: "image/png",
+    base64: "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAFElEQVR4nGPUiNrCwMDAxMDAgKAAFsoBPKzUdsgAAAAASUVORK5CYII=",
+  },
+  {
+    name: "rollout-b.jpg",
+    mimeType: "image/jpeg",
+    base64:
+      "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAEAAMDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDCooor1Bn/2Q==",
+  },
+  {
+    name: "rollout-c.gif",
+    mimeType: "image/gif",
+    base64: "R0lGODdhBAAFAIEAAKBaZAAAAAAAAAAAACwAAAAABAAFAAAICQABCBxIsGDBgAA7",
+  },
+  {
+    name: "rollout-d.webp",
+    mimeType: "image/webp",
+    base64: "UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoFAAYAAUAmJaACdLoB+AADsAD+rhf/IL1b5tu3/2Vj6Vj6Vj9egAAA",
+  },
+] as const;

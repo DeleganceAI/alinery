@@ -4,6 +4,7 @@
   "files": {
     "includes": [
       "src/**/*.ts",
+      "shared/rolloutImageFixtures.ts",
       "src/**/*.tsx",
       "scripts/**/*.ts",
       "scripts/**/*.mjs",

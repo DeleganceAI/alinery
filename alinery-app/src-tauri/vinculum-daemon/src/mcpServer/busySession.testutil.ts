@@ -10,7 +10,7 @@ import { DaemonConnection, newMeta } from "./client.ts";
 import { SECRET, startDaemon } from "./daemonFixture.testutil.ts";
 import { PLAYBOOK } from "./fixtureRepo.testutil.ts";
 
-type ModelMessage = { role: string; content: string | Array<{ type: string; text?: string }> | null };
+export type ModelMessage = { role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> | null };
 
 function modelReply(delta: object, finish: string): Response {
   const chunk = (body: object, finish_reason: string | null) =>
@@ -18,8 +18,8 @@ function modelReply(delta: object, finish: string): Response {
   return new Response(`${chunk({ role: "assistant", ...delta }, null)}${chunk({}, finish)}data: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
 }
 
-/** The fixture task's first turn, held open until the test releases it. */
-export function heldProvider() {
+/** The chosen request (first by default), held open until the test releases it. */
+export function heldProvider(options: { holdRequest?: number } = {}) {
   const requests: ModelMessage[][] = [];
   const received = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -29,7 +29,7 @@ export function heldProvider() {
     async fetch(request) {
       const { messages } = (await request.json()) as { messages: ModelMessage[] };
       const index = requests.push(messages) - 1;
-      if (index === 0) {
+      if (index === (options.holdRequest ?? 0)) {
         received.resolve();
         await release.promise;
       }
@@ -39,13 +39,13 @@ export function heldProvider() {
   return { requests, received: received.promise, release: release.resolve, stop: () => server.stop(true), port: server.port };
 }
 
-export function writeInference(appConfig: string, port: number) {
+export function writeInference(appConfig: string, port: number, options: { images?: boolean } = {}) {
   writeFileSync(
     join(dirname(appConfig), "inference.json"),
     JSON.stringify({
       token: "fixture-only",
       expires_at: Math.floor(Date.now() / 1000) + 120,
-      catalog: { base_url: `http://127.0.0.1:${port}/v1`, models: [{ id: "queued", name: "Queued", context_window: 64_000, max_tokens: 512 }] },
+      catalog: { base_url: `http://127.0.0.1:${port}/v1`, models: [{ id: "queued", name: "Queued", context_window: 64_000, max_tokens: 512, ...(options.images ? { input: ["text", "image"] } : {}) }] },
     }),
   );
 }

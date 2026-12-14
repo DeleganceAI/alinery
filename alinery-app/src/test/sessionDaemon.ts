@@ -53,7 +53,7 @@ export function sessionEntity(taskSlug: string, id: string, o: SessionObservatio
             compactionFailure: s?.compactionFailure ? create(SessionCompactionFailureSchema, { reason: s.compactionFailure.reason, error: s.compactionFailure.error }) : undefined,
           }
         : undefined,
-    wait,
+    wait: wait ? { ...wait, questions: o.asked?.questions ?? [] } : o.asked ? { kind: "input", correlationId: o.asked.id, questions: o.asked.questions } : undefined,
     attentionLabel: o.attention_label ?? "",
   });
   return create(EntitySchema, { key: sessionEntityKey(taskSlug, id), value: { case: "session", value: session } });

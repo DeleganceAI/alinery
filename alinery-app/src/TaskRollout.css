@@ -16,12 +16,13 @@
   min-height: 0;
   overflow: auto;
 }
+/* The outer columns bound the uncapped inner journal and the pinned question/composer destination together. */
 .rollout-rows {
   display: flex;
   flex-direction: column;
   gap: 14px;
   width: 100%;
-  max-width: 900px;
+  max-width: var(--rollout-max-width, 900px);
   margin: 0 auto;
   padding: 4px 10px 16px;
   box-sizing: border-box;
@@ -385,7 +386,7 @@
 .rollout-composer {
   flex: none;
   width: 100%;
-  max-width: 900px;
+  max-width: var(--rollout-max-width, 900px);
   margin: 0 auto;
   box-sizing: border-box;
 }

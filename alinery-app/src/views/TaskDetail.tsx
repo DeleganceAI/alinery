@@ -7,6 +7,7 @@ import type { ArtifactCommentAnchor } from "../ArtifactMarkdown";
 import { ArtifactMarkdown } from "../ArtifactMarkdown";
 import { ArtifactTree, artifactTabPath, isDirectOwnedArtifactNode, treeArtifactImages } from "../ArtifactTree";
 import { AttachmentPreview } from "../AttachmentPreview";
+import { normalizeChatMaxWidth } from "../appearance";
 import { type ArchiveTaskPhase, archiveBoardTask } from "../archiveTask";
 import type { ArtifactPaneTab } from "../artifactClassification";
 import { artifactPaneItems, artifactPaneTreeNodes, commentCountByArtifact } from "../artifactClassification";
@@ -1878,6 +1879,7 @@ export function TaskDetail({
                   {!sessionsLoaded && <p className="dim">Loading sessions…</p>}
                   {sessionsLoaded && (
                     <TaskRollout
+                      maxWidth={normalizeChatMaxWidth(appearance.chat_max_width)}
                       rows={buildRollout(
                         rolloutSessions,
                         executionView?.state,

@@ -1820,7 +1820,11 @@ export function Settings({
               );
             })}
           </div>
-          <span className="dsc">{ava ? "Limits the width of the message thread, composer and notices." : "Limits journal thread width; meta and composer stay full width."}</span>
+          <span className="dsc">
+            {ava
+              ? "Limits the width of the message thread, composer and notices."
+              : "Limits the session journal and the task rollout’s stream, question cards and composer. Standalone session meta and composer remain full width."}
+          </span>
         </div>
         {sizeRow({
           id: "chat-font-size",

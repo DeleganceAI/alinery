@@ -183,3 +183,94 @@ it("hands the composer to a stopped session that can be recovered while nothing 
   expect(screen.getByText("aux: none with composer")).toBeTruthy();
   expect(screen.getByText("lost: Recoverable")).toBeTruthy();
 });
+
+it.each([undefined, "600", "900", "1200", "none"] as const)("scopes rollout width %s to the root", (maxWidth) => {
+  const { container } = render(
+    <TaskRollout
+      rows={[]}
+      observations={{}}
+      repoPath="/repo"
+      slug="task"
+      now={400}
+      maxWidth={maxWidth}
+      renderSession={() => null}
+      onOpenSession={vi.fn()}
+      onOpenArtifact={vi.fn()}
+    />,
+  );
+  expect((container.firstElementChild as HTMLElement).style.getPropertyValue("--rollout-max-width")).toBe(maxWidth === "none" ? "none" : `${maxWidth ?? "900"}px`);
+});
+
+it("changes width without replacing the root, destination, selected recipient or mounted sessions", () => {
+  const reply = executionReply([executionRecord({ owner_session_id: "step" })]);
+  const rows = buildRollout([session("step", 100, null), session("aux", 150, null, { generic: true, phase: "" })], reply.state, reply.definition.step, () => true);
+  const show = (maxWidth: "600" | "1200") => (
+    <TaskRollout
+      rows={rows}
+      observations={{}}
+      repoPath="/repo"
+      slug="task"
+      now={400}
+      maxWidth={maxWidth}
+      renderSession={(s, bare) => <div data-session={s.id}>{bare.composerSlot ? `recipient ${s.id}` : s.id}</div>}
+      onOpenSession={vi.fn()}
+      onOpenArtifact={vi.fn()}
+    />
+  );
+  const { container, rerender } = render(show("600"));
+  fireEvent.click(within(container).getByRole("button", { name: "Show 2 agents" }));
+  fireEvent.click(within(container).getByRole("button", { name: /name-aux$/ }));
+  const root = container.firstElementChild;
+  const destination = container.querySelector(".rollout-composer-slot");
+  const sessions = Array.from(container.querySelectorAll("[data-session]"));
+  rerender(show("1200"));
+  expect(container.firstElementChild).toBe(root);
+  expect(container.querySelector(".rollout-composer-slot")).toBe(destination);
+  expect(Array.from(container.querySelectorAll("[data-session]"))).toEqual(sessions);
+  expect(within(container).getByText("recipient aux")).toBeTruthy();
+});
+
+it("keeps reader-controlled scrolling across a width rerender and still follows from the bottom", () => {
+  let resize = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const show = (maxWidth: "600" | "1200") => (
+      <TaskRollout
+        rows={[]}
+        observations={{}}
+        repoPath="/repo"
+        slug="task"
+        now={400}
+        maxWidth={maxWidth}
+        renderSession={() => null}
+        onOpenSession={vi.fn()}
+        onOpenArtifact={vi.fn()}
+      />
+    );
+    const { container, rerender } = render(show("600"));
+    const stream = container.querySelector<HTMLElement>(".rollout-stream");
+    if (!stream) throw new Error("missing stream");
+    Object.defineProperties(stream, { scrollHeight: { value: 1000 }, clientHeight: { value: 300 } });
+    stream.scrollTop = 200;
+    fireEvent.scroll(stream);
+    rerender(show("1200"));
+    resize();
+    expect(stream.scrollTop).toBe(200);
+    stream.scrollTop = 700;
+    fireEvent.scroll(stream);
+    rerender(show("600"));
+    resize();
+    expect(stream.scrollTop).toBe(1000);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

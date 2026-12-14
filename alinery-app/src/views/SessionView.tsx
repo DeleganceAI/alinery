@@ -481,8 +481,13 @@ export function SessionView({
     stageIncoming(accepted);
   };
 
+  // Every mounted session hears the webview's drop events. Only the rollout's current composer owner may
+  // start staging; a drop already in flight stays in that session's draft if the reader changes recipient.
+  const ownsDrop = useRef(true);
+  ownsDrop.current = !bare || Boolean(bare.composerSlot);
   useEffect(() => {
     const un = ipc.getCurrentWebview().onDragDropEvent((event) => {
+      if (!ownsDrop.current) return;
       if (event.payload.type === "enter" || event.payload.type === "over") {
         setDropping(true);
         return;
