@@ -6,7 +6,7 @@ import type { ChatEntry, WrapUpPrompt } from "./types";
  * subagent rows) folded into one strip, and a footer closing each finished turn. `role` says how a message reads:
  * `answer` is agent text with no work after it in its turn, `narration` is agent text the agent kept working past.
  */
-export type JournalRole = "you" | "answer" | "narration" | "wait" | "error" | "meta";
+export type JournalRole = "you" | "answer" | "narration" | "error" | "meta";
 export type JournalItem =
   | { kind: "entry"; key: string; entry: ChatEntry; role: JournalRole }
   | { kind: "work"; key: string; entries: ChatEntry[]; live: boolean }
@@ -59,16 +59,12 @@ export function createdTask(call: ChatEntry, reply: string): ChatTaskRef | null 
 }
 
 export function isWorkEntry(entry: ChatEntry): boolean {
-  if (entry.type === "thinking" || entry.type === "redacted_thinking" || entry.type === "tool_call" || entry.type === "tool_result" || entry.type === "subagent_status") {
-    return true;
-  }
-  return entry.actor.kind === "subagent";
+  return entry.type === "thinking" || entry.type === "redacted_thinking" || entry.type === "tool_call" || entry.type === "tool_result";
 }
 
 export function isLiveWork(entry: ChatEntry): boolean {
   if (entry.type === "thinking") return Boolean(entry.streaming) && !entry.aborted;
   if (entry.type === "tool_call") return entry.status === "running" || entry.status === "generating";
-  if (entry.type === "subagent_status") return entry.status === "running";
   return false;
 }
 
@@ -104,7 +100,6 @@ export function nudgeInsertionIndex(entries: readonly ChatEntry[], nudge: WrapUp
 function roleOf(entry: ChatEntry): JournalRole {
   if (entry.type === "prompt" || entry.type === "follow_up") return "you";
   if (entry.type === "text") return "answer";
-  if (entry.type === "approval") return "wait";
   if (entry.type === "error" || entry.type === "abort") return "error";
   return "meta";
 }

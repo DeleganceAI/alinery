@@ -10,8 +10,6 @@ export type ChatPrefs = {
   expandTools: boolean;
   showHarness: boolean;
   showTurnMarkers: boolean;
-  showSubagentRows: boolean;
-  showSubagentDrawer: boolean;
   autoCollapseThinking: boolean;
   autoCompaction: boolean;
   autoScroll: boolean;
@@ -39,8 +37,6 @@ export const DEFAULT_CHAT_VISIBILITY: ChatPrefs = {
   expandTools: false,
   showHarness: true,
   showTurnMarkers: false,
-  showSubagentRows: true,
-  showSubagentDrawer: true,
   autoCollapseThinking: true,
   autoCompaction: true,
   autoScroll: true,
@@ -74,8 +70,6 @@ export function chatVisibilityFromAppearance(input: AppearancePrefs | Record<str
     expandTools: input.chat_expand_tools === true,
     showHarness: input.chat_show_harness !== false,
     showTurnMarkers: input.chat_show_turn_markers === true,
-    showSubagentRows: input.chat_show_subagent_rows !== false,
-    showSubagentDrawer: input.chat_show_subagent_drawer !== false,
     autoCollapseThinking: input.chat_auto_collapse_thinking !== false,
     autoCompaction: input.chat_auto_compaction !== false,
     autoScroll: input.chat_auto_scroll !== false,
@@ -99,7 +93,6 @@ export function isChatEntryVisible(entry: ChatEntry, prefs: ChatPrefs): boolean 
   if (entry.type === "tool_call" || entry.type === "tool_result") return prefs.showTools;
   if (entry.type === "harness") return prefs.showHarness;
   if (entry.type === "turn_marker") return prefs.showTurnMarkers;
-  if (entry.type === "subagent_status" || entry.actor.kind === "subagent") return prefs.showSubagentRows;
   return true;
 }
 
@@ -117,7 +110,6 @@ export function workRailDefaultExpanded(entry: ChatEntry, prefs: ChatPrefs): boo
 /** Sticky journal activity copy while the session is not idle. */
 export function chatActivityLabel(status: SessionChatStatus, entries: ChatEntry[]): string | null {
   if (status === "idle") return null;
-  if (status === "waiting_approval") return "Waiting for approval…";
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
     if (entry.type === "thinking" && entry.streaming && !entry.aborted) return "Thinking…";

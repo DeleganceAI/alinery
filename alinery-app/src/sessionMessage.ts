@@ -149,7 +149,6 @@ export function canAbortChatSession(readiness: SessionMessageReadiness): boolean
  */
 export type TurnActivity = {
   pendingTurn?: boolean;
-  turnOpen?: boolean;
   observation?: SessionObservation | null;
 };
 
@@ -162,7 +161,7 @@ export function isTurnActive(activity: TurnActivity): boolean {
   ) {
     return false;
   }
-  if (activity.pendingTurn || activity.turnOpen) return true;
+  if (activity.pendingTurn) return true;
   const state = observation?.state?.agent.state;
   return state === "busy" || state === "waiting_for_input" || state === "waiting_for_approval";
 }

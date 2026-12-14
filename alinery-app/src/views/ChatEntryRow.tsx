@@ -47,10 +47,6 @@ function copyTextForEntry(entry: ChatEntry): string {
       return entry.text;
     case "tool_call":
       return [entry.target, entry.args, entry.detail].filter(Boolean).join("\n");
-    case "subagent_status":
-      return [entry.role, entry.summary].filter(Boolean).join("\n");
-    case "approval":
-      return [entry.action, entry.detail, entry.scope].filter(Boolean).join("\n");
     case "turn_marker":
       return `Turn ${entry.turn} ${entry.phase}${entry.stopReason ? ` · ${entry.stopReason}` : ""}`;
     case "harness":
@@ -183,7 +179,6 @@ function UserRowBody({ entry }: { entry: Extract<ChatEntry, { type: "prompt" | "
 
 function ChatEntryRowImpl({
   entry,
-  onApprove,
   turnRetry,
   narration = false,
   showDate = true,
@@ -193,7 +188,6 @@ function ChatEntryRowImpl({
   showCopyButton = true,
 }: {
   entry: ChatEntry;
-  onApprove?: (id: string, allow: boolean) => void;
   turnRetry?: TurnRetryControl;
   /** Agent text followed by more work in its turn (see `journalItems`). */
   narration?: boolean;
@@ -223,30 +217,6 @@ function ChatEntryRowImpl({
         </div>
       );
     }
-    case "approval":
-      return (
-        <Msg at={entry.at} actor={entry.actor} type="approval" stamp={stamp} showActorLabels={showActorLabels} copyText={copyText} kicker={<Status tone="wait">waiting</Status>}>
-          <p className="chat-msg-title">{entry.action}</p>
-          {entry.detail ? (
-            entry.detailFormat === "plain" ? (
-              <p className="chat-msg-muted">{entry.detail}</p>
-            ) : (
-              <div className="chat-msg-muted">
-                <ChatMarkdown text={entry.detail} showBlockCopyButtons={showBlockCopyButtons} preserveLineBreaks />
-              </div>
-            )
-          ) : null}
-          {entry.scope ? <p className="chat-work-meta">{entry.scope}</p> : null}
-          <div className="chat-msg-actions">
-            <button type="button" className="btn primary small" disabled={entry.disabled} onClick={() => onApprove?.(entry.requestId, true)}>
-              {entry.allowLabel ?? "Allow"}
-            </button>
-            <button type="button" className="btn ghost small" disabled={entry.disabled || entry.denyDisabled} onClick={() => onApprove?.(entry.requestId, false)}>
-              {entry.denyLabel ?? "Deny"}
-            </button>
-          </div>
-        </Msg>
-      );
     case "slash":
       return (
         <Msg

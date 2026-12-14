@@ -180,12 +180,11 @@ describe("isTurnActive", () => {
     transport: "rpc",
   });
 
-  it("treats live transcript guesses and open turns as active even when the poll still says idle", () => {
+  it("treats a live transcript guess as active even when the poll still says idle", () => {
     expect(isTurnActive({ observation: live() })).toBe(false);
     expect(isTurnActive({ observation: live({ state: "unknown" }) })).toBe(false);
     expect(isTurnActive({})).toBe(false);
     expect(isTurnActive({ pendingTurn: true, observation: live() })).toBe(true);
-    expect(isTurnActive({ turnOpen: true, observation: live() })).toBe(true);
   });
 
   it.each<AgentState>([{ state: "busy" }, { state: "waiting_for_input", correlation_id: "input" }, { state: "waiting_for_approval", correlation_id: "approval" }])(
@@ -195,7 +194,7 @@ describe("isTurnActive", () => {
       expect(isTurnActive({ observation })).toBe(true);
       observation.state.process = { state: "exited", code: null };
       observation.lifecycle = { state: "live_exited" };
-      expect(isTurnActive({ observation, pendingTurn: true, turnOpen: true })).toBe(false);
+      expect(isTurnActive({ observation, pendingTurn: true })).toBe(false);
     },
   );
 
@@ -203,7 +202,7 @@ describe("isTurnActive", () => {
     "settles an unclosed replay for $state history even with a completed checkpoint",
     (lifecycle) => {
       const observation: SessionObservation = { lifecycle, state: null, checkpoint: { phase_completed_at: 100 } };
-      expect(isTurnActive({ observation, pendingTurn: true, turnOpen: true })).toBe(false);
+      expect(isTurnActive({ observation, pendingTurn: true })).toBe(false);
     },
   );
 
@@ -211,7 +210,7 @@ describe("isTurnActive", () => {
     const observation = live();
     for (const state of ["ready_to_advance", "completed"] as const) {
       observation.state.playbook = { state };
-      expect(isTurnActive({ observation, turnOpen: true })).toBe(true);
+      expect(isTurnActive({ observation, pendingTurn: true })).toBe(true);
     }
   });
 
@@ -222,7 +221,6 @@ describe("isTurnActive", () => {
       { lifecycle: { state: "never_started" }, state: null, checkpoint: {}, transport: null },
     ] satisfies (SessionObservation | null)[]) {
       expect(isTurnActive({ observation, pendingTurn: true })).toBe(true);
-      expect(isTurnActive({ observation, turnOpen: true })).toBe(true);
     }
   });
 });

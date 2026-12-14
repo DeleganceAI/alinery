@@ -41,10 +41,9 @@ describe("journalItems", () => {
     expect(shape([ask("p", 0), call("c", 1)])).toEqual(["you:p", "work:c"]);
   });
 
-  it("splits work around an approval and keeps a queued follow-up inside its turn", () => {
-    const approval: ChatEntry = { id: "ap", at: 2, actor: ACTOR.alinery, type: "approval", requestId: "r", action: "push", detail: "" };
+  it("keeps a queued follow-up inside its turn", () => {
     const queued: ChatEntry = { id: "f", at: 3, actor: ACTOR.you, type: "follow_up", text: "then test" };
-    expect(shape([ask("p", 0), call("c1", 1), approval, queued, call("c2", 4), say("a", 5)])).toEqual(["you:p", "work:c1", "wait:ap", "you:f", "work:c2", "answer:a", "turn:2:5"]);
+    expect(shape([ask("p", 0), call("c1", 1), queued, call("c2", 4), say("a", 5)])).toEqual(["you:p", "work:c1", "you:f", "work:c2", "answer:a", "turn:2:5"]);
   });
 
   it("counts hidden work and its time in the footer without giving it a row", () => {

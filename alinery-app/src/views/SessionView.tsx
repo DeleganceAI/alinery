@@ -44,7 +44,6 @@ import {
   emptyTranscript,
   NEXT_TURN_MODEL_TITLE,
   NEXT_TURN_THINKING_TITLE,
-  needsUiReply,
   type QueueAbortCue,
   type QueuedPanelLine,
   withoutQueued,
@@ -1245,7 +1244,6 @@ export function SessionView({
       suppressed: setupOpenedRef.current || modelDialog !== null,
       busy: isTurnActive({
         pendingTurn: chat.pendingTurn,
-        turnOpen: chat.turnOpen,
         observation,
       }),
       providers: providerAccess.loginProviders,
@@ -1257,18 +1255,7 @@ export function SessionView({
     setupOpenedRef.current = true;
     setModelError(null);
     setModelDialog({ tab: "accounts", preselect: "", setup: true });
-  }, [
-    rpcProcessLive,
-    chat.sessionMeta.model,
-    chat.pendingTurn,
-    chat.turnOpen,
-    observation,
-    modelDialog,
-    hosted,
-    hostedLoaded,
-    providerAccess.loginProviders,
-    providerAccess.models,
-  ]);
+  }, [rpcProcessLive, chat.sessionMeta.model, chat.pendingTurn, observation, modelDialog, hosted, hostedLoaded, providerAccess.loginProviders, providerAccess.models]);
   const observedState = observation?.state;
   const messageReadiness = {
     connection: terminalConnection,
@@ -1330,7 +1317,6 @@ export function SessionView({
   );
   const turnActive = isTurnActive({
     pendingTurn: chat.pendingTurn,
-    turnOpen: chat.turnOpen,
     observation,
   });
   const chatStatus: SessionChatStatus = turnActive ? "running" : "idle";
@@ -1350,9 +1336,7 @@ export function SessionView({
   const retryableExecution = execution ? ownsRunningExecution : !hasTask || (live.session != null && !live.session.execution_id);
   const turnRetry = useTurnRetry(repoPath, id, observation, sessionActionAvailable && retryableExecution && !turnActive);
   const runId = observedState?.agent.state === "busy" ? observedState.agent.correlation_id : undefined;
-  const showNudge = Boolean(
-    runId && ownsRunningExecution && !execution?.ready && rpcProcessLive && !observation?.stale && !chat.pendingUi.some((request) => needsUiReply(request.method)),
-  );
+  const showNudge = Boolean(runId && ownsRunningExecution && !execution?.ready && rpcProcessLive && !observation?.stale);
   const nudge = useWrapUpNudge(repoPath, taskSlug, execution?.id ?? "", id, observation, showNudge && sessionActionAvailable, chat.entries);
   const deliveryNotice = nudge.error && (
     <InlineStatus
@@ -1384,7 +1368,6 @@ export function SessionView({
     retryPending: Boolean(turnRetry?.pending),
     compacting: Boolean(compactionState?.compactions.some((item) => item.blocking)),
     queuedCount: queuedMeta,
-    pendingUi: chat.pendingUi.some((request) => needsUiReply(request.method)),
   });
   const removeQueued = (submissionId: string) => {
     void removeQueuedAndRestore(

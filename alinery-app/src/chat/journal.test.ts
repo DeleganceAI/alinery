@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatComposerStats, formatContextUsage, formatDuration } from "./format";
 import { explodeAssistantParts, resolveToolCallStatuses, toolResultsByCall } from "./journal";
-import { collectLiveSubagents } from "./subagents";
-import { ACTOR, type ChatEntry, subagent } from "./types";
+import { ACTOR, type ChatEntry } from "./types";
 
 describe("formatDuration", () => {
   it("uses ms then seconds", () => {
@@ -86,40 +85,6 @@ describe("explodeAssistantParts", () => {
     const second = explodeAssistantParts([{ type: "thinking", thinking: "ab" }], (key) => key, 1, true);
     expect(first[0].id).toBe(second[0].id);
     expect(second[0]).toMatchObject({ type: "thinking", text: "ab", aborted: true });
-  });
-});
-
-describe("collectLiveSubagents", () => {
-  it("keeps spawned/running/waiting and drops completed", () => {
-    const entries: ChatEntry[] = [
-      {
-        id: "1",
-        actor: subagent("plan"),
-        type: "subagent_status",
-        subagentId: "sa-plan",
-        agent: "plan",
-        role: "architect",
-        status: "running",
-        summary: "drafting",
-      },
-      {
-        id: "2",
-        actor: subagent("explore"),
-        type: "subagent_status",
-        subagentId: "sa-explore",
-        agent: "explore",
-        status: "completed",
-        summary: "done",
-      },
-
-      {
-        id: "3",
-        actor: ACTOR.agent,
-        type: "text",
-        text: "ok",
-      },
-    ];
-    expect(collectLiveSubagents(entries).map((s) => s.name)).toEqual(["plan"]);
   });
 });
 
