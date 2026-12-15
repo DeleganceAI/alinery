@@ -339,7 +339,7 @@ header {
   z-index: 20;
 }
 /* The app's top bar hosts the repo and account menus, so it sits above page content, including every page header
-   that inherits the z-index above (Settings, Playbooks); the artifact drawer (60), modals (70+), toast (90) and
+   that inherits the z-index above (Playbooks); the artifact drawer (60), modals (70+), toast (90) and
    boot (200) still paint over it. */
 header[data-tauri-drag-region] {
   z-index: 50;
