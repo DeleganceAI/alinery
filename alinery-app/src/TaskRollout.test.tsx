@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { buildRollout } from "./rolloutModel";
 import { TaskRollout } from "./TaskRollout";
 import type { SessionDisplayMeta } from "./types";
@@ -10,6 +10,8 @@ vi.mock("./ipc", async () => {
   const { mockIpc } = await import("./test/mockIpc");
   return mockIpc();
 });
+
+afterEach(cleanup);
 
 const session = (id: string, started: number, ended: number | null, overrides: Partial<SessionDisplayMeta> = {}): SessionDisplayMeta => ({
   id,
@@ -182,4 +184,83 @@ it("hands the composer to a stopped session that can be recovered while nothing 
   fireEvent.click(within(container).getByRole("button", { name: /name-aux/ }));
   expect(screen.getByText("aux: none with composer")).toBeTruthy();
   expect(screen.getByText("lost: Recoverable")).toBeTruthy();
+});
+
+it.each([false, true])("bounds the file preview and opens a named list without toggling the session (group member: %s)", (grouped) => {
+  const entry = {
+    session: session("files", 100, 200),
+    title: "Produce documents",
+    auxiliary: false,
+    start: 100,
+    end: 200,
+    artifacts: Array.from({ length: 40 }, (_, i) => ({ path: `step/reports/${i}-report.md`, pending: i === 39 })),
+  };
+  const other = { ...entry, session: session("other", 100, 200), artifacts: [] };
+  const onOpenArtifact = vi.fn();
+  const { container } = render(
+    <TaskRollout
+      rows={grouped ? [[entry, other]] : [[entry]]}
+      observations={{}}
+      repoPath="/repo"
+      slug="task"
+      now={400}
+      renderSession={() => <div>Session conversation</div>}
+      onOpenSession={vi.fn()}
+      onOpenArtifact={onOpenArtifact}
+    />,
+  );
+  if (grouped) fireEvent.click(screen.getByRole("button", { name: "Show 2 agents" }));
+  expect(container.querySelectorAll(".rollout-artifacts > .rollout-artifact")).toHaveLength(4);
+  expect(screen.queryByRole("button", { name: "39-report.md" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "0-report.md" }));
+  expect(onOpenArtifact).toHaveBeenLastCalledWith("step/reports/0-report.md");
+
+  const trigger = screen.getByRole("button", { name: "Show all 40 files for name-files" });
+  expect(trigger.textContent).toBe("+37 files");
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Files for name-files" });
+  expect(within(dialog).getAllByRole("button")).toHaveLength(41); // forty files plus Close
+  expect(within(dialog).getByText("Not written yet")).toBeTruthy();
+  const pending = within(dialog).getByRole("button", { name: "step/reports/39-report.md" });
+  expect((pending as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(pending);
+  expect(onOpenArtifact).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Session conversation")).toBeNull();
+  expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close files" }));
+
+  // Native Escape cancellation uses the shared dialog and returns focus to the count button.
+  fireEvent(dialog, new Event("cancel", { cancelable: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  fireEvent.click(trigger);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "step/reports/38-report.md" }));
+  expect(onOpenArtifact).toHaveBeenLastCalledWith("step/reports/38-report.md");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+
+  // The same bounded list applies after opening the session, not only to its collapsed inline row.
+  fireEvent.click(container.querySelector(".rollout-turn .rollout-toggle") as HTMLButtonElement);
+  expect(screen.getByText("Session conversation")).toBeTruthy();
+  expect(container.querySelectorAll(".rollout-artifacts > .rollout-artifact")).toHaveLength(4);
+  fireEvent.click(trigger);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close files" }));
+  expect(document.activeElement).toBe(trigger);
+});
+
+it.each([0, 1, 3, 4])("shows the right preview/count boundary for %s files", (count) => {
+  const entry = {
+    session: session("files", 100, 200),
+    title: "Produce documents",
+    auxiliary: false,
+    start: 100,
+    end: 200,
+    artifacts: Array.from({ length: count }, (_, i) => ({ path: `${i}-report.md`, pending: false })),
+  };
+  const { container } = render(
+    <TaskRollout rows={[[entry]]} observations={{}} repoPath="/repo" slug="task" now={400} renderSession={() => null} onOpenSession={vi.fn()} onOpenArtifact={vi.fn()} />,
+  );
+  expect(container.querySelectorAll(".rollout-artifacts > .rollout-artifact:not(.rollout-artifact-more)")).toHaveLength(Math.min(count, 3));
+  const more = screen.queryByRole("button", { name: /Show all .* files/ });
+  if (count > 3) expect(more?.textContent).toBe("+1 file");
+  else expect(more).toBeNull();
 });
