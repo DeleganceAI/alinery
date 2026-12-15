@@ -123,12 +123,13 @@ export function TaskList({
   useEffect(() => {
     if (selectedKey) collectionRef.current?.querySelector("tr.sel")?.scrollIntoView?.({ block: "nearest" });
   }, [selectedKey]);
+  const rowNode = (key: string) => [...(collectionRef.current?.querySelectorAll<HTMLElement>("[data-row-key]") ?? [])].find((node) => node.dataset.rowKey === key);
   // Restore only explicit interaction focus, never steal focus for incoming activity or a sort.
   useLayoutEffect(() => {
     const wanted = pendingFocus.current;
     if (!wanted) return;
     pendingFocus.current = null;
-    const row = [...(collectionRef.current?.querySelectorAll<HTMLElement>("[data-row-key]") ?? [])].find((node) => node.dataset.rowKey === wanted.key);
+    const row = rowNode(wanted.key);
     const target =
       row?.querySelector<HTMLElement>(`[data-control="${wanted.role}"]`) ??
       row ??
@@ -149,7 +150,13 @@ export function TaskList({
           rows.findIndex((r) => r.key === latest.current.selectedRef.current),
         );
         const row = rows[Math.max(0, Math.min(index + d, rows.length - 1))];
-        if (row) latest.current.select(row.key);
+        if (!row) return;
+        latest.current.select(row.key);
+        // A row holding keyboard focus hands it to the row j, k and the arrow keys moved to, so Enter and Space act on the
+        // selection. Focus anywhere else (the toolbar, a dialog, a row's own control) stays where it is.
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement && focused.matches("tr[data-row-key]") && collectionRef.current?.contains(focused))) return;
+        rowNode(row.key)?.focus({ preventScroll: true });
       },
       moveCol: () => {},
       openSelected: () => openRow(latest.current.selectedRef.current),
