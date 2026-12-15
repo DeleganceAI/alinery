@@ -244,6 +244,38 @@ fn yaml_scalar(value: &str) -> String {
     }
 }
 
+/// Hosted models DeepInfra serves as vision-capable (its `vlm`/`vision` tags), as of 2026-12.
+/// The hosted catalog is supposed to carry each model's `input`, but it has been omitting the
+/// field entirely, which silently made every hosted model text-only. Used only when the catalog
+/// says nothing; an explicit catalog `input` always wins. Delete once the catalog emits `input`
+/// reliably. Keep in sync with HOSTED_IMAGE_MODELS in vinculum-daemon/src/provider.ts.
+const HOSTED_IMAGE_MODELS: &[&str] = &[
+    "deepseek-v4.1-flash",
+    "kimi-k3",
+    "kimi-k3.1-pro",
+    "qwen3.8-27b",
+    "gemma-4-31b-it",
+    "glm-5.3-flash",
+    "mimo-v2.6-pro",
+    "inkling-2-mini",
+    "inkling-2-small",
+];
+
+/// The model's `input` for the Vinculum models.yml: the catalog's list when it has one
+/// (text/image only), otherwise the known DeepInfra vision models, otherwise nothing.
+fn model_input(model: &HostedModel) -> Option<Vec<String>> {
+    match &model.input {
+        Some(input) => {
+            let kept: Vec<String> = input.iter().filter(|kind| *kind == "text" || *kind == "image").cloned().collect();
+            if kept.is_empty() { None } else { Some(kept) }
+        }
+        None if HOSTED_IMAGE_MODELS.iter().any(|id| id.eq_ignore_ascii_case(&model.id)) => {
+            Some(vec!["text".to_string(), "image".to_string()])
+        }
+        None => None,
+    }
+}
+
 fn render_alinery_block(catalog: &HostedCatalog, token: &str) -> String {
     let mut out = String::from("  alinery:\n");
     out.push_str(&format!("    baseUrl: {}\n", yaml_scalar(&catalog.base_url)));
@@ -255,6 +287,9 @@ fn render_alinery_block(catalog: &HostedCatalog, token: &str) -> String {
         out.push_str(&format!("        name: {}\n", yaml_scalar(&model.name)));
         out.push_str(&format!("        contextWindow: {}\n", model.context_window));
         out.push_str(&format!("        maxTokens: {}\n", model.max_tokens));
+        if let Some(input) = model_input(model) {
+            out.push_str(&format!("        input: [{}]\n", input.join(", ")));
+        }
     }
     out
 }
@@ -844,6 +879,32 @@ mod tests {
         .unwrap();
         assert!(bare.models[0].thinking.is_none());
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn models_yml_marks_vision_models_when_catalog_omits_input() {
+        let catalog = parse_hosted_catalog_body(
+            br#"{
+              "ok": true,
+              "provider": "alinery",
+              "default_model": "alinery/Inkling-2-Small",
+              "base_url": "https://inference.alinery.ai/v1",
+              "plans_url": "https://accounts.alinery.ai/plans",
+              "models": [
+                {"id": "Inkling-2-Small", "name": "Inkling-2-Small", "context_window": 1048576, "max_tokens": 32768, "price": 1},
+                {"id": "GLM-5.3", "name": "GLM-5.3", "context_window": 1048576, "max_tokens": 32768, "price": 3},
+                {"id": "Kimi-K3", "name": "Kimi-K3", "context_window": 1048576, "max_tokens": 32768, "price": 4, "input": ["text"]}
+              ]
+            }"#,
+        )
+        .unwrap();
+        let yaml = render_models_yml(&catalog, "inf_keep");
+        // The known DeepInfra vision model the catalog says nothing about gets images.
+        assert!(yaml.contains("id: Inkling-2-Small\n        name: Inkling-2-Small\n        contextWindow: 1048576\n        maxTokens: 32768\n        input: [text, image]\n"));
+        // Not a vision model on DeepInfra: no input line.
+        assert!(!yaml.contains("id: GLM-5.3\n        name: GLM-5.3\n        contextWindow: 1048576\n        maxTokens: 32768\n        input:"));
+        // An explicit catalog value wins over the fallback.
+        assert!(yaml.contains("id: Kimi-K3\n        name: Kimi-K3\n        contextWindow: 1048576\n        maxTokens: 32768\n        input: [text]\n"));
     }
 
     #[test]

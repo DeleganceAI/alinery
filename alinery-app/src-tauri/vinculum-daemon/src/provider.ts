@@ -15,8 +15,33 @@ type CatalogModel = {
   input?: unknown;
 };
 
-/** The catalog `input`, as Pi's: text always, image only when the catalog says so. Pi swaps an image for a placeholder on a text-only model. */
-export function inputForHosted(input: CatalogModel["input"]): ("text" | "image")[] {
+/**
+ * Hosted models DeepInfra serves as vision-capable (its `vlm`/`vision` tags), as of 2026-12.
+ * The hosted catalog is supposed to carry each model's `input`, but the live catalog has been
+ * omitting it entirely, which silently made every hosted model text-only. Used only when the
+ * catalog says nothing; an explicit `input` from the catalog always wins. Delete this once the
+ * catalog emits `input` reliably (the list mirrors the DeepInfra tags, not a curated opinion).
+ * Keep in sync with the same list in alinery-core `hosted_inference.rs` (render_alinery_block).
+ */
+const HOSTED_IMAGE_MODELS = new Set([
+  "deepseek-v4.1-flash",
+  "kimi-k3",
+  "kimi-k3.1-pro",
+  "qwen3.8-27b",
+  "gemma-4-31b-it",
+  "glm-5.3-flash",
+  "mimo-v2.6-pro",
+  "inkling-2-mini",
+  "inkling-2-small",
+]);
+
+/** The catalog `input`, as Pi's: text always, image when the catalog says so — or, when the catalog
+ * says nothing, when the model is one of the known DeepInfra vision models. Pi swaps an image for a
+ * placeholder on a text-only model. */
+export function inputForHosted(input: CatalogModel["input"], modelId?: string): ("text" | "image")[] {
+  if (input === undefined || input === null) {
+    return modelId && HOSTED_IMAGE_MODELS.has(modelId.toLowerCase()) ? ["text", "image"] : ["text"];
+  }
   return Array.isArray(input) && input.includes("image") ? ["text", "image"] : ["text"];
 }
 
@@ -117,7 +142,7 @@ function registerHosted(models: Pick<MutableModels, "setProvider">, appConfig: s
       provider: id,
       baseUrl: inference?.catalog.base_url,
       ...thinkingForHosted(model.thinking),
-      input: inputForHosted(model.input),
+      input: inputForHosted(model.input, model.id),
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: model.context_window,
       maxTokens: model.max_tokens,
