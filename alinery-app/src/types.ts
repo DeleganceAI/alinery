@@ -292,6 +292,7 @@ export type VinculumMcpServer = { name: string; builtin: boolean; state: "connec
 export type VinculumDaemonCustomizations = { tools: string[]; servers: VinculumMcpServer[] };
 export type SkillInstall = { name: string; exists: boolean };
 export type StagedUpdate = { version: string; app_path: string; scratch_dir: string };
+export type UpdateDownloadProgress = { downloaded: number; total: number };
 export type GlobalSettings = {
   custom_system_prompt: string;
   notifications: NotificationPrefs;

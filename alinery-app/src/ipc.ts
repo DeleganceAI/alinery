@@ -61,6 +61,7 @@ import type {
   TeamShare,
   TeamShareDetail,
   UnpublishResult,
+  UpdateDownloadProgress,
   UpdateStatus,
 } from "./types";
 
@@ -240,6 +241,26 @@ export const unpublishCommunityPlaybook = (id: string) => invoke<UnpublishResult
 export const checkUpdate = () => invoke<UpdateStatus>("check_update");
 export const downloadUpdate = (version: string) => invoke<StagedUpdate>("download_update", { version });
 export const applyUpdate = (version: string) => invoke<void>("apply_update", { version });
+
+/**
+ * Progress of the in-flight `downloadUpdate`. Fires at 0, roughly every 512 KB
+ * (and at 100%), and when a staged zip was reused as-is (a single 100% event).
+ */
+export function onUpdateDownloadProgress(handler: (progress: UpdateDownloadProgress) => void): () => void {
+  let disposed = false;
+  let stop: (() => void) | null = null;
+  void listen<UpdateDownloadProgress>("update_download_progress", (event) => {
+    const payload = event.payload;
+    if (!disposed && payload && typeof payload.downloaded === "number" && typeof payload.total === "number") handler(payload);
+  }).then((unlisten) => {
+    if (disposed) unlisten();
+    else stop = unlisten;
+  });
+  return () => {
+    disposed = true;
+    stop?.();
+  };
+}
 
 // ── vinculum_customizations.rs ────────────────────────────────────────
 // The Finder window and the file picker; the agent directory itself is the daemon's (sync/agent.ts).

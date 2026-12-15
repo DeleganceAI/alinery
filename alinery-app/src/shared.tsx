@@ -698,6 +698,7 @@ export function TopBar({
   update,
   onUpgrade,
   updating,
+  updateProgress,
   onTeams,
 }: {
   isDev: boolean;
@@ -726,8 +727,19 @@ export function TopBar({
   update?: UpdateStatus | null;
   onUpgrade?: () => void;
   updating?: boolean;
+  /** Fractional download progress (0-1) while an update downloads or is staged; null/absent = no download in flight. */
+  updateProgress?: number | null;
   onTeams?: (teams: DesktopTeams | null) => void;
 }) {
+  const ringFraction = updateProgress == null ? null : Math.min(1, Math.max(0, updateProgress));
+  const ringC = 2 * Math.PI * 6.5;
+  const updateTitle = !update?.available
+    ? undefined
+    : ringFraction == null
+      ? `Upgrade to ${update.available.version}`
+      : ringFraction >= 1
+        ? `Alinery ${update.available.version} is ready — restart to install`
+        : `Downloading Alinery ${update.available.version}… ${Math.round(ringFraction * 100)}%`;
   const includeAll = active !== "settings";
   const value = includeAll && scope === "all" ? ALL_REPOS : appConfig.active_repo;
   const tabsRef = useRef<HTMLElement>(null);
@@ -771,15 +783,22 @@ export function TopBar({
           <button
             type="button"
             className="iconbtn upgrade"
-            title={`Upgrade to ${update.available.version}`}
-            aria-label={`Upgrade to ${update.available.version}`}
-            disabled={updating}
+            title={updateTitle}
+            aria-label={updateTitle}
+            disabled={updating && ringFraction == null}
             onClick={(e) => {
               e.stopPropagation();
               onUpgrade?.();
             }}
           >
-            <ArrowUpCircle size={16} strokeWidth={1.5} aria-hidden="true" />
+            {ringFraction == null ? (
+              <ArrowUpCircle size={16} strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <svg className="update-ring" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <circle className="update-ring-track" cx="8" cy="8" r="6.5" />
+                <circle className="update-ring-bar" cx="8" cy="8" r="6.5" strokeDasharray={ringC} strokeDashoffset={ringC * (1 - ringFraction)} transform="rotate(-90 8 8)" />
+              </svg>
+            )}
           </button>
         )}
       </div>
