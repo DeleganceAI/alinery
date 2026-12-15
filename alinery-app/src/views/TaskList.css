@@ -1,7 +1,9 @@
 /* Main Tasks only. Both tables use one colgroup budget and one normal scroll owner.
    Compact layouts fold values into labeled metadata, not out of the collection. */
 .task-list-view { container: task-list / inline-size; }
-.task-list-view .task-collection-scroll { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-x: clip; }
+/* A size container, so a nested session line (Show Sessions, below) can measure the table, which fills it. On the scroller
+   rather than the table's wrapper: an older WebKit's containment then still lets a row menu extend what scrolls. */
+.task-list-view .task-collection-scroll { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-x: clip; container-type: inline-size; }
 .task-list-view .task-table-wrap { padding: 0; min-width: 0; overflow: visible; flex: none; }
 .task-list-view .task-list-starter { padding: 24px; }
 .task-list-view .task-list-starter > .grid-starter-gate { flex-shrink: 0; margin: auto; }
@@ -112,8 +114,9 @@
   .task-list-view .task-compact-active { display: inline; }
 }
 /* Sessions are not child tasks: no inherited task-depth indent or Child of hint. */
-.task-list-view .task-table .task-session-cell { padding-block: 3px; padding-left: 20px; overflow: hidden; }
-.task-list-view .task-session-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
+.task-list-view .task-table .task-session-cell { padding-block: 3px; padding-left: 20px; }
+/* As wide as the table less the cell's 20px and 8px padding, so the line runs on over the row's empty cells. */
+.task-list-view .task-session-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; width: calc(100cqi - 28px); }
 .task-list-view .task-session-line > .statusdot { flex: 0 0 auto; }
 .task-list-view .task-session-title { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-strong); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .task-list-view .task-session-meta { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; color: var(--text-muted); font-size: calc(12px * var(--ui-scale)); }
