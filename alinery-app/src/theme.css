@@ -1037,11 +1037,6 @@ main {
 .view.scroll {
   overflow: auto;
 }
-.errbar {
-  color: var(--danger);
-  font-size: calc(13px * var(--ui-scale));
-  padding: 4px 2px 8px;
-}
 /* inline status — the one language for inline error/warning/success/info
    (plain message + optional exact detail + optional recovery action) */
 .inline-status {
@@ -1247,12 +1242,18 @@ main {
 }
 .daemon-host-warning {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--warning);
   color: var(--warning);
   background: var(--warning-subtle);
   font-size: calc(13px * var(--ui-scale));
   line-height: 1.35;
+}
+.daemon-host-warning > span {
+  flex: 1;
 }
 .daemon-conflict-dismiss {
   flex: none;
