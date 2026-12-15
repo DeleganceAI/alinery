@@ -1,8 +1,8 @@
-import { ArrowUpRight, ChevronDown, ChevronUp, FileText } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronUp, FileText, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { defaultFocus, formatElapsed, needsNudge, type RolloutEntry, type RolloutRow } from "./rolloutModel";
+import { defaultFocus, formatElapsed, needsNudge, type RolloutArtifact, type RolloutEntry, type RolloutRow } from "./rolloutModel";
 import { hasAcknowledgedExit, observationDisplayKind } from "./sessionAttention";
-import { formatAbsolute, StatusDot } from "./shared";
+import { Dialog, formatAbsolute, StatusDot } from "./shared";
 import type { SessionDisplayMeta, SessionObservation } from "./types";
 import type { SessionBare } from "./views/SessionView";
 import { sessionIsRecoverable, sessionIsResumable, sessionTerminalLabel } from "./vinculumHarness";
@@ -29,6 +29,67 @@ const MIN_PROGRESS = 0.06;
 
 /** A group shows this many of its sessions as bubbles, then a count of the rest. */
 const MAX_DOTS = 12;
+
+/** Keep file count from determining a row's width (or turning an expanded step into a wall of files). */
+const MAX_ARTIFACTS = 3;
+
+function RolloutArtifacts({ artifacts, label, onOpen }: { artifacts: RolloutArtifact[]; label: string; onOpen: (path: string) => void }) {
+  const [showAll, setShowAll] = useState(false);
+  const remaining = artifacts.length - MAX_ARTIFACTS;
+  const close = () => setShowAll(false);
+  const fileButton = (artifact: RolloutArtifact, full = false) => (
+    <button
+      key={artifact.path}
+      type="button"
+      className="rollout-artifact"
+      disabled={artifact.pending}
+      aria-label={full ? artifact.path : artifact.path.slice(artifact.path.lastIndexOf("/") + 1)}
+      title={artifact.pending ? `${artifact.path} — not written yet` : artifact.path}
+      onClick={() => {
+        close();
+        onOpen(artifact.path);
+      }}
+    >
+      <FileText size={full ? 16 : 12} aria-hidden="true" />
+      <span className="rollout-artifact-name">{full ? artifact.path : artifact.path.slice(artifact.path.lastIndexOf("/") + 1)}</span>
+      {full && artifact.pending && <span className="rollout-artifact-pending">Not written yet</span>}
+    </button>
+  );
+  return (
+    <div className="rollout-artifacts">
+      {artifacts.slice(0, MAX_ARTIFACTS).map((artifact) => fileButton(artifact))}
+      {remaining > 0 && (
+        <button
+          type="button"
+          className="rollout-artifact rollout-artifact-more"
+          aria-haspopup="dialog"
+          aria-label={`Show all ${artifacts.length} files for ${label}`}
+          title={`Show all ${artifacts.length} files`}
+          onClick={(event) => {
+            // WebKit does not focus clicked buttons; the shared dialog restores focus to its opener.
+            event.currentTarget.focus();
+            setShowAll(true);
+          }}
+        >
+          +{remaining} {remaining === 1 ? "file" : "files"}
+        </button>
+      )}
+      {showAll && (
+        <Dialog onClose={close} ariaLabel={`Files for ${label}`} className="rollout-files-dialog">
+          <div className="mh">
+            <span className="mt">
+              Files for {label} ({artifacts.length})
+            </span>
+            <button type="button" className="x" aria-label="Close files" title="Close files" data-autofocus onClick={close}>
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="rollout-files-list">{artifacts.map((artifact) => fileButton(artifact, true))}</div>
+        </Dialog>
+      )}
+    </div>
+  );
+}
 
 /**
  * A task as one conversation: every session in the order it ran, each introduced by its step's bubble. A running
@@ -216,24 +277,7 @@ export function TaskRollout({
             )}
           </div>
         )}
-        {entry.artifacts.length > 0 && (
-          <div className="rollout-artifacts">
-            {entry.artifacts.map((artifact) => (
-              <button
-                key={artifact.path}
-                type="button"
-                className="rollout-artifact"
-                disabled={artifact.pending}
-                aria-label={artifact.path.slice(artifact.path.lastIndexOf("/") + 1)}
-                title={artifact.pending ? `${artifact.path} — not written yet` : artifact.path}
-                onClick={() => onOpenArtifact(artifact.path)}
-              >
-                <FileText size={12} aria-hidden="true" />
-                <span className="rollout-artifact-name">{artifact.path.slice(artifact.path.lastIndexOf("/") + 1)}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {entry.artifacts.length > 0 && <RolloutArtifacts artifacts={entry.artifacts} label={s.name || entry.title} onOpen={onOpenArtifact} />}
       </div>
     );
   };
