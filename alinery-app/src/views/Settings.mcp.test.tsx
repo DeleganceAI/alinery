@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE } from "../appearance";
 import { mockIpc } from "../test/mockIpc";
@@ -21,6 +21,12 @@ const agentMocks = vi.hoisted(() => ({
   restoreIncludedSkills: vi.fn(),
 }));
 vi.mock("../sync/agent", () => agentMocks);
+const machineMcpStatus = vi.hoisted(() => vi.fn());
+vi.mock("../sync/mcp", async (actual) => {
+  const real = await actual<typeof import("../sync/mcp")>();
+  machineMcpStatus.mockImplementation(async () => ({ state: real.McpState.OK }));
+  return { ...real, machineMcpStatus };
+});
 
 const globalSettings: GlobalSettings = {
   custom_system_prompt: "",
@@ -75,6 +81,8 @@ const READY: McpStatus = {
   host_args: ["--mcp", "--bridge", "--app-config", "/Users/dev/app.toml"],
 };
 
+const readout = () => document.querySelector('[data-group="mcp"] .settings-readout');
+
 const renderMcp = (mcp: McpStatus) =>
   render(
     <Settings mcp={mcp} activeRepo="/r" knownRepos={["/r"]} appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} onNotificationsChange={() => {}} initialSection="mcp" />,
@@ -96,6 +104,10 @@ describe("MCP settings", () => {
     expect(config.textContent).toContain("/path/to/alinery-vinculum-daemon");
     expect((screen.getByRole("button", { name: "Copy config" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText("Binary ready")).toBe(null);
+    // The missing binary has its warning row; the title adds no status of its own.
+    await waitFor(() => expect(machineMcpStatus).toHaveBeenCalled());
+    await act(async () => {});
+    expect(readout()).toBe(null);
     expect(screen.getAllByText(MISSING).filter((el) => !el.closest("details"))).toHaveLength(1);
     expect(document.querySelector("details")?.open).toBe(false);
   });
@@ -107,7 +119,7 @@ describe("MCP settings", () => {
     expect(config.textContent).toContain("--bridge");
     expect(config.textContent).not.toContain("/path/to/");
     expect((screen.getByRole("button", { name: "Copy config" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByText("Binary found")).toBeTruthy();
+    await waitFor(() => expect(readout()?.textContent).toBe("Running"));
     expect(screen.queryByText(MISSING)).toBe(null);
     expect(screen.getByText(/Updates → Runtime/)).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /App-managed server/ })).toBe(null);

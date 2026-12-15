@@ -177,6 +177,16 @@ it("shows the machine MCP through a local daemon, and restarts it after a yes th
   expect(text(confirms.ask.mock.calls[0][0].body)).toContain("Its 3 connected clients lose any tool call in flight");
 });
 
+it("tells its caller each status this computer's machine MCP row loads, so a readout elsewhere follows a restart", async () => {
+  confirms.ask.mockResolvedValue("confirm");
+  const heard = vi.fn();
+  render(<RuntimePanel onLocalMachineMcp={heard} />);
+  await waitFor(() => expect(heard).toHaveBeenCalledWith(mcpStatus(McpState.OK)));
+  machine.status.mockResolvedValue(mcpStatus(McpState.STUCK));
+  fireEvent.click(screen.getByRole("button", { name: "Restart MCP" }));
+  await waitFor(() => expect(heard).toHaveBeenLastCalledWith(mcpStatus(McpState.STUCK)));
+});
+
 it("offers Force restart only when it does not answer, bound to the incarnation the user confirmed", async () => {
   machine.status.mockResolvedValue(mcpStatus(McpState.STUCK));
   confirms.danger.mockResolvedValueOnce(false).mockResolvedValueOnce(true);

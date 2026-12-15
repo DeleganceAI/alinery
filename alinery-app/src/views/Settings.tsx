@@ -980,22 +980,11 @@ export function Settings({
   const shownGroups = groups.filter((group) => !hide(group.key));
   // Typing from the top hides the group in view without a scroll for the spy to see; the first group left is then where the page is.
   const viewAnchor = shownGroups.some((group) => group.key === groupOf(activeAnchor)) ? activeAnchor : (shownGroups[0]?.key ?? activeAnchor);
-  // Each group's status line: read from state the page already holds, never a fetch of its own.
-  const connected = connections?.filter((c) => c.connected).length ?? 0;
+  // A group's status beside its title, only where its own rows do not show it: the machine MCP's state otherwise lives under System.
   const mcpTone = (state: McpState) => (state === McpState.OK ? "ok" : state === McpState.ABSENT ? "off" : "warn");
-  const readouts: Partial<Record<SettingsSectionKey, { text: string; tone?: "ok" | "warn" | "off" }>> = {
-    appearance: { text: `${appearance.mode} · ${uiScale}×` },
-    views: canvasEnabled ? { text: `${gridViews.length} grid view${gridViews.length === 1 ? "" : "s"}` } : undefined,
-    agents: { text: effective.defaults.model || "Harness default model" },
-    connections: connections ? { text: `${connected} of ${connections.length} linked`, tone: connected ? "ok" : "off" } : undefined,
-    notifications: global.notifications.enabled ? { text: "On", tone: "ok" } : { text: "Off", tone: "off" },
-    data: { text: isGlobal ? "Per repository" : selectedRepo },
-    mcp: !mcpInstallReady(mcp)
-      ? { text: "Binary missing", tone: "warn" }
-      : machineMcp?.state
-        ? { text: MCP_STATE[machineMcp.state], tone: mcpTone(machineMcp.state) }
-        : { text: "Binary found" },
-    system: displayedUpdate?.available ? { text: `${displayedUpdate.available.version} ready`, tone: "warn" } : { text: appVersion ? `v${appVersion}` : "Version unknown" },
+  const readouts: Partial<Record<SettingsSectionKey, { text: string; tone: "ok" | "warn" | "off" }>> = {
+    // A missing binary already has its own warning row in the group.
+    mcp: mcpInstallReady(mcp) && machineMcp?.state ? { text: MCP_STATE[machineMcp.state], tone: mcpTone(machineMcp.state) } : undefined,
   };
   // Shown in the rail only while something here needs the person, like the library's Signals.
   const needs: { anchor: SettingsSectionKey; label: string }[] = [
@@ -2399,7 +2388,7 @@ export function Settings({
           </div>
         </div>
         {updatesCheck("Check for updates")}
-        <RuntimePanel />
+        <RuntimePanel onLocalMachineMcp={setMachineMcp} />
       </>
     );
   };
@@ -2969,7 +2958,7 @@ export function Settings({
                 {group.globalOnly && !isGlobal && <span className="settings-global-tag">Global</span>}
                 {readouts[group.key] && (
                   <span className="settings-readout" title={readouts[group.key]?.text}>
-                    {readouts[group.key]?.tone && <span className={`settings-led ${readouts[group.key]?.tone}`} aria-hidden="true" />}
+                    <span className={`settings-led ${readouts[group.key]?.tone}`} aria-hidden="true" />
                     {readouts[group.key]?.text}
                   </span>
                 )}

@@ -138,7 +138,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 - Chat: a supporting conversation with the repository's agent, with a canvas of up to four panels beside the thread. It does not replace the task loop.
 - Notifications: what needs attention across tasks and sessions.
 - Playbooks: the library of reusable playbooks, local and community.
-- Settings: one scrolling page of groups (Appearance, Views, Agents, Connections, Notifications, Data, MCP server, System) with a rail that follows the scroll and a search. Each group is headed by its name in sentence case, with no number or eyebrow label.
+- Settings: one scrolling page of groups (Appearance, Views, Agents, Connections, Notifications, Data, MCP server, System) with a rail that follows the scroll and a search. Each group is headed by its name in sentence case, with no number or eyebrow label, and carries a status beside it only where its own rows do not show one.
 
 ### Core screens
 
