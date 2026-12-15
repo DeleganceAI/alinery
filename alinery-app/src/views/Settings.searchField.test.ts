@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contrastRatio } from "../appearance";
 
-// The Settings search field paints its own background, so it must also name its text
-// colour: without one the browser default (black) is what lands on the dark raised
-// surface, and the query you type is invisible. This parses the rules that ship, so a
-// token swap or a dropped `color` fails here instead of in someone's eyes.
+// The Settings search field is the app's shared search box, which paints its own background,
+// so its input must also name a text colour: without one the browser default (black) is what
+// lands on the dark surface, and the query you type is invisible. This parses the rules that
+// ship, so a token swap or a dropped `color` fails here instead of in someone's eyes.
+const searchCss = readFileSync("src/listToolbar.css", "utf8");
 const settingsCss = readFileSync("src/views/Settings.css", "utf8");
 const themeCss = readFileSync("src/theme.css", "utf8");
 
@@ -30,17 +31,21 @@ function token(theme: "dark" | "light", name: string): string {
 }
 
 describe("Settings search field", () => {
-  const search = rule(settingsCss, ".settings-nav input.settings-search", "background:");
-
   it("names a text colour instead of inheriting the browser default", () => {
-    expect(search).toMatch(/background:\s*var\(--surface-raised\);/);
-    expect(search).toMatch(/color:\s*var\(--text\);/);
-    expect(rule(settingsCss, ".settings-nav input.settings-search::placeholder")).toMatch(/color:\s*var\(--text-muted\);/);
+    expect(rule(searchCss, ".collection-search", "background:")).toMatch(/background:\s*var\(--surface\);/);
+    expect(rule(searchCss, ".collection-search input")).toMatch(/color:\s*var\(--text\);/);
+    expect(rule(searchCss, ".collection-search input::placeholder")).toMatch(/color:\s*var\(--text-muted\);/);
+  });
+
+  it("leaves the shared box's paint alone in Settings.css, so the checks below still hold there", () => {
+    const local = [...settingsCss.matchAll(/([^{}]*\.collection-search[^{}]*)\{([^}]*)\}/g)].map((match) => match[2]);
+    expect(local.length).toBeGreaterThan(0);
+    for (const body of local) expect(body).not.toMatch(/(^|[;\s])(background(-color)?|color)\s*:/);
   });
 
   it("keeps typed text and the placeholder readable on its own surface in both themes", () => {
     for (const theme of ["dark", "light"] as const) {
-      const surface = token(theme, "surface-raised");
+      const surface = token(theme, "surface");
       expect(contrastRatio(token(theme, "text"), surface), `typed text (${theme})`).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(token(theme, "text-muted"), surface), `placeholder (${theme})`).toBeGreaterThanOrEqual(4.5);
     }

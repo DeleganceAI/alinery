@@ -229,6 +229,7 @@ describe("Settings search", () => {
     expect(
       rail()
         .getAllByRole("button")
+        .filter((button) => button.classList.contains("settings-navitem"))
         .map((button) => button.textContent),
     ).toEqual(["Appearance"]);
     fireEvent.keyDown(search(), { key: "Escape" });
@@ -248,6 +249,7 @@ describe("Settings search", () => {
     expect(
       rail()
         .getAllByRole("button")
+        .filter((button) => button.classList.contains("settings-navitem"))
         .map((button) => button.textContent),
     ).toEqual(["System", "Power and privacy"]);
     expect((screen.getByRole("heading", { level: 3, name: "Updates", hidden: true }).closest(".settings-part") as HTMLElement).hidden).toBe(true);
@@ -265,6 +267,20 @@ describe("Settings search", () => {
         .filter((button) => button.classList.contains("on"))
         .map((button) => button.textContent),
     ).toEqual(["Appearance"]);
+  });
+
+  it("jumps to the first hit on Enter, and a second Esc leaves the field", async () => {
+    renderGeneral();
+    await keepAwake();
+    search().focus();
+    fireEvent.change(search(), { target: { value: "telemetry" } });
+    fireEvent.keyDown(search(), { key: "Enter" });
+    expect(rail().getByRole("button", { name: "Power and privacy" }).getAttribute("aria-current")).toBe("location");
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(search().value).toBe("");
+    expect(document.activeElement).toBe(search());
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(document.activeElement).not.toBe(search());
   });
 
   it("says so when nothing matches", async () => {
