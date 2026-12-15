@@ -1,5 +1,6 @@
 /* Settings as one list: a rail of links beside every group in page order. Theme tokens only; the rail and eyebrows follow Playbooks.css. */
-.settings-nav {
+/* theme.css holds this rail's base styles (shell layout, nav border and scroll, button reset, the 900px tab row) and loads after this file; its widths and paddings are stale, so these sit under .settings-shell to win. */
+.settings-shell .settings-nav {
   width: 200px;
   padding: 18px 12px 18px 22px; /* 22px plus an item's 10px lines its text up with the header's 32px */
 }
@@ -7,7 +8,7 @@
   display: grid;
   gap: 1px;
 }
-.settings-navitem {
+.settings-shell .settings-navitem {
   border-left: 0;
   border-radius: var(--radius-sm);
   padding: 7px 10px;
@@ -29,7 +30,7 @@
 }
 
 /* offsetTop of every anchor is measured from here (jumpTo and the scroll-spy). */
-.settings-panel {
+.settings-shell .settings-panel {
   position: relative;
   padding: 0 32px;
 }
@@ -95,8 +96,9 @@
 }
 
 @media (max-width: 900px) {
-  .settings-nav {
+  .settings-shell .settings-nav {
     width: 100%;
+    padding: 6px;
   }
   .settings-navgroup {
     display: contents;
@@ -104,7 +106,7 @@
   .settings-navitem.sub {
     display: none;
   }
-  .settings-panel {
+  .settings-shell .settings-panel {
     padding: 0 16px;
   }
   .settings-nav input.settings-search {

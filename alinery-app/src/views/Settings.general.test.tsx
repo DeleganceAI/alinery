@@ -241,6 +241,10 @@ describe("Settings search", () => {
     await keepAwake();
     fireEvent.change(search(), { target: { value: "telemetry" } });
     expect(visibleGroupNames()).toEqual(["System"]);
+    // The list was already at the top, so no scroll moved the rail off the hidden Appearance; System stands in.
+    const system = rail().getByRole("button", { name: "System" });
+    expect(system.classList.contains("on")).toBe(true);
+    expect(system.getAttribute("aria-current")).toBe("location");
     expect(
       rail()
         .getAllByRole("button")
@@ -248,6 +252,19 @@ describe("Settings search", () => {
     ).toEqual(["System", "Power and privacy"]);
     expect((screen.getByRole("heading", { level: 3, name: "Updates", hidden: true }).closest(".settings-part") as HTMLElement).hidden).toBe(true);
     expect(telemetry().closest("[hidden]")).toBeNull();
+  });
+
+  it("marks only the group in view as current while a search lists several", async () => {
+    renderGeneral();
+    await keepAwake();
+    fireEvent.change(search(), { target: { value: "font" } });
+    expect(visibleGroupNames()).toEqual(["Appearance", "Views"]);
+    expect(
+      rail()
+        .getAllByRole("button")
+        .filter((button) => button.classList.contains("on"))
+        .map((button) => button.textContent),
+    ).toEqual(["Appearance"]);
   });
 
   it("says so when nothing matches", async () => {

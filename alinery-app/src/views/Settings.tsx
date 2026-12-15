@@ -976,6 +976,8 @@ export function Settings({
   const matches = matchSettings(groups, query);
   const hide = (anchor: SettingsSectionKey) => matches !== null && !matches.has(anchor);
   const shownGroups = groups.filter((group) => !hide(group.key));
+  // Typing from the top hides the group in view without a scroll for the spy to see; the first group left is then where the page is.
+  const viewAnchor = shownGroups.some((group) => group.key === groupOf(activeAnchor)) ? activeAnchor : (shownGroups[0]?.key ?? activeAnchor);
   // Each group's status line: read from state the page already holds, never a fetch of its own.
   const connected = connections?.filter((c) => c.connected).length ?? 0;
   const mcpTone = (state: McpState) => (state === McpState.OK ? "ok" : state === McpState.ABSENT ? "off" : "warn");
@@ -2919,14 +2921,15 @@ export function Settings({
             </div>
           )}
           {shownGroups.map((group) => {
+            const current = groupOf(viewAnchor) === group.key;
             // While searching every matching part is listed; otherwise only the group in view opens.
-            const open = matches !== null || groupOf(activeAnchor) === group.key;
+            const open = matches !== null || current;
             return (
               <div key={group.key} className="settings-navgroup">
                 <button
                   type="button"
-                  className={`settings-navitem${open ? " on" : ""}`}
-                  aria-current={activeAnchor === group.key ? "location" : undefined}
+                  className={`settings-navitem${current ? " on" : ""}`}
+                  aria-current={viewAnchor === group.key ? "location" : undefined}
                   onClick={() => jumpTo(group.key)}
                 >
                   {group.label}
@@ -2938,8 +2941,8 @@ export function Settings({
                       <button
                         type="button"
                         key={p.id}
-                        className={`settings-navitem sub${activeAnchor === p.id ? " on" : ""}`}
-                        aria-current={activeAnchor === p.id ? "location" : undefined}
+                        className={`settings-navitem sub${viewAnchor === p.id ? " on" : ""}`}
+                        aria-current={viewAnchor === p.id ? "location" : undefined}
                         onClick={() => jumpTo(p.id)}
                       >
                         {p.label}
