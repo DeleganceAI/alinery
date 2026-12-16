@@ -997,6 +997,10 @@ describe("Task List nested sessions", () => {
     // Each task's sessions sit right under its own row, newest update first.
     expect(sessionTitles()).toEqual(["Build the flow", "Design the flow", "Ship the flow"]);
     expect(rowIsSession()).toEqual([false, true, true, false, true]);
+    const cellHeaders = (row: Element | null) =>
+      [...(row?.children ?? [])].map((cell, index) => [cell.getAttribute("headers"), index === 0 ? "name" : [...cell.classList].find((name) => name.startsWith("task-col-"))]);
+    const taskHeaders = cellHeaders(document.querySelector("tbody tr:not(.task-session-row)"));
+    for (const row of sessionRows()) expect(cellHeaders(row)).toEqual(taskHeaders);
 
     fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
     await waitFor(() => expect(sessionRows()).toHaveLength(0));
