@@ -640,9 +640,15 @@
 .setup-focus .remote-field,
 .setup-focus .setup-connect,
 .setup-focus .remote-progress,
-.setup-focus .remote-body {
+.setup-focus .remote-body,
+.setup-focus > .inline-status {
   margin: 0 0 20px;
   text-align: left;
+}
+/* A host's state and the connect note describe the control above them: they take its gap, not a paragraph's margins. */
+.setup-focus > .remote-field > .dsc,
+.setup-focus > .setup-connect > .dsc {
+  margin: 0;
 }
 .setup-tabs {
   display: inline-flex;
