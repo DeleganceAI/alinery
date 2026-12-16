@@ -1,0 +1,3 @@
+# LF in the working tree on every platform, whatever core.autocrlf says. A Windows clone that
+# defaults to autocrlf=true otherwise gives every shell script CRLF, and none of them run.
+* text=auto eol=lf
