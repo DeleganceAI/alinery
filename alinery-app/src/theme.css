@@ -3755,10 +3755,14 @@ textarea.field-input {
   box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
+/* Anchored at the top rather than centred by <dialog>: a centred box re-centres as
+   the results grow and shrink, so the field moved under the caret while typing.
+   12vh clears the 48px top bar at the 600px minimum; the list gives up height. */
 .search-dialog {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 48px);
+  margin-top: 12vh;
+  max-height: calc(88vh - 24px);
 }
 .palette .in {
   flex: 0 0 auto;
