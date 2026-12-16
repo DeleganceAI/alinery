@@ -9382,7 +9382,6 @@ button.chat-prompt-image:focus-visible {
   border-style: solid;
   border-color: var(--accent);
   background: var(--accent-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .playbook-node.freeform {
   border-color: var(--border-strong);
