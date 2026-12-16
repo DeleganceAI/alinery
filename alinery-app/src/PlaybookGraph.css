@@ -233,8 +233,7 @@
   transition:
     border-color 180ms ease-in-out,
     background-color 180ms ease-in-out,
-    color 180ms ease-in-out,
-    box-shadow 180ms ease-in-out;
+    color 180ms ease-in-out;
 }
 
 .playbook-definition-node[data-sim-status] {
@@ -306,7 +305,6 @@
 .playbook-definition-node[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--surface-raised);
-  box-shadow: inset 3px 0 var(--accent);
 }
 
 .playbook-definition-node:active {
