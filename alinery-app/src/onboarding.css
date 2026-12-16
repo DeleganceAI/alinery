@@ -663,10 +663,24 @@
   cursor: default;
   opacity: 0.6;
 }
+/* Settings' read-only path field, with Choose folder… beside it at the field's height. */
 .setup-folder-row {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: stretch;
+  gap: 8px;
+}
+.setup-folder-row .remote-input {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+/* Until a folder is chosen the field says so in words, not in the path's monospace (as the model picker's field does). */
+.setup-folder-row .remote-input::placeholder {
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+}
+.setup-folder-row .btn {
+  height: auto;
 }
 .setup-connect {
   display: flex;
