@@ -240,6 +240,19 @@ async function compilePiDaemon(sourceRoot, release) {
   }
 }
 
+/**
+ * The tauri CLI to run, and with what arguments. On Windows the shim is `tauri.cmd`, which Node
+ * refuses to spawn without a shell (EINVAL) — and a shell would re-parse the dev config, which is a
+ * JSON argument. So the CLI's own entry point is run through this process's node instead.
+ */
+function tauriCommand(launch) {
+  const cli = join(launch.packageRoot, "node_modules", "@tauri-apps", "cli", "tauri.js");
+  if (process.platform === "win32") {
+    return [process.execPath, [cli, ...launch.args]];
+  }
+  return [join(launch.packageRoot, "node_modules", ".bin", "tauri"), launch.args];
+}
+
 /** What the daemon is compiled from, as `dev-fetch-bun.sh` judges its output stale. */
 export function piDaemonInputs(sourceRoot) {
   const pkg = join(sourceRoot, "alinery-app", "src-tauri", "vinculum-daemon");
@@ -339,8 +352,8 @@ async function run(args) {
     if (compile) {
       await compilePiDaemon(launch.sourceRoot, compile.release);
     }
-    const executable = join(launch.packageRoot, "node_modules", ".bin", process.platform === "win32" ? "tauri.cmd" : "tauri");
-    const child = spawn(executable, launch.args, {
+    const [command, commandArgs] = tauriCommand(launch);
+    const child = spawn(command, commandArgs, {
       env: childEnvironment(process.env, launch.environment),
       stdio: "inherit",
     });

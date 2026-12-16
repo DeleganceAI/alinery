@@ -5,7 +5,7 @@ use crate::*;
 // such as Claude Desktop runs the stdio bridge to it. What is left here is that config and the confirmed Force restart (M3).
 /// The MCP server is the Vinculum daemon binary beside the app, started with `--mcp`.
 pub(crate) fn mcp_binary_path() -> Option<PathBuf> {
-    crate::pi_durable::resolve_alongside("alinery-vinculum-daemon")
+    crate::pi_durable::resolve_alongside(&format!("alinery-vinculum-daemon{}", alinery_core::EXECUTABLE_SUFFIX))
 }
 
 /// The arguments that start this app's MCP over stdio for a host (Claude Desktop and the like) that runs it itself: the stdio bridge to the
@@ -43,6 +43,18 @@ pub(crate) fn force_restart_peer(socket: &Path, expected: &str) -> Result<(), St
     }
     // DELIBERATE: the user's confirmed Force restart of the machine MCP (check-no-auto-session-kill.sh). It holds no session.
     peer.terminate()
+}
+
+/// Windows AF_UNIX sockets carry no peer credentials, so which process answers a socket cannot be
+/// established there; the Runtime panel reports that instead of offering a restart to confirm.
+#[cfg(not(unix))]
+pub(crate) fn socket_peer(_socket: &Path) -> Result<alinery_core::legacy_daemon::PeerProcessIdentity, String> {
+    Err("peer process identity unsupported on this platform".into())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn force_restart_peer(_socket: &Path, _expected: &str) -> Result<(), String> {
+    Err("peer process identity unsupported on this platform".into())
 }
 
 fn this_lane_machine_socket(app: &AppHandle) -> Result<PathBuf, String> {

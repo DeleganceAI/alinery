@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
-use std::os::unix::fs::FileTypeExt;
 use std::path::Path;
 
 use crate::execution::{read_execution_state, read_task_playbook};
@@ -198,7 +197,7 @@ fn reachable_socket(repo: &Path, lane: &str) -> Result<Option<std::path::PathBuf
         match fs::symlink_metadata(&socket) {
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(error) => return Err(format!("inspect owner socket {}: {error}", socket.display())),
-            Ok(metadata) if !metadata.file_type().is_socket() => return Err(format!("invalid owner socket {}", socket.display())),
+            Ok(metadata) if !crate::is_local_socket(&metadata.file_type()) => return Err(format!("invalid owner socket {}", socket.display())),
             Ok(_) => {}
         }
         match crate::legacy_daemon::connect_for_ownership_probe(&socket) {

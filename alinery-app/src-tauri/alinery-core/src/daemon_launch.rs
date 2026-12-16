@@ -4,6 +4,7 @@
 use crate::login_shell_path;
 use std::fs;
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -14,12 +15,15 @@ fn daemon_in(directory: &Path) -> Option<PathBuf> {
         for entry in entries.flatten() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if name == "alinery-vinculum-daemon" || name.starts_with("alinery-vinculum-daemon-") {
+            // Windows' daemon is `alinery-vinculum-daemon.exe`, and the sidecar beside the app keeps
+            // the target triple (`alinery-vinculum-daemon-<triple>.exe`), hence the prefix too.
+            let stem = name.strip_suffix(crate::EXECUTABLE_SUFFIX).unwrap_or(&name);
+            if stem == "alinery-vinculum-daemon" || stem.starts_with("alinery-vinculum-daemon-") {
                 return Some(entry.path());
             }
         }
     }
-    let development = directory.join("alinery-vinculum-daemon");
+    let development = directory.join(format!("alinery-vinculum-daemon{}", crate::EXECUTABLE_SUFFIX));
     development.exists().then_some(development)
 }
 
@@ -72,9 +76,20 @@ pub fn daemon_binary_build_id() -> String {
         .clone()
 }
 
+/// Detach the child from this process so it outlives the app: a new session on unix, and on
+/// Windows a detached process in its own process group (there is no `setsid`, and the daemon
+/// must not die with the app or receive the console's Ctrl-C).
 pub fn configure_detached_process(command: &mut Command) {
+    #[cfg(unix)]
     unsafe {
         command.pre_exec(|| if libc::setsid() == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
     }
 }
 
@@ -88,20 +103,34 @@ pub fn configure_host_guard_environment(command: &mut Command, host_executable: 
 /// How this app describes its person and machine to whoever else sees a daemon it starts (`--started-by`), e.g. "nyx on MacBook".
 /// Coworkers on a shared box read it there, so it says no more than a login name and a short host name.
 pub fn started_by_label() -> String {
-    let user = std::env::var("USER").ok().filter(|user| !user.is_empty()).unwrap_or_else(|| "someone".into());
-    let mut buf = [0u8; 256];
-    // SAFETY: gethostname writes at most `len` bytes into the buffer it is given.
-    let host = if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0 {
-        let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
-        String::from_utf8_lossy(&buf[..end]).split('.').next().unwrap_or_default().to_string()
-    } else {
-        String::new()
-    };
-    if host.is_empty() {
+    let user = std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .ok()
+        .filter(|user| !user.is_empty())
+        .unwrap_or_else(|| "someone".into());
+    if host_name().is_empty() {
         user
     } else {
-        format!("{user} on {host}")
+        format!("{user} on {}", host_name())
     }
+}
+
+/// This machine's short host name, without a domain. Windows has no `gethostname`, so it reads
+/// the `COMPUTERNAME` the environment already carries.
+#[cfg(unix)]
+fn host_name() -> String {
+    let mut buf = [0u8; 256];
+    // SAFETY: gethostname writes at most `len` bytes into the buffer it is given.
+    if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } != 0 {
+        return String::new();
+    }
+    let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+    String::from_utf8_lossy(&buf[..end]).split('.').next().unwrap_or_default().to_string()
+}
+
+#[cfg(windows)]
+fn host_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
 }
 
 /// The one recipe for launching the daemon, locally or (through the repo service) on a remote

@@ -21,12 +21,24 @@ let syncSeq = 0;
 let syncsIssued = 0;
 const waiting = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
 
+/**
+ * Where a `--compile` binary mounts the files it embedded: `/$bunfs/root/` on unix, and
+ * `<drive>:\~BUN\root\` on Windows, whose `import.meta.url` spells the `~` as `%7E` and names the
+ * executable rather than the entry module. Undefined in a source run.
+ */
+function embeddedRoot(url: string): string | undefined {
+  const decoded = decodeURIComponent(url);
+  if (decoded.includes("/$bunfs/root/")) return "/$bunfs/root/";
+  const mounted = /^file:\/\/\/([A-Za-z]):\/~BUN\/root\//.exec(decoded);
+  return mounted ? `${mounted[1]}:\\~BUN\\root\\` : undefined;
+}
+
 function syncWorker(): Worker {
   if (worker) return worker;
   // In the compiled daemon every module's import.meta.url is the entry's, so the worker (a second
   // entry point of the build, see dev-fetch-bun.sh) is addressed inside the embedded filesystem.
-  const compiled = import.meta.url.includes("/$bunfs/");
-  const created = new Worker(compiled ? "/$bunfs/root/platform/fsync-worker.js" : new URL("./fsync-worker.ts", import.meta.url));
+  const root = embeddedRoot(import.meta.url);
+  const created = new Worker(root ? `${root}platform/fsync-worker.js` : new URL("./fsync-worker.ts", import.meta.url));
   created.onmessage = (event: MessageEvent<{ id: number; syncs: number; error?: string }>) => {
     const { id, syncs, error } = event.data;
     syncsIssued = syncs;

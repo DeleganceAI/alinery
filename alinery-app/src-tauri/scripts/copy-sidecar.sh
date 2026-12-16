@@ -14,9 +14,15 @@ else
   bash "$ROOT/scripts/dev-fetch-bun.sh" --no-download
   BUILT="$TARGET/debug"
 fi
-DAEMON="$BUILT/alinery-vinculum-daemon"
+# Windows builds carry `.exe`, in the compiled name and in the sidecar's (`externalBin` gets the
+# triple and, on Windows, the suffix).
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*|Windows_NT) EXE=".exe" ;;
+  *) EXE="" ;;
+esac
+DAEMON="$BUILT/alinery-vinculum-daemon$EXE"
 [ -f "$DAEMON" ] || { echo "ERROR: $DAEMON was not compiled" >&2; exit 1; }
-SIDE="$DIR/alinery-vinculum-daemon-$TRIPLE"
+SIDE="$DIR/alinery-vinculum-daemon-$TRIPLE$EXE"
 # Identical bytes still bump mtime, and these paths sit in the Tauri dev watch.
 copy_if_changed() {
   if [ -f "$2" ] && cmp -s "$1" "$2"; then
