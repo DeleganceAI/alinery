@@ -1,4 +1,4 @@
-import { ChevronDown, CircleAlert, TriangleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, TriangleAlert, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { copyTextToClipboard } from "./chat/CopyMessage";
 import { confirmDanger } from "./confirm";
@@ -14,20 +14,49 @@ const HOST_GUARD_WARNING =
   "Alinery could not identify its own executable, so this daemon cannot tell the app from other local processes. Use the confirmed Restart daemon / Stop all sessions action in Settings → Chat to restore that check. Sessions are not affected.";
 
 export function HostGuardWarning({ visible }: { visible: boolean }) {
-  if (!visible) return null;
+  const [dismissed, setDismissed] = useState(false);
+  if (!visible || dismissed) return null;
   return (
     <div className="daemon-host-warning" role="alert">
-      {HOST_GUARD_WARNING}
+      <span>{HOST_GUARD_WARNING}</span>
+      <button type="button" className="iconbtn" aria-label="Dismiss notice" title="Dismiss notice" onClick={() => setDismissed(true)}>
+        <X size={14} strokeWidth={1.5} aria-hidden="true" />
+      </button>
     </div>
   );
 }
 
 /** One muted line under the top bar: what is unavailable, plus one action. Technical
- *  evidence, when there is no dialog to hold it, sits behind a collapsed Details. */
-function RepoStatusStrip({ tone, children, action, details }: { tone: "warning" | "error"; children: ReactNode; action?: ReactNode; details?: ReactNode }) {
+ *  evidence, when there is no dialog to hold it, sits behind a collapsed Details.
+ *  Dismissible: `resetKey` identifies the condition, so a *different* conflict re-shows
+ *  after a dismissal but the same one stays closed. `dismissible={false}` keeps a
+ *  time-sensitive prompt (a join request) on screen. */
+function RepoStatusStrip({
+  tone,
+  children,
+  action,
+  details,
+  resetKey,
+  dismissible = true,
+}: {
+  tone: "warning" | "error";
+  children: ReactNode;
+  action?: ReactNode;
+  details?: ReactNode;
+  resetKey?: string;
+  dismissible?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const detailsId = useId();
+  // A new condition (different owners/issues) brings the strip back after a dismissal.
+  const [seenKey, setSeenKey] = useState(resetKey);
+  if (seenKey !== resetKey) {
+    setSeenKey(resetKey);
+    setDismissed(false);
+  }
   const Icon = tone === "error" ? CircleAlert : TriangleAlert;
+  if (dismissed) return null;
   return (
     <div className={`repo-strip ${tone}`} role="status">
       <div className="repo-strip-row">
@@ -40,6 +69,11 @@ function RepoStatusStrip({ tone, children, action, details }: { tone: "warning" 
           </button>
         )}
         {action}
+        {dismissible && (
+          <button type="button" className="iconbtn" aria-label="Dismiss notice" title="Dismiss notice" onClick={() => setDismissed(true)}>
+            <X size={14} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+        )}
       </div>
       {details && open && (
         <div id={detailsId} className="repo-strip-details">
@@ -278,6 +312,7 @@ function RemoteDaemonConflict({ conflict, onRefresh }: { conflict: DaemonConflic
   return (
     <RepoStatusStrip
       tone="warning"
+      resetKey={`${conflict.repo}:${conflict.owners.map((o) => `${o.lane}:${o.pid}`).join(",")}`}
       details={<EvidenceBlock text={evidenceText(conflict)} />}
       action={
         <button type="button" className="btn small" disabled={pending} onClick={() => void restart()}>
@@ -313,6 +348,7 @@ function SomeoneElsesDaemon({ conflict, onRefresh }: { conflict: DaemonConflict;
   return (
     <RepoStatusStrip
       tone="warning"
+      resetKey={`${conflict.repo}:${conflict.starter?.started_by ?? ""}:${conflict.issues.join("|")}`}
       details={<pre className="repo-evidence">{conflict.issues.join("\n")}</pre>}
       action={
         conflict.joinable && (
@@ -362,6 +398,8 @@ export function JoinRequestsBanner({ repo }: { repo: string }) {
   return (
     <RepoStatusStrip
       tone="warning"
+      dismissible={false}
+      resetKey={`join:${repo}`}
       action={
         <>
           <button type="button" className="btn small" disabled={busy} onClick={() => void decide(true)}>
@@ -553,6 +591,7 @@ function SelectedRepoConflict({ conflict, onRefresh }: { conflict: DaemonConflic
     return (
       <RepoStatusStrip
         tone="error"
+        resetKey={`${conflict.repo}:repair:${repairable.join(",")}`}
         details={<EvidenceBlock text={evidenceText(displayed)} />}
         action={
           <>
@@ -569,13 +608,18 @@ function SelectedRepoConflict({ conflict, onRefresh }: { conflict: DaemonConflic
   }
   if (displayed.owners.length === 0 && displayed.outdated) {
     return (
-      <RepoStatusStrip tone="error" details={<EvidenceBlock text={evidenceText(displayed)} />} action={resetButton}>
+      <RepoStatusStrip tone="error" resetKey={`${conflict.repo}:outdated`} details={<EvidenceBlock text={evidenceText(displayed)} />} action={resetButton}>
         {name} has sessions from an older version of Alinery · back up and reset to open it here
       </RepoStatusStrip>
     );
   }
   return (
-    <RepoStatusStrip tone={blockingIssues ? "error" : "warning"} details={<EvidenceBlock text={evidenceText(displayed)} />} action={blockingIssues ? resetButton : undefined}>
+    <RepoStatusStrip
+      tone={blockingIssues ? "error" : "warning"}
+      resetKey={`${conflict.repo}:${displayed.owners.map((o) => `${o.lane}:${o.pid}`).join(",")}:${blockingIssues}`}
+      details={<EvidenceBlock text={evidenceText(displayed)} />}
+      action={blockingIssues ? resetButton : undefined}
+    >
       {blockingIssues ? `${name} can't be opened here · showing saved progress` : `${name} is open elsewhere · showing saved progress · quit the other window to work here`}
     </RepoStatusStrip>
   );
@@ -593,6 +637,7 @@ export function RepoBusyBanner({ repo, onPickRepo }: { repo: string; onPickRepo:
   return (
     <RepoStatusStrip
       tone="warning"
+      resetKey={`busy:${repo}`}
       action={
         <button type="button" className="btn small" onClick={onPickRepo}>
           Open another repo…

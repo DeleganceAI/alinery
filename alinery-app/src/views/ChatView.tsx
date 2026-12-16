@@ -330,6 +330,13 @@ function ChatViewBody({
   const modelLabel = chat.modelLabel;
   const blocked = chat.blocked;
   const disconnected = chat.disconnected;
+  // Banners are dismissible; remembering the dismissed text means a *new* message shows again, and a cleared condition resets below.
+  const [dismissedDisconnect, setDismissedDisconnect] = useState<string | null>(null);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  useEffect(() => {
+    if (disconnected === null) setDismissedDisconnect(null);
+    if (!error) setDismissedError(null);
+  }, [disconnected, error]);
   const send = (override?: string) => {
     chat.send(override);
   };
@@ -772,7 +779,7 @@ function ChatViewBody({
               </button>
             </div>
           )}
-          {disconnected !== null ? (
+          {disconnected !== null && disconnected !== dismissedDisconnect ? (
             <div className="chat-banner" role="alert">
               <span>
                 Lost the connection to Ava in this thread. Replies and approvals will not show until it reconnects. <span className="chat-banner-detail">{disconnected}</span>
@@ -780,9 +787,12 @@ function ChatViewBody({
               <button type="button" className="btn small" onClick={() => chat.reconnect()}>
                 Reconnect
               </button>
+              <button type="button" className="iconbtn" aria-label="Dismiss notice" title="Dismiss notice" onClick={() => setDismissedDisconnect(disconnected)}>
+                <X size={14} strokeWidth={1.5} aria-hidden="true" />
+              </button>
             </div>
           ) : null}
-          {error ? (
+          {error && error !== dismissedError ? (
             <div className="chat-banner" role="alert">
               <span>{error}</span>
               {blocked ? (
@@ -790,6 +800,9 @@ function ChatViewBody({
                   New thread
                 </button>
               ) : null}
+              <button type="button" className="iconbtn" aria-label="Dismiss notice" title="Dismiss notice" onClick={() => setDismissedError(error)}>
+                <X size={14} strokeWidth={1.5} aria-hidden="true" />
+              </button>
             </div>
           ) : null}
           {/* No composer without a thread: drafts are per thread, so the box would swallow every keystroke. */}

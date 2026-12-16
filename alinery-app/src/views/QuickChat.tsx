@@ -237,6 +237,13 @@ export function QuickChat({
       writeStoredTab(key);
     },
   });
+  // Banners are dismissible; remembering the dismissed text means a *new* message shows again, and a cleared condition resets below.
+  const [dismissedDisconnect, setDismissedDisconnect] = useState<string | null>(null);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  useEffect(() => {
+    if (chat.disconnected === null) setDismissedDisconnect(null);
+    if (!chat.error) setDismissedError(null);
+  }, [chat.disconnected, chat.error]);
   const compactionState = useMemo(
     () => (chat.observation?.state ? { compactions: chat.observation.state.compactions, failure: chat.observation.state.compactionFailure } : undefined),
     [chat.observation?.state],
@@ -457,17 +464,23 @@ export function QuickChat({
                 readImage={readThreadImages}
               />
             )}
-            {chat.disconnected !== null ? (
+            {chat.disconnected !== null && chat.disconnected !== dismissedDisconnect ? (
               <div className="chat-banner" role="alert">
                 <span>Lost the connection to Ava in this thread.</span>
                 <button type="button" className="btn small" onClick={() => chat.reconnect()}>
                   Reconnect
                 </button>
+                <button type="button" className="iconbtn" aria-label="Dismiss notice" title="Dismiss notice" onClick={() => setDismissedDisconnect(chat.disconnected)}>
+                  <X size={14} strokeWidth={1.5} aria-hidden="true" />
+                </button>
               </div>
             ) : null}
-            {chat.error ? (
+            {chat.error && chat.error !== dismissedError ? (
               <div className="chat-banner" role="alert">
                 <span>{chat.error}</span>
+                <button type="button" className="iconbtn" aria-label="Dismiss notice" title="Dismiss notice" onClick={() => setDismissedError(chat.error)}>
+                  <X size={14} strokeWidth={1.5} aria-hidden="true" />
+                </button>
               </div>
             ) : null}
             {chat.inTerminal || !resolved ? null : (
