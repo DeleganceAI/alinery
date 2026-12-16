@@ -58,7 +58,7 @@
 .task-list-view .task-family-controls { display: inline-flex; flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; }
 .task-list-view .task-icon-control { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 3px; background: transparent; color: var(--text-muted); border: 0; border-radius: var(--radius-sm); cursor: pointer; }
 .task-list-view .task-icon-control:hover { background: var(--surface-subtle); color: var(--text-strong); }
-/* The grip is the row's whole left edge, just inside the selection bar; a pinned row is also draggable anywhere. */
+/* The grip is the row's whole left edge; a pinned row is also draggable anywhere. */
 .task-list-view .task-table .task-name-cell:has(> .task-name-line .task-reorder-handle) { position: relative; padding-left: 20px; }
 .task-list-view .task-reorder-handle { position: absolute; left: 4px; top: 4px; bottom: 4px; width: 8px; padding: 0; border: 0; border-radius: var(--radius-sm); background: radial-gradient(circle, currentColor 1px, transparent 1.3px) 0 0 / 4px 4px; color: var(--text-faint); touch-action: none; cursor: grab; }
 .task-list-view .task-reorder-handle:hover,
@@ -81,8 +81,7 @@
 .task-list-view .badge.res.active-session-action { display: inline-block; min-height: 24px; max-width: 100%; overflow: hidden; border: 1px solid var(--border); background: var(--surface-subtle); color: var(--text); text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
 .task-list-view .badge.res.active-session-action:hover { border-color: var(--border-strong); color: var(--text-strong); }
 .task-list-view .task-table tbody tr:hover { background: color-mix(in srgb, var(--surface-subtle) 55%, transparent); }
-.task-list-view .task-table tbody tr.sel { background: var(--surface-subtle); }
-.task-list-view .task-table tbody tr.sel > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.task-list-view .task-table tbody tr.sel { background: var(--accent-subtle); }
 .task-list-view .task-table tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .task-list-view .task-compact-meta,
 .task-list-view .task-compact-location,
