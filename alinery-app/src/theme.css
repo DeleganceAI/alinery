@@ -7737,7 +7737,7 @@ button.chat-prompt-image:focus-visible {
   cursor: pointer;
   transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-.chat-hatch button:hover {
+.chat-hatch button:not(:disabled):hover {
   color: var(--text);
 }
 .chat-hatch button.active {

@@ -182,7 +182,7 @@ export function SetupScreen({
           Pick the computer your work runs on, then a repository on it. Alinery keeps tasks, artifacts, and playbook state in .alinery/ inside that repository.
         </p>
 
-        <div className="setup-tabs" role="tablist" aria-label="Where the repository lives">
+        <div className="setup-tabs chat-hatch" role="tablist" aria-label="Where the repository lives">
           {(
             [
               ["local", "This computer"],
