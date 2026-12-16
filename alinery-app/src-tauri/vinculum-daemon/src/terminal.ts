@@ -114,7 +114,18 @@ export function isPty(id: string): boolean {
   return shells.has(id);
 }
 
-export function startShell(id: string, cwd: string, scrollback: string, cols: number, rows: number, onExit: (code: number | null) => void, shellPath = process.env.SHELL || "/bin/sh"): Shell {
+/**
+ * The shell a Terminal session runs, and the flag that asks it to be interactive: `$SHELL` with `-i`
+ * on unix, and on Windows the command processor, which has no such flag.
+ */
+export function interactiveShell(platform = process.platform, env: NodeJS.ProcessEnv = process.env): { shell: string; args: string[] } {
+  if (platform === "win32") return { shell: env.COMSPEC || "cmd.exe", args: [] };
+  return { shell: env.SHELL || "/bin/sh", args: ["-i"] };
+}
+
+export function startShell(id: string, cwd: string, scrollback: string, cols: number, rows: number, onExit: (code: number | null) => void, shellPath?: string): Shell {
+  const interactive = interactiveShell();
+  const program = shellPath ?? interactive.shell;
   const previous = shells.get(id);
   if (previous && !previous.exited) return previous;
   mkdirSync(dirname(scrollback), { recursive: true });
@@ -140,7 +151,7 @@ export function startShell(id: string, cwd: string, scrollback: string, cols: nu
       fanout(shell, Buffer.from(data));
     },
   });
-  const proc = spawnDetached([shellPath, "-i"], {
+  const proc = spawnDetached([program, ...interactive.args], {
     cwd,
     env: process.env,
     terminal,

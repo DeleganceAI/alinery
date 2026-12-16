@@ -13,8 +13,8 @@ vi.mock("./ipc", async () => {
 
 afterEach(cleanup);
 
-function Probe({ handlers, controls = false }: { handlers: Handlers; controls?: boolean }) {
-  useHotkeys(handlers);
+function Probe({ handlers, controls = false, isMac }: { handlers: Handlers; controls?: boolean; isMac?: boolean }) {
+  useHotkeys(handlers, isMac);
   return controls ? (
     <>
       <input aria-label="input" />
@@ -116,6 +116,18 @@ describe("useHotkeys", () => {
     expect(active.back).toHaveBeenCalledOnce();
   });
 
+  it("takes Ctrl as the command key where there is no ⌘", () => {
+    // jsdom reports a Linux user agent, so this is the Windows/Linux branch of the modifier.
+    const active = handlers();
+    render(<Probe handlers={active} />);
+    fireEvent.keyDown(document.body, { key: "n", ctrlKey: true });
+    expect(active.openCreate).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
+    expect(active.archiveSelected).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document.body, { key: "1", ctrlKey: true });
+    expect(active.goChat).toHaveBeenCalledOnce();
+  });
+
   it("leaves the run graph open when Escape returns keyboard pan focus", () => {
     const active = handlers({ board: null });
     const worker: SessionDisplayMeta = {
@@ -188,9 +200,9 @@ describe("useHotkeys", () => {
     expect(active.moveRow).not.toHaveBeenCalled();
   });
 
-  it("routes Meta+D but leaves Control+D to the focused surface", () => {
+  it("routes ⌘D and leaves Control+D to the focused surface on macOS", () => {
     const active = handlers();
-    render(<Probe handlers={active} />);
+    render(<Probe handlers={active} isMac />);
 
     fireEvent.keyDown(document.body, { key: "d", code: "KeyD", metaKey: true });
     const event = createEvent.keyDown(document.body, { key: "D", code: "KeyD", ctrlKey: true, cancelable: true });
@@ -205,9 +217,9 @@ describe("useHotkeys", () => {
     ["a", "KeyA"],
     ["e", "KeyE"],
     ["k", "KeyK"],
-  ] as const)("leaves Control-%s unhandled by global hotkeys", (key, code) => {
+  ] as const)("leaves Control-%s unhandled by global hotkeys on macOS", (key, code) => {
     const active = handlers();
-    render(<Probe handlers={active} />);
+    render(<Probe handlers={active} isMac />);
 
     const event = createEvent.keyDown(document.body, { key, code, ctrlKey: true, cancelable: true });
     fireEvent(document.body, event);
@@ -216,9 +228,9 @@ describe("useHotkeys", () => {
     for (const callback of [...commandCallbacks(active), active.duplicateSelected]) expect(callback).not.toHaveBeenCalled();
   });
 
-  it.each(["input", "textarea", "editable"])("leaves Control-K from %s controls to native editing", (label) => {
+  it.each(["input", "textarea", "editable"])("leaves Control-K from %s controls to native editing on macOS", (label) => {
     const active = handlers();
-    render(<Probe handlers={active} controls />);
+    render(<Probe handlers={active} controls isMac />);
     const target = screen.getByLabelText(label);
 
     const event = createEvent.keyDown(target, { key: "k", code: "KeyK", ctrlKey: true, cancelable: true });

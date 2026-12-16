@@ -6,9 +6,12 @@ export type SignalReason = "session-kill" | "mcp-restart" | "job-cancel" | "keep
 
 const detachedChildren = new WeakSet<object>();
 
-/** Bun.spawn in its own process group, so a signal aimed at the daemon's group does not reach the child. */
+/** Bun.spawn in its own process group, so a signal aimed at the daemon's group does not reach the child.
+ * Windows has no process groups, and `detached` there is DETACHED_PROCESS — no console — which is the
+ * one thing a ConPTY terminal needs: a pty child keeps its console and is signalled by pid. */
 export function spawnDetached<const Opts extends Bun.SpawnOptions.OptionsObject<any, any, any>>(cmd: string[], options: Opts) {
-  const child = Bun.spawn(cmd, { ...options, detached: true });
+  const detached = process.platform !== "win32" || !("terminal" in options);
+  const child = Bun.spawn(cmd, { ...options, detached });
   detachedChildren.add(child);
   return child;
 }
