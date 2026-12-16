@@ -2,7 +2,6 @@ import {
   Archive,
   Bell,
   BookOpen,
-  ChevronRight,
   Copy,
   FolderPlus,
   Grid3X3,
@@ -1406,7 +1405,7 @@ export default function App() {
           action("notifications", pi(Bell), "Go to Notifications", "⌘8", () => switchTop("notifications", { instant: true })),
           action("settings", pi(SettingsIcon), "Open Settings", "⌘9", () => openSettings(undefined, { instant: true })),
           ...SETTINGS_SECTIONS.map((section) =>
-            action(`settings-${section.key}`, pi(ChevronRight), `Settings — ${section.label}`, "", () => openSettings(section.key, { instant: true })),
+            action(`settings-${section.key}`, pi(SettingsIcon), `Settings — ${section.label}`, "", () => openSettings(section.key, { instant: true })),
           ),
           action("archive", pi(Archive), "Archive selected", "⌘E", () => navRef.current?.archiveSelected()),
           action("duplicate", pi(Copy), "Duplicate selected", "⌘D", () => navRef.current?.duplicateSelected()),
