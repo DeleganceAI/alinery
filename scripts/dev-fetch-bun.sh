@@ -116,8 +116,13 @@ fi
 COMPILE_TARGET=()
 [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] && COMPILE_TARGET=(--target=bun-linux-x64-baseline)
 # Compile beside the output and rename over it: a daemon still running the old build keeps its own file, where a write
-# in place would change the pages under it (macOS kills a signed executable whose pages change).
-"$BUN" build "$PKG/src/main.ts" "$PKG/src/platform/fsync-worker.ts" --compile ${COMPILE_TARGET[@]+"${COMPILE_TARGET[@]}"} --outfile "$DEST.tmp"
+# in place would change the pages under it (macOS kills a signed executable whose pages change). Run it in the package,
+# because bun writes its `.bun-build` scratch into the working directory — from the app root that is a file vite
+# watches, and the watch dies with EBUSY on Windows as the scratch is renamed away.
+(
+  cd "$PKG"
+  "$BUN" build "$PKG/src/main.ts" "$PKG/src/platform/fsync-worker.ts" --compile ${COMPILE_TARGET[@]+"${COMPILE_TARGET[@]}"} --outfile "$DEST.tmp"
+)
 # bun appends `.exe` to a Windows outfile that does not already end in it.
 chmod +x "$DEST.tmp$EXE"
 mv -f "$DEST.tmp$EXE" "$DEST"
