@@ -155,7 +155,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 - Chat with its canvas.
 - Playbooks library and playbook detail (ring, graph, source).
 - Settings.
-- Command palette. It opens anchored near the top of the window, clear of the top bar, so its field stays put while results come and go.
+- Command palette. It opens anchored near the top of the window, clear of the top bar, so its field stays put while results come and go. Its selected row takes the Tasks and Sessions selection, a neutral fill with an accent edge.
 - Confirmation, archive, resume-token, repository, and other modal flows.
 
 ### Content hierarchy

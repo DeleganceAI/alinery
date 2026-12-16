@@ -3895,16 +3895,7 @@ textarea.field-input {
 }
 /* Hover is a neutral wash; only the selected row wears the accent, so
    a stale hover can never look like the row Enter will run. .on follows :hover
-   because both weigh (0,2,0) and source order decides the overlap.
-   The ring is solid --accent, not a tint of it. Nothing else here carries
-   luminance: the fill is 1.1:1 against the panel and 1.0:1 against the hover
-   wash, and readable --accent lands on the same Y as --text-faint, so the icon
-   recolour is hue-only. The edge is the sole cue meeting the 3:1 WCAG 1.4.11
-   asks of a state indicator -- solid measures 5.1:1 against the panel and
-   4.6:1 against the fill, in both appearances. Same accent-edge-over-accent-fill
-   pairing as .artifact-tree-row.selected, though that one keeps --accent-subtle
-   at full strength; inset rather than a real border because .pitem
-   has none and adding one would shift layout under border-box. */
+   because both weigh (0,2,0) and source order decides the overlap. */
 .pitem:hover {
   background: var(--surface-subtle);
   color: var(--text-strong);
@@ -3913,30 +3904,23 @@ textarea.field-input {
      row to row stays instant and keyboard navigation is still unanimated. The
      fade plays on hover-in and snaps on hover-out, the usual shape of this idiom.
      box-shadow is listed because of the one row that holds this transition while
-     also being .on -- the one under the pointer. Selection leaving it fades the
-     tint, and without the ring in the list the edge would snap off instantly
-     while the fill was still going, tearing the two halves of the same state
-     apart. :hover:not(.on) would scope this away entirely, but onMouseEnter
+     also being .on -- the one under the pointer. Without it there, selection
+     leaving that row would snap its edge off while the rest of the row fades.
+     :hover:not(.on) would scope this away entirely, but onMouseEnter
      promotes the row to .on within a render, so the transition would be pulled
      mid-fade and the hover fade would never play at all. */
   transition: background var(--dur-fast) ease, color var(--dur-fast) ease,
     box-shadow var(--dur-fast) ease;
 }
+/* Selected like a Tasks or Sessions row: neutral fill, 2px accent edge, with the
+   icon and shortcut chip left neutral. The edge is the cue meeting the 3:1 WCAG
+   1.4.11 asks of a state indicator, about 4.5:1 against the fill in both
+   appearances; inset rather than a real border because .pitem has none and
+   adding one would shift layout under border-box. */
 .pitem.on {
-  background: color-mix(in srgb, var(--accent-subtle) 60%, transparent);
+  background: var(--surface-subtle);
   color: var(--text-strong);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-.pitem.on .pi {
-  color: var(--accent);
-}
-/* The shortcut chip joins the selected row rather than sitting on it as a hole.
-   Bare --accent on the tinted chip is 3.7:1 in dark, under AA for a 12px
-   glyph; mixing toward --text-strong lifts it to 7.0:1 dark and 7.6:1 light. */
-.pitem.on .pk {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: color-mix(in srgb, var(--accent) 55%, var(--text-strong) 45%);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 .search-help {
   flex: 0 0 auto;
