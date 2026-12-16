@@ -650,30 +650,14 @@
 .setup-focus > .setup-connect > .dsc {
   margin: 0;
 }
+/* The track and segments are the app's one segmented control (.chat-hatch); this adds only the spacing and the icons. */
 .setup-tabs {
-  display: inline-flex;
-  gap: 4px;
   margin: 0 0 20px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
 }
 .setup-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
-  border: 0;
-  border-radius: calc(var(--radius-md) - 2px);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  cursor: pointer;
-}
-.setup-tab.active {
-  background: var(--accent-subtle);
-  color: var(--text);
 }
 .setup-tab:disabled {
   cursor: default;
