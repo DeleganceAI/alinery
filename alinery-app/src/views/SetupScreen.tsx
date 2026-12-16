@@ -5,7 +5,6 @@ import { AddSshHostDialog, RefusalNotice } from "../AddSshHostDialog";
 import { openFolderAsRepo } from "../folderSetup";
 import { connectHost } from "../hostConnect";
 import * as ipc from "../ipc";
-import { BrandMark } from "../Logo";
 import { RemoteCredentialsForm } from "../RemoteCredentials";
 import { joinPath, machineOf, needsAccess, parentPath, repoDisplayPath, SETUP_PHASES } from "../remoteRepo";
 import { Dialog, InlineStatus, LoadingState, repoName } from "../shared";
@@ -451,18 +450,7 @@ export function SetupScreen({
   }
   return (
     <div className="view scroll onboarding-view" data-testid="setup-screen-root">
-      <div className="onboarding-shell">
-        <header className="onboarding-header">
-          <div className="onboarding-brand">
-            <BrandMark />
-            <span className="onboarding-brand-name">Alinery</span>
-          </div>
-          <div className="onboarding-header-actions">
-            <span className="onboarding-header-caption">Pick a host and a repository to continue</span>
-          </div>
-        </header>
-        {body}
-      </div>
+      {body}
     </div>
   );
 }
