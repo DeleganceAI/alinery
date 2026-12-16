@@ -3895,10 +3895,8 @@ textarea.field-input {
    wash, and readable --accent lands on the same Y as --text-faint, so the icon
    recolour is hue-only. The edge is the sole cue meeting the 3:1 WCAG 1.4.11
    asks of a state indicator -- solid measures 5.1:1 against the panel and
-   4.6:1 against the fill, in both appearances. Same accent-edge-over-accent-fill
-   pairing as .artifact-tree-row.selected, though that one keeps --accent-subtle
-   at full strength; inset rather than a real border because .pitem
-   has none and adding one would shift layout under border-box. */
+   4.6:1 against the fill, in both appearances. Inset rather than a real border
+   because .pitem has none and adding one would shift layout under border-box. */
 .pitem:hover {
   background: var(--surface-subtle);
   color: var(--text-strong);
@@ -9673,9 +9671,9 @@ button.chat-prompt-image:focus-visible {
   text-align: left;
 }
 .artifact-tree-row.selected,
-.artifactitem.selected {
+.artifactitem.selected,
+.artifactitem.selected:hover {
   background: var(--accent-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .artifact-tree-chevron {
   width: 10px;
@@ -9849,28 +9847,23 @@ button.chat-prompt-image:focus-visible {
 }
 .artifact-diff-node.diff-addition {
   background: var(--success-subtle);
-  box-shadow: inset 3px 0 0 var(--success);
 }
 .artifact-diff-node.diff-removal {
   color: var(--danger);
   background: var(--danger-subtle);
-  box-shadow: inset 3px 0 0 var(--danger);
 }
 .artifact-diff-node.diff-mixed {
   background: var(--warning-subtle);
-  box-shadow: inset 3px 0 0 var(--warning);
 }
 .artifact-diff-table-row.diff-addition > th,
 .artifact-diff-table-row.diff-addition > td {
   color: var(--success);
   background: var(--success-subtle);
-  box-shadow: inset 3px 0 0 var(--success);
 }
 .artifact-diff-table-row.diff-removal > th,
 .artifact-diff-table-row.diff-removal > td {
   color: var(--danger);
   background: var(--danger-subtle);
-  box-shadow: inset 3px 0 0 var(--danger);
 }
 .artifact-diff-table-row.diff-mixed > th,
 .artifact-diff-table-row.diff-mixed > td {
@@ -9886,27 +9879,17 @@ button.chat-prompt-image:focus-visible {
   outline: 1px dashed var(--accent);
   outline-offset: -2px;
 }
+/* The 2px transparent border, not padding, holds the text inset: list items and diff blocks set their own padding over this rule. */
 .commentable-md-block {
   position: relative;
   border-left: 2px solid transparent;
   border-radius: var(--radius-sm);
   margin-left: -10px;
   padding-left: 8px;
-  transition: border-color var(--dur-fast) ease;
 }
+/* Reading comes first: pointing at a block shows the text cursor, never a fill or a line, and nothing pops up. */
 .commentable-md-block.can-comment {
   cursor: text;
-}
-/* Reading comes first: pointing at a block shows a hairline, never a fill, and nothing pops up. */
-.commentable-md-block.can-comment:hover {
-  border-left-color: var(--border-strong);
-}
-.commentable-md-block.has-draft {
-  border-left-color: var(--border-strong);
-}
-.commentable-md-block.has-comments,
-.commentable-md-block.has-comments:hover {
-  border-left-color: var(--accent);
 }
 .commentable-md-block:focus-visible {
   outline: 2px solid var(--accent);
@@ -9919,7 +9902,7 @@ button.chat-prompt-image:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .commentable-md-block {
-    transition: border-color var(--dur-fast) ease, background 180ms ease;
+    transition: background 180ms ease;
   }
 }
 /* Text a comment was written on (ArtifactMarkdown registers the ranges). */
@@ -10098,12 +10081,10 @@ button.chat-prompt-image:focus-visible {
 .comment-thread {
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
-  box-shadow: inset 2px 0 0 transparent;
 }
 .comment-thread.shown,
 .comment-thread.writing {
   background: var(--surface-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .comment-thread-quote {
   display: flex;
@@ -10131,7 +10112,6 @@ button.chat-prompt-image:focus-visible {
 }
 .comment-thread-quote:hover {
   color: var(--text);
-  border-left-color: var(--accent);
 }
 .comment-thread-quote:focus-visible {
   outline: 2px solid var(--accent);
