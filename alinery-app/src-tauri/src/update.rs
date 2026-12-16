@@ -4,7 +4,9 @@
 //! version against `CARGO_PKG_VERSION` with a pure semver-triple compare — never an Err,
 //! so the frontend can poll it the same way `useDaemonStatus` polls `daemon_status`.
 //! `download_update` re-verifies the offer, streams the zip to a process-scoped scratch
-//! dir, checks origin/size/sha256, and extracts it with `ditto`. `apply_update` takes a
+//! dir (emitting `update_download_progress` as bytes land; no wall-clock deadline — only a
+//! 60 s read-stall timeout), checks origin/size/sha256, and extracts it with `ditto`.
+//! `apply_update` takes a
 //! version (not a caller-supplied tree), re-verifies that scratch against a fresh
 //! manifest, writes an embedded swap script (`assets/swap.sh`) plus compile-time copies
 //! of `scripts/lib/preflight.sh` and `scripts/lib/git.sh`, and spawns `/bin/bash` on it,
@@ -15,7 +17,12 @@ use std::process::Stdio;
 
 const DEFAULT_MANIFEST_URL: &str = "https://cdn.alinery.ai/latest.json";
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(10);
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+// No wall-clock budget for the download itself (a slow-but-alive link must not die at an
+// arbitrary minute). This is the stall timeout: the connection is dead if a single read
+// returns nothing for this long.
+const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(60);
+// Emit `update_download_progress` at most every stride of bytes (plus completion).
+const PROGRESS_STRIDE_BYTES: u64 = 512 * 1024;
 
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 const HOST_TRIPLE: &str = "aarch64-apple-darwin";
@@ -50,6 +57,13 @@ pub(crate) struct StagedUpdate {
     pub version: String,
     pub app_path: String,
     pub scratch_dir: String,
+}
+
+/// Payload of the `update_download_progress` event; `downloaded` is bytes received so far.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub(crate) struct UpdateDownloadProgress {
+    pub downloaded: u64,
+    pub total: u64,
 }
 
 // Manifest on the wire (scripts/lib/cdn.sh writes it, this parses it). Unknown top-level
@@ -284,9 +298,9 @@ pub(crate) async fn check_update(app: AppHandle) -> UpdateStatus {
     })
 }
 
-fn curl_download_file(url: &str, dest: &Path, max_bytes: u64) -> Result<(), String> {
+fn curl_download_file(url: &str, dest: &Path, max_bytes: u64, on_bytes: &mut dyn FnMut(u64)) -> Result<(), String> {
     let max_bytes = (max_bytes > 0).then_some(max_bytes);
-    alinery_core::http::download(url, dest, Duration::from_secs(5), DOWNLOAD_TIMEOUT, max_bytes)
+    alinery_core::http::download(url, dest, Duration::from_secs(5), DOWNLOAD_STALL_TIMEOUT, max_bytes, on_bytes)
 }
 
 fn offered_release(version: &str) -> Result<UpdateRelease, String> {
@@ -351,14 +365,14 @@ fn existing_valid_stage(release: &UpdateRelease, scratch_dir: &Path) -> Option<S
     })
 }
 
-fn download_and_stage(release: &UpdateRelease, scratch_dir: &Path) -> Result<StagedUpdate, String> {
+fn download_and_stage(release: &UpdateRelease, scratch_dir: &Path, on_bytes: &mut dyn FnMut(u64)) -> Result<StagedUpdate, String> {
     if !release_ready(release) {
         return Err("update manifest entry is missing a valid url, sha256, or size".to_string());
     }
     require_free_space(scratch_dir, release.size.saturating_mul(3))?;
     let zip_path = scratch_dir.join("update.zip");
     if !zip_matches_release(&zip_path, release) {
-        curl_download_file(&release.url, &zip_path, release.size).map_err(|e| format!("download update: {e}"))?;
+        curl_download_file(&release.url, &zip_path, release.size, on_bytes).map_err(|e| format!("download update: {e}"))?;
         let got = fs::metadata(&zip_path).map_err(|e| format!("stat download: {e}"))?.len();
         if got != release.size {
             return Err(format!("downloaded file size {got} did not match manifest size {}", release.size));
@@ -366,20 +380,36 @@ fn download_and_stage(release: &UpdateRelease, scratch_dir: &Path) -> Result<Sta
         if !checksums_match(&sha256_file(&zip_path), &release.sha256) {
             return Err("downloaded file failed checksum verification".to_string());
         }
+    } else {
+        // Staged zip already valid: let the UI jump straight to 100%.
+        on_bytes(release.size);
     }
     extract_staged_app(release, scratch_dir)
 }
 
 #[tauri::command]
-pub(crate) async fn download_update(version: String) -> Result<StagedUpdate, String> {
+pub(crate) async fn download_update(app: AppHandle, version: String) -> Result<StagedUpdate, String> {
     // Download, checksum, and ditto take minutes. On the main thread that is a frozen
     // window, not a busy button.
     let joined = tauri::async_runtime::spawn_blocking(move || {
         require_production()?;
         let release = offered_release(&version)?;
+        let total = release.size;
+        // The UI renders indeterminate until the first event; emit 0 so the bar starts empty.
+        let _ = app.emit("update_download_progress", UpdateDownloadProgress { downloaded: 0, total });
+        let mut last_emit = std::time::Instant::now();
+        let mut last_bytes = 0u64;
+        let mut on_bytes = |done: u64| {
+            let now = std::time::Instant::now();
+            if done == total || done.saturating_sub(last_bytes) >= PROGRESS_STRIDE_BYTES || now.duration_since(last_emit) >= Duration::from_millis(150) {
+                last_bytes = done;
+                last_emit = now;
+                let _ = app.emit("update_download_progress", UpdateDownloadProgress { downloaded: done, total });
+            }
+        };
         let scratch_dir = process_scratch_dir();
         fs::create_dir_all(&scratch_dir).map_err(|e| format!("create scratch dir: {e}"))?;
-        let staged = download_and_stage(&release, &scratch_dir);
+        let staged = download_and_stage(&release, &scratch_dir, &mut on_bytes);
         if staged.is_err() {
             let _ = fs::remove_dir_all(&scratch_dir);
         }
@@ -434,7 +464,7 @@ fn apply_update_blocking(version: String) -> Result<(), String> {
     fs::create_dir_all(&scratch_dir).map_err(|e| format!("create scratch dir: {e}"))?;
     let staged = match existing_valid_stage(&release, &scratch_dir) {
         Some(staged) => staged,
-        None => download_and_stage(&release, &scratch_dir)?,
+        None => download_and_stage(&release, &scratch_dir, &mut |_| {})?,
     };
 
     let app_path = PathBuf::from(&staged.app_path);
