@@ -217,11 +217,6 @@
   gap: 8px;
 }
 
-.onboarding-header-caption {
-  color: var(--text-faint);
-  font-size: calc(12px * var(--ui-scale));
-}
-
 .onboarding-body {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
@@ -611,6 +606,12 @@
   display: flex;
   align-items: safe center;
   justify-content: center;
+}
+
+/* The full-window setup screen sits on the window, anchored rather than centred, so the heading and tabs stay put as the
+   form below them grows; a tall window starts it lower, about where a short form centred would start. */
+.onboarding-view > .onboarding-body-focus {
+  padding-top: max(28px, calc(50vh - 300px));
 }
 
 .onboarding-focus {
