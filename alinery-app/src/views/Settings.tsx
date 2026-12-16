@@ -2955,7 +2955,7 @@ export function Settings({
         </nav>
         <div className="settings-panel" ref={panelRef} onScroll={spy}>
           {matches?.size === 0 && <p className="settings-search-empty">Nothing matches “{query.trim()}”.</p>}
-          {groups.map((group, index) => (
+          {groups.map((group) => (
             <section
               key={group.key}
               className="settings-group"
@@ -2964,8 +2964,7 @@ export function Settings({
               hidden={hide(group.key)}
               aria-labelledby={`settings-${group.key}-title`}
             >
-              <header className="settings-group-head">
-                <span className="settings-group-n">{String(index + 1).padStart(2, "0")}</span>
+              <div className="settings-group-head">
                 <h2 id={`settings-${group.key}-title`}>{group.label}</h2>
                 {group.globalOnly && !isGlobal && <span className="settings-global-tag">Global</span>}
                 {readouts[group.key] && (
@@ -2974,7 +2973,7 @@ export function Settings({
                     {readouts[group.key]?.text}
                   </span>
                 )}
-              </header>
+              </div>
               {group.globalOnly && !isGlobal && globalOnly(`${group.label} settings`)}
               {group.parts.length > 0 ? renderGroup(group.key) : <div className="settings-part">{renderGroup(group.key)}</div>}
             </section>

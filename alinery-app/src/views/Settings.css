@@ -1,4 +1,4 @@
-/* Settings as one list: a rail of links beside every group in page order. Theme tokens only; the rail and eyebrows follow Playbooks.css. */
+/* Settings as one list: a rail of links beside every group in page order. Theme tokens only; the rail follows Playbooks.css. */
 /* theme.css holds this rail's base styles (shell layout, nav border and scroll, button reset, the 900px tab row) and loads after this file; its widths and paddings are stale, so these sit under .settings-shell to win. */
 .settings-shell .settings-nav {
   width: calc(100px + 100px * max(1, var(--ui-scale))); /* 200px at 1x; grows enough with the interface scale for the search placeholder, not by its full factor */
@@ -62,12 +62,6 @@
   gap: 12px;
   margin-bottom: 14px;
 }
-.settings-group-n {
-  font: 500 calc(10px * var(--ui-scale)) / 1.2 var(--font-mono);
-  letter-spacing: 0.12em;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
 .settings-group-head h2 {
   margin: 0;
   font: 600 calc(16px * var(--ui-scale)) var(--font-display);
@@ -77,9 +71,8 @@
   border: 1px solid var(--border);
   border-radius: 99px;
   padding: 2px 8px;
-  font: 500 calc(10px * var(--ui-scale)) var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 600;
   color: var(--text-faint);
 }
 /* Each section is a band, and every other band is tinted, so one section's end reads without a rule. */
@@ -164,11 +157,16 @@
   gap: 10px;
   flex: 0 0 auto;
 }
-.settings-scope-pick > span:first-child,
-.settings-eyebrow {
-  font: 500 calc(10px * var(--ui-scale)) / 1.2 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+/* Labels a control, like the Tasks toolbar's filter labels. */
+.settings-scope-pick > span:first-child {
+  font-size: calc(12px * var(--ui-scale));
+  color: var(--text-muted);
+}
+.settings-eyebrow,
+.settings-source-tag,
+.settings-subgroup > h4 {
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 600;
   color: var(--text-faint);
 }
 /* A select is as wide as its longest option: one long repository path would otherwise push the picker under the title. */
@@ -249,12 +247,6 @@
   gap: 8px;
   margin-left: 8px;
 }
-.settings-source-tag {
-  font: 500 calc(10px * var(--ui-scale)) var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
 .settings-source.override .settings-source-tag {
   color: var(--accent);
 }
@@ -282,10 +274,6 @@
 }
 .settings-subgroup > h4 {
   margin: 0 0 4px;
-  font: 500 calc(10px * var(--ui-scale)) / 1.2 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-faint);
 }
 .settings-inline {
   display: flex;
