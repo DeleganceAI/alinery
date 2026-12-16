@@ -1522,6 +1522,11 @@ describe("session navigation acknowledgment", () => {
     expect(screen.getByText("Go to Notifications").closest(".pitem")?.textContent).toContain("⌘8");
     expect(screen.queryByText("Go to Wiki")).toBeNull();
     expect(screen.getByText("Open Settings").closest(".pitem")?.textContent).toContain("⌘9");
+    // ⌘↵ opens the selected row; it starts no session.
+    expect(screen.getByText("Open selected").closest(".pitem")?.textContent).toContain("⌘↵");
+    // Its old label's words still find it.
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "run session" } });
+    expect(screen.getByText("Open selected")).toBeDefined();
   });
 
   it.each([undefined, false, true])("shows no Kanban tab or palette entry with legacy flag %s", async (show_original_kanban) => {
@@ -1940,7 +1945,7 @@ describe("unsaved custom system prompt navigation", () => {
     await openDirtySettings();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "Custom system prompt" } });
-    fireEvent.click(await screen.findByRole("option", { name: /Settings — Custom system prompt/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Open Custom system prompt settings/ }));
     await cancelDiscard();
   }, 60_000);
 
@@ -1962,7 +1967,7 @@ describe("real Settings custom prompt lifecycle", () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "Custom system prompt" } });
-    fireEvent.click(await screen.findByRole("option", { name: /Settings — Custom system prompt/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Open Custom system prompt settings/ }));
     const input = (await screen.findByLabelText("Custom system prompt")) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: draft } });
     expect(input.value).toBe(draft);
