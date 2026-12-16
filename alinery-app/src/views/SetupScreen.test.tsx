@@ -120,6 +120,30 @@ describe("the host choice", () => {
     ).toEqual(["No SSH hosts yet", "Add SSH connection…"]);
   });
 
+  it("offers Add SSH connection as a button while there are no hosts, not only inside the select", async () => {
+    vi.mocked(ipc.remoteHosts).mockResolvedValue([]);
+    mount({ initialTab: "ssh" });
+    await screen.findByRole("option", { name: "No SSH hosts yet" });
+    fireEvent.click(screen.getByRole("button", { name: "Add SSH connection…" }));
+    expect(await screen.findByRole("dialog", { name: "Add SSH connection" })).toBeTruthy();
+  });
+
+  it("moves focus to the added host's Connect button once the Add button goes", async () => {
+    vi.mocked(ipc.remoteHosts).mockResolvedValue([]);
+    vi.mocked(ipc.remoteAddHost).mockResolvedValue(idle);
+    mount({ initialTab: "ssh" });
+    await screen.findByRole("option", { name: "No SSH hosts yet" });
+    const add = screen.getByRole("button", { name: "Add SSH connection…" });
+    add.focus();
+    fireEvent.click(add);
+    const dialog = await screen.findByRole("dialog", { name: "Add SSH connection" });
+    fireEvent.change(within(dialog).getByLabelText("SSH host"), { target: { value: "me@box" } });
+    vi.mocked(ipc.remoteHosts).mockResolvedValue([idle]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add SSH connection" }));
+    const connect = await screen.findByRole("button", { name: "Connect to box" });
+    await waitFor(() => expect(document.activeElement).toBe(connect));
+  });
+
   it("lists the saved hosts above the Add row", async () => {
     vi.mocked(ipc.remoteHosts).mockResolvedValue([host, { ...idle, host_id: "gpu-d4e5f6", label: "gpu", destination: "me@gpu" }]);
     mount({ initialTab: "ssh" });
@@ -127,6 +151,7 @@ describe("the host choice", () => {
     const options = within(screen.getByLabelText("SSH host")).getAllByRole("option");
     expect(options[options.length - 1].textContent).toBe("Add SSH connection…");
     expect(options.slice(1, -1).map((option) => option.textContent)).toEqual(["box (-p 2222 me@box)", "gpu (me@gpu)"]);
+    expect(screen.queryByRole("button", { name: "Add SSH connection…" })).toBeNull();
   });
 });
 
