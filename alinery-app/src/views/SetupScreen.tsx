@@ -60,6 +60,8 @@ export function SetupScreen({
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   const addedHere = useRef(new Set<string>());
+  const focusAdded = useRef(false);
+  const connectRow = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     alive.current = true;
@@ -69,6 +71,13 @@ export function SetupScreen({
   }, []);
 
   const host = tab === "ssh" ? hosts.find((candidate) => candidate.host_id === hostId) : undefined;
+
+  // The Add SSH connection button goes once a host exists, and focus with it; hand it to the added host's next step.
+  useEffect(() => {
+    if (!focusAdded.current || !host) return;
+    focusAdded.current = false;
+    if (document.activeElement === document.body) connectRow.current?.querySelector("button")?.focus();
+  }, [host]);
   const ready = host !== undefined && host.state === "connected" && !needsAccess(host);
   const machine = tab === "local" ? "" : hostId;
   const known = appConfig.known_repos.filter((repo) => machineOf(repo) === machine && (tab === "local" || hostId !== ""));
@@ -236,6 +245,14 @@ export function SetupScreen({
           </div>
         ) : null}
 
+        {stage === "choose" && tab === "ssh" && hosts.length === 0 ? (
+          <div className="setup-connect">
+            <button type="button" className="btn" onClick={() => setAdding(true)}>
+              Add SSH connection…
+            </button>
+          </div>
+        ) : null}
+
         {stage === "choose" && tab === "local" ? (
           <div className="remote-field">
             <span className="remote-field-label">Folder</span>
@@ -249,7 +266,7 @@ export function SetupScreen({
         ) : null}
 
         {stage === "choose" && tab === "ssh" && host && !ready ? (
-          <div className="setup-connect">
+          <div className="setup-connect" ref={connectRow}>
             {host.state === "connected" ? (
               <button type="button" className="btn" onClick={() => setStage("access")}>
                 Review what {host.label || host.host_id} may use
@@ -412,6 +429,7 @@ export function SetupScreen({
           onClose={() => setAdding(false)}
           onAdded={(saved) => {
             addedHere.current.add(saved.host_id);
+            focusAdded.current = true;
             setAdding(false);
             setTab("ssh");
             setHostId(saved.host_id);
