@@ -36,6 +36,7 @@ import { takeOverEveryOwner } from "../DaemonConflictBanner";
 import { createGridViewId, gridViewShortcut, MAX_GRID_VIEWS, nextGridViewName, normalizeGridViews, withGridViewSlots } from "../gridViews";
 import { ORB_STATE } from "../Indicators";
 import * as ipc from "../ipc";
+import { CollectionSearch } from "../ListToolbar";
 import { NumberField } from "../NumberField";
 import { PlaybookWarnings } from "../PlaybookDebugger";
 import { isRemoteRepo } from "../remoteRepo";
@@ -303,7 +304,7 @@ export function Settings({
   const [activeAnchor, setActiveAnchor] = useState<SettingsSectionKey>(initialSection ?? "appearance");
   const panelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLElement>(null);
   // / or ⌘F reaches the search from anywhere in Settings, unless a text field already has the keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -312,8 +313,9 @@ export function Settings({
       if (!slash && !find) return;
       if (slash && (e.target as HTMLElement | null)?.closest("input,textarea,select,[contenteditable]")) return;
       e.preventDefault();
-      searchRef.current?.focus();
-      searchRef.current?.select();
+      const input = searchRef.current?.querySelector("input");
+      input?.focus();
+      input?.select();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -2885,29 +2887,28 @@ export function Settings({
       </div>
       <div className="settings-shell">
         <nav className="settings-nav" aria-label="Settings sections">
-          <input
+          <search
             ref={searchRef}
-            className="settings-search"
-            type="search"
-            placeholder="Search settings"
-            aria-label="Search settings"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              if (panelRef.current) panelRef.current.scrollTop = 0;
-            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
                 jumpToFirstHit();
               } else if (e.key === "Escape") {
-                // The first Esc clears; the next leaves the field, and only then does Esc mean "back".
+                // The box's own Esc clears a query and stops there; the next leaves the field, and only then does Esc mean "back".
                 e.stopPropagation();
-                if (query) setQuery("");
-                else e.currentTarget.blur();
+                (e.target as HTMLElement).blur();
               }
             }}
-          />
+          >
+            <CollectionSearch
+              label="Settings"
+              query={query}
+              onQueryChange={(value) => {
+                setQuery(value);
+                if (value && panelRef.current) panelRef.current.scrollTop = 0;
+              }}
+            />
+          </search>
           {matches === null && needs.length > 0 && (
             <div className="settings-navgroup settings-needs">
               <div className="settings-eyebrow">Needs you</div>

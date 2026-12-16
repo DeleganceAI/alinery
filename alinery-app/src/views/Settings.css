@@ -1,7 +1,7 @@
 /* Settings as one list: a rail of links beside every group in page order. Theme tokens only; the rail and eyebrows follow Playbooks.css. */
 /* theme.css holds this rail's base styles (shell layout, nav border and scroll, button reset, the 900px tab row) and loads after this file; its widths and paddings are stale, so these sit under .settings-shell to win. */
 .settings-shell .settings-nav {
-  width: 200px;
+  width: calc(100px + 100px * max(1, var(--ui-scale))); /* 200px at 1x; grows enough with the interface scale for the search placeholder, not by its full factor */
   padding: 18px 12px 18px 22px; /* 22px plus an item's 10px lines its text up with the header's 32px */
 }
 .settings-navgroup {
@@ -27,6 +27,14 @@
 .settings-navitem.sub.on {
   background: none;
   box-shadow: inset 2px 0 0 var(--accent);
+}
+/* The app's shared search box heads the rail; its 180px floor is for toolbars, not this rail. */
+.settings-nav > search {
+  display: block;
+  margin-bottom: 12px;
+}
+.settings-nav .collection-search {
+  min-width: 0;
 }
 
 /* offsetTop of every anchor is measured from here (jumpTo and the scroll-spy). */
@@ -109,8 +117,10 @@
   .settings-shell .settings-panel {
     padding: 0 16px;
   }
-  .settings-nav input.settings-search {
-    flex: 0 0 180px;
+  /* Shrinks by up to 20px so the tabs still fit at 1.25x before the row has to scroll. */
+  .settings-nav > search {
+    flex: 0 1 180px;
+    min-width: 160px;
     margin: 0 6px 0 0;
   }
 }
@@ -118,20 +128,6 @@
 /* Search: the rail's first row. Hidden rows keep their state; this beats any class that sets display. */
 .settings-panel [hidden] {
   display: none;
-}
-.settings-nav input.settings-search {
-  width: 100%;
-  margin: 0 0 12px;
-  font-family: var(--font-mono);
-  font-size: calc(12px * var(--ui-scale));
-  background: var(--surface-raised);
-  border-color: var(--border);
-  /* Without this the field keeps the browser's default (black) text, which vanishes
-     on the dark raised surface. Same role tokens as every other field in the app. */
-  color: var(--text);
-}
-.settings-nav input.settings-search::placeholder {
-  color: var(--text-muted);
 }
 .settings-search-empty {
   margin: 28px 0;
