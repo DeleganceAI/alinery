@@ -1081,7 +1081,7 @@ export function Settings({
     );
   };
 
-  // An override marks its row (Settings.css draws the accent edge from `.override`); the reset sits beside the tag, not inside it.
+  // An override is marked by its accent tag; the reset sits beside the tag, not inside it.
   const sourceBadge = (source: SettingSource, field?: string) => (
     <span className={`settings-source${source === "repository" ? " override" : ""}`}>
       <span className="settings-source-tag">{source === "repository" ? "Repository override" : "Global"}</span>

@@ -9,7 +9,6 @@
   gap: 1px;
 }
 .settings-shell .settings-navitem {
-  border-left: 0;
   border-radius: var(--radius-sm);
   padding: 7px 10px;
 }
@@ -26,7 +25,7 @@
 }
 .settings-navitem.sub.on {
   background: none;
-  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 500;
 }
 /* The app's shared search box heads the rail; its 180px floor is for toolbars, not this rail. */
 .settings-nav > search {
@@ -237,7 +236,7 @@
   padding: 10px 0;
 }
 
-/* Where a value comes from. A repository override gets an accent edge so it reads apart from inherited rows. */
+/* Where a value comes from. A repository override's tag is in accent so it reads apart from inherited rows. */
 .settings-source {
   display: inline-flex;
   align-items: center;
@@ -246,10 +245,6 @@
 }
 .settings-source.override .settings-source-tag {
   color: var(--accent);
-}
-.settings-group .field:has(.settings-source.override) {
-  box-shadow: inset 2px 0 0 var(--accent);
-  padding-left: 12px;
 }
 .settings-link {
   border: 0;
