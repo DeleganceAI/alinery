@@ -171,8 +171,10 @@
   text-transform: uppercase;
   color: var(--text-faint);
 }
+/* A select is as wide as its longest option: one long repository path would otherwise push the picker under the title. */
 .settings-scope-pick select {
   min-width: 200px;
+  max-width: 320px;
 }
 
 /* Readouts: each group's state at a glance, right of its title. */
@@ -293,10 +295,19 @@
 }
 
 @media (max-width: 900px) {
+  /* Stacked, the header cost the 900px window 60px of list; it wraps only for a large scale or a long path. */
   .settings-head {
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: wrap;
     padding: 18px 16px 14px;
+  }
+  /* A long repository name would otherwise push the select past the window edge. */
+  .settings-scope-pick {
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .settings-scope-pick .field-select {
+    min-width: 0;
   }
   .settings-group .field:has(> label:first-child) {
     grid-template-columns: minmax(0, 1fr);
