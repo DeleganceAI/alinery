@@ -240,10 +240,8 @@ export function SetupScreen({
           <div className="remote-field">
             <span className="remote-field-label">Folder</span>
             <div className="setup-folder-row">
-              <code className="remote-cwd" title={localFolder}>
-                {localFolder || "No folder chosen"}
-              </code>
-              <button type="button" className="btn ghost small" onClick={() => void pickLocal()} data-autofocus>
+              <input className="remote-input" readOnly aria-label="Folder" value={localFolder} placeholder="No folder chosen" title={localFolder} />
+              <button type="button" className="btn ghost" onClick={() => void pickLocal()} data-autofocus>
                 Choose folder…
               </button>
             </div>
