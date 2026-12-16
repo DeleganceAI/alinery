@@ -9,6 +9,7 @@ import { PlaybookLibraryLink } from "../PlaybookLibraryLink";
 import { PlaybookRingMark, placeholderSteps } from "../PlaybookRing";
 import { type PastedImage, stagePastedImages } from "../pastedImages";
 import { playbookWarnings } from "../playbookLibrary";
+import { RECOMMENDED_PLAYBOOK } from "../recommendedPlaybook";
 import {
   Checkbox,
   Dialog,
@@ -16,7 +17,6 @@ import {
   ModelInput,
   orderPlaybookCandidates,
   playbookRefKey,
-  RECOMMENDED_PLAYBOOK,
   samePlaybookRef,
   starredPlaybookKeys,
   vinculumDefaultModel,

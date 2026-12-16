@@ -13,6 +13,7 @@ import { PlaybookGuide } from "./PlaybookGuide";
 import { ANNOTATED_STEP, PROMPT_NOTES } from "./PlaybookLessons";
 
 const settingsMocks = vi.hoisted(() => ({ readEffectiveConfig: vi.fn(), readRepoSettings: vi.fn(), writeRepoOverrides: vi.fn() }));
+vi.mock("../recommendedPlaybook", async () => (await import("../test/recommendedPlaybook")).recommendedPlaybookFixture());
 vi.mock("../sync/settings", async (actual) => ({ ...(await actual<typeof import("../sync/settings")>()), ...settingsMocks }));
 const playbookMock = vi.hoisted(() => ({ readPlaybook: vi.fn<(reference: PlaybookRef) => Promise<ScopedPlaybook>>() }));
 vi.mock("../sync/playbooks", async (actual) => ({ ...(await actual<typeof import("../sync/playbooks")>()), ...playbookMock }));

@@ -30,7 +30,7 @@ describe("the record", () => {
   test("the ingest url and the allowlists", () => {
     expect(ingestUrl("http://127.0.0.1:9/")).toBe("http://127.0.0.1:9/api/default/alinery_usage/_json");
     expect([sanitizeHarness("vinculum"), sanitizeHarness("claude")]).toEqual(["vinculum", "custom"]);
-    expect([sanitizePlaybook("review"), sanitizePlaybook("mine")]).toEqual(["review", "custom"]);
+    expect([sanitizePlaybook("dream-developer"), sanitizePlaybook("superdevelop"), sanitizePlaybook("review"), sanitizePlaybook("mine")]).toEqual(["dream-developer", "superdevelop", "review", "custom"]);
     expect([sanitizePhase(""), sanitizePhase("tdd"), sanitizePhase("x")]).toEqual(["", "tdd", "custom"]);
   });
   test("consent needs enabled, prompted and an install id", () => {

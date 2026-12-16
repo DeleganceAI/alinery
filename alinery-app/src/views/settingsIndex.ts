@@ -1,3 +1,4 @@
+import { RECOMMENDED_PLAYBOOK } from "../recommendedPlaybook";
 import type { SettingsSectionKey } from "../types";
 
 // The one list of Settings: its order on the page, the rail's links and the anchors a deep link scrolls to.
@@ -38,7 +39,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         keywords: "sign in login accounts api key openai anthropic claude xai customizations custom servers add remove stdio http skills extensions agent directory",
       },
       { id: "agents.systemPrompt", label: "Custom system prompt", keywords: "system prompt custom instructions prepend persona behavior" },
-      { id: "agents.playbooks", label: "Playbooks", keywords: "default playbook superdevelop" },
+      { id: "agents.playbooks", label: "Playbooks", keywords: `default playbook ${RECOMMENDED_PLAYBOOK.key}` },
       { id: "agents.requirements", label: "Repo requirements", keywords: "specs standards rules lint linter tooling architecture kiro steering conventions" },
     ],
   },

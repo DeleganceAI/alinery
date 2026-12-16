@@ -425,6 +425,15 @@ pub(crate) fn load_app_config<R: tauri::Runtime>(app: &AppHandle<R>) -> AppConfi
     read_existing_app_config(&p).ok().flatten().unwrap_or_default()
 }
 
+/// `app.toml`'s text for a config, here and for a remote host: the one place an `AppConfig` becomes a file.
+pub(crate) fn app_config_toml(cfg: &AppConfig) -> Result<String, String> {
+    let mut value = toml::Value::try_from(cfg).map_err(|e| e.to_string())?;
+    if let Some(global) = value.get_mut("global") {
+        alinery_core::omit_built_in_playbook_default(global);
+    }
+    toml::to_string(&value).map_err(|e| e.to_string())
+}
+
 pub(crate) fn write_app_config_at(path: &Path, cfg: &AppConfig) -> Result<(), String> {
     // An unrelated appearance/repository edit must not erase a corrupt file.
     read_existing_app_config(path)?;
@@ -434,7 +443,7 @@ pub(crate) fn write_app_config_at(path: &Path, cfg: &AppConfig) -> Result<(), St
         // the mode of the directory the credential lives in.
         alinery_core::create_dir_owner_only(parent)?;
     }
-    let s = toml::to_string(cfg).map_err(|e| e.to_string())?;
+    let s = app_config_toml(cfg)?;
     write_owner_only_bytes(path, s.as_bytes()).map_err(|e| format!("write {}: {e}", path.display()))?;
     Ok(())
 }

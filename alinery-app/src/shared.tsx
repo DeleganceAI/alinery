@@ -12,6 +12,7 @@ import { IdleDot, ORB_SPEED, ORB_STATE, RunningIndicator, StateIcon } from "./In
 import * as ipc from "./ipc";
 import { BrandMark } from "./Logo";
 import { deriveModelRows } from "./modelFavorites";
+import { RECOMMENDED_PLAYBOOK } from "./recommendedPlaybook";
 import { parseRemoteRepo, repoDisplayPath } from "./remoteRepo";
 import { type ObservationDisplayKind, observationDisplayKind, sessionDisplayKind } from "./sessionAttention";
 import { useTaskActivityMap } from "./sync/board";
@@ -69,8 +70,6 @@ export function taskKey(t: BoardTask) {
 export const playbookRefKey = (reference: PlaybookRef) => `${reference.scope}/${reference.key}`;
 export const samePlaybookRef = (left: PlaybookRef | null | undefined, right: PlaybookRef | null | undefined) =>
   left === right || (!!left && !!right && left.scope === right.scope && left.key === right.key);
-
-export const RECOMMENDED_PLAYBOOK: PlaybookRef = { scope: "bundled", key: "superdevelop" };
 
 export function starredPlaybookKeys(preferences: PickerPreferences | undefined): Set<string> {
   if (!preferences) return new Set();
