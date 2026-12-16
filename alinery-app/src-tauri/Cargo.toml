@@ -45,6 +45,14 @@ bytes = "1"
 prost = { version = "0.14", default-features = false, features = ["derive"] }
 tokio = { version = "1.52", features = ["net", "time", "sync", "macros", "rt"] }
 zip = { version = "8.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# The RPC bearer token (daemon.rs). The same crate `uuid` already pulls in, used directly because
+# `/dev/urandom` does not exist on Windows.
+getrandom = "0.4"
+
+# The webview bridge's daemon socket on Windows: `std` and `tokio` both leave AF_UNIX unexposed
+# there, so `daemon_rpc.rs` wraps this crate's blocking socket in an async bridge.
+[target.'cfg(windows)'.dependencies]
+uds_windows = "1"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

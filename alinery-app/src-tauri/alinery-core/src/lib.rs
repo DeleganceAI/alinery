@@ -32,6 +32,13 @@ pub mod task_drafts;
 pub mod telemetry;
 pub mod types;
 
+/// The local daemon socket: a unix-domain socket on unix, and Windows' AF_UNIX socket
+/// (`uds_windows`) on Windows, which has the same `connect`, `Read` and `Write` shape.
+#[cfg(unix)]
+pub use std::os::unix::net::UnixStream;
+#[cfg(windows)]
+pub use uds_windows::UnixStream;
+
 // Re-exports for convenience
 pub use backup::*;
 pub use daemon_launch::*;

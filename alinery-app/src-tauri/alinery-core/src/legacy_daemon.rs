@@ -4,13 +4,13 @@
 //! with an old daemon still running can see that daemon's version and live sessions and stop it behind the
 //! same confirmation. Three ops, nothing else: version, list and shutdown.
 
-use crate::{alineryd_socket_path, daemon_compat, rpc_socket_path, DaemonCompat, SessionState, SessionTransport};
+use crate::{alineryd_socket_path, daemon_compat, rpc_socket_path, DaemonCompat, SessionState, SessionTransport, UnixStream};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -41,11 +41,19 @@ impl PeerProcessIdentity {
     }
 
     /// SIGTERM to this process. Only the machine MCP's confirmed Force restart calls it (`src/mcp.rs`, check-no-auto-session-kill.sh).
+    #[cfg(unix)]
     pub fn terminate(&self) -> Result<(), String> {
         if unsafe { libc::kill(self.pid, libc::SIGTERM) } != 0 {
             return Err(format!("could not signal process {}: {}", self.pid, std::io::Error::last_os_error()));
         }
         Ok(())
+    }
+
+    /// Windows AF_UNIX sockets expose no peer credentials, so nothing builds this identity there
+    /// (`peer_process_identity` always refuses) and no caller can reach this.
+    #[cfg(not(unix))]
+    pub fn terminate(&self) -> Result<(), String> {
+        Err("peer process identity unsupported on this platform".into())
     }
 }
 
@@ -116,6 +124,14 @@ fn checked_bsd_start(info: &libc::proc_bsdinfo, read: i32, pid: i32, uid: u32) -
     Ok((info.pbi_start_tvsec, info.pbi_start_tvusec))
 }
 
+/// Windows AF_UNIX sockets carry no peer credentials, so a peer process incarnation cannot be
+/// established there; every consent-bound caller refuses rather than binding to a guess.
+#[cfg(not(unix))]
+pub fn peer_process_identity(_stream: &UnixStream) -> Result<PeerProcessIdentity, String> {
+    Err("peer process identity unsupported on this platform".into())
+}
+
+#[cfg(unix)]
 pub fn peer_process_identity(stream: &UnixStream) -> Result<PeerProcessIdentity, String> {
     let pid = peer_process_id(stream)?;
     let uid = unsafe { libc::geteuid() };
@@ -231,9 +247,22 @@ impl BoundDaemonConnection {
     }
 }
 
+/// A lock file's identity, for detecting a replacement under the lock: `dev`/`ino` on unix, and
+/// Windows' volume serial plus file index from an open handle.
+#[cfg(unix)]
+fn lock_identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = fs::symlink_metadata(path).ok()?;
+    Some((metadata.dev(), metadata.ino()))
+}
+
+#[cfg(windows)]
+fn lock_identity(path: &Path) -> Option<(u32, u64)> {
+    crate::lockfile::file_identity(&fs::File::open(path).ok()?)
+}
+
 /// Selected-lane proof only; callers must still acquire repository-wide ownership.
 pub fn wait_for_daemon_gone(repo: &Path, lane: &str) -> Result<(), String> {
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
     crate::repo_ownership::validate_lane(lane)?;
     let root = repo.join(".alinery");
     let metadata = fs::symlink_metadata(&root).map_err(|error| error.to_string())?;
@@ -246,15 +275,15 @@ pub fn wait_for_daemon_gone(repo: &Path, lane: &str) -> Result<(), String> {
     // 5 s: a daemon waits up to about 1.5 s for its job children before it exits.
     for _ in 0..100 {
         let before = match fs::symlink_metadata(&lock) {
-            Ok(metadata) if metadata.file_type().is_file() => Some(metadata),
-            Ok(_) => return Err("cannot establish daemon exit: invalid process lock path".into()),
+            Ok(metadata) if !metadata.file_type().is_file() => return Err("cannot establish daemon exit: invalid process lock path".into()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(format!("cannot establish daemon exit: {error}")),
+            Ok(_) => lock_identity(&lock),
         };
         let mut answering = false;
         for socket in &sockets {
             match fs::symlink_metadata(socket) {
-                Ok(metadata) if !metadata.file_type().is_socket() => return Err("cannot establish daemon exit: invalid socket path".into()),
+                Ok(metadata) if !crate::is_local_socket(&metadata.file_type()) => return Err("cannot establish daemon exit: invalid socket path".into()),
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("cannot establish daemon exit: {error}")),
                 _ => {}
             }
@@ -267,7 +296,7 @@ pub fn wait_for_daemon_gone(repo: &Path, lane: &str) -> Result<(), String> {
         if !answering {
             if let Some(_lease) = crate::lockfile::try_lock_exclusive(&lock).map_err(|error| format!("cannot establish daemon exit: {error}"))? {
                 let after = fs::symlink_metadata(&lock).map_err(|error| error.to_string())?;
-                if !after.file_type().is_file() || before.is_some_and(|before| before.dev() != after.dev() || before.ino() != after.ino()) {
+                if !after.file_type().is_file() || before.is_some_and(|before| lock_identity(&lock) != Some(before)) {
                     return Err("cannot establish daemon exit: process lock changed".into());
                 }
                 return Ok(());
@@ -402,6 +431,7 @@ impl ObservationDeadline {
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::TimedOut, "observation deadline"))
     }
 
+    #[cfg(unix)]
     fn poll_timeout_ms(&self) -> std::io::Result<i32> {
         let millis = self.remaining()?.as_millis();
         if millis == 0 {
@@ -411,6 +441,7 @@ impl ObservationDeadline {
     }
 }
 
+#[cfg(unix)]
 fn wait_socket(fd: std::os::fd::RawFd, events: i16, deadline: &ObservationDeadline) -> std::io::Result<()> {
     loop {
         let timeout_ms = deadline.poll_timeout_ms()?;
@@ -436,6 +467,16 @@ fn wait_socket(fd: std::os::fd::RawFd, events: i16, deadline: &ObservationDeadli
     }
 }
 
+/// Windows AF_UNIX sockets have no non-blocking connect here, so this is the blocking one: a stale
+/// socket file is refused at once and a live daemon accepts at once.
+#[cfg(windows)]
+fn connect_until(path: &Path, deadline: &ObservationDeadline) -> std::io::Result<UnixStream> {
+    let stream = UnixStream::connect(path)?;
+    deadline.remaining()?;
+    Ok(stream)
+}
+
+#[cfg(unix)]
 fn connect_until(path: &Path, deadline: &ObservationDeadline) -> std::io::Result<UnixStream> {
     let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM, 0) };
     if fd < 0 {
@@ -497,6 +538,16 @@ pub(crate) fn connect_for_ownership_probe(path: &Path) -> std::io::Result<UnixSt
     connect_until(path, &ObservationDeadline::start(DAEMON_OBSERVATION_TIMEOUT))
 }
 
+#[cfg(windows)]
+fn write_until(stream: &mut UnixStream, bytes: &[u8], deadline: &ObservationDeadline) -> std::io::Result<()> {
+    stream.set_write_timeout(Some(deadline.remaining()?))?;
+    stream.write_all(bytes)?;
+    stream.flush()?;
+    deadline.remaining()?;
+    Ok(())
+}
+
+#[cfg(unix)]
 fn write_until(stream: &mut (impl Write + AsRawFd), mut bytes: &[u8], deadline: &ObservationDeadline) -> std::io::Result<()> {
     while !bytes.is_empty() {
         deadline.remaining()?;
@@ -512,6 +563,35 @@ fn write_until(stream: &mut (impl Write + AsRawFd), mut bytes: &[u8], deadline: 
     Ok(())
 }
 
+#[cfg(windows)]
+fn read_line_until(stream: &mut UnixStream, deadline: &ObservationDeadline) -> std::io::Result<Vec<u8>> {
+    stream.set_read_timeout(Some(deadline.remaining()?))?;
+    let mut line = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        deadline.remaining()?;
+        match stream.read(&mut byte) {
+            Ok(0) => return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "observation socket closed")),
+            Ok(_) => {
+                if byte[0] == b'\n' {
+                    if line.is_empty() {
+                        return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "empty observation reply"));
+                    }
+                    deadline.remaining()?;
+                    return Ok(line);
+                }
+                line.push(byte[0]);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "observation deadline"));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(unix)]
 fn read_line_until(stream: &mut (impl Read + AsRawFd), deadline: &ObservationDeadline) -> std::io::Result<Vec<u8>> {
     let mut line = Vec::new();
     let mut chunk = [0u8; 8 * 1024];

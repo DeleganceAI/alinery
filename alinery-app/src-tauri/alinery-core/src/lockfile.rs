@@ -1,21 +1,163 @@
-//! Exclusive flock helper: alineryd lane / reconciler locks, and the app's per-repo
+//! Exclusive lock helper: alineryd lane / reconciler locks, and the app's per-repo
 //! GUI ownership lock (`.alinery/.alinery-app.lock`).
 //!
 //! The kernel releases the lock when the process dies; lock files are permanent
-//! 0-byte markers, never unlinked on drop. flock is per-inode, so after acquiring
-//! we re-verify the fd still points at the file linked at `path` — an external
-//! unlink/replace would otherwise silently defeat the singleton.
+//! 0-byte markers, never unlinked on drop. The lock is held on the *file*, not the
+//! path, so after acquiring we re-verify the handle still points at the file linked
+//! at `path` — an external unlink/replace would otherwise silently defeat the
+//! singleton. Unix uses `flock`; Windows has no `flock`, so the whole file is
+//! byte-range locked with `LockFileEx`, which is mandatory rather than advisory and
+//! is therefore also what a shared probe (`is_locked_by_other`) competes with.
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
-/// Holds an exclusive `flock` for the process lifetime (or until drop).
+/// Holds an exclusive lock for the process lifetime (or until drop).
 pub struct LockFile(File);
+
+/// Take the lock without blocking; `Ok(false)` means another holder has it.
+#[cfg(unix)]
+fn try_lock(file: &File, exclusive: bool) -> io::Result<bool> {
+    use std::os::unix::io::AsRawFd;
+    let how = if exclusive { libc::LOCK_EX | libc::LOCK_NB } else { libc::LOCK_SH | libc::LOCK_NB };
+    if unsafe { libc::flock(file.as_raw_fd(), how) } == 0 {
+        return Ok(true);
+    }
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::EWOULDBLOCK) || error.raw_os_error() == Some(libc::EAGAIN) {
+        return Ok(false);
+    }
+    Err(error)
+}
+
+#[cfg(unix)]
+fn lock_blocking(file: &File) -> io::Result<()> {
+    use std::os::unix::io::AsRawFd;
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0 {
+        return Ok(());
+    }
+    Err(io::Error::last_os_error())
+}
+
+#[cfg(unix)]
+fn unlock(file: &File) {
+    use std::os::unix::io::AsRawFd;
+    let _ = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_UN) };
+}
+
+#[cfg(windows)]
+fn try_lock(file: &File, exclusive: bool) -> io::Result<bool> {
+    windows_lock::lock(file, exclusive, true)
+}
+
+#[cfg(windows)]
+fn lock_blocking(file: &File) -> io::Result<()> {
+    windows_lock::lock(file, true, false).map(|_| ())
+}
+
+#[cfg(windows)]
+fn unlock(file: &File) {
+    let _ = windows_lock::unlock(file);
+}
+
+/// `LockFileEx` on the one-byte range at offset 0. Windows permits locking past the end of a
+/// 0-byte marker file, and its region locks are mandatory: a held exclusive lock makes a later
+/// shared probe fail, which is exactly the question `is_locked_by_other` asks.
+#[cfg(windows)]
+mod windows_lock {
+    use std::fs::File;
+    use std::io;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, HANDLE};
+    use windows_sys::Win32::Storage::FileSystem::{LockFileEx, UnlockFileEx, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY};
+    use windows_sys::Win32::System::IO::OVERLAPPED;
+
+    fn range() -> OVERLAPPED {
+        // SAFETY: OVERLAPPED is a plain-old-data struct of integers; all-zero means offset 0.
+        unsafe { std::mem::zeroed() }
+    }
+
+    pub(super) fn lock(file: &File, exclusive: bool, immediate: bool) -> io::Result<bool> {
+        let mut overlapped = range();
+        let mut flags = 0u32;
+        if exclusive {
+            flags |= LOCKFILE_EXCLUSIVE_LOCK;
+        }
+        if immediate {
+            flags |= LOCKFILE_FAIL_IMMEDIATELY;
+        }
+        if unsafe { LockFileEx(file.as_raw_handle() as HANDLE, flags, 0, 1, 0, &mut overlapped) } != 0 {
+            return Ok(true);
+        }
+        let error = io::Error::last_os_error();
+        if immediate && error.raw_os_error() == Some(ERROR_LOCK_VIOLATION as i32) {
+            return Ok(false);
+        }
+        Err(error)
+    }
+
+    pub(super) fn unlock(file: &File) -> io::Result<()> {
+        let mut overlapped = range();
+        if unsafe { UnlockFileEx(file.as_raw_handle() as HANDLE, 0, 1, 0, &mut overlapped) } != 0 {
+            return Ok(());
+        }
+        Err(io::Error::last_os_error())
+    }
+}
+
+/// Whether the handle `locked` was opened on is still the file linked at `path`.
+#[cfg(unix)]
+fn same_file_as_path(locked: &File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(held) = locked.metadata() else {
+        return false;
+    };
+    fs::metadata(path).is_ok_and(|on_path| on_path.dev() == held.dev() && on_path.ino() == held.ino())
+}
+
+#[cfg(windows)]
+fn same_file_as_path(locked: &File, path: &Path) -> bool {
+    let Some(held) = file_identity(locked) else {
+        return false;
+    };
+    File::open(path).ok().and_then(|on_path| file_identity(&on_path)) == Some(held)
+}
+
+/// A file's stable name on Windows — volume serial plus file index, the counterpart of `dev`/`ino`.
+/// `std::os::windows::fs::MetadataExt` carries the same pair but is still unstable
+/// (`windows_by_handle`), so the handle query is made directly.
+#[cfg(windows)]
+pub(crate) fn file_identity(file: &File) -> Option<(u32, u64)> {
+    let info = windows_file::info(file)?;
+    Some((info.dwVolumeSerialNumber, ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64))
+}
+
+/// How many directory entries name this file (`MetadataExt::number_of_links` is the same unstable
+/// query on Windows).
+#[cfg(windows)]
+pub(crate) fn link_count(file: &File) -> Option<u32> {
+    Some(windows_file::info(file)?.nNumberOfLinks)
+}
+
+#[cfg(windows)]
+mod windows_file {
+    use std::fs::File;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
+
+    pub(super) fn info(file: &File) -> Option<BY_HANDLE_FILE_INFORMATION> {
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle() as HANDLE, &mut info) } == 0 {
+            return None;
+        }
+        Some(info)
+    }
+}
 
 /// Open `path` (create if needed) and try `LOCK_EX|LOCK_NB`.
 ///
@@ -34,10 +176,9 @@ pub fn lock_exclusive_blocking(path: &Path) -> io::Result<LockFile> {
 }
 
 fn lock_exclusive(path: &Path, blocking: bool) -> io::Result<Option<LockFile>> {
-    use std::os::unix::fs::MetadataExt;
-    // Retry a few times: flock is per-inode, so if `path` is unlinked/replaced between
-    // open() and flock() the lock we hold no longer guards the path. After acquiring,
-    // confirm the fd's inode still matches the file at `path`; if not, release and re-open.
+    // Retry a few times: the lock is held on the file, so if `path` is unlinked/replaced
+    // between open() and lock() the lock we hold no longer guards the path. After
+    // acquiring, confirm the handle still names the file at `path`; if not, release and re-open.
     for _ in 0..5 {
         let file = OpenOptions::new()
             .read(true)
@@ -45,25 +186,16 @@ fn lock_exclusive(path: &Path, blocking: bool) -> io::Result<Option<LockFile>> {
             .create(true)
             .truncate(false) // 0-byte marker; never clobber a peer's lock file
             .open(path)?;
-        let how = if blocking { libc::LOCK_EX } else { libc::LOCK_EX | libc::LOCK_NB };
-        let rc = unsafe { libc::flock(file.as_raw_fd(), how) };
-        if rc != 0 {
-            let err = io::Error::last_os_error();
-            return if !blocking && (err.raw_os_error() == Some(libc::EWOULDBLOCK) || err.raw_os_error() == Some(libc::EAGAIN)) {
-                Ok(None)
-            } else {
-                Err(err)
-            };
+        if blocking {
+            lock_blocking(&file)?;
+        } else if !try_lock(&file, true)? {
+            return Ok(None);
         }
-        let locked = file.metadata()?;
-        let still_linked = fs::metadata(path)
-            .map(|on_path| on_path.dev() == locked.dev() && on_path.ino() == locked.ino())
-            .unwrap_or(false);
-        if still_linked {
+        if same_file_as_path(&file, path) {
             return Ok(Some(LockFile(file)));
         }
         // The file was unlinked/replaced under us — dropping `file` releases the stale
-        // flock; loop to re-open and lock the currently-linked inode.
+        // lock; loop to re-open and lock the currently-linked file.
         drop(file);
     }
     Err(io::Error::other("lock file kept being replaced underneath"))
@@ -83,19 +215,21 @@ pub fn is_locked_by_other(path: &Path) -> bool {
     let Ok(file) = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path) else {
         return false;
     };
-    let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) };
-    if rc != 0 {
-        let err = io::Error::last_os_error();
-        return err.raw_os_error() == Some(libc::EWOULDBLOCK) || err.raw_os_error() == Some(libc::EAGAIN);
+    match try_lock(&file, false) {
+        Ok(acquired) => {
+            if acquired {
+                unlock(&file);
+            }
+            !acquired
+        }
+        // An unopenable or unlatchable path is not evidence of a holder.
+        Err(_) => false,
     }
-    let _ = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_UN) };
-    false
 }
 
 impl Drop for LockFile {
     fn drop(&mut self) {
-        let fd = self.0.as_raw_fd();
-        let _ = unsafe { libc::flock(fd, libc::LOCK_UN) };
+        unlock(&self.0);
     }
 }
 struct TaskMutationSlot {

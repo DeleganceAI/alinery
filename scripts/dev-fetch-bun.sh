@@ -25,7 +25,13 @@ for arg in "$@"; do
     *) echo "unknown option: $arg (want --check, --release, --force, --no-download)" >&2; exit 2 ;;
   esac
 done
-DEST="$TARGET/$PROFILE/alinery-vinculum-daemon"
+# Windows binaries carry `.exe`; `uname -s` is `Windows_NT` under Git Bash and `MINGW*`/`MSYS*`
+# under the other Windows shells, so all of them count.
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*|Windows_NT) EXE=".exe" ;;
+  *) EXE="" ;;
+esac
+DEST="$TARGET/$PROFILE/alinery-vinculum-daemon$EXE"
 
 version_ok() {
   local got="$1" need="$2"
@@ -54,11 +60,14 @@ if [ "$FORCE" = 0 ] && [ -f "$DEST" ]; then
 fi
 
 BUN="${BUN:-}"
-if [ -z "$BUN" ] && [ -x "$INSTALL/bin/bun" ] && version_ok "$("$INSTALL/bin/bun" --version)" "$PIN"; then
-  BUN="$INSTALL/bin/bun"
-fi
-if [ -z "$BUN" ] && command -v bun >/dev/null 2>&1 && version_ok "$(bun --version)" "$PIN"; then
-  BUN="$(command -v bun)"
+if [ -z "$BUN" ]; then
+  # The local install, then PATH: Windows' shim is `bun.exe` beside `bun`.
+  for candidate in "$INSTALL/bin/bun" "$INSTALL/bin/bun.exe" "$(command -v bun 2>/dev/null || true)" "$(command -v bun.exe 2>/dev/null || true)"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ] && version_ok "$("$candidate" --version 2>/dev/null)" "$PIN"; then
+      BUN="$candidate"
+      break
+    fi
+  done
 fi
 if [ -z "$BUN" ]; then
   if [ "$DOWNLOAD" = 0 ]; then
@@ -79,10 +88,29 @@ if [ "$PROFILE" = release ]; then
 fi
 
 "$ROOT/scripts/install-proto.sh"
-if [ "$PROFILE" = release ]; then
+# Windows: bun cannot link the two `file:` dependencies without Developer Mode (EPERM), so it exits
+# non-zero having installed everything else; the junction step below supplies those two.
+if [ -n "$EXE" ]; then
+  (cd "$PKG" && "$BUN" install --frozen-lockfile) || (cd "$PKG" && "$BUN" install) || true
+elif [ "$PROFILE" = release ]; then
   (cd "$PKG" && "$BUN" install --frozen-lockfile)
 else
   (cd "$PKG" && "$BUN" install --frozen-lockfile || "$BUN" install)
+fi
+# bun links the two `file:` dependencies with a symlink, which Windows refuses without Developer Mode
+# (EPERM) and then leaves an empty directory behind, so the daemon cannot resolve `alinery-proto` or
+# `playbook-engine`. A junction needs no privilege, so they are re-pointed at their real directories.
+if [ -n "$EXE" ]; then
+  node -e '
+const { existsSync, rmSync, symlinkSync } = require("node:fs");
+const pkg = process.argv[1];
+for (const name of ["alinery-proto", "playbook-engine"]) {
+  const link = `${pkg}/node_modules/${name}`;
+  if (existsSync(`${link}/package.json`)) continue;
+  rmSync(link, { recursive: true, force: true });
+  symlinkSync(`${pkg}/../${name}`, link, "junction");
+}
+' "$PKG"
 fi
 # x64 Linux: the baseline build, which runs without AVX2 (older CPUs and many VMs); the remote x64 runtime uses it too.
 COMPILE_TARGET=()
@@ -90,16 +118,17 @@ COMPILE_TARGET=()
 # Compile beside the output and rename over it: a daemon still running the old build keeps its own file, where a write
 # in place would change the pages under it (macOS kills a signed executable whose pages change).
 "$BUN" build "$PKG/src/main.ts" "$PKG/src/platform/fsync-worker.ts" --compile ${COMPILE_TARGET[@]+"${COMPILE_TARGET[@]}"} --outfile "$DEST.tmp"
-chmod +x "$DEST.tmp"
-mv -f "$DEST.tmp" "$DEST"
+# bun appends `.exe` to a Windows outfile that does not already end in it.
+chmod +x "$DEST.tmp$EXE"
+mv -f "$DEST.tmp$EXE" "$DEST"
 BYTES="$(wc -c < "$DEST" | tr -d ' ')"
-START="$(python3 - <<PY
-import subprocess, time
-t=time.perf_counter()
-subprocess.run(["$DEST", "--protocol-version"], check=True, stdout=subprocess.DEVNULL)
-print(f"{time.perf_counter()-t:.3f}")
-PY
-)"
+START="$(node -e '
+const { spawnSync } = require("node:child_process");
+const start = process.hrtime.bigint();
+const run = spawnSync(process.argv[1], ["--protocol-version"], { stdio: "ignore" });
+if (run.status !== 0) process.exit(run.status ?? 1);
+console.log((Number(process.hrtime.bigint() - start) / 1e9).toFixed(3));
+' "$DEST")"
 echo "alinery-vinculum-daemon: $DEST"
 echo "size_bytes: $BYTES"
 echo "cold_start_seconds: $START"
