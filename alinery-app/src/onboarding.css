@@ -712,8 +712,7 @@
   cursor: pointer;
   transition:
     border-color 180ms ease-in-out,
-    background-color 180ms ease-in-out,
-    box-shadow 180ms ease-in-out;
+    background-color 180ms ease-in-out;
 }
 
 .onboarding-archetype-card:hover {
@@ -737,7 +736,6 @@
 .onboarding-archetype-card.selected {
   border-color: var(--accent);
   background: var(--accent-subtle);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .onboarding-archetype-top {
@@ -1488,8 +1486,7 @@
   grid-template-columns: minmax(0, 1fr) 190px;
   gap: 14px;
   align-items: start;
-  padding: 6px 4px 6px 10px;
-  border-left: 2px solid transparent;
+  padding: 6px 4px 6px 12px;
   border-radius: var(--radius-sm);
   transition: background 240ms ease, opacity 240ms ease;
 }
@@ -1508,7 +1505,7 @@
   line-clamp: 2;
   overflow: hidden;
 }
-.onboarding-prompt-block[data-tone] { --note: var(--accent); --note-subtle: var(--accent-subtle); border-left-color: var(--note); }
+.onboarding-prompt-block[data-tone] { --note: var(--accent); --note-subtle: var(--accent-subtle); }
 .onboarding-prompt-block[data-tone="success"] { --note: var(--success); --note-subtle: var(--success-subtle); }
 .onboarding-prompt-block[data-tone="warning"] { --note: var(--warning); --note-subtle: var(--warning-subtle); }
 .onboarding-prompt-block[data-active] { background: var(--note-subtle); }
