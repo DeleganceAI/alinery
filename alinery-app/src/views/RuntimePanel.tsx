@@ -190,8 +190,12 @@ function McpHttpRow({ repo, status, token, hostLabel, onSaved }: { repo: string;
   );
 }
 
-function MachineMcpRows({ repo, label, local }: { repo: string | undefined; label: string; local: boolean }) {
-  const [status, setStatus] = useState<McpStatus | null>(null);
+function MachineMcpRows({ repo, label, local, onStatus }: { repo: string | undefined; label: string; local: boolean; onStatus?: (status: McpStatus | null) => void }) {
+  const [status, setStatusState] = useState<McpStatus | null>(null);
+  const setStatus = (next: McpStatus | null) => {
+    setStatusState(next);
+    onStatus?.(next);
+  };
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const load = () => {
@@ -306,7 +310,8 @@ function MachineMcpRows({ repo, label, local }: { repo: string | undefined; labe
 }
 
 /** What runs where, with a restart per daemon and an update per stale host. Loaded on open and on Refresh only: the shell answers from memory, never over ssh. */
-export function RuntimePanel() {
+/** `onLocalMachineMcp` hears every status this computer's machine MCP row loads, so a readout elsewhere stays in step after Start or Restart. */
+export function RuntimePanel({ onLocalMachineMcp }: { onLocalMachineMcp?: (status: McpStatus | null) => void } = {}) {
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const load = () =>
@@ -460,6 +465,7 @@ export function RuntimePanel() {
                   key={`mcp:${host.host_id}`}
                   label={host.label}
                   local={host.host_id === "local"}
+                  onStatus={host.host_id === "local" ? onLocalMachineMcp : undefined}
                   repo={status.repos.find((repo) => repo.host === host.host_id && (repo.state === "current" || repo.state === "build_drift"))?.repo}
                 />
               ))}

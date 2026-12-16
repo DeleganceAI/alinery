@@ -175,14 +175,13 @@
   max-width: 320px;
 }
 
-/* Readouts: each group's state at a glance, right of its title. */
 .settings-readout {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   max-width: 50%;
-  font: 500 calc(11px * var(--ui-scale)) var(--font-mono);
+  font-size: calc(12px * var(--ui-scale));
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -197,11 +196,9 @@
 }
 .settings-led.ok {
   background: var(--success);
-  box-shadow: 0 0 6px var(--success);
 }
 .settings-led.warn {
   background: var(--warning);
-  box-shadow: 0 0 6px var(--warning);
 }
 .settings-needs {
   margin-bottom: 10px;
