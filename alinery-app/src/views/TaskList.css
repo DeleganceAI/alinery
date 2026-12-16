@@ -117,7 +117,12 @@
 .task-list-view .task-table .task-session-cell { padding-block: 3px; padding-left: 20px; }
 /* As wide as the table less the cell's 20px and 8px padding, so the line runs on over the row's empty cells. */
 .task-list-view .task-session-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; width: calc(100cqi - 28px); }
-.task-list-view .task-session-line > .statusdot { flex: 0 0 auto; }
+/* The status label takes its baseline from its word (a bare text node), so the word sits on the session name's baseline. */
+.task-list-view .task-session-line > .statusdot { flex: 0 0 auto; align-items: baseline; }
+/* A glyph centers in the label. A dot or chip icon is shorter than the word, so it centers on the word; the 20px Running
+   orb is taller, so it sets the label's height, the word sits at the label's top and the orb's middle is about 2px below
+   the word's (4px at 0.75 scale). */
+.task-list-view .task-session-line > .statusdot > * { align-self: center; }
 .task-list-view .task-session-title { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-strong); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .task-list-view .task-session-meta { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; color: var(--text-muted); font-size: calc(12px * var(--ui-scale)); }
 .task-list-view .task-session-meta > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
