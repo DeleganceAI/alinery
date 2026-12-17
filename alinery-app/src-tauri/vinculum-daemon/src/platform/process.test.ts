@@ -45,6 +45,19 @@ test("detached MCP cleanup kills a TERM-ignoring descendant when its leader exit
   expect(processAlive(descendant)).toBe(false);
 });
 
+test("detached MCP cleanup takes the whole tree, not just the leader", async () => {
+  // Bun spawns Bun, so this runs where there is no `sh`: the leader prints its child's pid and then stays.
+  const script = 'const p = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 60000)"]); console.log(p.pid); setTimeout(() => {}, 60000);';
+  const child = spawnDetached([process.execPath, "-e", script], { stdout: "pipe" });
+  const reader = child.stdout.getReader();
+  const descendant = Number(new TextDecoder().decode((await reader.read()).value).trim());
+  expect(descendant).toBeGreaterThan(0);
+  await signalDetachedGroup(child, "mcp-restart");
+  await child.exited;
+  for (let attempt = 0; attempt < 40 && processAlive(descendant); attempt++) await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(processAlive(descendant)).toBe(false);
+});
+
 test("signalChild delivers the signal, and a child that already exited is not an error", async () => {
   const child = spawnDetached(["sleep", "30"], {});
   signalChild(child, "SIGTERM", "session-kill");
