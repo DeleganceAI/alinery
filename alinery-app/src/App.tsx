@@ -78,7 +78,7 @@ import type {
 } from "./types";
 import { useDaemonStatus } from "./useDaemonStatus";
 import { useDockBadgeCount } from "./useDockBadgeCount";
-import { useHotkeys } from "./useHotkeys";
+import { commandKeyLabel, useHotkeys } from "./useHotkeys";
 import { useMcpStatus } from "./useMcpStatus";
 import { useRemoteHosts } from "./useRemoteHosts";
 import { useSessionNoticeSnapshot } from "./useSessionNoticeSnapshot";
@@ -1395,29 +1395,29 @@ export default function App() {
   const actions: SearchItem[] = [
     ...(hasRepo
       ? [
-          action("run", pi(Play), "Run session on selected", "⌘↵", () => navRef.current?.openSelected()),
-          action("new-task", pi(Plus), "New task", "⌘N", openCreate),
-          action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
+          action("run", pi(Play), "Run session on selected", `${commandKeyLabel()}↵`, () => navRef.current?.openSelected()),
+          action("new-task", pi(Plus), "New task", `${commandKeyLabel()}N`, openCreate),
+          action("chat", pi(MessageSquare), "Go to Chat", `${commandKeyLabel()}${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
           ...gridViews.map((gridView, index) =>
             action(`grid-${gridView.id}`, pi(Grid3X3), `Go to ${gridView.name}`, gridViewShortcut(index), () => switchTop("grid", { instant: true, gridViewId: gridView.id })),
           ),
-          action("tasks", pi(List), "Go to Tasks", `⌘${trailingTabDigit(gridViews.length, "tasks")}`, () => switchTop("list", { instant: true })),
+          action("tasks", pi(List), "Go to Tasks", `${commandKeyLabel()}${trailingTabDigit(gridViews.length, "tasks")}`, () => switchTop("list", { instant: true })),
           action("sessions", pi(SquareTerminal), "Go to Sessions", "", () => switchTop("sessions", { instant: true })),
-          action("notifications", pi(Bell), "Go to Notifications", "⌘8", () => switchTop("notifications", { instant: true })),
-          action("settings", pi(SettingsIcon), "Open Settings", "⌘9", () => openSettings(undefined, { instant: true })),
+          action("notifications", pi(Bell), "Go to Notifications", `${commandKeyLabel()}8`, () => switchTop("notifications", { instant: true })),
+          action("settings", pi(SettingsIcon), "Open Settings", `${commandKeyLabel()}9`, () => openSettings(undefined, { instant: true })),
           ...SETTINGS_SECTIONS.map((section) =>
             action(`settings-${section.key}`, pi(ChevronRight), `Settings — ${section.label}`, "", () => openSettings(section.key, { instant: true })),
           ),
-          action("archive", pi(Archive), "Archive selected", "⌘E", () => navRef.current?.archiveSelected()),
-          action("duplicate", pi(Copy), "Duplicate selected", "⌘D", () => navRef.current?.duplicateSelected()),
-          action("sync", pi(RefreshCw), "Sync repo", "⌘⇧R", () => {
+          action("archive", pi(Archive), "Archive selected", `${commandKeyLabel()}E`, () => navRef.current?.archiveSelected()),
+          action("duplicate", pi(Copy), "Duplicate selected", `${commandKeyLabel()}D`, () => navRef.current?.duplicateSelected()),
+          action("sync", pi(RefreshCw), "Sync repo", `${commandKeyLabel()}⇧R`, () => {
             refreshBoards();
             toast("Syncing…");
           }),
-          action("terminal", pi(Terminal), "Toggle terminal drawer", "⌘`", () => void toggleTerminalDrawer()),
-          action("quick-chat", pi(MessageSquare), "Toggle pinned chats", "⌘/", () => setQuickChatOpen((open) => !open)),
-          ...(quickChatOpen ? [action("quick-chat-focus", pi(MessageSquare), "Focus pinned chat", "⌘>", () => focusQuickChatComposer())] : []),
-          action("kill-terminal", pi(X), "Kill terminal drawer", "⌘⇧`", () => void killDrawer()),
+          action("terminal", pi(Terminal), "Toggle terminal drawer", `${commandKeyLabel()}\``, () => void toggleTerminalDrawer()),
+          action("quick-chat", pi(MessageSquare), "Toggle pinned chats", `${commandKeyLabel()}/`, () => setQuickChatOpen((open) => !open)),
+          ...(quickChatOpen ? [action("quick-chat-focus", pi(MessageSquare), "Focus pinned chat", `${commandKeyLabel()}>`, () => focusQuickChatComposer())] : []),
+          action("kill-terminal", pi(X), "Kill terminal drawer", `${commandKeyLabel()}⇧\``, () => void killDrawer()),
         ]
       : []),
     action("playbooks", pi(List), "Go to Playbooks", "", () => switchTop("playbooks", { instant: true })),
@@ -1428,7 +1428,7 @@ export default function App() {
       if (view.kind === "playbooks") switchTop("list", { instant: true });
       setOnboardingOpen(true);
     }),
-    action("appearance", pi(SunMoon), "Appearance: cycle system / light / dark", "⌘G", cycleAppearance),
+    action("appearance", pi(SunMoon), "Appearance: cycle system / light / dark", `${commandKeyLabel()}G`, cycleAppearance),
     action("add-repo", pi(FolderPlus), "Add repo", "", () => openSetup()),
   ];
 

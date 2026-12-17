@@ -63,16 +63,37 @@ describe("HotkeyBar named Grid hints", () => {
   });
 
   it("advertises only the assigned view shortcut ranges", () => {
-    const html = renderToStaticMarkup(<HotkeyBar view="settings" daemon={daemon} />);
-    expect(html).toContain("⌘1–6, 8–9");
+    const restore = withUserAgent(MAC_USER_AGENT);
+    try {
+      const html = renderToStaticMarkup(<HotkeyBar view="settings" daemon={daemon} />);
+      expect(html).toContain("⌘1–6, 8–9");
+    } finally {
+      restore();
+    }
+  });
+
+  it("names the platform's own command key instead of ⌘", () => {
+    const restore = withUserAgent(WINDOWS_USER_AGENT);
+    try {
+      const html = renderToStaticMarkup(<HotkeyBar view="list" daemon={daemon} />);
+      expect(html).toContain("CtrlD");
+      expect(html).not.toContain("⌘");
+    } finally {
+      restore();
+    }
   });
 });
 
 describe("HotkeyBar duplicate task hints", () => {
   it.each(["list", "task"])("advertises Command+D in the %s context", (view) => {
-    const html = renderToStaticMarkup(<HotkeyBar view={view} daemon={daemon} />);
-    expect(html).toContain("⌘D");
-    expect(html).toContain("Duplicate");
+    const restore = withUserAgent(MAC_USER_AGENT);
+    try {
+      const html = renderToStaticMarkup(<HotkeyBar view={view} daemon={daemon} />);
+      expect(html).toContain("⌘D");
+      expect(html).toContain("Duplicate");
+    } finally {
+      restore();
+    }
   });
 
   it.each(["settings", "sessions", "create", "createSession", "session", "reviewHandoff"])("does not advertise duplicate in the %s context", (view) => {

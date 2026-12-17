@@ -2072,7 +2072,7 @@ export function Settings({
           </button>
         </div>
         <span id="appearance-theme-hint" className="dsc">
-          System follows macOS. ⌘G cycles System, Light, and Dark anywhere.
+          {`System follows macOS. ${commandKeyLabel()}G cycles System, Light, and Dark anywhere.`}
         </span>
       </div>
       <div className="field">

@@ -47,6 +47,7 @@ import type {
   TaskExecutionState,
   UpdateStatus,
 } from "./types";
+import { commandKeyLabel } from "./useHotkeys";
 import { useRemoteHosts } from "./useRemoteHosts";
 import { isVinculumHarness } from "./vinculumHarness";
 import { WindowControls } from "./WindowChrome";
@@ -794,7 +795,7 @@ export function TopBar({
         {showTeam && tab("team", "Team")}
       </nav>
       <div className="spacer" />
-      <button type="button" className="iconbtn new-task" title="New task (⌘N)" aria-label="New task" onClick={onCreate}>
+      <button type="button" className="iconbtn new-task" title={`New task (${commandKeyLabel()}N)`} aria-label="New task" onClick={onCreate}>
         <Plus size={18} strokeWidth={1.5} aria-hidden="true" />
         <span className="k" aria-hidden="true">
           N
@@ -811,7 +812,7 @@ export function TopBar({
           </button>
         ) : null}
       </div>
-      <button type="button" className="iconbtn search" title="Search (⌘K)" aria-label="Search" onClick={onSearch}>
+      <button type="button" className="iconbtn search" title={`Search (${commandKeyLabel()}K)`} aria-label="Search" onClick={onSearch}>
         <Search size={15} strokeWidth={1.5} aria-hidden="true" />
         <span className="k" aria-hidden="true">
           K

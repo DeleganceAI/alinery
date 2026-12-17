@@ -9,8 +9,8 @@ export function isMacPlatform(userAgent = navigator.userAgent): boolean {
   return userAgent.includes("Macintosh");
 }
 
-// Read once: the webview's platform never changes.
-const currentIsMac = isMacPlatform();
+/** The key this platform's shortcuts actually use, for the labels that name them. */
+export const commandKeyLabel = () => (isMacPlatform() ? "⌘" : "Ctrl");
 
 export type Handlers = {
   overlayOpen: boolean;
@@ -42,7 +42,7 @@ export type Handlers = {
 
 // One global keydown listener installed once at App level (plan §5.3). Reads the latest
 // handlers via a ref so the listener itself never re-binds.
-export function useHotkeys(handlers: Handlers, isMac = currentIsMac) {
+export function useHotkeys(handlers: Handlers, isMac = isMacPlatform()) {
   const ref = useRef(handlers);
   ref.current = handlers;
 
