@@ -8,6 +8,7 @@ import { connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { tryLockExclusive } from "../platform/lock.ts";
 import { selfCommand, spawnDetached } from "../platform/process.ts";
+import { assertSocketPath } from "../platform/socketPath.ts";
 import type { Endpoint } from "./client.ts";
 import { Endpoints } from "./endpoints.ts";
 import { readHttpSettings, serveHttp } from "./http.ts";
@@ -173,6 +174,7 @@ export async function serveMachine(options: { paths: MachinePaths; protocol: num
       }
     });
   });
+  assertSocketPath(paths.socket);
   // The socket is owner-only from the moment it exists: other OS users are never served (M1).
   process.umask(0o077);
   unlinkQuiet(paths.socket);
