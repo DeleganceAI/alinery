@@ -78,6 +78,7 @@ import { ProviderSetupDialog } from "./ProviderSetupDialog";
 import { RemoteHostsSettings } from "./RemoteHostsSettings";
 import { MCP_STATE, RuntimePanel } from "./RuntimePanel";
 import "./Settings.css";
+import { commandKeyLabel } from "../useHotkeys";
 import { CustomMcpServers } from "./CustomMcpServers";
 import { SettingsSpecs } from "./SettingsSpecs";
 import { confirmDiscardSettingsDraft, customSystemPromptDirty } from "./settingsDraftGuard";
