@@ -65,7 +65,9 @@ describe("the sender", () => {
       expect(l.bodies).toHaveLength(1);
       expect(l.bodies[0].url).toBe("/api/default/alinery_usage/_json");
       expect(l.bodies[0].auth).toStartWith("Basic ");
-      expect(l.bodies[0].body).toEqual([{ event: "settings.change", app_version: "9.9.9", os: process.platform === "darwin" ? "macos" : process.platform, anon_id: "abc", props: { source: "alineryd", scope: "repo" } }]);
+      // The Rust side's `std::env::consts::OS` spelling, which the daemon's report must match.
+      const rustOs = { darwin: "macos", win32: "windows", linux: "linux" }[process.platform] ?? process.platform;
+      expect(l.bodies[0].body).toEqual([{ event: "settings.change", app_version: "9.9.9", os: rustOs, anon_id: "abc", props: { source: "alineryd", scope: "repo" } }]);
     } finally {
       l.server.stop(true);
     }
