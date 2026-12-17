@@ -1,6 +1,6 @@
 // Every daemon file write goes through here (check-daemon-fs-writes.sh). Mirrors alinery-core/src/fs_atomic.rs.
 import { chmodSync, closeSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 let tmpSeq = 0;
 
@@ -122,13 +122,28 @@ export async function writeDurableGuarded(path: string, data: string | Uint8Arra
   }
 }
 
+/** Windows has no unix modes: what a file may be read by comes from the ACL it inherits from its directory. That
+ * already covers the callers under the per-user app-config dir and %TEMP%, but `team-share.json` holds a team token
+ * and sits in the repository, which can be a shared folder, so there the inheritance is replaced by a grant to this
+ * user alone. Best effort, as the chmod below is: a volume without ACLs keeps the write. */
+function restrictToOwner(path: string) {
+  if (process.platform !== "win32") return;
+  const user = process.env.USERNAME;
+  if (!user) return;
+  const icacls = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "icacls.exe");
+  const result = Bun.spawnSync([icacls, path, "/inheritance:r", "/grant:r", `${user}:F`], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  if (result.exitCode !== 0) console.error(`could not restrict ${path} to ${user}: icacls exit ${result.exitCode}`);
+}
+
 /** 0700 directory for anything secret. */
 export function mkdirOwnerOnly(path: string) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   chmodSync(path, 0o700);
+  restrictToOwner(path);
 }
 
 /** 0600 file, replaced atomically. */
 export function writeOwnerOnly(path: string, data: string | Uint8Array) {
   writeAtomic(path, data, 0o600);
+  restrictToOwner(path);
 }
