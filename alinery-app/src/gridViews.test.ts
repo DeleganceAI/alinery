@@ -73,7 +73,12 @@ describe("Grid view definitions", () => {
   });
 
   it("puts Home and Chat first, numbers Grid views ⌘3 / ⌘4 / ⌘5, then Tasks", () => {
-    expect([0, 1, 2].map(gridViewShortcut)).toEqual(["⌘3", "⌘4", "⌘5"]);
+    const restore = withUserAgent(MAC_USER_AGENT);
+    try {
+      expect([0, 1, 2].map(gridViewShortcut)).toEqual(["⌘3", "⌘4", "⌘5"]);
+    } finally {
+      restore();
+    }
     expect(trailingTabDigit(0, "home")).toBe(1);
     expect(trailingTabDigit(3, "home")).toBe(1);
     expect(trailingTabDigit(0, "chat")).toBe(2);
@@ -81,6 +86,16 @@ describe("Grid view definitions", () => {
     expect(trailingTabDigit(0, "tasks")).toBe(3);
     expect(trailingTabDigit(1, "tasks")).toBe(4);
     expect(trailingTabDigit(3, "tasks")).toBe(6);
+  });
+
+  it("numbers the slots with the platform's own command key", () => {
+    const restore = withUserAgent(WINDOWS_USER_AGENT);
+    try {
+      expect(commandKeyLabel()).toBe("Ctrl");
+      expect(gridViewShortcut(0)).toBe("Ctrl2");
+    } finally {
+      restore();
+    }
   });
 
   it("falls back safely for stale Grid IDs", () => {
