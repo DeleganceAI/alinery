@@ -27,5 +27,12 @@ url = "2"
 zip = { version = "8.6", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 vt100 = "0.16"
 
+# Windows has no unix-domain socket in `std`: `uds_windows` wraps the Windows 10 1803+ AF_UNIX
+# socket with `std`'s shape, and `windows-sys` provides the byte-range lock `lockfile.rs` needs
+# (`LockFileEx` is the Windows stand-in for `flock`).
+[target.'cfg(windows)'.dependencies]
+uds_windows = "1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO"] }
+
 [lints]
 workspace = true

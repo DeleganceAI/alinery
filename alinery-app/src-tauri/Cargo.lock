@@ -23,6 +23,7 @@ version = "0.654.0"
 dependencies = [
  "alinery-core",
  "bytes",
+ "getrandom 0.4.3",
  "http",
  "http-body-util",
  "hyper",
@@ -40,6 +41,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tokio",
  "toml 0.8.2",
+ "uds_windows",
  "uuid",
  "zip",
 ]
@@ -54,10 +56,12 @@ dependencies = [
  "serde",
  "serde_json",
  "toml 0.8.2",
+ "uds_windows",
  "ureq",
  "url",
  "uuid",
  "vt100",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

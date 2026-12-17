@@ -10,9 +10,13 @@ import "@fontsource/sora/400.css";
 import "@fontsource/sora/600.css";
 import "./theme.css";
 import { installTooltips } from "./tooltip";
+import { isMacPlatform } from "./useHotkeys";
 
 installGlobalErrorReports();
 installTooltips();
+
+// Windows and Linux have no ⌘ key. The CSS-drawn shortcut hints read this; the labels in JS read the same predicate.
+if (!isMacPlatform()) document.documentElement.dataset.commandKey = "ctrl";
 
 document.addEventListener("contextmenu", (event) => {
   if (!keepsContextMenu(event.target)) event.preventDefault();

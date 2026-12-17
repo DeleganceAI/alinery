@@ -1,6 +1,6 @@
 // Nothing but the F_FULLFSYNC binding, on a thread of its own so the loop that owns every PTY never waits on the disk.
 import { dlopen, FFIType } from "bun:ffi";
-import { closeSync, fsyncSync, openSync } from "node:fs";
+import { closeSync, fsyncSync, openSync, statSync } from "node:fs";
 
 declare const self: Worker;
 
@@ -20,11 +20,16 @@ function fullSync(fd: number) {
   }
 }
 
+/** Windows flushes a file only through a handle opened for writing, and cannot flush a directory at
+ * all — NTFS journals the rename itself — so a directory there is skipped rather than failed. */
+const win32 = process.platform === "win32";
+
 self.onmessage = (event: MessageEvent<{ id: number; paths: string[] }>) => {
   const { id, paths } = event.data;
   try {
     for (const path of paths) {
-      const fd = openSync(path, "r");
+      if (win32 && statSync(path).isDirectory()) continue;
+      const fd = openSync(path, win32 ? "r+" : "r");
       try {
         fullSync(fd);
       } finally {

@@ -42,16 +42,26 @@ export function writeShims(vinculumDir: string, execPath: string): string {
   return dir;
 }
 
-/** macOS keeps LibreOffice's `soffice` inside its app, off PATH; the skills call it by name. */
-export function libreOfficeDir(platform = process.platform, home = homedir()): string | undefined {
-  if (platform !== "darwin") return undefined;
-  return ["/Applications", join(home, "Applications")].map((apps) => join(apps, "LibreOffice.app", "Contents", "MacOS")).find((dir) => existsSync(join(dir, "soffice")));
+/** Where the platform keeps LibreOffice's `soffice` off PATH — inside the app on macOS, under Program Files on
+ * Windows, which does not put it on PATH — so the skills, which call it by name, find it either way. Windows'
+ * copy carries its extension, where the macOS one is the bare name. */
+export function libreOfficeDir(platform = process.platform, home = homedir(), env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const dirs =
+    platform === "darwin"
+      ? ["/Applications", join(home, "Applications")].map((apps) => join(apps, "LibreOffice.app", "Contents", "MacOS"))
+      : platform === "win32"
+        ? [env.ProgramFiles, env["ProgramFiles(x86)"]].filter((root): root is string => Boolean(root)).map((root) => join(root, "LibreOffice", "program"))
+        : [];
+  return dirs.find((dir) => existsSync(join(dir, platform === "win32" ? "soffice.exe" : "soffice")));
 }
 
-/** LibreOffice's `soffice`, looked up now (it may be installed while the daemon runs): on PATH, or in its macOS app. */
+/** LibreOffice's `soffice`, looked up now (it may be installed while the daemon runs): on PATH, or where the platform
+ * keeps it. */
 export function findSoffice(path = process.env.PATH ?? ""): string | undefined {
-  const app = libreOfficeDir();
-  return whichOn("soffice", path) ?? (app ? join(app, "soffice") : undefined);
+  const found = whichOn("soffice", path);
+  if (found) return found;
+  const dir = libreOfficeDir();
+  return dir ? join(dir, process.platform === "win32" ? "soffice.exe" : "soffice") : undefined;
 }
 
 export function agentShellEnv(o: { python?: string; shims?: string; repo: string; path?: string; libreOffice?: string }): Record<string, string> {
@@ -65,12 +75,23 @@ export function agentShellEnv(o: { python?: string; shims?: string; repo: string
 /** The programs the office skills reach for, found as the agent's shell would find them. */
 export const OFFICE_TOOLS = ["python3", "bun", "soffice", "pdftoppm", "qpdf"] as const;
 
-export function whichOn(name: string, path: string): string | undefined {
+/** What Windows appends to a program's name in a PATH entry (`PATHEXT`), so `soffice` finds `soffice.exe`. */
+function windowsNames(name: string, env: NodeJS.ProcessEnv): string[] {
+  return (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+    .split(";")
+    .filter(Boolean)
+    .map((extension) => `${name}${extension.toLowerCase()}`);
+}
+
+export function whichOn(name: string, path: string, platform = process.platform, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const names = platform === "win32" ? [name, ...windowsNames(name, env)] : [name];
   for (const dir of path.split(delimiter).filter(Boolean)) {
-    try {
-      accessSync(join(dir, name), constants.X_OK);
-      return join(dir, name);
-    } catch {}
+    for (const candidate of names) {
+      try {
+        accessSync(join(dir, candidate), constants.X_OK);
+        return join(dir, candidate);
+      } catch {}
+    }
   }
   return undefined;
 }

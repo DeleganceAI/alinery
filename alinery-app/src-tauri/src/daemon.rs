@@ -2,6 +2,7 @@
 use crate::daemon_rpc::{hello_at, live_sessions_at, resolve, HelloResponse};
 use crate::*;
 use alinery_core::legacy_daemon::{self, BoundDaemonConnection, PeerProcessIdentity, DAEMON_CONTROL_TIMEOUT, DAEMON_OBSERVATION_TIMEOUT};
+use alinery_core::UnixStream;
 #[cfg(test)]
 use std::cell::Cell;
 
@@ -691,13 +692,11 @@ pub(crate) fn fnv1a64_hex(input: &str) -> String {
     format!("{hash:016x}")
 }
 
-/// A fresh bearer token for a daemon's RPC socket: 32 random bytes, hex.
+/// A fresh bearer token for a daemon's RPC socket: 32 random bytes, hex. `getrandom` reads the OS
+/// CSPRNG on every platform; Windows has no `/dev/urandom`.
 pub(crate) fn new_rpc_secret() -> Result<String, String> {
-    use std::io::Read;
     let mut bytes = [0u8; 32];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut urandom| urandom.read_exact(&mut bytes))
-        .map_err(|error| format!("read random bytes: {error}"))?;
+    getrandom::fill(&mut bytes).map_err(|error| format!("read random bytes: {error}"))?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 

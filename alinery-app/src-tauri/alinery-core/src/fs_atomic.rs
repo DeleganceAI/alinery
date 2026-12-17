@@ -47,9 +47,19 @@ pub fn write_bytes_durable(path: &Path, bytes: &[u8]) -> Result<(), String> {
         let _ = fs::remove_file(&tmp);
         return Err(error);
     }
-    fs::File::open(parent)
-        .and_then(|dir| dir.sync_all())
-        .map_err(|e| format!("ambiguous persistence after rename of {} (parent sync failed): {e}", path.display()))
+    sync_directory(parent).map_err(|e| format!("ambiguous persistence after rename of {} (parent sync failed): {e}", path.display()))
+}
+
+/// Persist a directory entry after a rename. Windows cannot open a directory to flush it — and NTFS
+/// journals the rename itself — so there is nothing to do there; unix needs the directory fsync.
+#[cfg(unix)]
+fn sync_directory(dir: &Path) -> std::io::Result<()> {
+    fs::File::open(dir)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn sync_directory(_dir: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// Create `dir` and any missing parent 0700 rather than at the process umask, so a directory

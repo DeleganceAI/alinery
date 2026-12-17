@@ -30,6 +30,7 @@ import type {
   SessionTypeChoice,
   TaskActivitySession,
 } from "./types";
+import { commandKeyLabel } from "./useHotkeys";
 import type * as CreateTaskModule from "./views/CreateTaskPage";
 import { executionReply } from "./views/executionTestFixture";
 import type * as ProviderSetupModule from "./views/ProviderSetupDialog";
@@ -1514,14 +1515,15 @@ describe("session navigation acknowledgment", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
     // One Grid view by default, so the bar reads ⌘1 Chat, ⌘2 Canvas, ⌘3 Tasks; Sessions has no tab or shortcut.
-    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain("⌘1");
-    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain("⌘2");
-    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain("⌘3");
-    expect(screen.getByText("Go to Sessions").closest(".pitem")?.textContent).not.toContain("⌘");
+    const cmd = commandKeyLabel();
+    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain(`${cmd}1`);
+    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain(`${cmd}2`);
+    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain(`${cmd}3`);
+    expect(screen.getByText("Go to Sessions").closest(".pitem")?.textContent).not.toContain(cmd);
     expect(screen.queryByText("Go to Kanban")).toBeNull();
-    expect(screen.getByText("Go to Notifications").closest(".pitem")?.textContent).toContain("⌘8");
+    expect(screen.getByText("Go to Notifications").closest(".pitem")?.textContent).toContain(`${cmd}8`);
     expect(screen.queryByText("Go to Wiki")).toBeNull();
-    expect(screen.getByText("Open Settings").closest(".pitem")?.textContent).toContain("⌘9");
+    expect(screen.getByText("Open Settings").closest(".pitem")?.textContent).toContain(`${cmd}9`);
   });
 
   it.each([undefined, false, true])("shows no Kanban tab or palette entry with legacy flag %s", async (show_original_kanban) => {
@@ -1542,7 +1544,7 @@ describe("session navigation acknowledgment", () => {
     expect(screen.queryByRole("button", { name: /Canvas/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘1");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain(`${commandKeyLabel()}1`);
     expect(screen.queryByText("Go to Canvas")).toBeNull();
     cleanup();
 
@@ -1551,7 +1553,7 @@ describe("session navigation acknowledgment", () => {
     expect(screen.getByRole("button", { name: /Canvas/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘1");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain(`${commandKeyLabel()}1`);
   });
 
   it("keeps the Chat view mounted, and paused, while another tab is open", async () => {

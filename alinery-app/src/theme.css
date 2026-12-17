@@ -621,12 +621,19 @@ nav.tabs .tab:hover:not(.on) {
   border-radius: var(--radius-sm);
 }
 /* A hint shows its whole chord, as the hotkey bar and the command palette do. A bare digit in a box reads as a
-   count: "Notifications 8", "Tasks 2". */
+   count: "Notifications 8", "Tasks 2". Windows and Linux have no ⌘, so `main.tsx` marks the root with the key
+   this platform's shortcuts use. */
 .tab .k::before,
 .account-chip-action .k::before,
 .iconbtn.search .k::before,
 .iconbtn.new-task .k::before {
   content: "⌘";
+}
+[data-command-key="ctrl"] .tab .k::before,
+[data-command-key="ctrl"] .account-chip-action .k::before,
+[data-command-key="ctrl"] .iconbtn.search .k::before,
+[data-command-key="ctrl"] .iconbtn.new-task .k::before {
+  content: "Ctrl";
 }
 .spacer {
   flex: 1;

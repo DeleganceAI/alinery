@@ -4,6 +4,14 @@ import { useEffect, useRef } from "react";
 // to require ⌘ for nav too — then remap search off ⌘K to break the collision.
 export const NAV_REQUIRES_CMD = false;
 
+/** macOS is the only platform whose command key is Meta — Windows and Linux have no ⌘. */
+export function isMacPlatform(userAgent = navigator.userAgent): boolean {
+  return userAgent.includes("Macintosh");
+}
+
+/** The key this platform's shortcuts actually use, for the labels that name them. */
+export const commandKeyLabel = () => (isMacPlatform() ? "⌘" : "Ctrl");
+
 export type Handlers = {
   overlayOpen: boolean;
   isFullscreen: boolean;
@@ -34,7 +42,7 @@ export type Handlers = {
 
 // One global keydown listener installed once at App level (plan §5.3). Reads the latest
 // handlers via a ref so the listener itself never re-binds.
-export function useHotkeys(handlers: Handlers) {
+export function useHotkeys(handlers: Handlers, isMac = isMacPlatform()) {
   const ref = useRef(handlers);
   ref.current = handlers;
 
@@ -42,7 +50,10 @@ export function useHotkeys(handlers: Handlers) {
     const onKey = (e: KeyboardEvent) => {
       const H = ref.current;
       const k = e.key;
-      const appCommand = e.metaKey;
+      // ⌘ on macOS, Ctrl on Windows and Linux. Meta is accepted everywhere — a Mac keyboard on
+      // Windows still sends it — but Ctrl is only ours where there is no ⌘: on macOS Ctrl+E/K/D
+      // belong to the focused surface, which is what the Control-* cases below pin.
+      const appCommand = e.metaKey || (!isMac && e.ctrlKey);
 
       // 1. ⌘K always toggles search. ⌘/ and Ctrl+/ always toggle pinned chats, including from a text field.
       //    ⌘> and Ctrl+> (Shift+Period on a US keyboard) move the caret into that window when it is open.
@@ -107,7 +118,7 @@ export function useHotkeys(handlers: Handlers) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [isMac]);
 }
 
 function end(e: KeyboardEvent, fn: () => void) {

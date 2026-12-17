@@ -19,12 +19,144 @@ use hyper::client::conn::http2;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use tauri::ipc::{InvokeBody, InvokeResponseBody, JavaScriptChannelId, Request};
 use tauri::{Manager, Webview};
+#[cfg(unix)]
 use tokio::net::UnixStream;
 use tokio::sync::{watch, Mutex as AsyncMutex};
 use tokio::time::Instant;
 
-use alinery_core::legacy_daemon::{peer_process_identity, PeerProcessIdentity, DAEMON_CONTROL_TIMEOUT};
+#[cfg(unix)]
+use alinery_core::legacy_daemon::peer_process_identity;
+use alinery_core::legacy_daemon::{PeerProcessIdentity, DAEMON_CONTROL_TIMEOUT};
 use prost::Message;
+
+/// Windows 10 1803+ has AF_UNIX, but neither `std` nor `tokio` exposes it, so the bridge's socket
+/// is a blocking `uds_windows` stream moved to and from an in-memory duplex by two blocking
+/// threads — one per direction. Two extra threads per daemon connection is the price of the
+/// platform; there is one such connection per repository and it is long-lived.
+#[cfg(windows)]
+mod windows_unix_stream {
+    use std::io;
+    use std::path::Path;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
+    use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+    use tokio::sync::mpsc;
+
+    /// How many socket reads may sit in the bridge before the reader thread waits.
+    const IN_FLIGHT: usize = 4;
+    const CHUNK: usize = 16 * 1024;
+
+    pub(crate) struct UnixStream {
+        incoming: mpsc::Receiver<io::Result<Vec<u8>>>,
+        /// Unbounded: HTTP/2's own flow control is what bounds how much can be in flight, and an
+        /// unbounded send is the only non-blocking one this side of the bridge has.
+        outgoing: mpsc::UnboundedSender<Vec<u8>>,
+        /// The tail of a socket read that did not fit the caller's buffer.
+        pending: Vec<u8>,
+        /// A third handle, kept only to unblock the reader thread when this is dropped.
+        closer: uds_windows::UnixStream,
+        write_closed: bool,
+    }
+
+    impl UnixStream {
+        pub(crate) async fn connect(path: &Path) -> io::Result<Self> {
+            let path = path.to_path_buf();
+            let socket = tokio::task::spawn_blocking(move || uds_windows::UnixStream::connect(path))
+                .await
+                .map_err(|error| io::Error::other(error.to_string()))??;
+            Self::bridged(socket)
+        }
+
+        fn bridged(socket: uds_windows::UnixStream) -> io::Result<Self> {
+            use std::io::{Read, Write};
+            let (in_tx, incoming) = mpsc::channel(IN_FLIGHT);
+            let (outgoing, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+            let mut reader = socket.try_clone()?;
+            tokio::task::spawn_blocking(move || {
+                let mut buffer = vec![0u8; CHUNK];
+                loop {
+                    match reader.read(&mut buffer) {
+                        Ok(0) => break,
+                        Ok(count) => {
+                            if in_tx.blocking_send(Ok(buffer[..count].to_vec())).is_err() {
+                                break;
+                            }
+                        }
+                        Err(error) => {
+                            let _ = in_tx.blocking_send(Err(error));
+                            break;
+                        }
+                    }
+                }
+            });
+            let mut writer = socket.try_clone()?;
+            tokio::task::spawn_blocking(move || {
+                while let Some(bytes) = out_rx.blocking_recv() {
+                    if writer.write_all(&bytes).is_err() {
+                        break;
+                    }
+                }
+                let _ = writer.shutdown(std::net::Shutdown::Write);
+            });
+            Ok(Self { incoming, outgoing, pending: Vec::new(), closer: socket, write_closed: false })
+        }
+    }
+
+    impl Drop for UnixStream {
+        fn drop(&mut self) {
+            // The reader thread is parked in a blocking read; closing the socket is what ends it.
+            let _ = self.closer.shutdown(std::net::Shutdown::Both);
+        }
+    }
+
+    impl AsyncRead for UnixStream {
+        fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+            let this = self.get_mut();
+            if this.pending.is_empty() {
+                match this.incoming.poll_recv(cx) {
+                    Poll::Ready(Some(Ok(bytes))) => this.pending = bytes,
+                    Poll::Ready(Some(Err(error))) => return Poll::Ready(Err(error)),
+                    // The socket is at end of stream: fill nothing, which reads as EOF.
+                    Poll::Ready(None) => return Poll::Ready(Ok(())),
+                    Poll::Pending => return Poll::Pending,
+                }
+            }
+            let count = buf.remaining().min(this.pending.len());
+            buf.put_slice(&this.pending[..count]);
+            this.pending.drain(..count);
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    impl AsyncWrite for UnixStream {
+        fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+            let this = self.get_mut();
+            let _ = cx;
+            if this.write_closed {
+                return Poll::Ready(Err(io::Error::new(io::ErrorKind::BrokenPipe, "write after shutdown")));
+            }
+            let bytes = buf.to_vec();
+            let count = bytes.len();
+            match this.outgoing.send(bytes) {
+                Ok(()) => Poll::Ready(Ok(count)),
+                Err(_) => Poll::Ready(Err(io::Error::new(io::ErrorKind::BrokenPipe, "daemon socket closed"))),
+            }
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            self.get_mut().write_closed = true;
+            Poll::Ready(Ok(()))
+        }
+    }
+}
+
+#[cfg(windows)]
+use windows_unix_stream::UnixStream;
 
 use crate::daemon::{alineryd_socket_namespace, rpc_secret_path};
 use crate::paths::{app_config_dir_of, app_config_path, RepoRef};
@@ -817,14 +949,26 @@ pub(crate) async fn rpc_token(socket: &Path, committed: &Path) -> Result<String,
 /// when its peer is another process. The call goes on a connection of its own, never the bridge's
 /// pooled one, which a restart would leave stale.
 async fn shutdown_over_rpc(socket: &Path, token: &str, origin: ShutdownOrigin, confirmation_id: &str, bound: Option<&PeerProcessIdentity>) -> Result<u32, String> {
-    let stream = std::os::unix::net::UnixStream::connect(socket).map_err(|e| format!("connect {}: {e}", socket.display()))?;
-    if let Some(expected) = bound {
-        if peer_process_identity(&stream)? != *expected {
-            return Err("stale daemon: peer process incarnation changed".into());
+    #[cfg(unix)]
+    let stream = {
+        let stream = std::os::unix::net::UnixStream::connect(socket).map_err(|e| format!("connect {}: {e}", socket.display()))?;
+        if let Some(expected) = bound {
+            if peer_process_identity(&stream)? != *expected {
+                return Err("stale daemon: peer process incarnation changed".into());
+            }
         }
-    }
-    stream.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let stream = UnixStream::from_std(stream).map_err(|e| e.to_string())?;
+        stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+        UnixStream::from_std(stream).map_err(|e| e.to_string())?
+    };
+    // A consent bound to a process incarnation cannot be honoured without peer credentials, which
+    // Windows AF_UNIX sockets do not carry; refuse rather than shut a daemon down unbound.
+    #[cfg(not(unix))]
+    let stream = {
+        if bound.is_some() {
+            return Err("a bound daemon restart needs peer process identity, which this platform does not expose".into());
+        }
+        UnixStream::connect(socket).await.map_err(|e| format!("connect {}: {e}", socket.display()))?
+    };
     let (mut sender, conn) = http2::handshake(TokioExecutor::new(), TokioIo::new(stream)).await.map_err(|e| e.to_string())?;
     tokio::spawn(conn);
     let request = ShutdownRequest {

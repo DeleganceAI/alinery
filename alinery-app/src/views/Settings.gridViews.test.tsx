@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE } from "../appearance";
 import { mockIpc } from "../test/mockIpc";
 import type { GlobalSettings } from "../types";
+import { commandKeyLabel } from "../useHotkeys";
 import type { McpStatus } from "../useMcpStatus";
 
 const confirmDanger = vi.hoisted(() => vi.fn(async () => true));
@@ -79,13 +80,14 @@ describe("Settings Grid-based views", () => {
   it("shows names and fixed shortcut slots, then adds up to the maximum", async () => {
     renderGridSettings();
 
+    const cmd = commandKeyLabel();
     expect(await screen.findByDisplayValue("Canvas")).toBeTruthy();
-    expect(screen.getByText("⌘2")).toBeTruthy();
-    expect(screen.getByText("⌘3")).toBeTruthy();
+    expect(screen.getByText(`${cmd}2`)).toBeTruthy();
+    expect(screen.getByText(`${cmd}3`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add Grid-based View" }));
 
     await waitFor(() => expect(ipc.writeGlobalSettings).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("⌘4")).toBeTruthy();
+    expect(await screen.findByText(`${cmd}4`)).toBeTruthy();
     const saved = vi.mocked(ipc.writeGlobalSettings).mock.calls[0][0] as GlobalSettings;
     expect(saved.grid_views).toHaveLength(3);
     expect(saved.grid_views?.[2]).toMatchObject({ name: "Grid view 2", slot: 3 });
