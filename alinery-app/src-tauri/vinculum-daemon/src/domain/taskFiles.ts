@@ -247,7 +247,9 @@ export function syncRelatedLinks(repo: string, slug: string, related: RelatedRef
     }
     if (existing === target) continue;
     if (existing !== undefined) rmSync(path);
-    symlinkSync(target, path);
+    // A Windows symlink needs Developer Mode or administrator; a junction to a directory needs neither, and reads,
+    // `lstat` and `rm` treat the two alike.
+    symlinkSync(target, path, process.platform === "win32" ? "junction" : undefined);
   }
   writeRelatedMarkdown(repo, slug, related);
 }
