@@ -122,10 +122,11 @@ export async function writeDurableGuarded(path: string, data: string | Uint8Arra
   }
 }
 
-/** Windows has no unix modes: what a file may be read by comes from the ACL it inherits from its directory. That
- * already covers the callers under the per-user app-config dir and %TEMP%, but `team-share.json` holds a team token
- * and sits in the repository, which can be a shared folder, so there the inheritance is replaced by a grant to this
- * user alone. Best effort, as the chmod below is: a volume without ACLs keeps the write. */
+/** Windows has no unix modes: what may read a file comes from the ACL its directory hands it, which is this user
+ * alone under the app-config dir and %TEMP%. `team-share.json` is why that is not enough to rely on: it holds a team
+ * token and sits in the repository, which can be a shared folder. So every owner-only path replaces the inherited
+ * ACL with a grant to this user, exactly as the mode beside it restricts the file on unix. Best effort: a volume
+ * without ACLs keeps the write. */
 function restrictToOwner(path: string) {
   if (process.platform !== "win32") return;
   const user = process.env.USERNAME;
