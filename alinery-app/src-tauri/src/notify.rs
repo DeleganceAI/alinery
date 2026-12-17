@@ -2,7 +2,7 @@
 use crate::*;
 
 // Bundled notification sound: a custom tron_notification.wav compiled into the binary via
-// include_bytes! (same pattern as config.default.toml's include_str!). `afplay` needs a real
+// include_bytes! (same pattern as config.default.toml's include_str!). Both players take a real
 // file path, so the bytes are written once to a temp file on first use (LazyLock — the
 // initializer is fixed at declaration time) and that path is reused for every play.
 pub(crate) const NOTIFICATION_SOUND: &[u8] = include_bytes!("../tron_notification.wav");
@@ -38,12 +38,45 @@ pub(crate) fn fire_app_notification(app: &AppHandle, body: &str) {
     }
     if cfg.sound {
         // No dep, no coupling to the banner: play the bundled tron sound directly.
-        let _ = Command::new("afplay").arg(&*NOTIFICATION_SOUND_PATH).spawn();
+        play_notification_sound();
     }
     if cfg.bounce {
         if let Some(win) = app.get_webview_window("main") {
             let _ = win.request_user_attention(Some(UserAttentionType::Critical));
         }
+    }
+}
+
+/// The bundled sound, played without blocking the caller: `afplay` on macOS, and Windows' own
+/// `PlaySoundW` where there is no such tool. A machine with neither keeps the silence it had.
+fn play_notification_sound() {
+    #[cfg(not(windows))]
+    let _ = Command::new("afplay").arg(&*NOTIFICATION_SOUND_PATH).spawn();
+    #[cfg(windows)]
+    windows_sound::play(&NOTIFICATION_SOUND_PATH);
+}
+
+#[cfg(windows)]
+mod windows_sound {
+    use std::ffi::c_void;
+    use std::iter;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+    use std::ptr;
+
+    const SND_ASYNC: u32 = 0x0000_0001;
+    const SND_FILENAME: u32 = 0x0002_0000;
+
+    #[link(name = "winmm")]
+    unsafe extern "system" {
+        fn PlaySoundW(psz_sound: *const u16, hmod: *mut c_void, fdw_sound: u32) -> i32;
+    }
+
+    /// `SND_ASYNC` returns at once, so the notification thread is never held for the length of the sound.
+    pub(super) fn play(path: &Path) {
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(iter::once(0)).collect();
+        // SAFETY: `wide` is a NUL-terminated UTF-16 path that outlives the call, and `hmod` is unused with SND_FILENAME.
+        unsafe { PlaySoundW(wide.as_ptr(), ptr::null_mut(), SND_FILENAME | SND_ASYNC) };
     }
 }
 
