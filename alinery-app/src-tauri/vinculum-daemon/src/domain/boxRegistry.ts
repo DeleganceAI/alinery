@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { writeAtomic } from "../platform/fs.ts";
 import { processAlive } from "../platform/process.ts";
 
-/** World-writable with the sticky bit, as /tmp is: each daemon replaces or removes only its own record. */
-export const BOX_DIR = "/var/tmp/alinery-daemons";
+/** World-writable with the sticky bit, as /tmp is: each daemon replaces or removes only its own record. Windows has no
+ * /var/tmp, and `/var/tmp` there is a stray `C:\var\tmp`; `%ProgramData%` has the same shape — every user may create an
+ * entry, and only its creator may change it. */
+export const BOX_DIR = process.platform === "win32" ? join(process.env.ProgramData ?? "C:\\ProgramData", "alinery-daemons") : "/var/tmp/alinery-daemons";
 
 export type BoxRecord = {
   repo: string;
