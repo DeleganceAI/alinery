@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { HotkeyBar } from "./HotkeyBar";
+import { MAC_USER_AGENT, WINDOWS_USER_AGENT, withUserAgent } from "./test/userAgent";
 import type { DaemonStatus } from "./types";
 
 vi.mock("./ipc", async () => (await import("./test/mockIpc")).mockIpc());

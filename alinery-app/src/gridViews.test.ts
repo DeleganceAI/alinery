@@ -9,6 +9,8 @@ import {
   trailingTabDigit,
   withGridViewSlots,
 } from "./gridViews";
+import { MAC_USER_AGENT, WINDOWS_USER_AGENT, withUserAgent } from "./test/userAgent";
+import { commandKeyLabel } from "./useHotkeys";
 
 describe("Grid view definitions", () => {
   it("seeds exactly one Canvas view for missing or invalid settings", () => {
