@@ -2,10 +2,13 @@ import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { agentShellEnv, libreOfficeDir, runtimePart, whichOn, writeShims } from "./agentShell.ts";
 
 const temp = () => mkdtempSync(join(tmpdir(), "agent-shell-"));
+
+/** A shim is a `#!/bin/sh` script, which Windows starts from the agent's shell rather than by CreateProcess. */
+const agentBash = process.platform === "win32" ? whichOn("bash", process.env.PATH ?? "") : undefined;
 function fakePython(home: string) {
   mkdirSync(join(home, "bin"), { recursive: true });
   writeFileSync(join(home, "bin", "python3"), "");
@@ -25,27 +28,39 @@ test("the runtime beside the executable wins over the one the app unpacked", () 
 });
 
 test("Python goes first on PATH, the shims last, and extra packages stay in the repository", () => {
-  const env = agentShellEnv({ python: "/rt/python", shims: "/v/bin/abc", repo: "/repo", path: "/usr/bin:/bin" });
-  expect(env.PATH).toBe("/rt/python/bin:/repo/.alinery/python-packages/bin:/usr/bin:/bin:/v/bin/abc");
-  expect(env.PYTHONUSERBASE).toBe("/repo/.alinery/python-packages");
+  const env = agentShellEnv({ python: "/rt/python", shims: "/v/bin/abc", repo: "/repo", path: ["/usr/bin", "/bin"].join(delimiter) });
+  expect(env.PATH).toBe([join("/rt/python", "bin"), join("/repo", ".alinery", "python-packages", "bin"), "/usr/bin", "/bin", "/v/bin/abc"].join(delimiter));
+  expect(env.PYTHONUSERBASE).toBe(join("/repo", ".alinery", "python-packages"));
   expect(agentShellEnv({ repo: "/repo", path: "/usr/bin" })).toEqual({ PATH: "/usr/bin" });
 });
 
-test("the shims run this executable as bun", () => {
+test.skipIf(process.platform === "win32" && !agentBash)("the shims run this executable as bun", () => {
   const dir = temp();
   const shims = writeShims(dir, process.execPath);
-  expect(execFileSync(join(shims, "bun"), ["--version"], { encoding: "utf8" }).trim()).toBe(Bun.version);
-  expect(execFileSync(join(shims, "node"), ["-e", "console.log(6 * 7)"], { encoding: "utf8" }).trim()).toBe("42");
+  const run = (name: string, ...args: string[]) => (agentBash ? execFileSync(agentBash, [join(shims, name), ...args], { encoding: "utf8" }) : execFileSync(join(shims, name), args, { encoding: "utf8" }));
+  expect(run("bun", "--version").trim()).toBe(Bun.version);
+  expect(run("node", "-e", "console.log(6 * 7)").trim()).toBe("42");
 });
 
-test("tools are found as the shell would, and LibreOffice's app folder only on macOS", () => {
+test("tools are found on PATH as the shell would, by name and by extension", () => {
   const dir = temp();
   mkdirSync(join(dir, "a"));
   mkdirSync(join(dir, "b"));
-  writeFileSync(join(dir, "a", "qpdf"), "", { mode: 0o644 });
   writeFileSync(join(dir, "b", "qpdf"), "#!/bin/sh\n", { mode: 0o755 });
-  expect(whichOn("qpdf", `${join(dir, "a")}:${join(dir, "b")}`)).toBe(join(dir, "b", "qpdf"));
+  expect(whichOn("qpdf", [join(dir, "a"), join(dir, "b")].join(delimiter))).toBe(join(dir, "b", "qpdf"));
   expect(whichOn("soffice", join(dir, "a"))).toBeUndefined();
+  if (process.platform === "win32") {
+    // There is no exec bit to look for, so the extension is what a bare name has to reach.
+    writeFileSync(join(dir, "a", "soffice.exe"), "");
+    expect(whichOn("soffice", join(dir, "a"))).toBe(join(dir, "a", "soffice.exe"));
+  } else {
+    writeFileSync(join(dir, "a", "qpdf"), "", { mode: 0o644 });
+    expect(whichOn("qpdf", [join(dir, "a"), join(dir, "b")].join(delimiter))).toBe(join(dir, "b", "qpdf"));
+  }
+});
+
+test("LibreOffice's folder is found where the platform keeps it", () => {
+  const dir = temp();
   const app = join(dir, "Applications", "LibreOffice.app", "Contents", "MacOS");
   mkdirSync(app, { recursive: true });
   writeFileSync(join(app, "soffice"), "");
@@ -53,6 +68,11 @@ test("tools are found as the shell would, and LibreOffice's app folder only on m
   const system = "/Applications/LibreOffice.app/Contents/MacOS";
   expect(libreOfficeDir("darwin", dir)).toBe(existsSync(join(system, "soffice")) ? system : app);
   expect(libreOfficeDir("linux", dir)).toBeUndefined();
+  const programFiles = join(dir, "Program Files");
+  mkdirSync(join(programFiles, "LibreOffice", "program"), { recursive: true });
+  writeFileSync(join(programFiles, "LibreOffice", "program", "soffice.exe"), "");
+  expect(libreOfficeDir("win32", dir, { ProgramFiles: programFiles })).toBe(join(programFiles, "LibreOffice", "program"));
+  expect(libreOfficeDir("win32", dir, {})).toBeUndefined();
 });
 
 // Needs the runtime's Python (pypdfium2): beside this executable or at ALINERY_RUNTIME_HOME, which the app sets.
