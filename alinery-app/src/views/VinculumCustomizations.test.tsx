@@ -42,7 +42,7 @@ const installed: Inventory = {
   errors: [],
 };
 const live: VinculumDaemonCustomizations = {
-  tools: ["read", "write", "edit", "bash", "alinery_phase_complete", "alinery_set_session_name"],
+  tools: ["read", "write", "edit", "bash", "alinery_phase_complete", "alinery_set_session_name", "outline", "ast_edit"],
   servers: [{ name: "alinery", builtin: true, state: "connected" }],
 };
 

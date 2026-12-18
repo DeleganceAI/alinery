@@ -60,6 +60,8 @@ describe("mcp hub", () => {
     expect(reply.servers.find((server) => server.name === "alinery")?.state).toBe("connected");
     expect(reply.tools).toContain("read");
     expect(reply.tools).toContain("alinery_set_session_name");
+    expect(reply.tools).toContain("outline");
+    expect(reply.tools).toContain("ast_edit");
     let ran = false;
     try {
       readFileSync(touched);

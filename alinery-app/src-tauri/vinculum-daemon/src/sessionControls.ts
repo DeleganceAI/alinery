@@ -69,6 +69,25 @@ export function readLaunchModel(repo: string, appConfig: string): string {
   return launchModelFromFiles(text(appConfig), text(join(repo, ".alinery", "config.toml")));
 }
 
+export type EditorMode = "hashline" | "replace";
+
+/** Ticket name `agent.editor`. Only the exact string `hashline` selects that mode; absent, blank, and anything else are `replace`. */
+export function launchEditorFromFiles(globalText: string | null, repoText: string | null): EditorMode {
+  return launchDefaults(globalText, repoText)?.editor === "hashline" ? "hashline" : "replace";
+}
+
+/** Once, when tools are installed. A present repo blank overrides a global `hashline`. */
+export function readLaunchEditor(repo: string, appConfig: string): EditorMode {
+  const text = (path: string) => {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      return null;
+    }
+  };
+  return launchEditorFromFiles(text(appConfig), text(join(repo, ".alinery", "config.toml")));
+}
+
 /** Once, at open. Later turns do not read this again. */
 export function readLaunchThinking(repo: string, appConfig: string): ThinkingLevel {
   const text = (path: string) => {
