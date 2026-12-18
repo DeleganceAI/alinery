@@ -5643,6 +5643,11 @@ header:has(~ main .task-info-panel) nav.tabs {
   font-size: calc(13px * var(--ui-scale));
   background: var(--danger-subtle);
 }
+.chat-banner.chat-banner-recover {
+  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+  color: var(--text);
+  background: var(--warning-subtle);
+}
 
 /* Left rail */
 /* A share of the view, not a fixed width: beside the terminal drawer the view can be ~650px. */
@@ -5702,6 +5707,11 @@ header:has(~ main .task-info-panel) nav.tabs {
 }
 .chat-repo + .chat-repo {
   margin-top: 6px;
+}
+.chat-repo.chat-pinned {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
 }
 .chat-repo-head {
   display: flex;
@@ -5764,6 +5774,47 @@ header:has(~ main .task-info-panel) nav.tabs {
   padding: 0 0 0 14px;
   list-style: none;
 }
+.chat-thread-menu {
+  position: fixed;
+  z-index: 66;
+  min-width: 180px;
+  max-width: 280px;
+  right: auto;
+  bottom: auto;
+}
+.chat-thread-menu .repo-opt-main {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  font-size: calc(13px * var(--ui-scale));
+}
+.chat-thread-menu .repo-opt-main > svg {
+  flex: none;
+}
+.chat-thread-menu .repo-opt-main:hover,
+.chat-thread-menu .repo-opt-main:focus-visible {
+  background: var(--surface-subtle);
+  color: var(--text-strong);
+}
+.chat-thread-menu .repo-opt-main:focus-visible,
+.chat-thread-menu .repo-opt-main.danger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.chat-thread-menu .repo-opt-main.danger {
+  color: var(--danger);
+}
+.chat-thread-menu .repo-opt-main.danger:hover,
+.chat-thread-menu .repo-opt-main.danger:focus-visible {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+.chat-thread-menu-sep {
+  height: 1px;
+  background: var(--border);
+}
 .chat-thread {
   position: relative;
   display: flex;
@@ -5802,6 +5853,11 @@ header:has(~ main .task-info-panel) nav.tabs {
   border-left-color: var(--border-strong);
   color: var(--text);
 }
+.chat-thread-btn[aria-selected="true"]:not([aria-current="true"]) {
+  border-left-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-subtle);
+}
 .chat-thread-btn[aria-current="true"] {
   border-left-color: var(--accent);
   color: var(--text-strong);
@@ -5816,6 +5872,19 @@ header:has(~ main .task-info-panel) nav.tabs {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.chat-thread > .name-editor {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.chat-thread-repo {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-scale));
 }
 .chat-thread-pin {
   flex: 0 0 auto;

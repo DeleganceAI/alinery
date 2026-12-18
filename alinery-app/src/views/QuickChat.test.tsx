@@ -27,6 +27,7 @@ let daemon = sessionDaemon();
 const mocks = vi.hoisted(() => ({
   listChatRepos: vi.fn(),
   chatPrompt: vi.fn(),
+  startChatThread: vi.fn(),
   retryTurn: vi.fn(),
   notifySessionAttention: vi.fn(async () => {}),
   pickAttachmentFilesDialog: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock("../sync/chat", async (actual) => ({
   ...(await import("../test/chatHooks")).chatHooks(await actual()),
   copyChatThreadAttachments: mocks.copyChatThreadAttachments,
   promptChatThread: mocks.chatPrompt,
+  startChatThread: mocks.startChatThread,
 }));
 vi.mock("../sync/sessions", async (actual) => ({ ...(await actual<typeof import("../sync/sessions")>()), retryTurn: mocks.retryTurn }));
 vi.mock("../ipc", () =>
@@ -413,5 +415,32 @@ describe("QuickChat", () => {
     }
     expect(mocks.chatPrompt).not.toHaveBeenCalled();
     expect(mocks.copyChatThreadAttachments).not.toHaveBeenCalled();
+  });
+
+  it("recovers an exited pinned thread and does not offer Recover on a live one", async () => {
+    const live = thread("s-live", "/repos/one", { name: "Live", session: meta("s-live", { pinned: true, ended_at: null, started_at: 1 }) });
+    fakeChat.set([
+      thread("s-exited", "/repos/one", {
+        name: "Exited",
+        session: meta("s-exited", { pinned: true, ended_at: 5, started_at: 1, archived: false, model: "grok" }),
+      }),
+      live,
+    ]);
+    mocks.startChatThread.mockImplementation(async () => {
+      fakeChat.set([
+        thread("s-exited", "/repos/one", {
+          name: "Exited",
+          session: meta("s-exited", { pinned: true, started_at: 4, ended_at: null, archived: false, model: "grok" }),
+        }),
+        live,
+      ]);
+      return { start: "started", session: meta("s-exited", { started_at: 4, ended_at: null }), execution: null };
+    });
+    render(windowOf());
+    fireEvent.click(await screen.findByRole("tab", { name: "Exited" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Recover" }));
+    await waitFor(() => expect(mocks.startChatThread).toHaveBeenCalledWith("/repos/one", "s-exited", "grok"));
+    fireEvent.click(screen.getByRole("tab", { name: "Live" }));
+    expect(screen.queryByRole("button", { name: "Recover" })).toBeNull();
   });
 });

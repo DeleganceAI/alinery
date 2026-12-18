@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Store } from "../sync/store.ts";
 import { createExecutionSession, startSession } from "../tasks.ts";
 import { DomainError } from "../platform/lock.ts";
-import { archiveChatThread, ChatPublisher, type ChatSessions, chatKey, chatWorktreesDir, createChatThread, loadChat, removeChatWorktree, resumeChatThread, setChatPinned } from "./chat.ts";
+import { archiveChatThread, ChatPublisher, type ChatSessions, chatKey, chatPiSqlitePath, chatWorktreesDir, createChatThread, loadChat, recoverChatThread, removeChatWorktree, resumeChatThread, setChatPinned } from "./chat.ts";
 import { metaPathOf, namePathOf, setSessionName } from "./sessionOps.ts";
 
 const dirs: string[] = [];
@@ -104,11 +104,81 @@ test("pinning and the other thread writes are refused for a session that is not 
   writeFileSync(metaPathOf(repo, "", "term"), JSON.stringify({ id: "term", harness: "no-harness", generic: true }));
   expect(() => setChatPinned(repo, "term", true)).toThrow("not a chat thread");
   await expect(archiveChatThread(repo, sessions, "term", false)).rejects.toThrow("not a chat thread");
+  await expect(recoverChatThread(repo, sessions, "term")).rejects.toThrow("not a chat thread");
   // A Vinculum root session that was not made as a chat thread is refused too (the `generic` clause, not only the harness one).
   writeFileSync(metaPathOf(repo, "", "plain"), JSON.stringify({ id: "plain", harness: "vinculum", generic: false }));
   expect(() => setChatPinned(repo, "plain", true)).toThrow("not a chat thread");
   expect(() => setChatPinned(repo, "../x", true)).toThrow("invalid session id");
   expect(() => setChatPinned(repo, "gone", true)).toThrow("session not found");
+});
+
+test("recovering an exited thread starts the same id and does not mint a successor", async () => {
+  const { repo, sessions, running, read } = rig();
+  const id = idOf(await createChatThread(repo, sessions, "", false));
+  running.delete(id);
+  writeFileSync(metaPathOf(repo, "", id), JSON.stringify({ ...read(id), ended_at: 5 }));
+  writeFileSync(chatPiSqlitePath(repo, id), "x");
+  expect(chatPiSqlitePath(repo, id)).toBe(join(repo, ".alinery", "sessions", `${id}.pi.sqlite`));
+  const started: unknown[] = [];
+  const original = sessions.start;
+  sessions.start = (request) => {
+    started.push(request);
+    return original(request);
+  };
+  await recoverChatThread(repo, sessions, id);
+  expect(started).toEqual([{ task_slug: "", session_id: id }]);
+  expect(read(id).archived).toBeUndefined();
+  const left = Bun.spawnSync(["ls", join(repo, ".alinery", "sessions")]).stdout.toString().split("\n").filter((n) => n.endsWith(".meta.json"));
+  expect(left).toEqual([`${id}.meta.json`]);
+});
+
+test("recover refuses a missing or empty conversation and does not start", async () => {
+  const { repo, sessions, running, log, read } = rig();
+  const id = idOf(await createChatThread(repo, sessions, "", false));
+  running.delete(id);
+  writeFileSync(metaPathOf(repo, "", id), JSON.stringify({ ...read(id), ended_at: 5 }));
+  const before = log.length;
+  await expect(recoverChatThread(repo, sessions, id)).rejects.toThrow("This thread has no saved conversation to recover.");
+  writeFileSync(chatPiSqlitePath(repo, id), "");
+  await expect(recoverChatThread(repo, sessions, id)).rejects.toThrow("This thread has no saved conversation to recover.");
+  expect(log.length).toBe(before);
+});
+
+test("recover refuses an archived thread, a running thread, and a thread that has not exited", async () => {
+  const archived = rig();
+  const archivedId = idOf(await createChatThread(archived.repo, archived.sessions, "", false));
+  archived.running.delete(archivedId);
+  writeFileSync(metaPathOf(archived.repo, "", archivedId), JSON.stringify({ ...archived.read(archivedId), archived: true, ended_at: 5 }));
+  writeFileSync(chatPiSqlitePath(archived.repo, archivedId), "x");
+  const archivedBefore = archived.log.length;
+  await expect(recoverChatThread(archived.repo, archived.sessions, archivedId)).rejects.toThrow("Archived threads are resumed, not recovered.");
+  expect(archived.log.length).toBe(archivedBefore);
+
+  const running = rig();
+  const runningId = idOf(await createChatThread(running.repo, running.sessions, "", false));
+  writeFileSync(metaPathOf(running.repo, "", runningId), JSON.stringify({ ...running.read(runningId), ended_at: 5 }));
+  writeFileSync(chatPiSqlitePath(running.repo, runningId), "x");
+  const runningBefore = running.log.length;
+  await expect(recoverChatThread(running.repo, running.sessions, runningId)).rejects.toThrow("This thread is still running.");
+  expect(running.log.length).toBe(runningBefore);
+
+  const fresh = rig();
+  const freshId = idOf(await createChatThread(fresh.repo, fresh.sessions, "", false));
+  fresh.running.delete(freshId);
+  const freshBefore = fresh.log.length;
+  await expect(recoverChatThread(fresh.repo, fresh.sessions, freshId)).rejects.toThrow("This thread has not exited.");
+  expect(fresh.log.length).toBe(freshBefore);
+});
+
+test("a start that throws while recovering leaves ended_at and does not mint a successor", async () => {
+  const { repo, sessions, read } = rig({ failStart: true });
+  const id = idOf(await createChatThread(repo, sessions, "", false));
+  writeFileSync(metaPathOf(repo, "", id), JSON.stringify({ ...read(id), ended_at: 9 }));
+  writeFileSync(chatPiSqlitePath(repo, id), "x");
+  await expect(recoverChatThread(repo, sessions, id)).rejects.toThrow("no model is configured");
+  expect(read(id).ended_at).toBe(9);
+  const left = Bun.spawnSync(["ls", join(repo, ".alinery", "sessions")]).stdout.toString().split("\n").filter((n) => n.endsWith(".meta.json"));
+  expect(left).toEqual([`${id}.meta.json`]);
 });
 
 test("continuing a thread makes one successor that resumes the harness conversation, and a second click returns the same one", async () => {

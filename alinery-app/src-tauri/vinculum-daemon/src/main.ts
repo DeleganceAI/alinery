@@ -54,7 +54,7 @@ import { JobRunner } from "./jobs/runner.ts";
 import { Store } from "./sync/store.ts";
 import { Watcher } from "./sync/watcher.ts";
 import { completeSessionMeta, createExecutionSession, getTaskExecution, materializeSessions, overlayStart, startSession, taskWorktree } from "./tasks.ts";
-import { ChatPublisher, type ChatSessions, loadChat } from "./domain/chat.ts";
+import { ChatPublisher, type ChatSessions, chatPiSqlitePath, loadChat } from "./domain/chat.ts";
 import { setSessionName } from "./domain/sessionOps.ts";
 import { readTask, readTaskChecked } from "./domain/taskFiles.ts";
 import { DomainError } from "./platform/lock.ts";
@@ -413,7 +413,8 @@ const machineLink = new MachineLink({
 void mcpHub.refresh();
 
 function sqlitePath(taskSlug: string, id: string): string {
-  return taskSlug ? join(repo, ".alinery", "tasks", taskSlug, "sessions", `${id}.pi.sqlite`) : join(repo, ".alinery", "sessions", `${id}.pi.sqlite`);
+  // Empty task slug is a chat thread: chatPiSqlitePath (domain/chat.ts). The task-slug branch is not that path.
+  return taskSlug ? join(repo, ".alinery", "tasks", taskSlug, "sessions", `${id}.pi.sqlite`) : chatPiSqlitePath(repo, id);
 }
 
 function metaPath(taskSlug: string, id: string): string {

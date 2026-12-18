@@ -36,7 +36,7 @@ export function ChatModelBar({
   thinkingTitle?: string;
   thinking: string | undefined;
   thinkingLevels: string[] | undefined;
-  /** Set while Ava is not running: the daemon only changes a live thread's model or level, and a send resumes it first. */
+  /** Set while Ava is not running. The daemon still changes model or level only on a live thread. A send on an exited non-archived thread recovers that thread in place; it does not resume it. A send on an archived thread still resumes through the unchanged successor path. A never-started thread is still started, not recovered. */
   disabledReason: string | null;
   onPickModel: (model: string) => void;
   onPickThinking: (level: string) => void;
