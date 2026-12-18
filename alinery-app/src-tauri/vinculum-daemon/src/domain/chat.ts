@@ -15,6 +15,12 @@ import { newestVinculumJsonl } from "./history.ts";
 
 export const DEFAULT_HARNESS = "vinculum";
 const rootDir = (repo: string) => join(alineryDir(repo), "sessions");
+
+/** Chat-thread sqlite. `sqlitePath("", id)` in main.ts returns this for an empty task slug. */
+export function chatPiSqlitePath(repo: string, id: string): string {
+  return join(rootDir(repo), `${id}.pi.sqlite`);
+}
+
 export const chatWorktreesDir = (repo: string) => join(alineryDir(repo), "chat-worktrees");
 export const chatAttachmentsDir = (repo: string, id: string) => join(rootDir(repo), `${id}.attachments`);
 export const chatKey = (id: string) => `chat/_/${id}`;
@@ -231,6 +237,16 @@ export function setChatPinned(repo: string, id: string, pinned: boolean): void {
   stampMeta(repo, "", id, (m) => {
     m.pinned = pinned;
   });
+}
+
+export async function recoverChatThread(repo: string, sessions: ChatSessions, id: string): Promise<Json> {
+  const meta = loadChat(repo, id);
+  if (meta.archived === true) throw new DomainError("failed_precondition", "Archived threads are resumed, not recovered.");
+  if (sessions.isRunning(id)) throw new DomainError("failed_precondition", "This thread is still running.");
+  if (meta.ended_at == null) throw new DomainError("failed_precondition", "This thread has not exited.");
+  const path = chatPiSqlitePath(repo, id);
+  if (!(existsSync(path) && statSync(path).size > 0)) throw new DomainError("failed_precondition", "This thread has no saved conversation to recover.");
+  return sessions.start({ task_slug: "", session_id: id });
 }
 
 /**
