@@ -39,7 +39,8 @@
           "harness": "global",
           "model": "repository",
           "playbook": "global",
-          "thinking": "repository"
+          "thinking": "repository",
+          "editor": "global"
         },
         "github_token": "repository"
       },

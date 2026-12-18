@@ -11,6 +11,7 @@ import {
   changeSessionModel,
   changeThinkingLevel,
   ensureModel,
+  launchEditorFromFiles,
   launchModelFromFiles,
   launchThinkingFromFiles,
   roleModel,
@@ -38,6 +39,14 @@ test("a role: model is the role's assigned model, and an unassigned role or role
   expect(roleModel("role:default", { default: "x/y" }, "s/default")).toBe("s/default");
   expect(roleModel("role:vision", roles, "")).toBe("");
   expect(roleModel(" org/model ", roles, "s/default")).toBe("org/model");
+});
+
+test("editor is hashline only for that exact value, and a repo blank overrides a global hashline", () => {
+  expect(launchEditorFromFiles(null, null)).toBe("replace");
+  expect(launchEditorFromFiles("[global.defaults]\neditor = \"hashline\"\n", null)).toBe("hashline");
+  expect(launchEditorFromFiles("[global.defaults]\neditor = \"replace\"\n", "[defaults]\neditor = \"hashline\"\n")).toBe("hashline");
+  expect(launchEditorFromFiles("[global.defaults]\neditor = \"hashline\"\n", "[defaults]\neditor = \"\"\n")).toBe("replace");
+  expect(launchEditorFromFiles("[global.defaults]\neditor = \"vim\"\n", null)).toBe("replace");
 });
 
 test("a blank or unknown thinking default is high, and a repo override wins", () => {

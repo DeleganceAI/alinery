@@ -7,7 +7,7 @@ import type { McpConnectionSpec } from "./mcpDefinition.ts";
 import { McpTransportError, openMcpEndpoint, type McpEndpoint, type McpTool } from "./mcpTransport.ts";
 import { selfCommand } from "./platform/process.ts";
 
-export const BUILTIN_TOOLS = ["read", "write", "edit", "bash", "alinery_phase_complete", "alinery_set_session_name", "alinery_render_page", "alinery_ask_user"];
+export const BUILTIN_TOOLS = ["read", "write", "edit", "bash", "alinery_phase_complete", "alinery_set_session_name", "alinery_render_page", "alinery_ask_user", "outline", "ast_edit"];
 const COULD_NOT_START = "could not start";
 const OAUTH = "OAuth is not supported";
 const COULD_NOT_LIST = "could not list tools";

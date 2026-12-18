@@ -279,3 +279,4 @@ The repository keeps living references only. A plan, review ledger, handoff or s
 - `docs/playbook-sharing-contract.md` — the community library API the app calls on `accounts.alinery.ai`
 - `alinery-app/src-tauri/playbooks/` — bundled playbook prompts
 - `alinery-app/src-tauri/playbooks.default.toml` — playbook registry
+- `docs/agent-editing-tools.md` — Vinculum `read` / `edit` modes (`agent.editor`, default `replace`), hash anchors, `outline`, `ast_edit`, and the benchmark method and committed deterministic results.

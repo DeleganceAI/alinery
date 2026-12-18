@@ -9,7 +9,7 @@ import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { AgentDoc, Harness, InboxDoc, LiveDoc, createRegistry, defineDoc, defineExtension, defineTool, section, type Conversation, type Harness as OpenedHarness } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { createBashTool, createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
+import { createBashTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { readHarnessSettings } from "./compaction.ts";
 import { customPromptExtension, withoutCustomSystemPrompt } from "./customPrompt.ts";
 import { completeSession, engineAxis, enginePlaybook, sessionHarnessStatus, startGraphs, submitSessionWork } from "./graph.ts";
@@ -62,13 +62,15 @@ import { acquireRepoOwnership } from "./domain/ownership.ts";
 import { KeepAwake } from "./platform/keepawake.ts";
 import type { SessionControl, TurnControl } from "./rpc/sessions.ts";
 import { hasPty, isPty, killPty, startShell } from "./terminal.ts";
-import { changeSessionModel, changeThinkingLevel, ensureModel, readLaunchModel, readLaunchThinking, roleModel, seedLevel, seedUnsetThinking, setModelRefusal, turnControls } from "./sessionControls.ts";
+import { changeSessionModel, changeThinkingLevel, ensureModel, readLaunchEditor, readLaunchModel, readLaunchThinking, roleModel, seedLevel, seedUnsetThinking, setModelRefusal, turnControls } from "./sessionControls.ts";
 import { readModelRoles } from "./domain/agentDir.ts";
 import { rememberSessionEnv, sessionByToolEnv } from "./sessionLookup.ts";
 import { McpHub } from "./mcp.ts";
 import { MachineLink } from "./domain/machineMcp.ts";
 import { machinePaths, spawnMachine } from "./mcpServer/machine.ts";
 import { canvasTools } from "./canvasTools.ts";
+import { codingTools } from "./editing/codingTools.ts";
+import { outlineSelfCheck } from "./editing/outline.ts";
 import { renderPage } from "./domain/rendered.ts";
 import { canvasEnabled } from "./domain/canvas.ts";
 import { runMcp } from "./mcpServer/server.ts";
@@ -120,6 +122,9 @@ const args = process.argv.slice(2);
 if (args.includes("--protocol-version")) {
   console.log(String(PROTOCOL));
   process.exit(0);
+}
+if (args.includes("--outline-self-check")) {
+  process.exit(await outlineSelfCheck(args[args.indexOf("--outline-self-check") + 1] ?? ""));
 }
 
 // A job child is this binary run with --job <kind>; it does nothing a daemon does.
@@ -192,10 +197,11 @@ const PHASE_WRITE = "xd://alinery_phase_complete";
 const registry = createRegistry();
 
 function codingExtension() {
+  const tools = codingTools(readLaunchEditor(repo, appConfig));
   return defineExtension({
     name: "coding-tools",
     tools: [
-      createReadTool(),
+      tools.read,
       defineTool({
         name: fileWrite.name,
         description: fileWrite.description,
@@ -216,8 +222,10 @@ function codingExtension() {
           return fileWrite.execute(args, api, ctx);
         },
       }),
-      createEditTool(),
+      tools.edit,
       createBashTool(),
+      tools.outline,
+      tools.astEdit,
     ],
   });
 }
