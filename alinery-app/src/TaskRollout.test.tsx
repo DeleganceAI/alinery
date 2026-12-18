@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildRollout } from "./rolloutModel";
 import { TaskRollout } from "./TaskRollout";
 import type { SessionDisplayMeta } from "./types";
@@ -9,6 +9,13 @@ vi.mock("./ipc", async () => {
   // The hoisted factory runs before static imports when shared.tsx imports the IPC boundary.
   const { mockIpc } = await import("./test/mockIpc");
   return mockIpc();
+});
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 const session = (id: string, started: number, ended: number | null, overrides: Partial<SessionDisplayMeta> = {}): SessionDisplayMeta => ({
@@ -134,11 +141,21 @@ it("gives each collapsed session that is not working a verdict: review with its 
       repoPath="/repo"
       slug="task"
       now={400}
-      renderSession={(s, bare) => <div>{`${s.id}: ${bare.verdict ? `${bare.verdict.label}${bare.verdict.needsUser ? "!" : ""} · ${bare.verdict.text ?? ""}` : "none"}`}</div>}
+      renderSession={(s, bare) => (
+        <div data-preview={bare.preview}>{`${s.id}: ${bare.verdict ? `${bare.verdict.label}${bare.verdict.needsUser ? "!" : ""} · ${bare.verdict.text ?? ""}` : "none"}`}</div>
+      )}
       onOpenSession={vi.fn()}
       onOpenArtifact={vi.fn()}
     />,
   );
+  // Even when several agents need attention, the group opens to compact rows, not a wall of conversations.
+  expect(screen.getByRole("button", { name: "Show 6 agents" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show 6 agents" }));
+  expect(container.querySelectorAll('.rollout-turn [aria-expanded="false"]')).toHaveLength(6);
+  expect(container.querySelectorAll('[data-preview="true"]')).toHaveLength(6);
+  fireEvent.click(screen.getByRole("button", { name: /name-ask$/ }));
+  expect(container.querySelectorAll('.rollout-turn [aria-expanded="true"]')).toHaveLength(1);
+  expect(container.querySelectorAll('[data-preview="false"]')).toHaveLength(1);
   expect(screen.getByText("review: Review! · continues to Retained worker")).toBeTruthy();
   expect(screen.getByText("ask: Asked! · Per-repo or global?")).toBeTruthy();
   // A step that waits for the person gets no reminder, so a stop there is theirs at once; an automatic one only once its reminders are used up.
@@ -167,13 +184,13 @@ it("hands the composer to a stopped session that can be recovered while nothing 
     />
   );
   const { container, rerender } = render(show([session("old", 10, 20), session("lost", 100, 200)]));
-  // It waits on the person: its row is open, its bubble says so, and the box is addressed to it. A session that merely ended is not mounted.
+  // It waits on the person: its preview and bubble say so, and the box is addressed to it. A session that merely ended is not mounted.
   expect(screen.getByText("lost: Recoverable with composer")).toBeTruthy();
   expect(screen.queryByText(/^old:/)).toBeNull();
   expect(container.querySelector(".rollout-bubble.needs-user.target")).toBeTruthy();
-  // A running session takes the box by default; the stopped one keeps its row.
+  // A running session takes the box by default; the stopped one keeps its collapsed row and attention indicator.
   rerender(show([session("old", 10, 20), session("lost", 100, 200), session("aux", 300, null, { generic: true, phase: "" })]));
-  expect(screen.getByText("lost: Recoverable")).toBeTruthy();
+  expect(screen.queryByText("lost: Recoverable")).toBeNull();
   expect(screen.getByText("aux: none with composer")).toBeTruthy();
   // An ended session of no step can be reopened, so the box may be addressed to it, but nothing waits on it: the step still comes first.
   rerender(show([session("lost", 100, 200), session("aux", 300, 350, { generic: true, phase: "" })]));
@@ -181,5 +198,93 @@ it("hands the composer to a stopped session that can be recovered while nothing 
   expect(container.textContent).not.toContain("aux:");
   fireEvent.click(within(container).getByRole("button", { name: /name-aux/ }));
   expect(screen.getByText("aux: none with composer")).toBeTruthy();
-  expect(screen.getByText("lost: Recoverable")).toBeTruthy();
+  expect(screen.queryByText("lost: Recoverable")).toBeNull();
+});
+
+const showRollout = (sessions: SessionDisplayMeta[], repoPath = "/repo", slug = "task") => (
+  <TaskRollout
+    rows={buildRollout(sessions, null, [], (s) => s.ended_at == null)}
+    observations={{}}
+    repoPath={repoPath}
+    slug={slug}
+    now={400}
+    renderSession={(s, bare, collapse) => (
+      <div>
+        {`${bare.preview ? "preview" : "conversation"} of ${s.id}`}
+        <button type="button" onClick={collapse}>{`Archive ${s.id}`}</button>
+      </div>
+    )}
+    onOpenSession={vi.fn()}
+    onOpenArtifact={vi.fn()}
+  />
+);
+
+it("remembers group and individual expansion across navigation, leaving newly added agents collapsed", () => {
+  const sessions = [session("a", 100, null), session("b", 101, null)];
+  const first = render(showRollout(sessions));
+  fireEvent.click(screen.getByRole("button", { name: "Show 2 agents" }));
+  fireEvent.click(screen.getByRole("button", { name: /name-a$/ }));
+  fireEvent.click(screen.getByRole("button", { name: /name-b$/ }));
+  fireEvent.click(screen.getByRole("button", { name: /name-b$/ }));
+  first.unmount();
+
+  const second = render(showRollout([...sessions, session("c", 102, null)]));
+  expect(screen.getByRole("button", { name: "Hide 3 agents" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /name-a$/ }).getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByRole("button", { name: /name-b$/ }).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByRole("button", { name: /name-c$/ }).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByText("conversation of a")).toBeTruthy();
+  expect(screen.queryByText("conversation of b")).toBeNull();
+  expect(screen.queryByText("conversation of c")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Hide 3 agents" }));
+  second.unmount();
+
+  render(showRollout(sessions));
+  expect(screen.getByRole("button", { name: "Show 2 agents" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show 2 agents" }));
+  expect(screen.getByText("conversation of a")).toBeTruthy();
+  expect(screen.getByText("preview of b")).toBeTruthy();
+});
+
+it("scopes saved choices by repository and task, including single-session rows and archive collapse", () => {
+  const sessions = [session("a", 100, 200)];
+  const { rerender, unmount } = render(showRollout(sessions));
+  fireEvent.click(screen.getByRole("button", { name: /name-a$/ }));
+  expect(screen.getByText("conversation of a")).toBeTruthy();
+
+  rerender(showRollout(sessions, "/other-repo"));
+  expect(screen.getByRole("button", { name: /name-a$/ }).getAttribute("aria-expanded")).toBe("false");
+  rerender(showRollout(sessions, "/repo", "other-task"));
+  expect(screen.getByRole("button", { name: /name-a$/ }).getAttribute("aria-expanded")).toBe("false");
+  rerender(showRollout(sessions));
+  expect(screen.getByText("conversation of a")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Archive a" }));
+  unmount();
+  render(showRollout(sessions));
+  expect(screen.getByRole("button", { name: /name-a$/ }).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByText("conversation of a")).toBeNull();
+});
+
+it.each(["not json", "null", "[]", '{"group:a":"true","a":1}'])("ignores invalid stored expansion preferences: %s", (value) => {
+  localStorage.setItem('alinery.rolloutExpansion.v1:["/repo","task"]', value);
+  render(showRollout([session("a", 100, null), session("b", 101, null)]));
+  fireEvent.click(screen.getByRole("button", { name: "Show 2 agents" }));
+  expect(screen.getByRole("button", { name: /name-a$/ }).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByRole("button", { name: /name-b$/ }).getAttribute("aria-expanded")).toBe("false");
+});
+
+it("still expands one level at a time if preference storage is unavailable", () => {
+  vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+    throw new Error("unavailable");
+  });
+  vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    throw new Error("unavailable");
+  });
+  render(showRollout([session("a", 100, null), session("b", 101, null)]));
+  fireEvent.click(screen.getByRole("button", { name: "Show 2 agents" }));
+  expect(screen.getByRole("button", { name: /name-a$/ }).getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: /name-a$/ }));
+  expect(screen.getByText("conversation of a")).toBeTruthy();
+  expect(screen.getByText("preview of b")).toBeTruthy();
 });
