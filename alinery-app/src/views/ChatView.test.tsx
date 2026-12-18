@@ -1771,6 +1771,33 @@ describe("ChatView", () => {
     expect(askConfirm).not.toHaveBeenCalled();
   });
 
+  it("renames the one selected thread from the menu, and a name from a double-click", async () => {
+    fakeChat.set([thread("s-one", { name: "Notes" }), thread("s-two")]);
+    mocks.renameSession.mockResolvedValue({ name: "Release notes", source: "user" });
+    render(chat());
+    const rows = () => within(rail());
+    fireEvent.contextMenu((await rows().findByText("Notes")).closest("li") as HTMLElement);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const input = screen.getByLabelText("Thread name") as HTMLInputElement;
+    expect(input.value).toBe("Notes");
+    expect(screen.getByRole("heading", { name: "Ava" })).toBeTruthy();
+    fireEvent.change(input, { target: { value: "Release notes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.renameSession).toHaveBeenCalledWith({ repoPath: "/repo", taskSlug: "", sessionId: "s-one", name: "Release notes" }));
+
+    fireEvent.click(rows().getByRole("button", { name: "Notes, Exited" }));
+    fireEvent.click(rows().getByRole("button", { name: threadRow("s-two") }), { shiftKey: true });
+    fireEvent.contextMenu(
+      rows()
+        .getByRole("button", { name: threadRow("s-two") })
+        .closest("li") as HTMLElement,
+    );
+    expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+
+    fireEvent.doubleClick(rows().getByText("Chat s-two"));
+    expect((screen.getByLabelText("Thread name") as HTMLInputElement).value).toBe("");
+  });
+
   it("archives two threads in two repos from the menu without asking to remove a worktree", async () => {
     mocks.listChatRepos.mockResolvedValue(["/repo", "/other"]);
     fakeChat.set([thread("s-one", { repo_path: "/repo" }), thread("s-two", { repo_path: "/other" })]);

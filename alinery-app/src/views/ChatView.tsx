@@ -103,9 +103,13 @@ function ThreadRow({
   tabOpen,
   kind,
   showArchived,
+  renaming,
   onActivate,
   onContextMenu,
   onMenuKey,
+  onStartRename,
+  onSaveName,
+  onCancelRename,
   onPin,
   onArchive,
   onResume,
@@ -117,9 +121,13 @@ function ThreadRow({
   tabOpen: boolean;
   kind: ObservationDisplayKind;
   showArchived: boolean;
+  renaming: boolean;
   onActivate: (event: MouseEvent<HTMLButtonElement>) => void;
   onContextMenu: (event: MouseEvent<HTMLLIElement>) => void;
   onMenuKey: (event: KeyboardEvent<HTMLLIElement>) => void;
+  onStartRename: () => void;
+  onSaveName: (name: string) => Promise<void>;
+  onCancelRename: () => void;
   onPin: () => void;
   onArchive: () => void;
   onResume: () => void;
@@ -135,46 +143,61 @@ function ThreadRow({
       }}
       onKeyDown={onMenuKey}
     >
-      <button
-        type="button"
-        className="chat-thread-btn"
-        aria-current={current ? "true" : undefined}
-        aria-selected={picked ? "true" : undefined}
-        data-open={tabOpen ? "true" : undefined}
-        data-archived={archived ? "true" : undefined}
-        aria-label={archived ? threadLabel(thread) : `${threadLabel(thread)}, ${obsLabel(kind)}`}
-        onClick={onActivate}
-      >
-        <span className="chat-thread-name">{threadLabel(thread)}</span>
-        {repoText !== null ? (
-          <span className="chat-thread-repo" title={thread.repo_path}>
-            {repoText}
-          </span>
-        ) : null}
-        <span className="chat-thread-trail">
-          {thread.session.pinned ? <Pin size={12} aria-hidden="true" className="chat-thread-pin" /> : null}
-          {archived ? null : <StatusMarker kind={kind} />}
-        </span>
-      </button>
-      {showArchived && archived ? (
-        <button type="button" className="btn ghost small chat-thread-resume" onClick={onResume}>
-          Resume
-        </button>
+      {renaming ? (
+        <NameEditor value={thread.name ?? ""} label="Thread name" onSave={onSaveName} onCancel={onCancelRename} />
       ) : (
-        <span className="chat-thread-actions">
+        <>
           <button
             type="button"
-            className={`chat-icon-btn${thread.session.pinned ? " on" : ""}`}
-            aria-label={`${thread.session.pinned ? "Unpin" : "Pin"} ${threadLabel(thread)}`}
-            title={thread.session.pinned ? "Unpin" : "Pin"}
-            onClick={onPin}
+            className="chat-thread-btn"
+            aria-current={current ? "true" : undefined}
+            aria-selected={picked ? "true" : undefined}
+            data-open={tabOpen ? "true" : undefined}
+            data-archived={archived ? "true" : undefined}
+            aria-label={archived ? threadLabel(thread) : `${threadLabel(thread)}, ${obsLabel(kind)}`}
+            onClick={onActivate}
           >
-            {thread.session.pinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
+            <span
+              className="chat-thread-name"
+              onDoubleClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onStartRename();
+              }}
+            >
+              {threadLabel(thread)}
+            </span>
+            {repoText !== null ? (
+              <span className="chat-thread-repo" title={thread.repo_path}>
+                {repoText}
+              </span>
+            ) : null}
+            <span className="chat-thread-trail">
+              {thread.session.pinned ? <Pin size={12} aria-hidden="true" className="chat-thread-pin" /> : null}
+              {archived ? null : <StatusMarker kind={kind} />}
+            </span>
           </button>
-          <button type="button" className="chat-icon-btn" aria-label={`Archive ${threadLabel(thread)}`} title="Archive" onClick={onArchive}>
-            <Archive size={13} aria-hidden="true" />
-          </button>
-        </span>
+          {showArchived && archived ? (
+            <button type="button" className="btn ghost small chat-thread-resume" onClick={onResume}>
+              Resume
+            </button>
+          ) : (
+            <span className="chat-thread-actions">
+              <button
+                type="button"
+                className={`chat-icon-btn${thread.session.pinned ? " on" : ""}`}
+                aria-label={`${thread.session.pinned ? "Unpin" : "Pin"} ${threadLabel(thread)}`}
+                title={thread.session.pinned ? "Unpin" : "Pin"}
+                onClick={onPin}
+              >
+                {thread.session.pinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
+              </button>
+              <button type="button" className="chat-icon-btn" aria-label={`Archive ${threadLabel(thread)}`} title="Archive" onClick={onArchive}>
+                <Archive size={13} aria-hidden="true" />
+              </button>
+            </span>
+          )}
+        </>
       )}
     </li>
   );
@@ -249,6 +272,7 @@ function ChatViewBody({
   const [pickedKeys, setPickedKeys] = useState<string[]>([]);
   const [anchorKey, setAnchorKey] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: ChatThreadMenuItem[]; returnFocus: HTMLElement | null } | null>(null);
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const [railWidth, railResizerProps, railCollapse] = useArtifactPaneWidth(appearance, onAppearanceChange, "left", window.innerWidth <= 900);
   const collapsed = railCollapse.collapsed;
   const setCollapsed = railCollapse.setCollapsed;
@@ -491,6 +515,7 @@ function ChatViewBody({
       return next.length === current.length ? current : next;
     });
     setAnchorKey((current) => (current != null && !live.has(current) ? null : current));
+    setRenamingKey((current) => (current != null && !live.has(current) ? null : current));
   }, [threads]);
 
   function observationFor(thread: ChatThread): SessionObservation | undefined | null {
@@ -741,6 +766,16 @@ function ChatViewBody({
         },
       });
     }
+    if (single) {
+      const key = threadKey(single);
+      items.push({
+        label: "Rename",
+        icon: <Pencil size={16} aria-hidden="true" />,
+        onSelect: () => {
+          if (resolveOne(pick, key)) setRenamingKey(key);
+        },
+      });
+    }
     const tail: ChatThreadMenuItem[] = [];
     if (single && threadKey(single) === selectionKey && !single.checkout && !mayBeRunning(single, observationFor(single))) {
       const key = threadKey(single);
@@ -784,6 +819,11 @@ function ChatViewBody({
     const active = document.activeElement;
     if (active instanceof HTMLElement && li.contains(active)) return active;
     return li.querySelector("button.chat-thread-btn");
+  }
+
+  async function saveThreadName(thread: ChatThread, name: string) {
+    await renameSession({ repoPath: thread.repo_path, taskSlug: "", sessionId: thread.session.id, name });
+    setRenamingKey((current) => (current === threadKey(thread) ? null : current));
   }
 
   function activateThread(thread: ChatThread, event: MouseEvent<HTMLButtonElement>) {
@@ -935,6 +975,10 @@ function ChatViewBody({
                           tabOpen={openKeys.includes(key)}
                           kind={key === selectionKey ? statusKind : railKind(thread, railObservations[railKey(thread)])}
                           showArchived={showArchived}
+                          renaming={renamingKey === key}
+                          onStartRename={() => setRenamingKey(key)}
+                          onSaveName={(name) => saveThreadName(thread, name)}
+                          onCancelRename={() => setRenamingKey((current) => (current === key ? null : current))}
                           onActivate={(event) => activateThread(thread, event)}
                           onContextMenu={(event) => openThreadMenu(key, event.clientX, event.clientY, event.currentTarget)}
                           onMenuKey={(event) => {
@@ -1005,6 +1049,10 @@ function ChatViewBody({
                               tabOpen={openKeys.includes(key)}
                               kind={key === selectionKey ? statusKind : railKind(thread, railObservations[railKey(thread)])}
                               showArchived={showArchived}
+                              renaming={renamingKey === key}
+                              onStartRename={() => setRenamingKey(key)}
+                              onSaveName={(name) => saveThreadName(thread, name)}
+                              onCancelRename={() => setRenamingKey((current) => (current === key ? null : current))}
                               onActivate={(event) => activateThread(thread, event)}
                               onContextMenu={(event) => openThreadMenu(key, event.clientX, event.clientY, event.currentTarget)}
                               onMenuKey={(event) => {
