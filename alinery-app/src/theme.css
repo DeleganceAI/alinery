@@ -5710,6 +5710,7 @@ header:has(~ main .task-info-panel) nav.tabs {
 }
 .chat-repo.chat-pinned {
   margin-bottom: 8px;
+  padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
 }
 .chat-repo-head {
