@@ -143,12 +143,15 @@ describe("ReviewHandoffPage", () => {
     mocks.sendReviewHandoff.mockResolvedValue(result);
     const onConfirmed = vi.fn();
     renderPage(onConfirmed);
+    expect(screen.getByText("Select a target task first.")).toBeTruthy();
     await selectTarget();
     expect(screen.queryByRole("option", { name: /^Source/ })).toBeNull();
     expect(screen.getByRole("option", { name: /Foreign shared/ })).toBeTruthy();
     expect((screen.getByLabelText("Working directory") as HTMLInputElement).value).toBe("/w/foreign");
     expect((screen.getByRole("button", { name: "Confirm handoff" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Select a target step first.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Target step"), { target: { value: "repair" } });
+    expect(screen.queryByText(/^Select a target/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Confirm handoff" }));
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith(result));
   });
@@ -192,6 +195,19 @@ describe("ReviewHandoffPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open created session" }));
     expect(onConfirmed).toHaveBeenCalledWith(result);
     expect(mocks.sendReviewHandoff).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a failed send's error when the target changes, since the button stays disabled", async () => {
+    mocks.sendReviewHandoff.mockRejectedValue("disk full");
+    renderPage();
+    await selectTarget();
+    fireEvent.change(screen.getByLabelText("Target step"), { target: { value: "repair" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm handoff" }));
+    await screen.findByText("disk full");
+    fireEvent.change(screen.getByLabelText("Target task"), { target: { value: taskKey(otherTask) } });
+    await screen.findByRole("option", { name: "Retained repair" });
+    expect(screen.getByText("disk full")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Confirm handoff" })).toHaveProperty("disabled", true);
   });
 
   it("clears a leftover claude-owned default model from the selected target repository", async () => {
