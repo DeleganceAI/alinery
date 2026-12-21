@@ -39,7 +39,8 @@ describe("shared MCP endpoints", () => {
     await malformed.close();
   });
   it("contacts only the configured HTTP server, on success, an HTTP error and a lost connection", async () => {
-    const server = Bun.serve({ port: 0, fetch: async (request) => {
+    // Bound to loopback itself: a wildcard bind can be given a port another process already holds on 127.0.0.1.
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: async (request) => {
       const message = await request.json() as { id?: number; method: string };
       if (message.method === "tools/call") return new Response("private error body", { status: 500 });
       const result = message.method === "initialize" ? { protocolVersion: "2025-03-26" } : { tools: [{ name: "http-tool" }] };
