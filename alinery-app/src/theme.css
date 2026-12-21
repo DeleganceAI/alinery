@@ -2405,6 +2405,20 @@ main {
   padding: 10px 12px;
   font-size: calc(14px * var(--ui-scale));
 }
+/* A hint is quieter than the fields, and sits close under the one it describes. */
+.createform-page .hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.5;
+}
+.createform-page > .hint {
+  margin-top: -8px;
+}
+/* The starting branch's problem is not a hint to skim past. */
+.createform-page > .create-source-hint {
+  color: var(--text);
+}
 .createform-page .field-input.description {
   min-height: 180px;
   resize: vertical;
@@ -2583,6 +2597,7 @@ main {
   border-radius: var(--radius-sm);
 }
 .attachment-row > .hint {
+  font-size: inherit;
   max-width: 100px;
   overflow-wrap: anywhere;
 }
