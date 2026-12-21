@@ -223,6 +223,7 @@ Semantic roles, not raw palette names, are the component API. The values below a
 | Surface subtle | `#1B1D21` | `#F4F1EA` | Hover, secondary controls, inset regions |
 | Text strong | `#FFFEFA` | `#0A0A0A` | Primary content |
 | Text | `#F4F1EA` | `#0A0A0A` | Standard body and labels |
+| Text reading | `#D2CFC8` | `#2B2C29` | Agent reply prose; headings, bold, and inline code stay Text strong |
 | Text muted | `#9B9B97` | `#60625E` | Secondary metadata |
 | Border | `rgb(244 241 234 / 0.12)` | `rgb(10 10 10 / 0.12)` | Structural separation |
 | Border strong | `rgb(244 241 234 / 0.24)` | `rgb(10 10 10 / 0.22)` | Selected, focused, or elevated edges |
