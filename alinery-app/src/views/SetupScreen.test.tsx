@@ -134,7 +134,7 @@ describe("this computer", () => {
   async function choose(path: string) {
     vi.mocked(ipc.pickRepoDialog).mockResolvedValue(path);
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
-    await screen.findByText(path);
+    await screen.findByDisplayValue(path);
   }
 
   it("picks a folder, classifies it, then starts the daemon, in that order", async () => {
