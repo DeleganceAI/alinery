@@ -1,5 +1,5 @@
 import "../onboarding.css";
-import { ArrowUp, Check, Folder, FolderOpen, GitBranch, Server, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Folder, FolderOpen, GitBranch, Server, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AddSshHostDialog, RefusalNotice } from "../AddSshHostDialog";
 import { openFolderAsRepo } from "../folderSetup";
@@ -219,21 +219,24 @@ export function SetupScreen({
           <div className="remote-field">
             <label className="chat-dialog-field">
               <span>SSH host</span>
-              <select className="remote-input" aria-label="SSH host" value={hostId} onChange={(event) => chooseHost(event.target.value)} data-autofocus>
-                {hosts.length === 0 ? (
-                  <option value="">No SSH hosts yet</option>
-                ) : (
-                  <>
-                    <option value="">Choose a host</option>
-                    {hosts.map((candidate) => (
-                      <option key={candidate.host_id} value={candidate.host_id}>
-                        {candidate.label || candidate.host_id} ({candidate.destination})
-                      </option>
-                    ))}
-                  </>
-                )}
-                <option value={ADD_HOST}>Add SSH connection…</option>
-              </select>
+              <span className="field-select">
+                <select aria-label="SSH host" value={hostId} onChange={(event) => chooseHost(event.target.value)} data-autofocus>
+                  {hosts.length === 0 ? (
+                    <option value="">No SSH hosts yet</option>
+                  ) : (
+                    <>
+                      <option value="">Choose a host</option>
+                      {hosts.map((candidate) => (
+                        <option key={candidate.host_id} value={candidate.host_id}>
+                          {candidate.label || candidate.host_id} ({candidate.destination})
+                        </option>
+                      ))}
+                    </>
+                  )}
+                  <option value={ADD_HOST}>Add SSH connection…</option>
+                </select>
+                <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+              </span>
             </label>
             {host ? (
               <p className="dsc" aria-live="polite">

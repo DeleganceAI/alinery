@@ -307,6 +307,11 @@
   border-collapse: collapse;
   margin-bottom: 18px;
 }
+/* These two lay a label and its field out on one line. */
+.runtime-table .field-select,
+.add-mcp-dialog .field-select {
+  display: inline-block;
+}
 .runtime-host > td {
   padding-top: 10px;
   font-weight: 600;

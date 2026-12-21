@@ -51,7 +51,7 @@
   min-width: 0;
 }
 
-.task-run-artifact-details select {
+.task-run-artifact-details .field-select {
   flex: 1;
   min-width: 0;
 }

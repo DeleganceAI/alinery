@@ -1448,30 +1448,32 @@ export function Settings({
         </div>
         <div className="settings-subgroup">
           <h4>Session preferences</h4>
-          <div className="field">
+          <div className="field settings-select-field">
             <label htmlFor={`${key}-thinking`}>
               {title} thinking level
               {!isGlobal && sourceBadge(provenance.thinking, `${key}.thinking`)}
             </label>
-            <select
-              id={`${key}-thinking`}
-              className="field-input"
-              value={effectiveThinking(value.thinking)}
-              onChange={(event) => {
-                const thinking = event.target.value;
-                if (isGlobal) updateGlobalChoice(key, { thinking });
-                else {
-                  setRepoChoice(key, { thinking });
-                  saveRepoOverrides({ ...overrides, [key]: { ...overrides[key], thinking } });
-                }
-              }}
-            >
-              {THINKING_LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {level}
-                </option>
-              ))}
-            </select>
+            <span className="field-select">
+              <select
+                id={`${key}-thinking`}
+                value={effectiveThinking(value.thinking)}
+                onChange={(event) => {
+                  const thinking = event.target.value;
+                  if (isGlobal) updateGlobalChoice(key, { thinking });
+                  else {
+                    setRepoChoice(key, { thinking });
+                    saveRepoOverrides({ ...overrides, [key]: { ...overrides[key], thinking } });
+                  }
+                }}
+              >
+                {THINKING_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {level}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+            </span>
             <div className="hint">New sessions start at this level; resumed sessions keep theirs.</div>
           </div>
           <Checkbox
