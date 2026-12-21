@@ -341,8 +341,10 @@ export function AccountMenu({
                   Join {invite.teamName}
                 </button>
               ))}
+              <hr />
               {teamItem}
               {navItems}
+              <hr />
               <button type="button" role="menuitem" className="account-chip-action" disabled={busy} onClick={run(signOut)}>
                 Sign out
               </button>
@@ -351,6 +353,7 @@ export function AccountMenu({
             <>
               {teamItem}
               {navItems}
+              <hr />
               <button type="button" role="menuitem" className="account-chip-action" disabled={busy} onClick={run(signIn)}>
                 Sign in
               </button>
