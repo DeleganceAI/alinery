@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { repoDisplayPath, sameMachine } from "../remoteRepo";
@@ -116,27 +117,33 @@ export function ReviewHandoffPage({
         </div>
         <label className="create-field">
           <span>Target task</span>
-          <select className="field-input" value={taskId} autoFocus onChange={(e) => setTaskId(e.target.value)}>
-            <option value="">Select task…</option>
-            {tasks.map((task) => (
-              <option key={taskKey(task)} value={taskKey(task)}>
-                {task.name}
-                {` — ${repoName(task.repo_path)} (${repoDisplayPath(task.repo_path)})`} · {task.branch || "no branch"}
-                {task.pr_url ? ` · ${task.pr_url}` : ""}
-              </option>
-            ))}
-          </select>
+          <span className="field-select">
+            <select value={taskId} autoFocus onChange={(e) => setTaskId(e.target.value)}>
+              <option value="">Select task…</option>
+              {tasks.map((task) => (
+                <option key={taskKey(task)} value={taskKey(task)}>
+                  {task.name}
+                  {` — ${repoName(task.repo_path)} (${repoDisplayPath(task.repo_path)})`} · {task.branch || "no branch"}
+                  {task.pr_url ? ` · ${task.pr_url}` : ""}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          </span>
         </label>
         <label className="create-field">
           <span>Target step</span>
-          <select className="field-input" value={phase} disabled={!selectedTask || steps.length === 0} onChange={(e) => setPhase(e.target.value)}>
-            <option value="">Select retained step…</option>
-            {steps.map((step) => (
-              <option key={step.key} value={step.key}>
-                {step.title}
-              </option>
-            ))}
-          </select>
+          <span className="field-select">
+            <select value={phase} disabled={!selectedTask || steps.length === 0} onChange={(e) => setPhase(e.target.value)}>
+              <option value="">Select retained step…</option>
+              {steps.map((step) => (
+                <option key={step.key} value={step.key}>
+                  {step.title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          </span>
         </label>
         <label className="create-field">
           <span>Model</span>

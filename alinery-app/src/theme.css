@@ -1938,8 +1938,8 @@ main {
 .create-source-field {
   min-width: 0;
 }
-/* The app's select (.field-select), here and in Chat's task card; .create-field > span would otherwise bold the value. */
-.create-repository-source .field-select select {
+/* The app's select (.field-select) in a create form or Chat's task card; .create-field > span would otherwise bold the value. */
+.create-field .field-select select {
   font-weight: 400;
   text-overflow: ellipsis;
 }

@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildPromptMessage, taskAttachmentDir } from "../chat/attachments";
 import { askConfirm } from "../confirm";
@@ -192,89 +193,95 @@ export function CreateSessionPage({
         <h2 className="create-title">New session</h2>
         <label className="create-field">
           <span>Task</span>
-          <select
-            className="field-input"
-            value={taskId}
-            disabled={busy || decisionPending}
-            onChange={(event) => {
-              const next = event.target.value;
-              void changeContext(() => setTaskId(next));
-            }}
-          >
-            <option value="">Select task…</option>
-            {tasks.map((item) => (
-              <option key={taskKey(item)} value={taskKey(item)} disabled={!item.worktree}>
-                {item.name}
-                {allRepos ? ` — ${repoName(item.repo_path)}` : ""}
-                {!item.worktree ? " (worktree removed)" : ""}
-              </option>
-            ))}
-          </select>
+          <span className="field-select">
+            <select
+              value={taskId}
+              disabled={busy || decisionPending}
+              onChange={(event) => {
+                const next = event.target.value;
+                void changeContext(() => setTaskId(next));
+              }}
+            >
+              <option value="">Select task…</option>
+              {tasks.map((item) => (
+                <option key={taskKey(item)} value={taskKey(item)} disabled={!item.worktree}>
+                  {item.name}
+                  {allRepos ? ` — ${repoName(item.repo_path)}` : ""}
+                  {!item.worktree ? " (worktree removed)" : ""}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          </span>
         </label>
         <label className="create-field">
           <span>Session type</span>
-          <select
-            className="field-input"
-            value={selection}
-            disabled={!task || !exactTaskLoaded || busy || decisionPending}
-            onChange={(event) => {
-              const next = event.target.value;
-              void changeContext(() => {
-                setSelection(next);
-                setModel("");
-              });
-            }}
-          >
-            {executionView && (
-              <optgroup label={executionView.definition.title} disabled={!executionAvailable}>
-                {records.flatMap((record) => {
-                  const title = executionView.definition.step.find((item) => item.key === record.candidate.step_key)?.title ?? record.candidate.step_key;
-                  const options = [];
-                  if (record.lifecycle === "queued")
+          <span className="field-select">
+            <select
+              value={selection}
+              disabled={!task || !exactTaskLoaded || busy || decisionPending}
+              onChange={(event) => {
+                const next = event.target.value;
+                void changeContext(() => {
+                  setSelection(next);
+                  setModel("");
+                });
+              }}
+            >
+              {executionView && (
+                <optgroup label={executionView.definition.title} disabled={!executionAvailable}>
+                  {records.flatMap((record) => {
+                    const title = executionView.definition.step.find((item) => item.key === record.candidate.step_key)?.title ?? record.candidate.step_key;
+                    const options = [];
+                    if (record.lifecycle === "queued")
+                      options.push(
+                        <option key={`existing:${record.id}`} value={`existing:${record.id}`}>
+                          Start queued · {title} · {record.id}
+                        </option>,
+                      );
+                    if (record.shutdown_confirmed && !record.receipt_id)
+                      options.push(
+                        <option key={`recover:${record.id}`} value={`recover:${record.id}`}>
+                          Recover · {title} · {record.id}
+                        </option>,
+                      );
                     options.push(
-                      <option key={`existing:${record.id}`} value={`existing:${record.id}`}>
-                        Start queued · {title} · {record.id}
+                      <option key={`manual:${record.id}`} value={`manual:${record.id}`}>
+                        Independent execution · {title} · binding {record.id}
                       </option>,
                     );
-                  if (record.shutdown_confirmed && !record.receipt_id)
-                    options.push(
-                      <option key={`recover:${record.id}`} value={`recover:${record.id}`}>
-                        Recover · {title} · {record.id}
-                      </option>,
-                    );
-                  options.push(
-                    <option key={`manual:${record.id}`} value={`manual:${record.id}`}>
-                      Independent execution · {title} · binding {record.id}
-                    </option>,
-                  );
-                  return options;
-                })}
-              </optgroup>
-            )}
-            <option value="auxiliary">Auxiliary session (outside task graph)</option>
-            {exactTaskLoaded && !selectionAvailable && (
-              <option value={selection} disabled>
-                Selected execution is no longer available
-              </option>
-            )}
-          </select>
+                    return options;
+                  })}
+                </optgroup>
+              )}
+              <option value="auxiliary">Auxiliary session (outside task graph)</option>
+              {exactTaskLoaded && !selectionAvailable && (
+                <option value={selection} disabled>
+                  Selected execution is no longer available
+                </option>
+              )}
+            </select>
+            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          </span>
         </label>
         {executionView && <ExecutionAvailabilityNotice view={executionView} repo={task?.repo_path} />}
         {auxiliary && (
           <label className="create-field">
             <span>Auxiliary harness</span>
-            <select
-              className="field-input"
-              value={harness}
-              disabled={busy || decisionPending}
-              onChange={(event) => {
-                const next = event.target.value;
-                void changeContext(() => setHarness(next));
-              }}
-            >
-              <option value="no-harness">Terminal</option>
-              <option value="vinculum">Vinculum</option>
-            </select>
+            <span className="field-select">
+              <select
+                value={harness}
+                disabled={busy || decisionPending}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  void changeContext(() => setHarness(next));
+                }}
+              >
+                <option value="no-harness">Terminal</option>
+                <option value="vinculum">Vinculum</option>
+              </select>
+              <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+            </span>
           </label>
         )}
         {auxiliary && <p className="hint">Auxiliary sessions do not acquire graph execution claims or advance task progress.</p>}
@@ -346,7 +353,7 @@ export function CreateSessionPage({
         <label className="create-field">
           <span>Additional instructions</span>
           <textarea
-            className="field-input mono"
+            className="field-input"
             rows={8}
             value={prompt}
             disabled={effectiveHarness === "no-harness" || existing || busy || decisionPending}
