@@ -1109,7 +1109,7 @@ export function Settings({
         id="custom-system-prompt-input"
         aria-describedby="custom-system-prompt-explanation custom-system-prompt-count"
         aria-invalid={shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS}
-        className={`settings-custom-prompt-editor${shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS ? " settings-over" : ""}`}
+        className={`field-input settings-custom-prompt-editor${shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS ? " settings-over" : ""}`}
         rows={10}
         spellCheck={false}
         value={shownCustomPrompt}

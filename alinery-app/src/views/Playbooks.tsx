@@ -1982,7 +1982,7 @@ export function Playbooks({
                 <div className="field">
                   <label>
                     Public label
-                    <input value={publishLabel} onChange={(event) => setPublishLabel(event.target.value)} />
+                    <input className="field-input" value={publishLabel} onChange={(event) => setPublishLabel(event.target.value)} />
                   </label>
                   {!labelValid && <p className="danger-text">Label must be a lowercase slug, 2 to 32 characters, like spec-driven-development.</p>}
                 </div>

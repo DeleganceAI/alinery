@@ -164,7 +164,16 @@ function McpHttpRow({ repo, status, token, hostLabel, onSaved }: { repo: string;
             </option>
           ))}
         </select>{" "}
-        <input type="number" aria-label="Port" min={1} max={65535} value={draft.port} disabled={busy} onChange={(e) => setDraft({ ...draft, port: Number(e.target.value) })} />
+        <input
+          className="field-input"
+          type="number"
+          aria-label="Port"
+          min={1}
+          max={65535}
+          value={draft.port}
+          disabled={busy}
+          onChange={(e) => setDraft({ ...draft, port: Number(e.target.value) })}
+        />
         {!token && !http.enabled && <div className="dim">Require a token first: HTTP is never served without one.</div>}
         {exposed && <div className="t-warn">Plain HTTP: the token is sent unencrypted unless you put TLS in front.</div>}
         {http.enabled && http.error && <div className="t-warn">{http.error}</div>}

@@ -76,7 +76,7 @@ export function SettingsSpecs({ repo }: { repo: string }) {
             ) : (
               <>
                 <textarea
-                  className="specs-editor"
+                  className="field-input specs-editor"
                   aria-label={`${slot.title} (specs/${file.name})`}
                   value={draft}
                   spellCheck={false}

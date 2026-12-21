@@ -332,7 +332,7 @@
   font: calc(11px * var(--ui-scale)) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-.settings-custom-prompt-editor {
+.field-input.settings-custom-prompt-editor {
   display: block;
   width: 100%;
   min-height: 160px;
@@ -356,6 +356,6 @@
 .specs-slot-head code { font-family: var(--font-mono); font-size: calc(11px * var(--ui-scale)); }
 .specs-status { font-size: calc(11px * var(--ui-scale)); color: var(--danger); }
 .specs-status.ok { color: inherit; opacity: 0.7; }
-.specs-editor { display: block; width: 100%; min-height: 140px; margin: 6px 0; font: calc(12px * var(--ui-scale)) / 1.5 var(--font-mono); resize: vertical; }
+.field-input.specs-editor { display: block; width: 100%; min-height: 140px; margin: 6px 0; font: calc(12px * var(--ui-scale)) / 1.5 var(--font-mono); resize: vertical; }
 .specs-actions { display: flex; align-items: center; gap: 10px; }
 .specs-over, .specs-error { color: var(--danger); }
