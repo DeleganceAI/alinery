@@ -835,6 +835,85 @@ describe("onboarding gate", () => {
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
   });
 
+  it("waits for the host lookup and onboarding before offering provider setup", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", local_onboarded: false });
+    let resolveHosts!: (hosts: HostEntry[]) => void;
+    const hosts = new Promise<HostEntry[]>((resolve) => {
+      resolveHosts = resolve;
+    });
+    ipcMocks.listHosts.mockReturnValue(hosts);
+    render(<App />);
+    const repo = await screen.findByTitle(task.repo_path);
+    await act(async () => {
+      fireEvent.click(repo);
+    });
+    expect(ipcMocks.listHosts).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
+
+    await act(async () => resolveHosts([localHost(false)]));
+    const onboarding = await screen.findByRole("dialog", { name: "Alinery onboarding" });
+    expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
+    fireEvent.click(within(onboarding).getByRole("button", { name: "Skip Onboarding" }));
+    await screen.findByTestId("provider-setup:auto");
+  });
+
+  it("suspends the provider offer while adding a repository and restores it on cancel", async () => {
+    render(<App />);
+    await screen.findByTestId("provider-setup:auto");
+    fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Set up work" });
+    expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
+    fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+    await screen.findByTestId("provider-setup:auto");
+  });
+
+  it("returns to the provider step after cancelling Change repository without marking the host", async () => {
+    notOnboarded();
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Set up work" });
+    expect(screen.queryByTestId("onboarding-flow")).toBeNull();
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+    fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+    await screen.findByTestId("onboarding-step-provider");
+    expect(screen.queryByTestId("setup-screen")).toBeNull();
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+  });
+
+  it("leaves a replay for an already onboarded repository without marking the host again", async () => {
+    await renderApp();
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "onboarding" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Replay onboarding/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Set up work" });
+    fireEvent.click(within(setup).getByTitle(task.repo_path));
+    await screen.findByTestId("provider-setup:auto");
+    expect(screen.queryByTestId("onboarding-flow")).toBeNull();
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+  });
+
+  it("leaves Playbooks to show onboarding when setup opens a repository on a new host", async () => {
+    const remote = "alinery+ssh://builder/srv/app";
+    const config = {
+      ...appConfig,
+      known_repos: [remote, task.repo_path],
+      remote_hosts: { builder: { label: "builder", ssh_args: ["me@builder"], onboarded: true } },
+      local_onboarded: false,
+    };
+    ipcMocks.readAppConfig.mockResolvedValue({ ...config, active_repo: remote, appearance: { ...appConfig.appearance, startup_view: "playbooks" } });
+    ipcMocks.setActiveRepo.mockResolvedValue(config);
+    ipcMocks.listHosts.mockResolvedValue([localHost(false)]);
+    render(<App />);
+    await screen.findByRole("list", { name: "Playbook library" });
+    fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Set up work" });
+    fireEvent.click(within(setup).getByTitle(task.repo_path));
+    await screen.findByRole("dialog", { name: "Alinery onboarding" });
+    expect(screen.getByRole("button", { name: "open list task" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Playbook library" })).toBeNull();
+  });
+
   it("opens a repository on a host that has run onboarding straight onto its board", async () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "" });
     render(<App />);
@@ -1042,6 +1121,36 @@ describe("onboarding gate", () => {
 
       fireEvent.click(within(dialog).getByRole("button", { name: "Don't share" }));
       await screen.findByTestId("provider-setup:auto");
+    } finally {
+      telemetryScenario.ask = false;
+    }
+  });
+
+  it("still asks about usage sharing when changing repository ends onboarding", async () => {
+    telemetryScenario.ask = true;
+    try {
+      const remote = "alinery+ssh://builder/srv/app";
+      const config = {
+        ...appConfig,
+        known_repos: [remote, task.repo_path],
+        remote_hosts: { builder: { label: "builder", ssh_args: ["me@builder"], onboarded: false } },
+        local_onboarded: true,
+      };
+      ipcMocks.readAppConfig.mockResolvedValue({ ...config, active_repo: remote });
+      ipcMocks.setActiveRepo.mockResolvedValue(config);
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+      const setup = await screen.findByRole("dialog", { name: "Set up work" });
+      fireEvent.click(within(setup).getByTitle(task.repo_path));
+
+      const dialog = await screen.findByRole("alertdialog", { name: "Share anonymous usage?" }, { timeout: 3000 });
+      expect(screen.queryByTestId("setup-screen")).toBeNull();
+      expect(screen.queryByTestId("onboarding-flow")).toBeNull();
+      expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
+      expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Don't share" }));
+      await screen.findByTestId("provider-setup:auto");
+      expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
     } finally {
       telemetryScenario.ask = false;
     }
