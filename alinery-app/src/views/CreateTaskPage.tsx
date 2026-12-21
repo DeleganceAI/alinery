@@ -1709,15 +1709,6 @@ export function CreateTaskPage({
         </aside>
       </div>
       <footer className="create-footer">
-        <div className="create-footer-status">
-          {creating && <InlineStatus tone="info">Creating New Task… You can keep using Alinery while the worktree is set up.</InlineStatus>}
-          {pageError && (
-            <InlineStatus tone="error" detail={pageError.detail}>
-              {pageError.msg}
-            </InlineStatus>
-          )}
-          {!created && createBlockedReason && !creating && <span className="hint">{createBlockedReason}</span>}
-        </div>
         <div className="create-actions">
           {created ? (
             <button className="btn" type="button" disabled={!created.task} onClick={() => onCreated(created)}>
@@ -1741,6 +1732,15 @@ export function CreateTaskPage({
           <button type="button" className="btn ghost" onClick={onCancel}>
             Cancel
           </button>
+        </div>
+        <div className="create-footer-status">
+          {creating && <InlineStatus tone="info">Creating New Task… You can keep using Alinery while the worktree is set up.</InlineStatus>}
+          {pageError && (
+            <InlineStatus tone="error" detail={pageError.detail}>
+              {pageError.msg}
+            </InlineStatus>
+          )}
+          {!created && createBlockedReason && !creating && <span className="hint">{createBlockedReason}</span>}
         </div>
       </footer>
       {workflowPreviewOpen && selectedSource && (

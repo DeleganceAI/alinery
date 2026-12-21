@@ -1966,16 +1966,17 @@ main {
 .create-footer {
   flex: none;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 12px 32px;
+  gap: 8px 16px;
+  /* The buttons start on the form's left edge (.create-body centers the same 1340px pair). */
+  padding: 12px max(32px, calc((100% - 1340px) / 2));
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
 .create-footer-status {
-  max-width: 100%;
-  text-align: center;
+  flex: 1 1 320px;
+  min-width: 0;
 }
 .create-footer-status:empty {
   display: none;
