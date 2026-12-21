@@ -321,7 +321,7 @@ export function CreateSessionPage({
             </ul>
           </section>
         )}
-        {executionAvailable && records.length === 0 && <p>No eligible executions are reserved. Required graph inputs may be unsatisfied.</p>}
+        {executionAvailable && records.length === 0 && <p className="hint">No eligible executions are reserved. Required graph inputs may be unsatisfied.</p>}
         {step && !auxiliary && (
           <details>
             <summary>Retained step instructions</summary>
