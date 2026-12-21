@@ -2419,6 +2419,67 @@ main {
 .createform-page > .create-source-hint {
   color: var(--text);
 }
+/* What a New session binds to: read-only, in one column of names and one of values. */
+.execution-binding {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: calc(13px * var(--ui-scale));
+  overflow-wrap: anywhere;
+}
+.execution-binding > .inline-status {
+  margin: 0 0 8px;
+}
+.execution-row {
+  display: grid;
+  grid-template-columns: calc(120px * var(--ui-scale)) minmax(0, 1fr);
+  gap: 16px;
+}
+/* A step can have no inputs, or no outputs. */
+.execution-row:has(ul:empty) {
+  display: none;
+}
+.execution-row > span {
+  color: var(--text-muted);
+}
+.execution-row > p {
+  margin: 0;
+}
+.execution-row > ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  /* Not `none`: WebKit then stops announcing a list. */
+  list-style: "";
+}
+.session-instructions {
+  margin-bottom: 8px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.session-instructions summary {
+  width: fit-content;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.session-instructions summary:hover {
+  color: var(--text);
+}
+.session-instructions h3 {
+  margin: 12px 0 0;
+  font-size: inherit;
+  font-weight: 500;
+}
+.session-instructions pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .createform-page .field-input.description {
   min-height: 180px;
   resize: vertical;
