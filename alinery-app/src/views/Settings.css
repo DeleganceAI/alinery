@@ -301,23 +301,88 @@
   }
 }
 
-/* Runtime: two lists, daemons grouped under their host and one machine MCP per host. */
+/* Runtime: two lists, daemons grouped under their host and one machine MCP per host. Name, detail and action columns, on the grid of the rows above. */
+.runtime-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.settings-nested > .settings-eyebrow {
+  margin: 14px 0 0;
+}
+.runtime-table + .settings-eyebrow {
+  margin-top: 28px;
+}
 .runtime-table {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: 18px;
+  font-size: calc(13px * var(--ui-scale));
 }
-/* These two lay a label and its field out on one line. */
-.runtime-table .field-select,
-.add-mcp-dialog .field-select {
-  display: inline-block;
+.runtime-table td {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
 }
-.runtime-host > td {
-  padding-top: 10px;
+.runtime-table td:first-child {
+  width: 264px; /* a row's 240px label and its 24px gap */
+  padding-right: 24px;
+}
+.runtime-table td:nth-child(3) {
+  padding-left: 24px;
+  text-align: right;
+  white-space: nowrap;
+}
+.runtime-table .btn + .btn {
+  margin-left: 8px;
+}
+.runtime-host > td:first-child {
+  color: var(--text-strong);
   font-weight: 600;
 }
-.runtime-indent {
+.runtime-table tr + .runtime-host > td {
+  padding-top: 20px;
+}
+.runtime-table .runtime-indent {
   padding-left: 16px;
+}
+.runtime-table a {
+  white-space: nowrap;
+}
+.runtime-meta {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.5;
+}
+.runtime-meta:empty {
+  display: none;
+}
+.runtime-meta.t-warn {
+  color: var(--warning);
+}
+.runtime-table .settings-inline ~ * {
+  margin-top: 10px;
+}
+/* As wide as its text where there is room, but a long address must not push the port to its own line. */
+.runtime-table .field-select {
+  flex: 1 1 calc(140px * var(--ui-scale));
+  max-width: max-content;
+}
+.runtime-table .field-input {
+  width: calc(96px * var(--ui-scale));
+}
+.settings-group .runtime-table .opt {
+  padding: 0;
+  border: 0;
+}
+/* Gives the row the text's baseline, not the box's. */
+.runtime-table .opt-copy {
+  align-self: baseline;
+}
+/* The Add MCP server dialog lays a label and its field out on one line. */
+.add-mcp-dialog .field-select {
+  display: inline-block;
 }
 
 /* Custom system prompt: an explicit multiline draft, in both settings scopes. */

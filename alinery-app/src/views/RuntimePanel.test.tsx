@@ -109,7 +109,7 @@ it("marks only the host whose bundled runtime differs as stale, and names each d
   expect(stale).toHaveLength(1);
   expect(screen.getByText("aaaaaaaa → bbbbbbbb")).toBeTruthy();
   expect(screen.getByText("Other build (usable)")).toBeTruthy();
-  expect(screen.getByText("2 live")).toBeTruthy();
+  expect(screen.getByText(/2 live/)).toBeTruthy();
   expect(screen.getByText("Needs a restart").getAttribute("title")).toContain("protocol 40");
   // Daemons sit under their host's row; the MCP list has its own heading with one row per host.
   const rows = screen.getAllByRole("row").map((row) => row.textContent ?? "");
@@ -122,7 +122,7 @@ it("marks only the host whose bundled runtime differs as stale, and names each d
 it("says what the office skills will find on each running daemon, and links LibreOffice when it is missing", async () => {
   render(<RuntimePanel />);
   expect(await screen.findByText(/Python bundled · missing LibreOffice, pdftoppm/)).toBeTruthy();
-  expect(screen.getAllByText("office tools")).toHaveLength(1);
+  expect(screen.getAllByText(/^Office tools:/)).toHaveLength(1);
   expect(screen.getByRole("link", { name: "Get LibreOffice" })).toBeTruthy();
 });
 
@@ -170,7 +170,7 @@ it("updates only a stale connected host, by reconnecting it after a yes", async 
 it("shows the machine MCP through a local daemon, and restarts it after a yes that counts its clients", async () => {
   confirms.ask.mockResolvedValue("confirm");
   render(<RuntimePanel />);
-  expect(await screen.findByText("3 clients · 1 daemon · 1 incompatible")).toBeTruthy();
+  expect(await screen.findByText(/3 clients · 1 daemon · 1 incompatible/)).toBeTruthy();
   expect(machine.status).toHaveBeenCalledWith("/Users/me/app");
   fireEvent.click(screen.getByRole("button", { name: "Restart MCP" }));
   await waitFor(() => expect(machine.restart).toHaveBeenCalledWith("/Users/me/app"));
@@ -295,7 +295,7 @@ it("names a daemon's release and its protocol against the app's", () => {
   const row = { repo: "/r", state: "current", issues: [], host: "local", version: "0.601.0", protocol: 50, started_by: "", os_user: "", mine: true } as const;
   expect(daemonBuild({ ...row, issues: [] }, 50)).toBe("v0.601.0 · protocol 50 (latest)");
   expect(daemonBuild({ ...row, issues: [], version: "", protocol: 49 }, 50)).toBe("protocol 49 (app: 50)");
-  expect(daemonBuild({ ...row, issues: [], version: null, protocol: null }, 50)).toBe("daemon");
+  expect(daemonBuild({ ...row, issues: [], version: null, protocol: null }, 50)).toBe("");
 });
 
 it("reports a takeover the shell still blocks (sessions from an older Alinery) as an error, never as restarted", async () => {
