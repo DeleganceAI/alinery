@@ -1938,8 +1938,9 @@ main {
 .create-source-field {
   min-width: 0;
 }
-/* The app's select (.field-select) in a create form or Chat's task card; .create-field > span would otherwise bold the value. */
-.create-field .field-select select {
+/* The app's select (.field-select) in a create form, Chat's task card or a dialog field, whose labels would otherwise bold the value. */
+.create-field .field-select select,
+.chat-dialog-field .field-select select {
   font-weight: 400;
   text-overflow: ellipsis;
 }
@@ -3198,7 +3199,11 @@ textarea.field-input:disabled,
 .settings-select-field .field-select {
   max-width: 280px;
 }
-.settings-select-field select {
+.settings-select-field select,
+.task-related-head select,
+.task-run-artifact-details select,
+.runtime-table select,
+.add-mcp-dialog select {
   height: var(--control-h);
 }
 .settings-select-field .dsc {
@@ -4483,7 +4488,7 @@ header:has(~ main .task-info-panel) nav.tabs {
   flex: 0 0 auto;
   font-size: calc(12px * var(--ui-scale));
 }
-.task-related-head .field-input {
+.task-related-head .field-select {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -8042,7 +8047,6 @@ button.chat-prompt-image:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 .chat-role-row:last-child { border-bottom: 0; }
-.chat-role-row select { width: 100%; min-width: 0; }
 .chat-model-item,
 .chat-mcp-row,
 .chat-tool-row {

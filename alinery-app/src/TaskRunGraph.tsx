@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GRAPH_NODE_HEIGHT, GRAPH_NODE_WIDTH, layoutDefinitionGraph, reduceFlowConnections } from "./playbookGraphLayout";
 import type { RunGraphNode } from "./runGraphModel";
@@ -216,13 +217,16 @@ export function TaskRunGraph({
             <>
               <label>
                 Artifact occurrence
-                <select value={selectedArtifact.id} onChange={(event) => setSelectedArtifactId(event.target.value)}>
-                  {artifacts.map((artifact) => (
-                    <option key={artifact.id} value={artifact.id}>
-                      {occurrenceLabel(artifact)}
-                    </option>
-                  ))}
-                </select>
+                <span className="field-select">
+                  <select value={selectedArtifact.id} onChange={(event) => setSelectedArtifactId(event.target.value)}>
+                    {artifacts.map((artifact) => (
+                      <option key={artifact.id} value={artifact.id}>
+                        {occurrenceLabel(artifact)}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                </span>
               </label>
               <ArtifactLink artifact={selectedArtifact} onOpenArtifact={onOpenArtifact} onHoverArtifact={setHoveredArtifactId} onFocusArtifact={setFocusedArtifactId} />
               <div className="task-run-provenance" role="group" aria-label="Artifact provenance">

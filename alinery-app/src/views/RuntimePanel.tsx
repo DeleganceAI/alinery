@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { copyTextToClipboard } from "../chat/CopyMessage";
 import { askConfirm, confirmDanger } from "../confirm";
@@ -155,15 +156,18 @@ function McpHttpRow({ repo, status, token, hostLabel, onSaved }: { repo: string;
         <label>
           <input type="checkbox" checked={draft.enabled} disabled={busy || (!token && !http.enabled)} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} /> On
         </label>{" "}
-        <select aria-label="Bind address" value={draft.bind} disabled={busy} onChange={(e) => setDraft({ ...draft, bind: e.target.value })}>
-          <option value={LOOPBACK}>Loopback only</option>
-          <option value={ALL}>All interfaces</option>
-          {http.addresses.map((address) => (
-            <option key={address} value={address}>
-              {address}
-            </option>
-          ))}
-        </select>{" "}
+        <span className="field-select">
+          <select aria-label="Bind address" value={draft.bind} disabled={busy} onChange={(e) => setDraft({ ...draft, bind: e.target.value })}>
+            <option value={LOOPBACK}>Loopback only</option>
+            <option value={ALL}>All interfaces</option>
+            {http.addresses.map((address) => (
+              <option key={address} value={address}>
+                {address}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+        </span>{" "}
         <input
           className="field-input"
           type="number"

@@ -1,4 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { machineOf, repoDisplayPath } from "../remoteRepo";
@@ -196,18 +197,21 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
       <div className="mb">
         <p className="hint">Add a stdio or streamable HTTP server to the selected installation’s shared user mcp.json. Added means saved, not connected.</p>
         <label htmlFor="mcp-destination">Destination repository</label>
-        <select id="mcp-destination" className="field-input" value={draft.repository} disabled={busy} onChange={(event) => change("repository", event.target.value)}>
-          {groups.map(([machine, repos]) => (
-            <optgroup key={machine || "local"} label={machine || "This computer"}>
-              {repos.map((repo) => (
-                <option key={repo} value={repo} disabled={!!availability[repo] && "unavailable" in availability[repo]}>
-                  {repoDisplayPath(repo)}
-                  {availability[repo] && "unavailable" in availability[repo] ? " (unavailable)" : ""}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        <span className="field-select">
+          <select id="mcp-destination" value={draft.repository} disabled={busy} onChange={(event) => change("repository", event.target.value)}>
+            {groups.map(([machine, repos]) => (
+              <optgroup key={machine || "local"} label={machine || "This computer"}>
+                {repos.map((repo) => (
+                  <option key={repo} value={repo} disabled={!!availability[repo] && "unavailable" in availability[repo]}>
+                    {repoDisplayPath(repo)}
+                    {availability[repo] && "unavailable" in availability[repo] ? " (unavailable)" : ""}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+        </span>
         <p className="hint mcp-destination-summary">
           The daemon on {machineOf(draft.repository) || "this computer"} writes the installation’s shared primary user mcp.json. Sibling user .mcp.json entries and duplicate
           conflicts remain read-only. Repository selection supplies identity and the stdio working-directory base: empty uses the selected repository and a relative path resolves
@@ -240,10 +244,13 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
             </p>
           )}
           <label htmlFor="mcp-transport">Transport</label>
-          <select id="mcp-transport" className="field-input" value={draft.transport} onChange={(event) => change("transport", event.target.value as McpDraft["transport"])}>
-            <option value="stdio">stdio</option>
-            <option value="http">Streamable HTTP</option>
-          </select>
+          <span className="field-select">
+            <select id="mcp-transport" value={draft.transport} onChange={(event) => change("transport", event.target.value as McpDraft["transport"])}>
+              <option value="stdio">stdio</option>
+              <option value="http">Streamable HTTP</option>
+            </select>
+            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          </span>
           <label className="skill-switch">
             <input type="checkbox" checked={draft.enabled} onChange={(event) => change("enabled", event.target.checked)} /> Enabled
           </label>
