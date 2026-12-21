@@ -1924,9 +1924,13 @@ main {
   gap: 12px;
 }
 .create-repository-source .create-field,
-.create-repository-source .field-input,
 .create-source-field {
   min-width: 0;
+}
+/* The app's select (.field-select), here and in Chat's task card; .create-field > span would otherwise bold the value. */
+.create-repository-source .field-select select {
+  font-weight: 400;
+  text-overflow: ellipsis;
 }
 .create-source-field {
   display: flex;
@@ -2379,12 +2383,15 @@ main {
 .createform-page .tab.on {
   border-color: var(--accent);
 }
-.createform-page .field-input {
-  font-size: calc(15px * var(--ui-scale));
-  padding: 12px 14px;
+/* Every one-line field, and the button beside it, is the height of the app's select (.field-select). */
+.createform-page .field-input,
+.createform-page .crow > .btn {
+  height: var(--control-h-lg);
 }
-.createform-page .field-input.title {
-  font-size: calc(16px * var(--ui-scale));
+.createform-page textarea.field-input {
+  height: auto;
+  padding: 10px 12px;
+  font-size: calc(14px * var(--ui-scale));
 }
 .createform-page .field-input.description {
   min-height: 180px;
@@ -2417,12 +2424,6 @@ main {
   .create-workspace-names {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.createform-page .field-input.worktree-input {
-  flex: 1 1 0;
-  min-width: 0;
-  font-size: calc(13px * var(--ui-scale));
-  padding: 10px 12px;
 }
 .create-actions {
   display: flex;
@@ -2508,13 +2509,6 @@ main {
   line-height: 1.3;
   padding: 0 8px;
   height: calc(20px * var(--ui-scale));
-}
-/* Matches the retired `.btn.small` browse button (26px, 12px type) so the task
-   default field does not sit taller than that control used to. */
-.createform-page .task-default-model .field-input {
-  height: 26px;
-  padding: 0 10px;
-  font-size: calc(12px * var(--ui-scale));
 }
 .step-model-badge {
   justify-self: end;
@@ -11973,12 +11967,9 @@ button.chat-prompt-image:focus-visible {
   margin: 8px 0 4px;
   font-size: calc(13px * var(--ui-scale));
 }
-/* The card's repository and branch pickers are the app's select (.field-select) at the
-   height of the buttons below them; .create-field > span would otherwise bold the value. */
+/* The card's repository and branch pickers are at the height of the buttons below them. */
 .chat-task .field-select select {
   height: var(--control-h);
-  font-weight: 400;
-  text-overflow: ellipsis;
 }
 .chat-task-actions {
   display: flex;
