@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DomainError } from "../platform/lock.ts";
-import { commitWorktree, compareUrl, defaultBaseBranch, deleteExecutionRefs, githubPullRequestRef, pullRequestInputs, pushAndCompareUrl, recordDiscoveredPullRequest, recordWorktreeTree, removeWorktree, setPrUrl, taskSourceBranches } from "./gitActions.ts";
+import { commitWorktree, compareUrl, defaultBaseBranch, deleteExecutionRefs, ensureInitialCommit, githubPullRequestRef, pullRequestInputs, pushAndCompareUrl, recordDiscoveredPullRequest, recordWorktreeTree, removeWorktree, setPrUrl, taskSourceBranches } from "./gitActions.ts";
+import { ensureRepoReady } from "./settings.ts";
 import { readTaskChecked, taskDir } from "./taskFiles.ts";
 import { readPin, requirementsFor } from "./repoSpecs.ts";
 import { provisionTask } from "./tasks.ts";
@@ -374,3 +375,82 @@ test("archiving's ref cleanup deletes one task's refs and no other task's, even 
   expect(await deleteExecutionRefs(repo, "task-a")).toBe(0);
   expect((await rejects(deleteExecutionRefs(repo, "../x")))?.message).toBe("invalid task slug");
 });
+
+
+test("a newly initialized folder without a Git identity can create its first task without staging user files", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "alinery-first-task-"));
+  dirs.push(dir);
+  sh(dir, "init", "-q", "-b", "first-branch");
+  // Explicitly blank values override any identity configured on the test machine.
+  for (const key of ["user.name", "user.email"]) sh(dir, "config", key, "");
+  sh(dir, "config", "user.useConfigOnly", "true");
+  writeFileSync(join(dir, "staged.txt"), "staged content");
+  sh(dir, "add", "staged.txt");
+  writeFileSync(join(dir, "untracked.txt"), "untracked content");
+  const config = readFileSync(join(dir, ".git/config"), "utf8");
+  const index = sh(dir, "ls-files", "--stage");
+  await ensureRepoReady(dir);
+  const initial = sh(dir, "rev-parse", "HEAD");
+  expect(sh(dir, "symbolic-ref", "--short", "HEAD")).toBe("first-branch");
+  expect(sh(dir, "ls-tree", "-r", "HEAD")).toBe("");
+  expect(sh(dir, "ls-files", "--stage")).toBe(index);
+  expect(readFileSync(join(dir, ".git/config"), "utf8")).toBe(config);
+  expect(readFileSync(join(dir, "untracked.txt"), "utf8")).toBe("untracked content");
+  expect(sh(dir, "show", "-s", "--format=%an <%ae>", "HEAD")).toBe("Alinery <alinery@users.noreply.local>");
+  const task = await makeTask(dir, "First task");
+  expect(existsSync(String(task.worktree))).toBe(true);
+  expect(sh(String(task.worktree), "rev-parse", "HEAD")).toBe(initial);
+  expect((await taskSourceBranches(dir)).head).toEqual({ kind: "branch", fullRef: "refs/heads/first-branch", name: "first-branch" });
+  await ensureRepoReady(dir);
+  expect(sh(dir, "rev-parse", "HEAD")).toBe(initial);
+});
+
+test("concurrent first opens create one starter commit", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "alinery-first-race-"));
+  dirs.push(dir);
+  sh(dir, "init", "-q", "-b", "main");
+  await Promise.all([ensureInitialCommit(dir), ensureInitialCommit(dir)]);
+  expect(sh(dir, "rev-list", "--count", "HEAD")).toBe("1");
+});
+
+test("readiness leaves existing history, detached HEAD and intentional orphan branches alone", async () => {
+  const { repo } = makeRepo();
+  const initial = sh(repo, "rev-parse", "HEAD");
+  await ensureRepoReady(repo);
+  expect(sh(repo, "rev-parse", "HEAD")).toBe(initial);
+  sh(repo, "checkout", "--detach", initial);
+  await ensureRepoReady(repo);
+  expect((await taskSourceBranches(repo)).head).toEqual({ kind: "detached", oid: initial });
+  sh(repo, "checkout", "--orphan", "orphan");
+  await ensureRepoReady(repo);
+  expect((await taskSourceBranches(repo)).head.kind).toBe("unborn");
+  expect(sh(repo, "rev-parse", "main")).toBe(initial);
+});
+
+test("readiness refuses a broken HEAD instead of masking it with a starter commit", async () => {
+  const { repo } = makeRepo();
+  writeFileSync(join(repo, ".git/refs/heads/main"), "broken\n");
+  await expect(ensureRepoReady(repo)).rejects.toThrow();
+  expect(readFileSync(join(repo, ".git/refs/heads/main"), "utf8")).toBe("broken\n");
+});
+
+for (const identity of [
+  { name: "", email: "" },
+  { name: "Real User", email: "" },
+  { name: "", email: "real@example.com" },
+  { name: "Real User", email: "real@example.com" },
+]) {
+  test(`task commits fill only missing identity fields: ${JSON.stringify(identity)}`, async () => {
+    const { repo } = makeRepo();
+    sh(repo, "config", "user.name", identity.name);
+    sh(repo, "config", "user.email", identity.email);
+    sh(repo, "config", "user.useConfigOnly", "true");
+    const config = readFileSync(join(repo, ".git/config"), "utf8");
+    const task = await makeTask(repo);
+    const worktree = String(task.worktree);
+    writeFileSync(join(worktree, "first.txt"), "hello");
+    await commitWorktree(repo, task.slug, "First change");
+    expect(sh(worktree, "show", "-s", "--format=%an <%ae>", "HEAD")).toBe(`${identity.name || "Alinery"} <${identity.email || "alinery@users.noreply.local"}>`);
+    expect(readFileSync(join(repo, ".git/config"), "utf8")).toBe(config);
+  });
+}

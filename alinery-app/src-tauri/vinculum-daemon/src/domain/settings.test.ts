@@ -6,6 +6,8 @@ import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { gitText } from "../platform/git.ts";
+import { taskSourceBranches } from "./gitActions.ts";
 import { normalize } from "../sync/testkit.ts";
 import { BUNDLED_PLAYBOOKS } from "./bundledPlaybooks.ts";
 import {
@@ -221,8 +223,10 @@ describe("EnsureReady", () => {
   test("creates what is missing once, and a second call touches nothing", async () => {
     const repo = mkdtempSync(join(tmpdir(), "alinery-ready-"));
     try {
+      await gitText(repo, ["init", "-q", "-b", "main"]);
       await ensureRepoReady(repo);
       expect(readFileSync(join(repo, ".gitignore"), "utf8")).toBe("/.alinery/\n");
+      expect((await taskSourceBranches(repo)).head.kind).toBe("branch");
       for (const f of ["config.toml", "harnesses.toml"]) expect(existsSync(join(repo, ".alinery", f))).toBe(true);
       // The bundled harnesses read as no overlay.
       const files = readSettingsFiles(join(repo, ".alinery"), join(repo, "app.toml"));
@@ -238,6 +242,7 @@ describe("EnsureReady", () => {
   test("keeps an existing .gitignore and a config the user wrote", async () => {
     const repo = mkdtempSync(join(tmpdir(), "alinery-ready-"));
     try {
+      await gitText(repo, ["init", "-q"]);
       mkdirSync(join(repo, ".alinery"));
       await Bun.write(join(repo, ".gitignore"), "node_modules");
       await Bun.write(join(repo, ".alinery/config.toml"), '[defaults]\nmodel = "mine"\n');
