@@ -1,5 +1,6 @@
 import {
   Archive,
+  ArrowUpRight,
   Bell,
   BookOpen,
   Copy,
@@ -1381,20 +1382,21 @@ export default function App() {
 
   // Actions call the same callbacks as their direct shortcuts.
   const pi = (Icon: typeof Play) => <Icon size={16} strokeWidth={1.5} aria-hidden="true" />;
-  const action = (id: string, icon: ReactNode, title: string, hint: string, run: () => void): SearchItem => ({
+  const action = (id: string, icon: ReactNode, title: string, hint: string, run: () => void, searchText = title): SearchItem => ({
     id: `action:${id}`,
     kind: "action",
     icon,
     title,
     detail: "",
-    searchText: title,
+    searchText,
     hint,
     run,
   });
   const actions: SearchItem[] = [
     ...(hasRepo
       ? [
-          action("run", pi(Play), "Run session on selected", "⌘↵", () => navRef.current?.openSelected()),
+          // Its old label's words still find it.
+          action("run", pi(ArrowUpRight), "Open selected", "⌘↵", () => navRef.current?.openSelected(), "Open selected run session"),
           action("new-task", pi(Plus), "New task", "⌘N", openCreate),
           action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
           ...gridViews.map((gridView, index) =>
@@ -1405,7 +1407,7 @@ export default function App() {
           action("notifications", pi(Bell), "Go to Notifications", "⌘8", () => switchTop("notifications", { instant: true })),
           action("settings", pi(SettingsIcon), "Open Settings", "⌘9", () => openSettings(undefined, { instant: true })),
           ...SETTINGS_SECTIONS.map((section) =>
-            action(`settings-${section.key}`, pi(SettingsIcon), `Settings — ${section.label}`, "", () => openSettings(section.key, { instant: true })),
+            action(`settings-${section.key}`, pi(SettingsIcon), `Open ${section.label} settings`, "", () => openSettings(section.key, { instant: true })),
           ),
           action("archive", pi(Archive), "Archive selected", "⌘E", () => navRef.current?.archiveSelected()),
           action("duplicate", pi(Copy), "Duplicate selected", "⌘D", () => navRef.current?.duplicateSelected()),
@@ -1427,7 +1429,7 @@ export default function App() {
       if (view.kind === "playbooks") switchTop("list", { instant: true });
       setOnboardingOpen(true);
     }),
-    action("appearance", pi(SunMoon), "Appearance: cycle system / light / dark", "⌘G", cycleAppearance),
+    action("appearance", pi(SunMoon), "Cycle appearance (System, Light, Dark)", "⌘G", cycleAppearance),
     action("add-repo", pi(FolderPlus), "Add repo", "", () => openSetup()),
   ];
 
