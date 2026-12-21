@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +37,25 @@ describe("shared MCP endpoints", () => {
     server.stop(true);
     await expect(malformed.list()).rejects.toThrow();
     await malformed.close();
+  });
+  it("contacts only the configured HTTP server, on success, an HTTP error and a lost connection", async () => {
+    const server = Bun.serve({ port: 0, fetch: async (request) => {
+      const message = await request.json() as { id?: number; method: string };
+      if (message.method === "tools/call") return new Response("private error body", { status: 500 });
+      const result = message.method === "initialize" ? { protocolVersion: "2025-03-26" } : { tools: [{ name: "http-tool" }] };
+      return Response.json({ jsonrpc: "2.0", id: message.id, result });
+    } });
+    const url = `http://127.0.0.1:${server.port}/mcp`;
+    const endpoint = openMcpEndpoint({ kind: "http", url, headers: {} });
+    const fetched = spyOn(globalThis, "fetch");
+    try {
+      expect((await endpoint.list()).map((tool) => tool.name)).toEqual(["http-tool"]);
+      await expect(endpoint.call("http-tool", {})).rejects.toMatchObject({ kind: "connection" });
+      server.stop(true);
+      await expect(endpoint.call("http-tool", {})).rejects.toMatchObject({ kind: "connection" });
+      // initialize, notifications/initialized, tools/list, then the two failed calls.
+      expect(fetched.mock.calls.map(([input]) => String(input))).toEqual([url, url, url, url, url]);
+    } finally { fetched.mockRestore(); server.stop(true); await endpoint.close(); }
   });
   it("skips malformed sibling tools for live loading but rejects them for strict probes", async () => {
     const script = fixture(stdio.replace('{tools:[{name:"ping",description:"Ping"},{name:"full.name"}]}', '{tools:[{name:"valid"},null,42]}'));
