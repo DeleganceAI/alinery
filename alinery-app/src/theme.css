@@ -8383,24 +8383,24 @@ button.chat-prompt-image:focus-visible {
   border-left: 1px solid currentColor;
   padding-left: 6px;
 }
-.handoff-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.handoff-preview {
+.handoff-source {
   display: grid;
-  gap: 6px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 0;
+  font-size: calc(13px * var(--ui-scale));
+}
+.handoff-source dt {
   color: var(--text-muted);
 }
-.handoff-preview-title {
-  color: var(--text);
-  font-weight: 600;
-  font-size: calc(12px * var(--ui-scale));
+.handoff-source dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.handoff-preview {
+  font-size: calc(13px * var(--ui-scale));
+  overflow-wrap: anywhere;
 }
 
 .artifact-provenance-badges {

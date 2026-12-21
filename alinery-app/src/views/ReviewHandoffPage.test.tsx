@@ -171,7 +171,7 @@ describe("ReviewHandoffPage", () => {
     await screen.findByRole("option", { name: /Same host/ });
     expect(screen.queryByRole("option", { name: /Other host/ })).toBeNull();
     expect(screen.queryByRole("option", { name: /On this Mac/ })).toBeNull();
-    expect(screen.getByText("Source repository: box-a1b2c3:/srv/a")).toBeTruthy();
+    expect(screen.getByText("box-a1b2c3:/srv/a")).toBeTruthy();
   });
 
   it("keeps a created session inspectable when the handoff reports a partial failure", async () => {

@@ -109,12 +109,16 @@ export function ReviewHandoffPage({
     <div className="createpage" onKeyDown={onKey}>
       <div className="createform createform-page review-handoff-page">
         <h2 className="create-title">Send review findings to task</h2>
-        <div className="handoff-summary">
-          <span className="pill">Source task: {source.source_slug}</span>
-          <span className="pill">Source repository: {repoDisplayPath(source.source_repo_path)}</span>
-          <span className="pill">Session: {source.source_session}</span>
-          <span className="pill">Artifact: {source.source_artifact}</span>
-        </div>
+        <dl className="handoff-source">
+          <dt>Source task</dt>
+          <dd>{source.source_slug}</dd>
+          <dt>Source repository</dt>
+          <dd>{repoDisplayPath(source.source_repo_path)}</dd>
+          <dt>Session</dt>
+          <dd>{source.source_session}</dd>
+          <dt>Artifact</dt>
+          <dd>{source.source_artifact}</dd>
+        </dl>
         <label className="create-field">
           <span>Target task</span>
           <span className="field-select">
@@ -164,8 +168,8 @@ export function ReviewHandoffPage({
           <span>Working directory</span>
           <input className="field-input mono" value={selectedTask?.worktree || activeRepo} readOnly />
         </label>
-        <div className="handoff-preview">
-          <div className="handoff-preview-title">Preview</div>
+        <div className="create-field handoff-preview">
+          <span>Preview</span>
           <div>
             Copies <span className="mono">{source.source_artifact}</span> into the selected task as the next <span className="mono">review-handoff-00N.md</span>.
           </div>
