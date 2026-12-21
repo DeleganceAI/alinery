@@ -363,6 +363,13 @@ export function SetupScreen({
           </ol>
         ) : null}
 
+        {error ? <RefusalNotice message={error} /> : null}
+        {repoError && stage === "choose" ? (
+          <InlineStatus tone="error" detail={repoError}>
+            Couldn't open the repository. Choose another folder or initialize Git when prompted.
+          </InlineStatus>
+        ) : null}
+
         {stage === "choose" && known.length > 0 ? (
           <ul className="onboarding-repo-list" aria-label="Your repositories">
             {known.map((repo) => (
@@ -388,13 +395,6 @@ export function SetupScreen({
               </li>
             ))}
           </ul>
-        ) : null}
-
-        {error ? <RefusalNotice message={error} /> : null}
-        {repoError && stage === "choose" ? (
-          <InlineStatus tone="error" detail={repoError}>
-            Couldn't open the repository. Choose another folder or initialize Git when prompted.
-          </InlineStatus>
         ) : null}
 
         <div className="onboarding-focus-actions">
