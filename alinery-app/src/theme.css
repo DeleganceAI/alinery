@@ -2691,15 +2691,23 @@ main {
     margin: 0 16px 24px;
   }
 }
-/* inset inputs (shared) */
+/* inset inputs (shared). A field you can change matches .field-select. */
 .field-input {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text);
   padding: 7px 12px;
   font-family: inherit;
   font-size: calc(13px * var(--ui-scale));
+}
+/* Gray is only for a field you can't change. The model picker is a read-only input that opens a dialog. */
+.field-input:where(:disabled, [readonly]:not(.model-select-trigger)),
+.remote-input[readonly],
+.custom-endpoint-source:disabled,
+.field-select select:disabled {
+  border-color: var(--border);
+  background: var(--surface-subtle);
 }
 .field-input:focus {
   border-color: var(--accent);
@@ -2709,6 +2717,11 @@ textarea.field-input {
   box-sizing: border-box;
   resize: vertical;
   line-height: 1.5;
+}
+textarea.field-input:disabled,
+.custom-endpoint-source:disabled {
+  cursor: default;
+  resize: none;
 }
 /* Model selector: select-style trigger; the list lives in a dialog. */
 .model-select {
@@ -2734,7 +2747,7 @@ textarea.field-input {
     background-color var(--dur-fast) var(--ease-out);
 }
 .model-select-trigger:hover {
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--text) 40%, transparent);
 }
 .model-select-trigger::placeholder {
   color: var(--text-muted);
@@ -3160,11 +3173,10 @@ textarea.field-input {
   font: inherit;
   font-size: calc(13px * var(--ui-scale));
   background: var(--surface);
-  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+  transition: border-color var(--dur-fast) ease;
 }
 .field-select select:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--text) 40%, transparent);
-  background: var(--surface-subtle);
 }
 .field-select select:focus-visible {
   border-color: var(--accent);
@@ -5999,7 +6011,7 @@ header:has(~ main .task-info-panel) nav.tabs {
   width: 100%;
   box-sizing: border-box;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
@@ -9348,9 +9360,11 @@ button.chat-prompt-image:focus-visible {
 .playbooks-destination input.field-input {
   height: var(--control-h-lg);
   padding: 0 12px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.playbooks-destination input.field-input:disabled {
   border-color: var(--border);
   background: var(--surface-subtle);
-  font-size: calc(13px * var(--ui-scale));
 }
 .playbooks-destination input.field-input.mono {
   font-family: var(--font-mono);
@@ -12606,7 +12620,7 @@ button.chat-path-link:focus-visible {
   min-height: 240px;
   resize: vertical;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
