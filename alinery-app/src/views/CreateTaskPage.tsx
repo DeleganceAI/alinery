@@ -1038,45 +1038,50 @@ export function CreateTaskPage({
             <div className="create-repository-source">
               <label className="create-field">
                 <span>Repository</span>
-                <select className="field-input" value={repoPath} disabled={creating || clearing || creatingRef.current} onChange={(e) => selectRepo(e.target.value)}>
-                  {knownRepos.map((repo) => (
-                    <option key={repo} value={repo}>
-                      {repo}
-                    </option>
-                  ))}
-                </select>
+                <span className="field-select">
+                  <select value={repoPath} disabled={creating || clearing || creatingRef.current} onChange={(e) => selectRepo(e.target.value)}>
+                    {knownRepos.map((repo) => (
+                      <option key={repo} value={repo}>
+                        {repo}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                </span>
               </label>
               <div className="create-source-field">
                 <label className="create-field">
                   <span>Starting branch</span>
-                  <select
-                    className="field-input"
-                    value={baseRef ?? ""}
-                    disabled={branchesLoading || !!branchError || creating || clearing || creatingRef.current}
-                    onChange={(event) => {
-                      if (creatingRef.current || clearingRef.current || branchesLoading || branchError || !branchFresh) return;
-                      const next = event.target.value;
-                      if (!branchOptions.some((option) => option.value === next)) return;
-                      dirtyRef.current = true;
-                      pickBaseRef(next);
-                    }}
-                  >
-                    {baseRef === null && (
-                      <option value="" disabled>
-                        {branchesLoading ? "Loading…" : "Choose a branch"}
-                      </option>
-                    )}
-                    {baseRef !== null && !branchOptions.some((option) => option.value === baseRef) && (
-                      <option value={baseRef} disabled>
-                        {unavailableBranchLabel}
-                      </option>
-                    )}
-                    {branchOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="field-select">
+                    <select
+                      value={baseRef ?? ""}
+                      disabled={branchesLoading || !!branchError || creating || clearing || creatingRef.current}
+                      onChange={(event) => {
+                        if (creatingRef.current || clearingRef.current || branchesLoading || branchError || !branchFresh) return;
+                        const next = event.target.value;
+                        if (!branchOptions.some((option) => option.value === next)) return;
+                        dirtyRef.current = true;
+                        pickBaseRef(next);
+                      }}
+                    >
+                      {baseRef === null && (
+                        <option value="" disabled>
+                          {branchesLoading ? "Loading…" : "Choose a branch"}
+                        </option>
+                      )}
+                      {baseRef !== null && !branchOptions.some((option) => option.value === baseRef) && (
+                        <option value={baseRef} disabled>
+                          {unavailableBranchLabel}
+                        </option>
+                      )}
+                      {branchOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                  </span>
                 </label>
                 {branchError && (
                   <button
@@ -1124,7 +1129,7 @@ export function CreateTaskPage({
                   onKeyDown={(e) => e.key === "Enter" && importLinear()}
                   placeholder="Linear ticket id or URL (e.g. ENG-123)…"
                 />
-                <button type="button" className="btn ghost small" disabled={importing} onClick={importLinear}>
+                <button type="button" className="btn ghost" disabled={importing} onClick={importLinear}>
                   {importing ? "Importing…" : "Import"}
                 </button>
               </div>
@@ -1141,7 +1146,7 @@ export function CreateTaskPage({
                   onKeyDown={(e) => e.key === "Enter" && importGitHub()}
                   placeholder={importing ? "Importing GitHub issue or pull request…" : "GitHub issue or pull request URL, owner/repo#123, or #123…"}
                 />
-                <button type="button" className="btn ghost small" disabled={importing || !ref.trim()} onClick={() => importGitHub()}>
+                <button type="button" className="btn ghost" disabled={importing || !ref.trim()} onClick={() => importGitHub()}>
                   {importing ? "Importing…" : "Import"}
                 </button>
               </div>
@@ -1150,7 +1155,7 @@ export function CreateTaskPage({
               <span>Task name</span>
               <input
                 ref={titleRef}
-                className="field-input title"
+                className="field-input"
                 value={name}
                 onChange={(e) => {
                   dirtyRef.current = true;
@@ -1212,7 +1217,7 @@ export function CreateTaskPage({
                       }}
                       placeholder="Paste file paths or http(s) URLs, comma-separated…"
                     />
-                    <button className="btn ghost small" type="button" disabled={creatingRef.current} onClick={pickAttachments}>
+                    <button className="btn ghost" type="button" disabled={creatingRef.current} onClick={pickAttachments}>
                       Add files…
                     </button>
                   </div>
@@ -1448,7 +1453,7 @@ export function CreateTaskPage({
                   <label className="create-field">
                     <span>New task branch</span>
                     <input
-                      className="field-input worktree-input"
+                      className="field-input"
                       value={branchName}
                       onChange={(e) => {
                         dirtyRef.current = true;
@@ -1460,7 +1465,7 @@ export function CreateTaskPage({
                   <label className="create-field">
                     <span>Worktree folder</span>
                     <input
-                      className="field-input worktree-input"
+                      className="field-input"
                       value={worktreeName}
                       onChange={(e) => {
                         dirtyRef.current = true;
