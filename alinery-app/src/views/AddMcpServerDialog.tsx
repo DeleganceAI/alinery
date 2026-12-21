@@ -1,9 +1,9 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { machineOf, repoDisplayPath } from "../remoteRepo";
-import { Checkbox, Dialog } from "../shared";
+import { Checkbox, Dialog, InlineStatus } from "../shared";
 import { readCustomizations, testMcpConnection } from "../sync/agent";
 import type { McpProbeResult, McpServerDefinition } from "../types";
 import { initialMcpDraft, isMcpDraftDirty, type KeyValueRow, type McpDraft, mcpConnectionFingerprint, toMcpServerDefinition, validateMcpDraft, validMcpDraft } from "./mcpDraft";
@@ -49,6 +49,7 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
   const availabilityGeneration = useRef(0);
   const closed = useRef(false);
   const confirming = useRef(false);
+  const testSection = useRef<HTMLDivElement>(null);
   const probeController = useRef<AbortController | null>(null);
   // The pristine destination baseline advances only on automatic fallback, never on a user edit.
   const baselineRepo = useRef(initialRepo);
@@ -109,6 +110,10 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
     probeController.current?.abort();
     setTesting(false);
   }, [fingerprint]);
+  // The result lands under the button, which is often the last thing in view.
+  useEffect(() => {
+    if (probe) testSection.current?.scrollIntoView?.({ block: "nearest" });
+  }, [probe]);
 
   const change = <K extends keyof McpDraft>(key: K, value: McpDraft[K]) => {
     userEdited.current = true;
@@ -288,39 +293,44 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
                   </p>
                 )}
               </div>
-              <h5>Arguments</h5>
-              {draft.args.map((row, index) => (
-                <div className="mcp-key-value-row" key={row.id}>
-                  <label htmlFor={`mcp-arg-${row.id}`}>Argument {index + 1}</label>
-                  <input
-                    id={`mcp-arg-${row.id}`}
-                    className="field-input"
-                    value={row.value}
-                    autoComplete="off"
-                    onChange={(event) =>
-                      change(
-                        "args",
-                        draft.args.map((old) => (old.id === row.id ? { ...old, value: event.target.value } : old)),
-                      )
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="btn ghost small"
-                    onClick={() =>
-                      change(
-                        "args",
-                        draft.args.filter((old) => old.id !== row.id),
-                      )
-                    }
-                  >
-                    Remove argument {index + 1}
-                  </button>
-                </div>
-              ))}
-              <button type="button" className="btn ghost small" onClick={() => addRows("args")}>
-                Add argument
-              </button>
+              <div className="chat-dialog-field">
+                <h5>Arguments</h5>
+                {draft.args.map((row, index) => (
+                  <div className="mcp-argument" key={row.id}>
+                    <label className="sr-only" htmlFor={`mcp-arg-${row.id}`}>
+                      Argument {index + 1}
+                    </label>
+                    <input
+                      id={`mcp-arg-${row.id}`}
+                      className="field-input"
+                      value={row.value}
+                      autoComplete="off"
+                      onChange={(event) =>
+                        change(
+                          "args",
+                          draft.args.map((old) => (old.id === row.id ? { ...old, value: event.target.value } : old)),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      aria-label={`Remove argument ${index + 1}`}
+                      onClick={() =>
+                        change(
+                          "args",
+                          draft.args.filter((old) => old.id !== row.id),
+                        )
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <button type="button" className="btn ghost small" onClick={() => addRows("args")}>
+                  Add argument
+                </button>
+              </div>
               <div className="chat-dialog-field">
                 <label htmlFor="mcp-cwd">Working directory</label>
                 <input
@@ -377,18 +387,37 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
             </>
           )}
           <p className="dsc">Environment and header values are stored as plaintext in mcp.json. They are masked here, not encrypted.</p>
+        </fieldset>
+        <div ref={testSection} className="mcp-test">
           <p className="dsc">
             Testing launches the supplied stdio command on the selected host, or sends supplied HTTP headers to the endpoint there. It does not save or register tools.
           </p>
-          <button type="button" className="btn secondary" disabled={!available || !validMcpDraft(testErrors)} onClick={() => void runTest()}>
-            Test connection
-          </button>
+          <div className="mcp-test-actions">
+            <button type="button" className="btn ghost" disabled={busy || !available || !validMcpDraft(testErrors)} onClick={() => void runTest()}>
+              Test connection
+            </button>
+            {testing && (
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  generation.current++;
+                  probeController.current?.abort();
+                  setTesting(false);
+                }}
+              >
+                Cancel test
+              </button>
+            )}
+          </div>
           {probe?.kind === "connected" && (
-            <div role="status">
-              <strong>Connected</strong>
-              <p>
-                {probe.tools.length} tool{probe.tools.length === 1 ? "" : "s"} discovered.
-              </p>
+            <>
+              <InlineStatus tone="success">
+                <strong>Connected</strong>.{" "}
+                <span>
+                  {probe.tools.length} tool{probe.tools.length === 1 ? "" : "s"} discovered.
+                </span>
+              </InlineStatus>
               <details className="mcp-probe-tools">
                 <summary>Tool names ({probe.tools.length})</summary>
                 <ul>
@@ -397,33 +426,20 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
                   ))}
                 </ul>
               </details>
-            </div>
+            </>
           )}
           {probe?.kind === "failed" && (
-            <p role="alert" className="field-error">
+            <InlineStatus tone="error">
               {probe.failure}: {probe.message}
-            </p>
+            </InlineStatus>
           )}
-          {saveError && (
-            <p role="alert" className="field-error">
-              {saveError}
-            </p>
-          )}
-        </fieldset>
-        {testing && (
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => {
-              generation.current++;
-              probeController.current?.abort();
-              setTesting(false);
-            }}
-          >
-            Cancel test
-          </button>
-        )}
+        </div>
       </div>
+      {saveError && (
+        <div className="dialog-error">
+          <InlineStatus tone="error">{saveError}</InlineStatus>
+        </div>
+      )}
       <div className="mfoot">
         <button type="button" className="btn ghost" disabled={saving} onClick={() => void requestClose()}>
           Cancel
@@ -454,58 +470,70 @@ function MapRows({
   onAdd(): void;
 }) {
   return (
-    <>
+    <div className="chat-dialog-field">
       <h5>{title}</h5>
-      {rows.map((row, index) => (
-        <div className="mcp-key-value-row" key={row.id}>
-          <label htmlFor={`mcp-${title}-key-${row.id}`}>
-            {title} key {index + 1}
-          </label>
-          <input
-            id={`mcp-${title}-key-${row.id}`}
-            className="field-input"
-            autoComplete="off"
-            value={row.key}
-            aria-invalid={!!errors?.[row.id]}
-            aria-describedby={errors?.[row.id] ? `mcp-${title}-key-${row.id}-error` : undefined}
-            onChange={(event) => onChange(rows.map((old) => (old.id === row.id ? { ...old, key: event.target.value } : old)))}
-          />
-          <label htmlFor={`mcp-${title}-value-${row.id}`}>
-            {title} value {index + 1}
-          </label>
-          <input
-            id={`mcp-${title}-value-${row.id}`}
-            className="field-input"
-            autoComplete="off"
-            type={shown.has(row.id) ? "text" : "password"}
-            value={row.value}
-            onChange={(event) => onChange(rows.map((old) => (old.id === row.id ? { ...old, value: event.target.value } : old)))}
-          />
-          <button
-            type="button"
-            className="btn ghost small"
-            onClick={() => {
-              const next = new Set(shown);
-              if (next.has(row.id)) next.delete(row.id);
-              else next.add(row.id);
-              setShown(next);
-            }}
-          >
-            {shown.has(row.id) ? `Hide ${title.toLowerCase()} value ${index + 1}` : `Show ${title.toLowerCase()} value ${index + 1}`}
-          </button>
-          <button type="button" className="btn ghost small" onClick={() => onChange(rows.filter((old) => old.id !== row.id))}>
-            Remove {title.toLowerCase()} row {index + 1}
-          </button>
-          {errors?.[row.id] && (
-            <p id={`mcp-${title}-key-${row.id}-error`} role="alert" className="field-error">
-              {errors[row.id]}
-            </p>
-          )}
+      {rows.length > 0 && (
+        <div className="mcp-key-value-rows">
+          <span aria-hidden="true">Key</span>
+          <span aria-hidden="true">Value</span>
+          {rows.map((row, index) => (
+            <Fragment key={row.id}>
+              <label className="sr-only" htmlFor={`mcp-${title}-key-${row.id}`}>
+                {title} key {index + 1}
+              </label>
+              <input
+                id={`mcp-${title}-key-${row.id}`}
+                className="field-input"
+                autoComplete="off"
+                value={row.key}
+                aria-invalid={!!errors?.[row.id]}
+                aria-describedby={errors?.[row.id] ? `mcp-${title}-key-${row.id}-error` : undefined}
+                onChange={(event) => onChange(rows.map((old) => (old.id === row.id ? { ...old, key: event.target.value } : old)))}
+              />
+              <label className="sr-only" htmlFor={`mcp-${title}-value-${row.id}`}>
+                {title} value {index + 1}
+              </label>
+              <input
+                id={`mcp-${title}-value-${row.id}`}
+                className="field-input"
+                autoComplete="off"
+                type={shown.has(row.id) ? "text" : "password"}
+                value={row.value}
+                onChange={(event) => onChange(rows.map((old) => (old.id === row.id ? { ...old, value: event.target.value } : old)))}
+              />
+              <button
+                type="button"
+                className="btn ghost"
+                aria-label={`${shown.has(row.id) ? "Hide" : "Show"} ${title.toLowerCase()} value ${index + 1}`}
+                onClick={() => {
+                  const next = new Set(shown);
+                  if (next.has(row.id)) next.delete(row.id);
+                  else next.add(row.id);
+                  setShown(next);
+                }}
+              >
+                {shown.has(row.id) ? "Hide" : "Show"}
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                aria-label={`Remove ${title.toLowerCase()} row ${index + 1}`}
+                onClick={() => onChange(rows.filter((old) => old.id !== row.id))}
+              >
+                Remove
+              </button>
+              {errors?.[row.id] && (
+                <p id={`mcp-${title}-key-${row.id}-error`} role="alert" className="field-error">
+                  {errors[row.id]}
+                </p>
+              )}
+            </Fragment>
+          ))}
         </div>
-      ))}
+      )}
       <button type="button" className="btn ghost small" onClick={onAdd}>
         Add {title.toLowerCase()}
       </button>
-    </>
+    </div>
   );
 }
