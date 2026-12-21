@@ -1547,7 +1547,6 @@ main {
 }
 .row.sel {
   background: var(--accent-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .row.disabled {
   cursor: default;
@@ -1721,7 +1720,6 @@ main {
 }
 .task-table tbody tr.sel {
   background: var(--accent-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .task-table tbody tr.empty-row {
   cursor: default;
