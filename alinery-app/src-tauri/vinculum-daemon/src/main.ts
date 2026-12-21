@@ -396,7 +396,7 @@ const agentEnv = agentShellEnv({
 const agentTokens = new TokenRegistry();
 // The harnesses' built-in MCP is the stdio bridge to the machine MCP, like any other client (docs/machine-mcp-plan.md P6).
 // Only with --machine-mcp, like the registration: the bridge starts a machine MCP, and a test daemon must not leave one behind.
-const mcpHub = new McpHub(registry, { repo, appConfig, agentDir, namespace, builtin: args.includes("--machine-mcp") });
+const mcpHub = new McpHub(registry, { repo, appConfig, agentDir, namespace, builtin: args.includes("--machine-mcp"), sessionForCall });
 // The machine MCP (docs/machine-mcp-plan.md): McpService reads and restarts it from any daemon; only a daemon started with
 // --machine-mcp registers on its own, so test daemons never start one.
 const machine = machinePaths(appConfigDirOf(appConfig), namespace);

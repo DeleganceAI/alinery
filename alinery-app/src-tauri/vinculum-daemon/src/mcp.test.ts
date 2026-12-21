@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { McpHub } from "./mcp.ts";
 
 const SERVER = `let buf = "";
+let calls = 0;
 process.stdin.on("data", (chunk) => {
   buf += chunk;
   let nl;
@@ -19,6 +20,8 @@ process.stdin.on("data", (chunk) => {
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "0" } } }) + "\\n");
     } else if (msg.method === "tools/list") {
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "ping", description: "Ping", inputSchema: { type: "object", properties: {} } }] } }) + "\\n");
+    } else if (msg.method === "tools/call") {
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: JSON.stringify({ call: ++calls, ...msg.params }) }] } }) + "\\n");
     }
   }
 });
@@ -43,6 +46,57 @@ const NOISY_SERVER = `process.stdout.write("diagnostic noise\\n");${SERVER.repla
 )}`;
 
 describe("mcp hub", () => {
+  test("only a chat using the built-in server is refused when a tool would start work", async () => {
+    const names = ["alinery_create_task", "alinery_create_session", "alinery_start_session", "alinery_create_subtask", "alinery_send_review_handoff"];
+    const source = SERVER.replace(
+      '[{ name: "ping", description: "Ping", inputSchema: { type: "object", properties: {} } }]',
+      JSON.stringify(names.map((name) => ({ name }))),
+    );
+    const { root, agent, binary, script } = fixture(source);
+    writeFileSync(join(agent, "mcp.json"), JSON.stringify({ mcpServers: { demo: { command: process.execPath, args: [script] } } }));
+    const chat = { conversationId: "1", taskSlug: "" };
+    const task = { conversationId: "1", taskSlug: "work" };
+    const registry = createRegistry();
+    const hub = new McpHub(registry, {
+      repo: root, appConfig: join(root, "app.toml"), agentDir: agent, resolveBuiltin: () => binary,
+      sessionForCall: (env, id) => [chat, task].find((row) => row === env && row.conversationId === id),
+    });
+    try {
+      await hub.refresh();
+      const tools = registry.snapshot().tools();
+      const forwarded = { alinery: 0, demo: 0 };
+      for (const name of names) {
+        const call = (env: unknown, args: object, server = "alinery") => {
+          const tool = tools.find((entry) => entry.tool.name === `mcp__${server}__${name}`)?.tool as {
+            execute(args: unknown, api: unknown): Promise<{ output: { text: string }[]; isError: boolean }>;
+          };
+          return tool.execute(args, { env, conversationId: "1" });
+        };
+        const expectForwarded = async (env: unknown, args: object, server: keyof typeof forwarded = "alinery") => {
+          const reply = await call(env, args, server);
+          expect(reply.isError).toBe(false);
+          expect(JSON.parse(reply.output[0].text)).toEqual({ call: ++forwarded[server], name, arguments: args });
+        };
+        const args = name === "alinery_start_session" ? {} : { start: true };
+        const refused = await call(chat, args);
+        expect(refused.isError, name).toBe(true);
+        expect(refused.output[0].text).toContain("The user starts work from chat");
+        expect(refused.output[0].text).toContain("alinery_propose_task");
+        if (name === "alinery_start_session") {
+          expect(await call(chat, { start: false })).toEqual(refused);
+        } else {
+          await expectForwarded(chat, { start: false });
+          await expectForwarded(chat, {});
+        }
+        await expectForwarded(task, args);
+        await expectForwarded(undefined, args);
+        await expectForwarded(chat, args, "demo");
+      }
+    } finally {
+      hub.close();
+    }
+  });
+
   test("registers mcp__server__tool and ignores a user server named alinery", async () => {
     const { root, agent, binary } = fixture();
     const touched = join(root, "touched");

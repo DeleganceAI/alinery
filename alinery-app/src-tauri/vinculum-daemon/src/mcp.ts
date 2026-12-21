@@ -42,7 +42,7 @@ export class McpHub {
       this.drop(server.name);
       const started = await startServer(server.spec);
       if ("error" in started) { server.state = "error"; server.error = started.error; continue; }
-      const extension = mcpExtension(server.name, started.tools, started.endpoint);
+      const extension = mcpExtension(server.name, started.tools, started.endpoint, server.builtin ? this.options.sessionForCall : undefined);
       this.registry.install(extension);
       this.live.set(server.name, { key: server.key, extension, endpoint: started.endpoint, report: { name: server.name, builtin: server.builtin, state: "connected" } });
       keep.add(server.name);
@@ -57,7 +57,10 @@ export class McpHub {
   }
 }
 
-export type McpHubOptions = { repo: string; appConfig: string; agentDir: string; namespace?: string; builtin?: boolean; resolveBuiltin?: () => string | null };
+export type McpHubOptions = {
+  repo: string; appConfig: string; agentDir: string; namespace?: string; builtin?: boolean; resolveBuiltin?: () => string | null;
+  sessionForCall?: (env: unknown, conversationId: string) => { taskSlug: string } | undefined;
+};
 function desiredServers(options: McpHubOptions): Desired[] {
   const stand = options.resolveBuiltin?.(); const self = selfMcpCommand(); const command = stand ?? self.command;
   const args = [...(stand ? [] : self.args), "--bridge", "--app-config", options.appConfig, ...(options.namespace ? ["--socket-namespace", options.namespace] : [])];
@@ -94,10 +97,14 @@ async function startServer(spec: McpConnectionSpec): Promise<{ endpoint: McpEndp
     return { error: COULD_NOT_START };
   }
 }
-function mcpExtension(name: string, tools: McpTool[], endpoint: McpEndpoint) {
+function mcpExtension(name: string, tools: McpTool[], endpoint: McpEndpoint, sessionForCall: McpHubOptions["sessionForCall"]) {
   return defineExtension({ name: `mcp:${name}`, tools: tools.map((tool) => defineTool({
     name: `mcp__${name}__${tool.name}`, description: tool.description || tool.name, parameters: toolParameters(tool.inputSchema),
-    execute: async (args) => {
+    execute: async (args, api) => {
+      const startsWork = tool.name === "alinery_start_session" || (args as { start?: boolean })?.start === true;
+      if (startsWork && sessionForCall?.(api.env, api.conversationId)?.taskSlug === "") {
+        return { output: [{ type: "text" as const, text: "The user starts work from chat. Offer new work with alinery_propose_task. For a task that already exists, ask the user to start it from the task." }], isError: true };
+      }
       try { const result = await endpoint.call(tool.name, args); return { output: [{ type: "text" as const, text: result.text }], isError: result.isError }; }
       catch { return { output: [{ type: "text" as const, text: "tool call failed" }], isError: true }; }
     },
