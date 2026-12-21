@@ -285,51 +285,60 @@ export function CreateSessionPage({
           </label>
         )}
         {auxiliary && <p className="hint">Auxiliary sessions do not acquire graph execution claims or advance task progress.</p>}
+        {execution && mode === "recover" && executionAvailable && (
+          <p className="hint">The replacement session keeps this execution’s assignments and completion permission. It must report readiness again before the step can finish.</p>
+        )}
+        {execution && mode === "manual" && (
+          <p className="hint">This independent execution uses the selected input occurrences. The daemon reserves new output paths; it does not complete the original execution.</p>
+        )}
         {execution && !auxiliary && (
-          <section aria-label="Execution binding">
-            <p>
-              Execution {execution.id} · {execution.lifecycle} · Current owner {execution.owner_session_id}
-            </p>
-            {mode === "recover" && executionAvailable && (
-              <p>The replacement session keeps this execution’s assignments and completion permission. It must report readiness again before the step can finish.</p>
-            )}
-            {mode === "manual" && (
-              <p>This independent execution uses the selected input occurrences. The daemon reserves new output paths; it does not complete the original execution.</p>
-            )}
+          <section className="execution-binding" aria-label="Execution binding">
             {execution.error && <InlineStatus tone="warning">{execution.error}</InlineStatus>}
-            <ul aria-label="Bound inputs">
-              {Object.entries(execution.candidate.inputs).flatMap(([selector, ids]) =>
-                ids.map((id) => (
-                  <li key={`${selector}:${id}`}>
-                    <code>{selector}</code> ← <code>{executionView?.state.occurrences?.[id]?.relative_path ?? id}</code> · occurrence {id}
-                  </li>
-                )),
-              )}
-            </ul>
-            <ul aria-label="Assigned outputs">
-              {mode === "manual"
-                ? step?.outputs.map((output) => (
-                    <li key={output.path}>
-                      <code>{output.path}</code> · new assignment reserved on creation
+            <div className="execution-row">
+              <span>Execution</span>
+              <p>
+                {execution.id} · {execution.lifecycle} · Current owner {execution.owner_session_id}
+              </p>
+            </div>
+            <div className="execution-row">
+              <span>Bound inputs</span>
+              <ul aria-label="Bound inputs">
+                {Object.entries(execution.candidate.inputs).flatMap(([selector, ids]) =>
+                  ids.map((id) => (
+                    <li key={`${selector}:${id}`}>
+                      <code>{selector}</code> ← <code>{executionView?.state.occurrences?.[id]?.relative_path ?? id}</code> · occurrence {id}
                     </li>
-                  ))
-                : execution.outputs.map((output) => (
-                    <li key={output.relative_path}>
-                      <code>{output.selector}</code> → <code>{output.relative_path}</code>
-                    </li>
-                  ))}
-            </ul>
+                  )),
+                )}
+              </ul>
+            </div>
+            <div className="execution-row">
+              <span>Assigned outputs</span>
+              <ul aria-label="Assigned outputs">
+                {mode === "manual"
+                  ? step?.outputs.map((output) => (
+                      <li key={output.path}>
+                        <code>{output.path}</code> · new assignment reserved on creation
+                      </li>
+                    ))
+                  : execution.outputs.map((output) => (
+                      <li key={output.relative_path}>
+                        <code>{output.selector}</code> → <code>{output.relative_path}</code>
+                      </li>
+                    ))}
+              </ul>
+            </div>
           </section>
         )}
         {executionAvailable && records.length === 0 && <p className="hint">No eligible executions are reserved. Required graph inputs may be unsatisfied.</p>}
         {step && !auxiliary && (
-          <details>
+          <details className="session-instructions">
             <summary>Retained step instructions</summary>
             <pre className="mono">{step.prompt}</pre>
           </details>
         )}
         {executionView && executionView.definition.step.length > 0 && !executionAvailable && auxiliary && (
-          <details>
+          <details className="session-instructions">
             <summary>Retained playbook instructions</summary>
             {executionView.definition.step.map((savedStep) => (
               <section key={savedStep.key}>
