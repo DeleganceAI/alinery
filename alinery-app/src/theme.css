@@ -615,10 +615,12 @@ nav.tabs .tab:hover:not(.on) {
 .account-chip-action .k {
   font-size: calc(12px * var(--ui-scale));
   color: var(--text-faint);
-  margin-left: 7px;
   border: 1px solid var(--border);
   padding: 0 4px;
   border-radius: var(--radius-sm);
+}
+.tab .k {
+  margin-left: 7px;
 }
 /* A hint shows its whole chord, as the hotkey bar and the command palette do. A bare digit in a box reads as a
    count: "Notifications 8", "Tasks 2". */
@@ -835,10 +837,17 @@ nav.tabs .tab:hover:not(.on) {
   display: flex;
   flex-direction: column;
 }
+/* One rule per group of items, not one per item. */
+.account-chip-list > hr {
+  flex: none;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
 .account-chip-list > button {
   width: 100%;
   border: 0;
-  border-bottom: 1px solid var(--border);
   background: transparent;
   cursor: pointer;
   font-family: inherit;
@@ -846,8 +855,9 @@ nav.tabs .tab:hover:not(.on) {
   color: var(--text);
   box-sizing: border-box;
 }
-.account-chip-list > button:last-child {
-  border-bottom: 0;
+/* A shortcut sits at the row's end, so the hints line up in a column. */
+.account-chip-action .k {
+  margin-left: auto;
 }
 .account-chip-list > button:hover:not(:disabled),
 .account-chip-list > button:focus-visible:not(:disabled) {
@@ -943,6 +953,7 @@ nav.tabs .tab:hover:not(.on) {
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 12px;
   min-height: 36px;
   padding: 8px 12px;
   font-size: calc(13px * var(--ui-scale));
@@ -5525,6 +5536,9 @@ header:has(~ main .task-info-panel) nav.tabs {
   bottom: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
+}
+.chat-dropup > button:not(:last-child) {
+  border-bottom: 1px solid var(--border);
 }
 .chat-dropup .account-chip-action {
   gap: 8px;
