@@ -60,7 +60,8 @@ export function ReviewHandoffPage({
     setSteps([]);
     setPhase("");
     setModel("");
-    setErr("");
+    // A failed send keeps its error: Confirm handoff stays disabled after it.
+    if (!attempted) setErr("");
     if (!selectedTask) return;
     Promise.all([readTaskExecution(selectedTask.repo_path, selectedTask.slug), readEffectiveConfig(selectedTask.repo_path)])
       .then(([execution, config]) => {
@@ -77,6 +78,7 @@ export function ReviewHandoffPage({
   }, [selectedTask?.repo_path, selectedTask?.slug]);
 
   const confirmDisabled = busy || attempted || !selectedTask || !selectedTask.worktree || !harness || !steps.some((step) => step.key === phase);
+  const blockedReason = busy || attempted || err ? "" : !selectedTask ? "Select a target task first." : !phase ? "Select a target step first." : "";
   const sendHandoff = () => {
     if (confirmDisabled || !selectedTask) return;
     setBusy(true);
@@ -197,13 +199,7 @@ export function ReviewHandoffPage({
           </InlineStatus>
         )}
         <div className="create-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={confirmDisabled}
-            title={busy ? "Sending…" : !selectedTask ? "Select a target task first" : !phase ? "Select a target step first" : undefined}
-            onClick={sendHandoff}
-          >
+          <button type="button" className="btn" disabled={confirmDisabled} aria-describedby={blockedReason ? "handoff-blocked" : undefined} onClick={sendHandoff}>
             {busy ? "Sending…" : "Confirm handoff"}
           </button>
           {created && (
@@ -214,6 +210,11 @@ export function ReviewHandoffPage({
           <button type="button" className="btn ghost" onClick={onCancel}>
             Cancel
           </button>
+          {blockedReason && (
+            <span id="handoff-blocked" className="hint">
+              {blockedReason}
+            </span>
+          )}
         </div>
       </div>
     </div>
