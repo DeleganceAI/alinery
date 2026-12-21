@@ -3,6 +3,7 @@ import "../TaskRollout.css";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { stepHasDestination } from "../PlaybookGraph";
+import { isLive, isStopped, isWaiting, isWorking, type Observations } from "../rolloutModel";
 import { isTurnActive } from "../sessionMessage";
 import { executionControlsAvailable, ModelInput, vinculumDefaultModel } from "../shared";
 import { setStepContinuation } from "../sync/execution";
@@ -18,23 +19,10 @@ import {
   setStepModelForRepo,
 } from "../sync/tasks";
 import { toast } from "../toast";
-import type { ExecutionRecord, NormalizedStep, SessionDisplayMeta, SessionObservation, Task, TaskExecutionReply } from "../types";
+import type { ExecutionRecord, NormalizedStep, SessionDisplayMeta, Task, TaskExecutionReply } from "../types";
 import { stepModelDisplay } from "./CreateTaskPage";
 import { ProviderSetupDialog } from "./ProviderSetupDialog";
 import { AUTO_APPROVE_ALL_WAIT_TITLE, StepContinuationToggle } from "./StepContinuationMode";
-
-const LIVE: ExecutionRecord["lifecycle"][] = ["starting", "running", "finishing"];
-const isLive = (execution: ExecutionRecord) => LIVE.includes(execution.lifecycle);
-/** Outputs are ready and the session waits for the person to review them. */
-const isWaiting = (execution: ExecutionRecord) => execution.lifecycle === "running" && !!execution.ready && !execution.receipt_id;
-type Observations = Record<string, SessionObservation | undefined>;
-/** Its session is open with no turn in progress: interrupted, or it ended a turn without publishing its outputs. */
-const isStopped = (execution: ExecutionRecord, observations: Observations) => {
-  const observation = observations[execution.owner_session_id];
-  return isLive(execution) && !isWaiting(execution) && observation?.lifecycle.state === "live" && !isTurnActive({ observation });
-};
-/** Live and not known to be stopped or waiting; a session not observed yet counts as working. */
-const isWorking = (execution: ExecutionRecord, observations: Observations) => isLive(execution) && !isWaiting(execution) && !isStopped(execution, observations);
 
 /** Why the run cannot be steered from here, or `undefined` when it can. One line, shown once and as each control's title. */
 export function runControlsUnavailable(task: Pick<Task, "archived" | "draft"> | null | undefined, view: TaskExecutionReply | null | undefined, error = ""): string | undefined {
