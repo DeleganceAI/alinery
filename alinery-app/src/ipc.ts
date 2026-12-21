@@ -87,6 +87,8 @@ export const pickAttachmentFilesDialog = () => invoke<string[]>("pick_attachment
 export const pickRepoDialog = () => invoke<string | null>("pick_repo_dialog");
 export const classifyPickedFolder = (path: string) => invoke<PickedFolder>("classify_picked_folder", { path });
 export const initPickedFolder = (path: string) => invoke<InitializedFolder>("init_picked_folder", { path });
+/** An empty parent means `~/Alinery`, made when it is missing. */
+export const createProjectFolder = (parent: string, name: string) => invoke<InitializedFolder>("create_project_folder", { parent, name });
 export const readAppConfig = () => invoke<AppConfig>("read_app_config");
 export const removeRepo = (path: string) => invoke<AppConfig>("remove_repo", { path });
 export const setActiveRepo = (path: string) => invoke<AppConfig>("set_active_repo", { path });

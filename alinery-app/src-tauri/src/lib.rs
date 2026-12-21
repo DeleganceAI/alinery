@@ -198,6 +198,7 @@ pub fn run() {
             pick_repo_dialog,
             classify_picked_folder,
             init_picked_folder,
+            create_project_folder,
             pick_attachment_files_dialog,
             read_local_file,
             save_file_dialog,
