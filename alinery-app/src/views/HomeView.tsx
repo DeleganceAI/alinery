@@ -87,6 +87,8 @@ export function HomeView({
   });
   const [documentPins, setDocumentPins] = useState(() => readDocumentPins() ?? []);
   const [picked, setPicked] = useState("");
+  /** The document beside the one in the quick look. */
+  const [second, setSecond] = useState("");
   const board = useRepoBoard(repos);
   const { tasks, pinned, readable, unreadable } = useMemo(() => homeBoard(repos, board, pins), [repos, board, pins]);
   const { items, loaded } = useSessionItemsForTasks(tasks, true);
@@ -111,7 +113,7 @@ export function HomeView({
   ]);
   const documents = useMemo(() => homeDocuments(tasks, board.tasks, readable, held, documentPins), [tasks, board.tasks, readable, held, documentPins]);
   // What is being read stays listed when newer ones arrive.
-  const recent = documents.recent.filter((item, i) => i < RECENT || `doc:${item.key}` === picked);
+  const recent = documents.recent.filter((item, i) => i < RECENT || `doc:${item.key}` === picked || item.key === second);
 
   const idle = (task: BoardTask): HomeRun => ({ task, asks: [], working: [] });
   const byTask = new Map([...needsYou, ...running].map((row) => [taskKey(row.task), row]));
@@ -204,6 +206,7 @@ export function HomeView({
   useEffect(() => {
     if (looked.current && !look) {
       setLooking(false);
+      setSecond("");
       focusRow(at);
     }
     looked.current = !!look;
@@ -447,7 +450,19 @@ export function HomeView({
           </div>
         ) : null}
       </section>
-      {look && <QuickLook doc={look} onWalk={walk} onPin={() => pin(look)} onOpen={open} onClose={() => setLooking(false)} onDiagramZoomOpenChange={setZoomed} />}
+      {look && (
+        <QuickLook
+          doc={look}
+          docs={readableDocs}
+          second={second}
+          onSecond={setSecond}
+          onWalk={walk}
+          onPin={() => pin(look)}
+          onOpen={open}
+          onClose={() => setLooking(false)}
+          onDiagramZoomOpenChange={setZoomed}
+        />
+      )}
     </div>
   );
 }
