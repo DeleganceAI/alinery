@@ -17,7 +17,7 @@ import { TeamView } from "./Team";
 const billing: TeamShare = { id: "s1", team_id: "t1", name: "billing-service", online: true, mine: false };
 const mobile: TeamShare = { id: "s2", team_id: "t1", name: "mobile-app", online: true, mine: false };
 const detail = (slug: string): TeamShareDetail => ({ tasks: [{ task_slug: slug }], artifacts: [], comments: [] });
-const renderTeam = () => render(<TeamView active appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} />);
+const renderTeam = () => render(<TeamView active appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} onNoTeams={() => {}} />);
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -95,19 +95,21 @@ it("does not say nobody has shared until it knows", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("says the teams did not load when the backend answers with none", async () => {
-  mocks.accountTeams.mockReset().mockResolvedValue({ pots: [], pendingInvites: [] });
+it("says the teams did not load, and why", async () => {
+  mocks.accountTeams.mockReset().mockRejectedValue("accounts did not answer (503)");
   renderTeam();
-  expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load your teams");
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Couldn't load your teams");
+  expect(alert.textContent).toContain("accounts did not answer (503)");
   expect(screen.queryByText("Loading teams")).toBeNull();
   expect(await screen.findByText("billing-service")).toBeTruthy();
 });
 
 it("keeps what it has when coming back to the tab finds the service down", async () => {
-  const view = (active: boolean) => <TeamView active={active} appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} />;
+  const view = (active: boolean) => <TeamView active={active} appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} onNoTeams={() => {}} />;
   const { rerender } = render(view(true));
   await screen.findByText("billing-service");
-  mocks.accountTeams.mockResolvedValue({ pots: [], pendingInvites: [] });
+  mocks.accountTeams.mockRejectedValue("accounts did not answer (503)");
   mocks.accountTeamShares.mockRejectedValue("accounts did not answer (503)");
   rerender(view(false));
   rerender(view(true));
