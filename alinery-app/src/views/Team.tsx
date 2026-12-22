@@ -52,8 +52,8 @@ export function TeamView({
         setTeams(next);
         if (!belongsToTeam(next)) onNoTeams();
         setTeamsError("");
-        const first = next.pots.find((pot) => pot.teamId);
-        if (first?.teamId) setTeamId((current) => current || first.teamId || "");
+        const first = next.pots.find((pot) => pot.teamId)?.teamId ?? "";
+        setTeamId((current) => (next.pots.some((pot) => pot.teamId === current) ? current : first));
       })
       .catch((e) => setTeamsError(String(e)));
 
