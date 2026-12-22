@@ -5043,12 +5043,12 @@ header:has(~ main .task-info-panel) nav.tabs {
 .md blockquote {
   margin: 1.1em 0;
   padding: 0.6em 1em;
-  border-left: 2px solid var(--md-label);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  border-radius: var(--radius-md);
   background: var(--md-tint);
   color: var(--text-muted);
 }
-.md blockquote > :last-child {
+.md blockquote > :last-child,
+.md blockquote > :has(+ .copy-value-button) {
   margin-bottom: 0;
 }
 /* Tables: one rounded hairline frame, row rules only, a mono label row on a faint accent wash. */
@@ -6980,7 +6980,8 @@ dialog .dialog-error {
 .chat-md div.chat-copyable-block:first-child {
   margin-top: 0;
 }
-.chat-md div.chat-copyable-block:last-child {
+.chat-md div.chat-copyable-block:last-child,
+.chat-md blockquote > div.chat-copyable-block:has(+ .copy-value-button) {
   margin-bottom: 0;
 }
 .chat-md .chat-copyable-block > pre {
@@ -6989,6 +6990,10 @@ dialog .dialog-error {
 }
 .chat-md blockquote.chat-copyable-block {
   padding-right: 40px;
+}
+/* Room under a closing quote for the message's own copy button, clear of the quote's. */
+.chat-md > blockquote.chat-copyable-block:last-child {
+  margin-bottom: 16px;
 }
 .chat-md .chat-copyable-block > .copy-value-button {
   position: absolute;
