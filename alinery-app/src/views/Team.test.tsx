@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   accountTeams: vi.fn<() => Promise<DesktopTeams>>(),
   accountTeamShares: vi.fn<() => Promise<{ shares: TeamShare[] }>>(),
   accountTeamShare: vi.fn<(id: string) => Promise<TeamShareDetail>>(),
+  accountShareDaemon: vi.fn<(repo: string, teamId: string) => Promise<void>>(),
 }));
 
 vi.mock("../ipc", () => mockIpc({ ...mocks, listChatRepos: async () => ["/code/atlas"] }));
@@ -17,13 +18,15 @@ import { TeamView } from "./Team";
 const billing: TeamShare = { id: "s1", team_id: "t1", name: "billing-service", online: true, mine: false };
 const mobile: TeamShare = { id: "s2", team_id: "t1", name: "mobile-app", online: true, mine: false };
 const detail = (slug: string): TeamShareDetail => ({ tasks: [{ task_slug: slug }], artifacts: [], comments: [] });
-const renderTeam = () => render(<TeamView active appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} onNoTeams={() => {}} />);
+const view = (active: boolean) => <TeamView active={active} appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} onNoTeams={() => {}} />;
+const renderTeam = () => render(view(true));
 
 afterEach(cleanup);
 beforeEach(() => {
   mocks.accountTeams.mockReset().mockResolvedValue({ pots: [{ teamId: "t1", name: "Platform", role: "member", balanceCents: 0 }], pendingInvites: [] });
   mocks.accountTeamShares.mockReset().mockResolvedValue({ shares: [billing, mobile] });
   mocks.accountTeamShare.mockReset().mockResolvedValue(detail("retry-invoices"));
+  mocks.accountShareDaemon.mockReset().mockResolvedValue();
 });
 
 it("says a shared daemon's tasks are loading, then why they did not, and retries", async () => {
@@ -106,7 +109,6 @@ it("says the teams did not load, and why", async () => {
 });
 
 it("keeps what it has when coming back to the tab finds the service down", async () => {
-  const view = (active: boolean) => <TeamView active={active} appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} onNoTeams={() => {}} />;
   const { rerender } = render(view(true));
   await screen.findByText("billing-service");
   mocks.accountTeams.mockRejectedValue("accounts did not answer (503)");
@@ -132,4 +134,30 @@ it("says which team a daemon is shared with, whichever team is picked for the ne
   renderTeam();
   expect(await screen.findByText("Shared with Mobile")).toBeTruthy();
   expect((screen.getByLabelText("Share with") as HTMLSelectElement).value).toBe("t1");
+});
+
+it("shares with the team the picker shows, keeping the picked one only while the account is in it", async () => {
+  const answer = (...names: string[]): DesktopTeams => ({
+    pots: [{ teamId: null, name: "Personal", role: "owner", balanceCents: 0 }, ...names.map((name) => ({ teamId: `id-${name}`, name, role: "member", balanceCents: 0 }))],
+    pendingInvites: [],
+  });
+  const picker = () => screen.getByLabelText("Share with") as HTMLSelectElement;
+  mocks.accountTeams.mockResolvedValue(answer("Platform", "Mobile"));
+  const { rerender } = render(view(true));
+  await screen.findByRole("option", { name: "Mobile" });
+  fireEvent.change(picker(), { target: { value: "id-Mobile" } });
+
+  mocks.accountTeams.mockResolvedValue(answer("Design", "Mobile"));
+  rerender(view(false));
+  rerender(view(true));
+  await screen.findByRole("option", { name: "Design" });
+  expect(picker().value).toBe("id-Mobile");
+
+  mocks.accountTeams.mockResolvedValue(answer("Design"));
+  rerender(view(false));
+  rerender(view(true));
+  await waitFor(() => expect(screen.queryByRole("option", { name: "Mobile" })).toBeNull());
+  expect(picker().value).toBe("id-Design");
+  fireEvent.click(screen.getByRole("button", { name: "Share" }));
+  expect(mocks.accountShareDaemon).toHaveBeenCalledWith("/code/atlas", "id-Design");
 });
