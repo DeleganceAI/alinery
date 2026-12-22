@@ -1732,11 +1732,7 @@ function ScopedGrid({
         </div>
       )}
 
-      {err && (
-        <div className="errbar" role="alert">
-          {err}
-        </div>
-      )}
+      {err && <InlineStatus tone="error">{err}</InlineStatus>}
       {unavailableExecutions.length > 0 && dismissedAvailability !== availabilityKey && (
         <InlineStatus tone="warning" onDismiss={() => setDismissedAvailability(availabilityKey)}>
           <details className="task-grid-execution-errors">
@@ -1780,11 +1776,7 @@ function ScopedGrid({
         </InlineStatus>
       )}
       <RepoLinkNotices repos={board.repos} />
-      {definitionErr && (
-        <div className="errbar" role="alert">
-          {definitionErr}
-        </div>
-      )}
+      {definitionErr && <InlineStatus tone="error">{definitionErr}</InlineStatus>}
       <div className="task-grid-board-wrap">
         {!loaded && !err && <div className="task-grid-empty">Loading grid…</div>}
         {loaded && !err && tasks.length === 0 && <PlaybookStarterDeck onCreate={onCreate} onReplayOnboarding={onReplayOnboarding} />}

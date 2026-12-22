@@ -453,7 +453,12 @@ export function LoadingState({ label, state = "working" }: { label: string; stat
 
 /** Inline status line (DESIGN.md §Error/§Success): plain-language message with
  *  tone icon; optional exact technical detail (copyable) and recovery action.
- *  Errors are announced; other tones are polite status. */
+ *  Errors are announced; other tones are polite status.
+ *  Always carries a dismiss (X): pass `onDismiss` to own the hide from the parent,
+ *  or leave it out and the notice hides itself until it unmounts. Persistent
+ *  notices (a daemon that stays down) must be closable — a parent that wants a
+ *  dismissed notice to return when the condition re-occurs should remount it
+ *  with a changing `key`. */
 export function InlineStatus({
   tone,
   children,
@@ -467,7 +472,9 @@ export function InlineStatus({
   action?: ReactNode;
   onDismiss?: () => void;
 }) {
+  const [dismissed, setDismissed] = useState(false);
   const Icon = tone === "error" ? CircleAlert : tone === "warning" ? TriangleAlert : tone === "success" ? CircleCheck : Info;
+  if (dismissed && !onDismiss) return null;
   return (
     <div className={`inline-status ${tone}`} role={tone === "error" ? "alert" : "status"}>
       <Icon size={14} strokeWidth={2} aria-hidden="true" />
@@ -476,11 +483,9 @@ export function InlineStatus({
         {detail && <pre className="inline-status-detail">{detail}</pre>}
         {action && <div className="inline-status-action">{action}</div>}
       </div>
-      {onDismiss && (
-        <button type="button" className="iconbtn" aria-label="Dismiss notice" title="Dismiss notice" onClick={onDismiss}>
-          <X size={14} strokeWidth={1.5} aria-hidden="true" />
-        </button>
-      )}
+      <button type="button" className="iconbtn" aria-label="Dismiss notice" title="Dismiss notice" onClick={onDismiss ?? (() => setDismissed(true))}>
+        <X size={14} strokeWidth={1.5} aria-hidden="true" />
+      </button>
     </div>
   );
 }
@@ -509,8 +514,9 @@ export function ExecutionAvailabilityNotice({ view, repo }: { view: TaskExecutio
   const { live, state } = view;
   if (live?.status === "available") {
     if (state.engine_unavailable) {
+      // Keyed so a cleared-then-recurring condition re-shows after a dismissal.
       return (
-        <InlineStatus tone="warning" detail={state.engine_unavailable}>
+        <InlineStatus key={state.engine_unavailable} tone="warning" detail={state.engine_unavailable}>
           Playbook execution controls are unavailable for this task.
         </InlineStatus>
       );
@@ -518,7 +524,8 @@ export function ExecutionAvailabilityNotice({ view, repo }: { view: TaskExecutio
     return state.history_only ? <InlineStatus tone="info">This task uses an older execution format. Its playbook history is read-only.</InlineStatus> : null;
   }
   return (
-    <InlineStatus tone="info">
+    // Keyed so a cleared-then-recurring condition re-shows after a dismissal.
+    <InlineStatus key={live?.status ?? "unknown"} tone="info">
       {executionAvailabilityLabel(live)}. Showing saved progress, not confirmed live status. Execution controls are disabled until project ownership and live status are available.
       {repo && <RemoteHostLinkStatus repo={repo} />}
       <details>

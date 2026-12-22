@@ -425,7 +425,8 @@ describe("repository status without a takeover", () => {
     cleanup();
     render(<HostGuardWarning visible />);
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notice" }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
