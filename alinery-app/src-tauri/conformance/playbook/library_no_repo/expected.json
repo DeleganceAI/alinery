@@ -47,6 +47,19 @@
           "title": "Build a New Playbook"
         },
         {
+          "description": "Take a user story or rough idea to a reviewed change: four discovery sessions, a design conversation with the human, three technical sessions against the agreed design, a human-reviewed plan (a readable plan plus exact change orders), one implementation, four parallel reviews, and a human verdict that loops for fixes or commits. No step pushes.",
+          "diagnostics": [],
+          "modified_at_ms": null,
+          "source": {
+            "path": null,
+            "reference": {
+              "key": "dream-developer",
+              "scope": "bundled"
+            }
+          },
+          "title": "DreamDeveloper"
+        },
+        {
           "description": "Perform ad-hoc task work in one human-steered session with a required inspectable result.",
           "diagnostics": [],
           "modified_at_ms": null,
@@ -149,19 +162,6 @@
             }
           },
           "title": "Kiro SDD"
-        },
-        {
-          "description": "Develop a change through Clarify, Investigate, Decide, Plan, Define Tests, Build, and Prepare Review.",
-          "diagnostics": [],
-          "modified_at_ms": null,
-          "source": {
-            "path": null,
-            "reference": {
-              "key": "superdevelop",
-              "scope": "bundled"
-            }
-          },
-          "title": "SuperDevelop"
         },
         {
           "description": "Approve a reproducible protocol, search and screen through independent lanes, audit a corpus with the human, extract and synthesize traceable evidence, and audit the reporting package.",
@@ -335,6 +335,19 @@
           "title": "Build a New Playbook"
         },
         {
+          "description": "Take a user story or rough idea to a reviewed change: four discovery sessions, a design conversation with the human, three technical sessions against the agreed design, a human-reviewed plan (a readable plan plus exact change orders), one implementation, four parallel reviews, and a human verdict that loops for fixes or commits. No step pushes.",
+          "diagnostics": [],
+          "modified_at_ms": null,
+          "source": {
+            "path": null,
+            "reference": {
+              "key": "dream-developer",
+              "scope": "bundled"
+            }
+          },
+          "title": "DreamDeveloper"
+        },
+        {
           "description": "Perform ad-hoc task work in one human-steered session with a required inspectable result.",
           "diagnostics": [],
           "modified_at_ms": null,
@@ -437,19 +450,6 @@
             }
           },
           "title": "Kiro SDD"
-        },
-        {
-          "description": "Develop a change through Clarify, Investigate, Decide, Plan, Define Tests, Build, and Prepare Review.",
-          "diagnostics": [],
-          "modified_at_ms": null,
-          "source": {
-            "path": null,
-            "reference": {
-              "key": "superdevelop",
-              "scope": "bundled"
-            }
-          },
-          "title": "SuperDevelop"
         },
         {
           "description": "Approve a reproducible protocol, search and screen through independent lanes, audit a corpus with the human, extract and synthesize traceable evidence, and audit the reporting package.",
@@ -555,6 +555,19 @@
           "title": "Build a New Playbook"
         },
         {
+          "description": "Take a user story or rough idea to a reviewed change: four discovery sessions, a design conversation with the human, three technical sessions against the agreed design, a human-reviewed plan (a readable plan plus exact change orders), one implementation, four parallel reviews, and a human verdict that loops for fixes or commits. No step pushes.",
+          "diagnostics": [],
+          "modified_at_ms": null,
+          "source": {
+            "path": null,
+            "reference": {
+              "key": "dream-developer",
+              "scope": "bundled"
+            }
+          },
+          "title": "DreamDeveloper"
+        },
+        {
           "description": "Perform ad-hoc task work in one human-steered session with a required inspectable result.",
           "diagnostics": [],
           "modified_at_ms": null,
@@ -644,19 +657,6 @@
             }
           },
           "title": "Kiro SDD"
-        },
-        {
-          "description": "Develop a change through Clarify, Investigate, Decide, Plan, Define Tests, Build, and Prepare Review.",
-          "diagnostics": [],
-          "modified_at_ms": null,
-          "source": {
-            "path": null,
-            "reference": {
-              "key": "superdevelop",
-              "scope": "bundled"
-            }
-          },
-          "title": "SuperDevelop"
         },
         {
           "description": "Approve a reproducible protocol, search and screen through independent lanes, audit a corpus with the human, extract and synthesize traceable evidence, and audit the reporting package.",

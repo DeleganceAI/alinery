@@ -19,5 +19,5 @@
 [defaults]
 # harness = ""   # optional repository override for new sessions/tasks
 # model = ""     # explicit blank means harness default, not inheritance
-# playbook = "superdevelop"
+# playbook = "dream-developer"
 # draft_autosave = true

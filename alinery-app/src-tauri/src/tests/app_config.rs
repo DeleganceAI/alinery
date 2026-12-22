@@ -51,13 +51,8 @@ fn legacy_playbook_default_keeps_repositories_and_appearance_on_save() {
     let mut cfg: AppConfig = toml::from_str(original).unwrap();
     assert_eq!(cfg.active_repo, "/keep");
     assert_eq!(cfg.known_repos, ["/keep", "/another"]);
-    assert_eq!(
-        cfg.global.defaults.playbook,
-        alinery_core::playbook::PlaybookRef {
-            scope: alinery_core::playbook::PlaybookScope::Bundled,
-            key: "superdevelop".into(),
-        }
-    );
+    // The retired bundled key reads as the playbook that replaced it.
+    assert_eq!(cfg.global.defaults.playbook, alinery_core::types::default_playbook_ref());
     cfg.appearance.chat_show_block_copy_buttons = false;
     crate::write_app_config_at(&path, &cfg).unwrap();
     let saved = fs::read_to_string(&path).unwrap();
@@ -67,7 +62,14 @@ fn legacy_playbook_default_keeps_repositories_and_appearance_on_save() {
     assert_eq!(reloaded.appearance.ui_scale, 1.25);
     assert!(!reloaded.appearance.chat_show_block_copy_buttons);
     let value: toml::Value = toml::from_str(&saved).unwrap();
-    assert_eq!(value["global"]["defaults"]["playbook"]["scope"].as_str(), Some("bundled"));
+    // The shipped default is not saved, whichever command wrote the file.
+    assert!(value["global"]["defaults"].get("playbook").is_none());
+    assert_eq!(reloaded.global.defaults.playbook, alinery_core::types::default_playbook_ref());
+    let mut chosen = reloaded;
+    chosen.global.defaults.playbook.key = "one-shot".into();
+    crate::write_app_config_at(&path, &chosen).unwrap();
+    let saved: toml::Value = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["global"]["defaults"]["playbook"]["key"].as_str(), Some("one-shot"));
     fs::remove_dir_all(dir).unwrap();
 }
 

@@ -1,6 +1,7 @@
 import { act, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RECOMMENDED_PLAYBOOK } from "./recommendedPlaybook";
 import {
   attentionBody,
   finalizedSubtaskNotice,
@@ -11,7 +12,6 @@ import {
   isAllowedLaunchHarness,
   orderPlaybookCandidates,
   playbookRefKey,
-  RECOMMENDED_PLAYBOOK,
   repoName,
   SessionTimestamp,
   sameBoardTasks,
@@ -41,6 +41,7 @@ import type {
 // shared.tsx imports ipc at module scope. Before the IPC seam existed that made this file
 // unimportable in a test at all — there was no single module to stub.
 vi.mock("./ipc");
+vi.mock("./recommendedPlaybook", async () => (await import("./test/recommendedPlaybook")).recommendedPlaybookFixture());
 vi.mock("./WindowChrome", () => ({ WindowControls: () => null, useWindowFullscreen: () => false, ResizeHandles: () => null }));
 
 it("resolves nested owned artifact paths without confusing same-name references or attachments", () => {

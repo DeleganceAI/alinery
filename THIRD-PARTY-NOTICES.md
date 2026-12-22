@@ -1,7 +1,7 @@
 # Third-party notices
 
 Third-party components retain their respective licenses. The notices below cover
-the daemon's Bun runtime and pi, the bundled Git fallback, the bundled Python, the bundled fonts, the bundled SuperDevelop
+the daemon's Bun runtime and pi, the bundled Git fallback, the bundled Python, the bundled fonts, the historical SuperDevelop
 adaptations, and thinking-orbs; other dependencies retain their own license and notice requirements.
 
 ## Git
@@ -189,7 +189,7 @@ SOFTWARE.
 
 ## SuperDevelop / Superpowers
 
-The bundled SuperDevelop prompts are modified adaptations of
+The retired SuperDevelop prompts were modified adaptations of
 [Superpowers](https://github.com/obra/superpowers) at commit
 `b36e0829c6d0140e93cfef2ca599b1b07d4a7797`, used under the MIT license.
 The source files and adaptation details are recorded in

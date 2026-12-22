@@ -1,4 +1,5 @@
 import { setHostOnboarded } from "./ipc";
+import { RECOMMENDED_PLAYBOOK, RECOMMENDED_TITLE } from "./recommendedPlaybook";
 import { machineOf } from "./remoteRepo";
 import type { AppConfig, PlaybookRef } from "./types";
 
@@ -120,20 +121,20 @@ export type CuratedPlaybookArchetype = {
   starterPreset: StarterTaskPreset;
 };
 
+// The first entry, and the first goal below, are `RECOMMENDED_PLAYBOOK`: their copy describes its steps, so a swap rewrites it.
 export const CURATED_PLAYBOOK_ARCHETYPES: CuratedPlaybookArchetype[] = [
   {
-    reference: { scope: "bundled", key: "superdevelop" },
+    reference: RECOMMENDED_PLAYBOOK,
     badge: "Feature workflow",
-    tagline: "Clarify → Investigate → Decide → Plan → Define Tests → Build → Prepare Review",
-    patternSummary: "Build a change step by step, with your approval before coding.",
-    checkpointNote: "Pauses at Decide (decide.md) before any code is written, and again at Prepare Review (review-package.md).",
-    title: "SuperDevelop",
+    tagline: "Discovery (×4) → Design → Technical Research (×3) → Plan → Implement → Review (×4) → Review Report → Commit",
+    patternSummary: "Turn an idea into a reviewed change, with your design and plan agreed before coding.",
+    checkpointNote: "Pauses at Design (design.md), Plan (plan.md and implementation-plan.md), and Review Report (review-report.md). Approval commits locally; no step pushes.",
+    title: RECOMMENDED_TITLE,
     starterPreset: {
       name: "Map architecture and improvement opportunities",
-      description:
-        "Investigate this repository's core modules, entrypoints, and test coverage, then propose one high-leverage architectural or UX improvement for review before touching any code.",
-      evidence: "Starter onboarding task — stop at the Decide checkpoint so the human can inspect clarify.md and investigate.md.",
-      ctaLabel: "Run SuperDevelop starter task",
+      description: "Explore this repository's architecture and propose one high-leverage improvement. Discuss the design with me before planning or touching code.",
+      evidence: "Starter onboarding task — discuss the discovery findings at Design; agree the design and plan before coding.",
+      ctaLabel: `Run ${RECOMMENDED_TITLE} starter task`,
     },
   },
   {
@@ -215,14 +216,14 @@ const GENERIC_SESSION: PlaybookRef = { scope: "bundled", key: "generic-session" 
 export const ONBOARDING_GOALS: OnboardingGoal[] = [
   {
     title: "Build a software feature",
-    detail: "Clarify, investigate and plan with your approval before any code is written.",
-    reference: { scope: "bundled", key: "superdevelop" },
-    playbookTitle: "SuperDevelop",
-    ask: "Create a task with the SuperDevelop playbook to build this feature: ",
+    detail: "Explore the idea, agree a design and plan, then implement and review before you approve a local commit.",
+    reference: RECOMMENDED_PLAYBOOK,
+    playbookTitle: RECOMMENDED_TITLE,
+    ask: `Create a task with the ${RECOMMENDED_TITLE} playbook to build this feature: `,
     preset: {
       name: "Build a new feature",
       description:
-        "Build a new feature in this repository. The agent clarifies and investigates first, and waits for your approval before writing any code.\n\nWhat it should do:\nWho it is for:\nDone when:",
+        "Build a new feature in this repository. The agent explores the idea with parallel discovery, agrees the design and plan with you before coding, then implements and reviews the change. Your final approval commits locally; nothing is pushed.\n\nWhat it should do:\nWho it is for:\nDone when:",
     },
   },
   {

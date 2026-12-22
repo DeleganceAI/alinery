@@ -147,6 +147,7 @@ const communitySync = vi.hoisted(() => ({
   importCommunityPlaybook: vi.fn<typeof import("../sync/community").importCommunityPlaybook>(),
 }));
 vi.mock("../sync/community", () => communitySync);
+vi.mock("../recommendedPlaybook", async () => (await import("../test/recommendedPlaybook")).recommendedPlaybookFixture());
 
 const listModels = vi.hoisted(() => vi.fn(async () => [] as string[]));
 // The model list is the daemon's ProviderService (sync/providers), not ipc.

@@ -13,6 +13,7 @@ import { cursor, daemonHarness, entity, scriptedSync, snapshot, untilAborted } f
 import { Playbooks } from "./Playbooks";
 
 vi.mock("../daemon/transport", () => ({ daemonTransport: vi.fn() }));
+vi.mock("../recommendedPlaybook", async () => (await import("../test/recommendedPlaybook")).recommendedPlaybookFixture());
 vi.mock("../ipc", async () => (await import("../test/mockIpc")).mockIpc());
 vi.mock("../sync/community", () => ({
   listCommunityImports: vi.fn(async () => ({ imports: [], published: [] })),

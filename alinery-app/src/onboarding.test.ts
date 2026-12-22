@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as ipc from "./ipc";
-import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, ONBOARDING_GOALS, withHostOnboarded } from "./onboarding";
+import { CURATED_PLAYBOOK_ARCHETYPES, isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, ONBOARDING_GOALS, withHostOnboarded } from "./onboarding";
+import { RECOMMENDED_PLAYBOOK, RECOMMENDED_TITLE } from "./recommendedPlaybook";
 import type { AppConfig } from "./types";
 
 const LEGACY = "alinery.onboardingCompleted.v1";
@@ -73,6 +74,13 @@ describe("the one-time move of the old localStorage flag", () => {
 });
 
 describe("the onboarding goals", () => {
+  it("offers the recommended playbook for the feature goal and the guide's first card", () => {
+    const feature = ONBOARDING_GOALS.find((goal) => goal.title === "Build a software feature");
+    expect(feature?.reference).toBe(RECOMMENDED_PLAYBOOK);
+    expect(feature?.playbookTitle).toBe(RECOMMENDED_TITLE);
+    expect(feature?.ask).toContain(RECOMMENDED_TITLE);
+    expect(CURATED_PLAYBOOK_ARCHETYPES[0].reference).toBe(RECOMMENDED_PLAYBOOK);
+  });
   it("recommends only playbooks that ship with the app", () => {
     for (const goal of ONBOARDING_GOALS) {
       expect(goal.reference.scope).toBe("bundled");
