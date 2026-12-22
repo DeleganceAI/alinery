@@ -253,13 +253,22 @@ export default function App() {
   const telemetryPromptTimerRef = useRef<number | undefined>(undefined);
   const [consentPending, setConsentPending] = useState(false);
   useEffect(() => () => window.clearTimeout(telemetryPromptTimerRef.current), []);
+  const [remoteDialog, setRemoteDialog] = useState<RemoteModalEntry | null>(null);
+  // The setup screen over the board (null when closed). With no repo open it is the whole window and has no state of its own.
+  const [setupTab, setSetupTab] = useState<SetupTab | null>(null);
+  const [openingFromSetup, setOpeningFromSetup] = useState(false);
+  const remoteHosts = useRemoteHosts(remoteDialog !== null || setupTab !== null || !appConfig?.active_repo || Boolean(appConfig?.known_repos.some(isRemoteRepo)));
+  // The setup screen replaces every view. Team and Chat are drawn by `chrome` itself, so they are told, or they draw over it.
+  const settingUp = Boolean(appConfig && shouldShowSetup(appConfig, remoteHosts.hosts));
+  const setupActive = settingUp || setupTab !== null || openingFromSetup;
+  const deferSetupOffer = setupActive || onboardingOpen || consentPending;
   // Repo open is the first moment we can ask whether this install can actually run an agent:
   // before then there is no daemon to ask, which is why the empty state deliberately does
   // nothing. Dismissal is persisted so someone deliberately running unauthenticated is asked
   // once; Settings -> Chat is the way back in.
   const [setupOffer, setSetupOffer] = useState(false);
   useEffect(() => {
-    if (!appConfig?.active_repo || onboardingOpen || consentPending) return;
+    if (!appConfig?.active_repo || deferSetupOffer) return;
     let dismissed = false;
     try {
       dismissed = localStorage.getItem(VINCULUM_SETUP_DISMISSED_KEY) === "1";
@@ -267,7 +276,7 @@ export default function App() {
       /* private mode or blocked storage: offer rather than stay silent */
     }
     if (!dismissed) setSetupOffer(true);
-  }, [appConfig?.active_repo, onboardingOpen, consentPending]);
+  }, [appConfig?.active_repo, deferSetupOffer]);
   const [repoErr, setRepoErr] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   // Ordinary board scope: every known repo in "all", else active. Tasks may also retain configured pinned-repo reads.
@@ -376,12 +385,8 @@ export default function App() {
   }, []);
 
   const daemon = useDaemonStatus(appConfig?.active_repo ?? "");
-  const [remoteDialog, setRemoteDialog] = useState<RemoteModalEntry | null>(null);
   const activeRepoKey = appConfig?.active_repo ?? "";
   useEffect(() => setRevealRepo(activeRepoKey), [activeRepoKey]);
-  // The setup screen over the board (null when closed). With no repo open it is the whole window and has no state of its own.
-  const [setupTab, setSetupTab] = useState<SetupTab | null>(null);
-  const remoteHosts = useRemoteHosts(remoteDialog !== null || setupTab !== null || !appConfig?.active_repo || Boolean(appConfig?.known_repos.some(isRemoteRepo)));
   const remoteStates = useMemo(() => Object.fromEntries(remoteHosts.hosts.map((host) => [host.host_id, host.state])), [remoteHosts.hosts]);
   // Settings reports host refresh failures by id; the configured labels are what the user knows.
   const remoteHostLabels = useMemo(() => {
@@ -869,14 +874,38 @@ export default function App() {
     setSetupTab(tab);
   };
 
+  const openOnboarding = () => {
+    // Onboarding does not draw over the Playbooks page.
+    if (viewRef.current.kind === "playbooks") switchTop("list", { instant: true });
+    setOnboardingOpen(true);
+  };
+
+  const closeOnboarding = () => {
+    setOnboardingOpen(false);
+    if (!telemetryUnpromptedRef.current) return;
+    telemetryUnpromptedRef.current = false;
+    setConsentPending(true);
+    // Let the workspace paint first so the question lands on the board, not mid-transition.
+    window.clearTimeout(telemetryPromptTimerRef.current);
+    telemetryPromptTimerRef.current = window.setTimeout(() => {
+      void promptTelemetryConsent().finally(() => setConsentPending(false));
+    }, TELEMETRY_PROMPT_DELAY_MS);
+  };
+
   // The setup screen picked a repo: open it, and run onboarding there when its host has not run it.
   const openFromSetup = async (key: string, hostConnected: boolean): Promise<boolean> => {
-    if (!(await setRepo(key, hostConnected))) return false;
-    setSetupTab(null);
-    const hosts = await ipc.listHosts().catch(() => []);
-    const entry = hosts.find((candidate) => candidate.host_id === (machineOf(key) || "local"));
-    if (entry && !entry.onboarded) setOnboardingOpen(true);
-    return true;
+    setOpeningFromSetup(true);
+    try {
+      if (!(await setRepo(key, hostConnected))) return false;
+      setSetupTab(null);
+      const hosts = await ipc.listHosts().catch(() => []);
+      const entry = hosts.find((candidate) => candidate.host_id === (machineOf(key) || "local"));
+      if (entry && !entry.onboarded) openOnboarding();
+      else if (entry && onboardingOpen) closeOnboarding();
+      return true;
+    } finally {
+      setOpeningFromSetup(false);
+    }
   };
 
   // B4 / #132: closing a repo releases ownership — its daemon is stopped, its alineryd lock
@@ -1250,16 +1279,7 @@ export default function App() {
     markHostOnboarded(repo)
       .then(() => setAppConfig((latest) => (latest ? withHostOnboarded(latest, repo) : latest)))
       .catch((e) => setRepoErr(`Could not record that onboarding finished: ${e}`));
-    setOnboardingOpen(false);
-    if (telemetryUnpromptedRef.current) {
-      telemetryUnpromptedRef.current = false;
-      setConsentPending(true);
-      // Let the workspace paint first so the question lands on the board, not mid-transition.
-      window.clearTimeout(telemetryPromptTimerRef.current);
-      telemetryPromptTimerRef.current = window.setTimeout(() => {
-        void promptTelemetryConsent().finally(() => setConsentPending(false));
-      }, TELEMETRY_PROMPT_DELAY_MS);
-    }
+    closeOnboarding();
   };
 
   const openPlaybookGuide = () => setGuideOpen(true);
@@ -1319,7 +1339,7 @@ export default function App() {
     }
   };
 
-  const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && view.kind !== "playbooks";
+  const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && !setupActive && view.kind !== "playbooks";
   const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen;
   // Avoid stuck overlayOpen after leaving task/session with zoom still flagged open.
   useEffect(() => {
@@ -1425,11 +1445,7 @@ export default function App() {
     action("playbooks", pi(List), "Go to Playbooks", "", () => switchTop("playbooks", { instant: true })),
     ...(showTeam ? [action("team", pi(List), "Go to Team", "", () => switchTop("team", { instant: true }))] : []),
     action("onboarding-guide", pi(BookOpen), "How playbooks work", "", openPlaybookGuide),
-    action("onboarding", pi(BookOpen), "Replay onboarding", "", () => {
-      // Onboarding does not draw over the Playbooks page.
-      if (view.kind === "playbooks") switchTop("list", { instant: true });
-      setOnboardingOpen(true);
-    }),
+    action("onboarding", pi(BookOpen), "Replay onboarding", "", openOnboarding),
     action("appearance", pi(SunMoon), "Cycle appearance (System, Light, Dark)", "⌘G", cycleAppearance),
     action("add-repo", pi(FolderPlus), "Add repo", "", () => openSetup()),
   ];
@@ -1478,9 +1494,6 @@ export default function App() {
       })),
   ];
 
-  // The setup screen replaces every view. Team and Chat are drawn by `chrome` itself, so they are told, or they draw over it.
-  const settingUp = Boolean(appConfig && shouldShowSetup(appConfig, remoteHosts.hosts));
-
   const chrome = (content: ReactNode, header?: ReactNode) => (
     <ChatSessionProvider>
       <>
@@ -1494,7 +1507,7 @@ export default function App() {
             onClose={() => setManualProviderSetup(null)}
           />
         )}
-        {!manualProviderSetup && setupOffer && !onboardingOpen && (
+        {!manualProviderSetup && setupOffer && !deferSetupOffer && (
           <ProviderSetupDialog
             mode="auto"
             onClose={(reason) => {
@@ -1511,7 +1524,7 @@ export default function App() {
             }}
           />
         )}
-        {setupTab !== null && appConfig && !shouldShowSetup(appConfig, remoteHosts.hosts) && (
+        {setupTab !== null && appConfig && !settingUp && (
           <SetupScreen
             appConfig={appConfig}
             hosts={remoteHosts.hosts}
@@ -1689,7 +1702,7 @@ export default function App() {
       </div>,
       minimalHeader,
     );
-  if (shouldShowSetup(appConfig, remoteHosts.hosts))
+  if (settingUp)
     return chrome(
       <div hidden={view.kind === "playbooks"} style={{ display: view.kind === "playbooks" ? "none" : "contents" }}>
         <SetupScreen appConfig={appConfig} hosts={remoteHosts.hosts} repoError={repoErr} refreshHosts={remoteHosts.refresh} onOpen={openFromSetup} onRemoveRepo={removeRepo} />
@@ -1732,10 +1745,7 @@ export default function App() {
     <Dialog className="onboarding-overlay" ariaLabel="Alinery onboarding" onClose={completeOnboarding}>
       <OnboardingFlow
         appConfig={appConfig}
-        onChangeRepo={() => {
-          completeOnboarding();
-          openSetup();
-        }}
+        onChangeRepo={() => openSetup()}
         onOpenProviderSetup={(tab, onPick, preselect) => setManualProviderSetup({ tab, onPick, preselect })}
         onCompleteToWorkspace={completeOnboarding}
         onPickGoal={(goal) => {
