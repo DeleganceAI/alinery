@@ -36,7 +36,7 @@ import { ORB_SPEED } from "./Indicators";
 import * as ipc from "./ipc";
 import { LaunchSourceBar } from "./LaunchSourceBar";
 import { BrandMark } from "./Logo";
-import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, withHostOnboarded } from "./onboarding";
+import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, type ProjectStart, readProjectStart, saveProjectStart, withHostOnboarded } from "./onboarding";
 import { RemoteModal, type RemoteModalEntry } from "./RemoteModal";
 import { isRemoteRepo, machineOf, parseRemoteRepo, quitLossCount, quitRows } from "./remoteRepo";
 import { setRevealRepo } from "./revealPath";
@@ -243,7 +243,7 @@ export default function App() {
     ipc.notifySessionAttention(`${slug} — ${hit === "time" ? "time" : "token"} check-in reached, paused for you`).catch(() => {});
   });
   // Closed until config loads. A host that has never run onboarding gets it once, resuming a
-  // saved step. Picking a goal, Skip and Esc mark completion.
+  // saved step. Starting the first task and Skip to Home mark completion.
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   // "How playbooks work", opened from the Playbooks library, the empty board and the command palette.
   const [guideOpen, setGuideOpen] = useState(false);
@@ -895,15 +895,18 @@ export default function App() {
   };
 
   // The setup screen picked a repo: open it, and run onboarding there when its host has not run it.
-  const openFromSetup = async (key: string, hostConnected: boolean): Promise<boolean> => {
+  const openFromSetup = async (key: string, hostConnected: boolean, start?: ProjectStart): Promise<boolean> => {
     setOpeningFromSetup(true);
     try {
       if (!(await setRepo(key, hostConnected))) return false;
       setSetupTab(null);
       const hosts = await ipc.listHosts().catch(() => []);
       const entry = hosts.find((candidate) => candidate.host_id === (machineOf(key) || "local"));
-      if (entry && !entry.onboarded) openOnboarding();
-      else if (entry && onboardingOpen) closeOnboarding();
+      if (entry && !entry.onboarded) {
+        // Picking the same project again from the list keeps what is known about it.
+        saveProjectStart(key, start ?? readProjectStart(key) ?? undefined);
+        openOnboarding();
+      } else if (entry && onboardingOpen) closeOnboarding();
       return true;
     } finally {
       setOpeningFromSetup(false);
@@ -1284,6 +1287,7 @@ export default function App() {
       .then(() => setAppConfig((latest) => (latest ? withHostOnboarded(latest, repo) : latest)))
       .catch((e) => setRepoErr(`Could not record that onboarding finished: ${e}`));
     closeOnboarding();
+    switchTop("home");
   };
 
   const openPlaybookGuide = () => setGuideOpen(true);
@@ -1343,7 +1347,8 @@ export default function App() {
     }
   };
 
-  const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && !setupActive && view.kind !== "playbooks";
+  // It stays mounted under the setup dialog: mounted again, it would open above it and hide why a project did not open.
+  const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && !settingUp && !(openingFromSetup && setupTab === null) && view.kind !== "playbooks";
   const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen || setupTab !== null;
   // Avoid stuck overlayOpen after leaving task/session with zoom still flagged open.
   useEffect(() => {
@@ -1750,16 +1755,15 @@ export default function App() {
   );
 
   const onboardingModal = onboardingVisible && (
-    <Dialog className="onboarding-overlay" ariaLabel="Alinery onboarding" onClose={completeOnboarding}>
+    <Dialog className="onboarding-overlay" ariaLabel="Alinery onboarding" dismissOnEscape={false} dismissOnBackdrop={false} onClose={completeOnboarding}>
       <OnboardingFlow
+        key={appConfig.active_repo}
         appConfig={appConfig}
+        providerSetupOpen={manualProviderSetup !== null}
+        onBusy={setBusy}
         onChangeRepo={() => openSetup()}
         onOpenProviderSetup={(tab, onPick, preselect) => setManualProviderSetup({ tab, onPick, preselect })}
         onCompleteToWorkspace={completeOnboarding}
-        onPickGoal={(goal) => {
-          completeOnboarding();
-          openCreate(goal.reference, goal.preset);
-        }}
       />
     </Dialog>
   );

@@ -2,13 +2,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE } from "../appearance";
 import * as ipc from "../ipc";
-import { ONBOARDING_GOALS, ONBOARDING_STEPS, readSavedOnboardingStep, writeSavedOnboardingStep } from "../onboarding";
+import { ONBOARDING_STEPS, readSavedOnboardingStep, writeSavedOnboardingStep } from "../onboarding";
 import type { AppConfig, RepoOverrides } from "../types";
 import { OnboardingFlow } from "./OnboardingFlow";
 
 const settingsMocks = vi.hoisted(() => ({ readEffectiveConfig: vi.fn(), readRepoSettings: vi.fn(), writeRepoOverrides: vi.fn() }));
 vi.mock("../sync/settings", async (actual) => ({ ...(await actual<typeof import("../sync/settings")>()), ...settingsMocks }));
-vi.mock("../sync/providers", () => ({ listModels: async () => ["anthropic/claude-sonnet-4-5"] }));
+vi.mock("../sync/playbooks", async () => ({ readPlaybook: (await import("../test/bundledPlaybook")).bundledPlaybook }));
+vi.mock("../sync/providers", () => ({ providerCatalog: async () => ({ models: [] }), listModels: async () => ["anthropic/claude-sonnet-4-5"] }));
 vi.mock("../WindowChrome", () => ({
   ResizeHandles: () => null,
   WindowControls: () => null,
@@ -72,15 +73,15 @@ afterEach(() => {
 describe("onboarding step persistence", () => {
   it("persists the step and rejects prototype keys", () => {
     expect(readSavedOnboardingStep()).toBe("provider");
-    expect(ONBOARDING_STEPS.map((step) => step.id)).toEqual(["provider", "goal"]);
+    expect(ONBOARDING_STEPS.map((step) => step.id)).toEqual(["provider", "kickoff"]);
 
-    writeSavedOnboardingStep("goal");
-    expect(readSavedOnboardingStep()).toBe("goal");
+    writeSavedOnboardingStep("kickoff");
+    expect(readSavedOnboardingStep()).toBe("kickoff");
 
     // The playbook pages are their own guide now: a run saved on one resumes after the provider.
-    for (const retired of ["overview", "playbooks", "launch"]) {
+    for (const retired of ["goal", "overview", "learn", "agents", "playbooks", "launch"]) {
       window.localStorage.setItem("alinery.onboardingStep.v1", retired);
-      expect(readSavedOnboardingStep()).toBe("goal");
+      expect(readSavedOnboardingStep()).toBe("kickoff");
     }
     for (const unknown of ["models", "workspace", "toString"]) {
       window.localStorage.setItem("alinery.onboardingStep.v1", unknown);
@@ -95,7 +96,6 @@ describe("OnboardingFlow", () => {
     onChangeRepo: vi.fn(),
     onOpenProviderSetup: vi.fn(),
     onCompleteToWorkspace: vi.fn(),
-    onPickGoal: vi.fn(),
   });
 
   it.each(["openai/private-deployment", ""])("preserves unrelated repository overrides when choosing model %j", async (model) => {
@@ -123,7 +123,6 @@ describe("OnboardingFlow", () => {
           pick = onPick;
         }}
         onCompleteToWorkspace={vi.fn()}
-        onPickGoal={vi.fn()}
       />,
     );
     await waitFor(() => expect(screen.getByLabelText("Default repository model")).toHaveProperty("value", effective.defaults.model));
@@ -141,16 +140,7 @@ describe("OnboardingFlow", () => {
     const refresh = vi.spyOn(ipc, "accountRefresh").mockResolvedValue({ signedIn: true, email: "dev@example.com", plan: null, paid: false, unavailable: false });
     const openPlans = vi.spyOn(ipc, "accountOpenPlans").mockResolvedValue(undefined);
     const onOpenProviderSetup = vi.fn();
-    render(
-      <OnboardingFlow
-        appConfig={baseConfig}
-        initialStep="provider"
-        onChangeRepo={vi.fn()}
-        onOpenProviderSetup={onOpenProviderSetup}
-        onCompleteToWorkspace={vi.fn()}
-        onPickGoal={vi.fn()}
-      />,
-    );
+    render(<OnboardingFlow appConfig={baseConfig} initialStep="provider" onChangeRepo={vi.fn()} onOpenProviderSetup={onOpenProviderSetup} onCompleteToWorkspace={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Get the Founder plan" }));
     await waitFor(() => expect(openPlans).toHaveBeenCalledTimes(1));
     expect(signIn).toHaveBeenCalledTimes(1);
@@ -225,7 +215,7 @@ describe("OnboardingFlow", () => {
     await act(async () => {});
   });
 
-  it("goes from the provider to the goals and hands the chosen goal over without executing a task", async () => {
+  it("previews the chosen playbook before sign-in, returns by the provider pill and skips explicitly", async () => {
     const props = flowProps();
     render(<OnboardingFlow {...props} />);
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["01Provider", "02First task"]);
@@ -234,23 +224,21 @@ describe("OnboardingFlow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change repository" }));
     expect(props.onChangeRepo).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByTestId("onboarding-step-goal")).toBeTruthy();
-    expect(readSavedOnboardingStep()).toBe("goal");
-    expect(screen.getByRole("heading", { name: "What do you want to accomplish?" })).toBeTruthy();
-    expect(screen.getByRole("list", { name: "Common first tasks" }).querySelectorAll("li")).toHaveLength(ONBOARDING_GOALS.length);
-
-    fireEvent.click(screen.getByRole("button", { name: /^Make a PowerPoint/ }));
-    const deck = ONBOARDING_GOALS.find((goal) => goal.title === "Make a PowerPoint");
-    expect(deck?.preset?.description).toContain(".pptx");
-    expect(props.onPickGoal).toHaveBeenCalledWith(deck);
-    fireEvent.click(screen.getByRole("button", { name: /^Fix a bug/ }));
-    expect(props.onPickGoal).toHaveBeenLastCalledWith(expect.objectContaining({ reference: { scope: "bundled", key: "bug-hunting" } }));
+    expect(screen.getByTestId("onboarding-step-kickoff")).toBeTruthy();
+    expect(readSavedOnboardingStep()).toBe("kickoff");
+    expect(await screen.findByRole("heading", { name: "What do you want to do first?" })).toBeTruthy();
+    expect(await screen.findAllByRole("radio")).toHaveLength(4);
+    fireEvent.click(screen.getByRole("radio", { name: /^Fix something/ }));
+    expect(screen.getByRole("region", { name: "Bug Hunting, 5 steps" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to a provider" }));
+    expect(props.onOpenProviderSetup).toHaveBeenLastCalledWith("accounts");
     expect(props.onCompleteToWorkspace).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: /Something else/ }));
-    expect(props.onCompleteToWorkspace).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Skip to Home" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Provider/ }));
     expect(screen.getByTestId("onboarding-step-provider")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Skip to Home" }));
+    expect(props.onCompleteToWorkspace).toHaveBeenCalledOnce();
     await act(async () => {});
   });
 });

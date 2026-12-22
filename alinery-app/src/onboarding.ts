@@ -4,12 +4,33 @@ import type { AppConfig, PlaybookRef } from "./types";
 
 export const ONBOARDING_STEP_KEY = "alinery.onboardingStep.v1";
 
+const PROJECT_START_KEY = "alinery.projectStart.v1";
+export type ProjectStart = "fresh" | "git";
+
+export function saveProjectStart(repo: string, start: ProjectStart | undefined): void {
+  try {
+    if (start) localStorage.setItem(PROJECT_START_KEY, JSON.stringify({ repo, start }));
+    else localStorage.removeItem(PROJECT_START_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function readProjectStart(repo: string): ProjectStart | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROJECT_START_KEY) ?? "null");
+    return saved?.repo === repo && (saved.start === "fresh" || saved.start === "git") ? saved.start : null;
+  } catch {
+    return null;
+  }
+}
+
 // The repository is chosen on the setup screen before onboarding opens, so it starts at the provider.
-export type OnboardingStepId = "provider" | "goal";
+export type OnboardingStepId = "provider" | "kickoff";
 
 export const ONBOARDING_STEPS: { id: OnboardingStepId; number: string; label: string }[] = [
   { id: "provider", number: "01", label: "Provider" },
-  { id: "goal", number: "02", label: "First task" },
+  { id: "kickoff", number: "02", label: "First task" },
 ];
 
 /** The pages of "How playbooks work", the guide opened from the Playbooks library. */
@@ -46,6 +67,7 @@ export function withHostOnboarded(cfg: AppConfig, repoKey: string): AppConfig {
 /** Record in the app config that onboarding has run on the repo's host. */
 export async function markHostOnboarded(repoKey: string): Promise<void> {
   clearSavedOnboardingStep();
+  saveProjectStart(repoKey, undefined);
   await setHostOnboarded(hostOf(repoKey), true);
 }
 
@@ -79,13 +101,13 @@ function clearSavedOnboardingStep(): void {
   }
 }
 
-/** Steps of the wizard from before the playbook pages became their own guide; all of them came after the model choice. */
-const RETIRED_LATER_STEPS = ["overview", "learn", "agents", "playbooks", "launch"];
+// Earlier versions saved these steps after the provider choice.
+const RETIRED_LATER_STEPS = ["goal", "overview", "learn", "agents", "playbooks", "launch"];
 
 export function readSavedOnboardingStep(): OnboardingStepId {
   try {
     const raw = localStorage.getItem(ONBOARDING_STEP_KEY);
-    if (raw && RETIRED_LATER_STEPS.includes(raw)) return "goal";
+    if (raw && RETIRED_LATER_STEPS.includes(raw)) return "kickoff";
     if (raw && ONBOARDING_STEPS.some((step) => step.id === raw)) {
       return raw as OnboardingStepId;
     }
@@ -196,7 +218,6 @@ export const CURATED_PLAYBOOK_ARCHETYPES: CuratedPlaybookArchetype[] = [
   },
 ];
 
-/** Onboarding's "What do you want to accomplish?" choices: a common job, the playbook that suits it, and a task to start from. */
 export type TaskPreset = { name: string; description: string; evidence?: string };
 
 export type OnboardingGoal = {

@@ -4,12 +4,12 @@
 import { askConfirm } from "./confirm";
 import * as ipc from "./ipc";
 
-export type FolderOutcome = { kind: "root"; root: string } | { kind: "refused"; message: string } | { kind: "cancelled" };
+export type FolderOutcome = { kind: "root"; root: string; initialized: boolean } | { kind: "refused"; message: string } | { kind: "cancelled" };
 
 /** `hostId` is null for this computer. Throws only when the shell fails; a folder that cannot be a repo comes back as `refused`. */
 export async function openFolderAsRepo(hostId: string | null, path: string): Promise<FolderOutcome> {
   const classified = hostId === null ? await ipc.classifyPickedFolder(path) : await ipc.remoteClassify(hostId, path);
-  if (classified.kind === "checkout") return { kind: "root", root: classified.root };
+  if (classified.kind === "checkout") return { kind: "root", root: classified.root, initialized: false };
   if (classified.kind === "refused") return { kind: "refused", message: classified.message };
   const choice = await askConfirm({
     title: "Initialize Git?",
@@ -21,5 +21,5 @@ export async function openFolderAsRepo(hostId: string | null, path: string): Pro
   });
   if (choice !== "init") return { kind: "cancelled" };
   const initialized = hostId === null ? await ipc.initPickedFolder(classified.path) : await ipc.remoteInit(hostId, classified.path);
-  return { kind: "root", root: initialized.root };
+  return { kind: "root", root: initialized.root, initialized: initialized.kind === "initialized" };
 }

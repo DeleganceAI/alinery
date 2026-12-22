@@ -5,6 +5,7 @@ import { AddSshHostDialog, RefusalNotice } from "../AddSshHostDialog";
 import { openFolderAsRepo } from "../folderSetup";
 import { connectHost } from "../hostConnect";
 import * as ipc from "../ipc";
+import type { ProjectStart } from "../onboarding";
 import { RemoteCredentialsForm } from "../RemoteCredentials";
 import { isRemoteRepo, joinPath, machineOf, needsAccess, parentPath, repoDisplayPath, SETUP_PHASES } from "../remoteRepo";
 import { Dialog, InlineStatus, LoadingState, repoName } from "../shared";
@@ -39,7 +40,7 @@ export function SetupScreen({
   repoError: string;
   refreshHosts: () => Promise<void>;
   /** Make the repository active and wait for its daemon. `hostConnected` vouches for a remote host the polled state has not caught up with. */
-  onOpen: (repoKey: string, hostConnected: boolean) => Promise<boolean>;
+  onOpen: (repoKey: string, hostConnected: boolean, projectStart?: ProjectStart) => Promise<boolean>;
   onRemoveRepo: (repoKey: string) => void;
   /** Given when the screen is a dialog over the board; the full screen has no way out. */
   onClose?: () => void;
@@ -65,6 +66,7 @@ export function SetupScreen({
   const [showHidden, setShowHidden] = useState(false);
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
+  const initializedHere = useRef<string | null>(null);
   const addedHere = useRef(new Set<string>());
   const focusAdded = useRef(false);
   const connectRow = useRef<HTMLDivElement | null>(null);
@@ -164,10 +166,11 @@ export function SetupScreen({
   };
 
   /** Daemon step: make the repository active. Returns to the choice with the reason when it does not open. */
-  const start = async (repoKey: string, from: Way) => {
-    setTried(from);
+  const start = async (repoKey: string, from: Way | "git") => {
+    setTried(from === "git" ? "open" : from);
     setStage("starting");
-    const opened = await onOpen(repoKey, isRemoteRepo(repoKey));
+    const remote = isRemoteRepo(repoKey);
+    const opened = from === "fresh" || from === "git" ? await onOpen(repoKey, remote, from) : await onOpen(repoKey, remote);
     if (alive.current && !opened) setStage("choose");
   };
 
@@ -208,7 +211,9 @@ export function SetupScreen({
         setStage("choose");
         return;
       }
-      await start(tab === "ssh" ? await ipc.remoteAddRepo(hostId, outcome.root) : outcome.root, "open");
+      const key = tab === "ssh" ? await ipc.remoteAddRepo(hostId, outcome.root) : outcome.root;
+      if (outcome.initialized) initializedHere.current = key;
+      await start(key, initializedHere.current === key ? "git" : "open");
     } catch (e) {
       if (alive.current) {
         setChecking(false);
