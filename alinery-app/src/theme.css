@@ -8240,12 +8240,26 @@ button.chat-prompt-image:focus-visible {
   flex: 0 1 auto;
 }
 .session-path {
-  flex: 1 1 12rem;
+  flex: 3 1 12rem;
+  display: flex;
+  max-width: max-content;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: calc(12px * var(--ui-scale));
+}
+/* The id is a UUID: it gives way before the path does, down to its first characters. */
+.session-path-id {
+  flex-shrink: 99;
+  min-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Cut at its start: the end names the worktree. */
+.session-path-dir {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
 }
 .copy-value-button {
   flex: 0 0 auto;
