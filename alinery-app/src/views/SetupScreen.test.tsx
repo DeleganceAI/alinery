@@ -153,7 +153,7 @@ describe("Start fresh", () => {
     expect(input.disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Making the folder" })).toBeTruthy();
     expect(onOpen).not.toHaveBeenCalled();
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/canonical", false));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/canonical", false, "fresh"));
     expect(ipc.classifyPickedFolder).not.toHaveBeenCalled();
     expect(ipc.initPickedFolder).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -198,7 +198,7 @@ describe("Start fresh", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change…" }));
     await screen.findByText("/work/Notes");
     fireEvent.click(create());
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/work/Notes", false));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/work/Notes", false, "fresh"));
     expect(ipc.createProjectFolder).toHaveBeenCalledWith("/work", "Notes");
   });
 
@@ -211,8 +211,8 @@ describe("Start fresh", () => {
     fireEvent.click(create());
     await waitFor(() =>
       expect(onOpen.mock.calls).toEqual([
-        ["/canonical", false],
-        ["/canonical", false],
+        ["/canonical", false, "fresh"],
+        ["/canonical", false, "fresh"],
       ]),
     );
     expect(ipc.createProjectFolder).toHaveBeenCalledTimes(1);
@@ -227,7 +227,7 @@ describe("Start fresh", () => {
     fireEvent.change(input, { target: { value: "Letters" } });
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(create());
-    await waitFor(() => expect(onOpen).toHaveBeenLastCalledWith("/Letters", false));
+    await waitFor(() => expect(onOpen).toHaveBeenLastCalledWith("/Letters", false, "fresh"));
   });
 
   it("does not call it a failure when the person kept what they had open", async () => {
@@ -247,7 +247,7 @@ describe("Start fresh", () => {
     fireEvent.click(create());
     cleanup();
     made({ kind: "initialized", root: "/canonical" });
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/canonical", false));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/canonical", false, "fresh"));
   });
 
   it("cannot be closed while the folder is being made", () => {
@@ -370,8 +370,21 @@ describe("this computer", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Initialize Git?" });
     expect(within(dialog).getByText(/empty starter commit/).textContent).toContain("Existing files will not be committed.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Initialize Git" }));
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/inited", false));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/inited", false, "git"));
     expect(ipc.initPickedFolder).toHaveBeenCalledWith("/canon");
+  });
+
+  it("remembers Git initialization when retrying the same folder after opening failed", async () => {
+    vi.mocked(ipc.classifyPickedFolder).mockResolvedValueOnce({ kind: "absent", path: "/canon" }).mockResolvedValue({ kind: "checkout", root: "/canon" });
+    vi.mocked(ipc.initPickedFolder).mockResolvedValue({ kind: "initialized", root: "/canon" });
+    const { onOpen } = mount({ onOpen: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true) });
+    await choose("/raw");
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Initialize Git" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open project" }));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(2));
+    expect(onOpen).toHaveBeenLastCalledWith("/canon", false, "git");
+    expect(ipc.initPickedFolder).toHaveBeenCalledOnce();
   });
 
   it("goes back to the choice when initialize is cancelled, and when the folder is refused", async () => {

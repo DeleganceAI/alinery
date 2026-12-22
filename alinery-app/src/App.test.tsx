@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { DEFAULT_APPEARANCE } from "./appearance";
 import * as ipc from "./ipc";
-import { CURATED_PLAYBOOK_ARCHETYPES } from "./onboarding";
+import { CURATED_PLAYBOOK_ARCHETYPES, readProjectStart } from "./onboarding";
 import type { SessionNoticeRow } from "./sessionAttention";
 import { fakeArtifacts } from "./test/artifactHooks";
 import { fakeBoard } from "./test/boardHooks";
+import { bundledPlaybook } from "./test/bundledPlaybook";
 import { fakeExecution } from "./test/executionFeed";
 import { effectiveOf, fakeSettings } from "./test/settingsHooks";
 import { taskAction } from "./test/taskMenu";
@@ -232,6 +233,10 @@ const playbookMocks = vi.hoisted(() => ({
   readPlaybook: vi.fn<(reference: PlaybookRef) => Promise<ScopedPlaybook>>(() => Promise.reject(new Error("Unstubbed readPlaybook call"))),
 }));
 vi.mock("./sync/playbooks", async (actual) => ({ ...(await actual<typeof import("./sync/playbooks")>()), ...playbookMocks }));
+vi.mock("./sync/providers", async (actual) => ({
+  ...(await actual<typeof import("./sync/providers")>()),
+  providerCatalog: vi.fn(async () => ({ providers: [], custom: [], models: [{ provider: "test", id: "model" }] })),
+}));
 
 const { ipcMocks, ipcModule, readEffectiveConfig } = vi.hoisted(() => {
   const ipcMocks = {
@@ -918,45 +923,62 @@ async function expandOpenProject() {
 }
 
 describe("onboarding gate", () => {
+  function resumeFirstTask(saved: string) {
+    notOnboarded();
+    window.localStorage.setItem("alinery.onboardingStep.v1", saved);
+    readEffectiveConfig.mockResolvedValue(appConfig.global);
+    playbookMocks.readPlaybook.mockImplementation(bundledPlaybook);
+    render(<App />);
+  }
+
   it.each([
     { repository: "with existing tasks", tasks: [task] },
     { repository: "without tasks", tasks: [] },
-  ])("opens the new-task form after finishing resumed onboarding $repository without executing a task", async ({ tasks }) => {
+  ])("previews a first task $repository and only marks the host and opens Home after Start", async ({ tasks }) => {
     fakeBoard.set({ tasks: tasks as never });
-    notOnboarded();
-    window.localStorage.setItem("alinery.onboardingStep.v1", "launch");
-    render(<App />);
-    // A run saved on a retired playbook page resumes at the goals.
-    await screen.findByTestId("onboarding-step-goal");
-    fireEvent.click(screen.getByRole("button", { name: /^Build a software feature/ }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    await screen.findByText("create playbook:superdevelop");
-    expect(screen.getByText("create preset:Build a new feature")).toBeTruthy();
+    taskWrites.createTaskForRepo.mockResolvedValue({ task, creation: "ready", start: "started", errors: [] });
+    resumeFirstTask("launch");
+    await screen.findByTestId("onboarding-step-kickoff");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Say it in a sentence" }), { target: { value: "Build a new feature" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByRole("heading", { name: "Build a new feature" })).toBeTruthy();
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+    expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start this task" }));
+    await screen.findByTestId("home-view-mock");
+    expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull();
+    expect(taskWrites.createTaskForRepo).toHaveBeenCalledWith({
+      repoPath: task.repo_path,
+      request: expect.objectContaining({ name: "Build a new feature", start: true, playbook: expect.objectContaining({ reference: { scope: "bundled", key: "superdevelop" } }) }),
+    });
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
     expect(window.localStorage.getItem("alinery.onboardingStep.v1")).toBeNull();
-    expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
+    expect(taskWrites.writeDraftForRepo).not.toHaveBeenCalled();
   });
 
-  it("carries the chosen goal's playbook into the new-task form after onboarding", async () => {
-    notOnboarded();
-    window.localStorage.setItem("alinery.onboardingStep.v1", "goal");
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Fix a bug/ }));
-    await screen.findByText("create playbook:bug-hunting");
-    expect(screen.getByText("create preset:Fix a bug")).toBeTruthy();
+  it("saves the chosen playbook and sentence on Skip without starting a task", async () => {
+    taskWrites.writeDraftForRepo.mockResolvedValue(task);
+    resumeFirstTask("goal");
+    fireEvent.click(await screen.findByRole("radio", { name: /^Fix something/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Say it in a sentence" }), { target: { value: "Fix a bug. Login fails." } });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
+    await screen.findByTestId("home-view-mock");
+    expect(taskWrites.writeDraftForRepo).toHaveBeenCalledWith(
+      expect.objectContaining({ playbook: { scope: "bundled", key: "bug-hunting" }, name: "Fix a bug", description: "Fix a bug. Login fails." }),
+    );
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
   });
 
-  it("opens the task form with a goal's starting text without executing it", async () => {
-    notOnboarded();
-    window.localStorage.setItem("alinery.onboardingStep.v1", "goal");
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Make a PowerPoint/ }));
-    await screen.findByText("create playbook:generic-session");
-    expect(screen.getByText("create preset:Make a PowerPoint")).toBeTruthy();
-    expect(screen.queryByTestId("onboarding-flow")).toBeNull();
-    expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
+  it.each(["provider", "kickoff"])("ignores Escape and backdrop clicks during %s", async (saved) => {
+    resumeFirstTask(saved);
+    const dialog = await screen.findByRole("dialog", { name: "Alinery onboarding" });
+    await screen.findByTestId(`onboarding-step-${saved}`);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
+    fireEvent.click(dialog, { clientX: -1 });
+    expect(screen.getByRole("dialog", { name: "Alinery onboarding" })).toBe(dialog);
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
   });
 
@@ -978,7 +1000,7 @@ describe("onboarding gate", () => {
     await act(async () => resolveHosts([localHost(false)]));
     const onboarding = await screen.findByRole("dialog", { name: "Alinery onboarding" });
     expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
-    fireEvent.click(within(onboarding).getByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(within(onboarding).getByRole("button", { name: "Skip to Home" }));
     await screen.findByTestId("provider-setup:auto");
   });
 
@@ -1008,12 +1030,51 @@ describe("onboarding gate", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
     const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
-    expect(screen.queryByTestId("onboarding-flow")).toBeNull();
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
     fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
     await screen.findByTestId("onboarding-step-provider");
     expect(screen.queryByTestId("setup-screen")).toBeNull();
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+  });
+
+  it("keeps the first task's sentence while Change repository is open and cancelled", async () => {
+    resumeFirstTask("kickoff");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Say it in a sentence" }), { target: { value: "Build a tracker" } });
+    fireEvent.click(screen.getByRole("tab", { name: /Provider/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("tab", { name: /First task/ }));
+    expect(await screen.findByRole("textbox", { name: "Say it in a sentence" })).toHaveProperty("value", "Build a tracker");
+  });
+
+  it("stays under the setup dialog, sentence and all, when the picked project does not open", async () => {
+    ipcMocks.setActiveRepo.mockRejectedValueOnce(new Error("no answer"));
+    resumeFirstTask("kickoff");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Say it in a sentence" }), { target: { value: "Build a tracker" } });
+    fireEvent.click(screen.getByRole("tab", { name: /Provider/ }));
+    const onboarding = screen.getByRole("dialog", { name: "Alinery onboarding" });
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.click(within(setup).getByTitle(task.repo_path));
+    expect(await within(setup).findByText(/no answer/)).toBeTruthy();
+    // The same element: a new one would be shown above the setup dialog.
+    expect(screen.getByRole("dialog", { name: "Alinery onboarding" })).toBe(onboarding);
+    fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("tab", { name: /First task/ }));
+    expect(await screen.findByRole("textbox", { name: "Say it in a sentence" })).toHaveProperty("value", "Build a tracker");
+  });
+
+  it("still knows Alinery set up Git in a project that is picked again from the list", async () => {
+    window.localStorage.setItem("alinery.projectStart.v1", JSON.stringify({ repo: task.repo_path, start: "git" }));
+    ipcMocks.listHosts.mockResolvedValue([localHost(false)]);
+    resumeFirstTask("provider");
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.click(within(setup).getByTitle(task.repo_path));
+    await waitFor(() => expect(screen.queryByTestId("setup-screen")).toBeNull());
+    fireEvent.click(await screen.findByRole("tab", { name: /First task/ }));
+    expect(await screen.findByText(/did not add the files that were already there/)).toBeTruthy();
   });
 
   it("leaves a replay for an already onboarded repository without marking the host again", async () => {
@@ -1088,7 +1149,7 @@ describe("onboarding gate", () => {
     await screen.findByTestId("onboarding-step-provider");
     expect(ipcMocks.setActiveRepo).toHaveBeenCalledWith(remoteKey);
 
-    fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("box-a1b2c3", true));
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalledWith("local", true);
 
@@ -1151,16 +1212,16 @@ describe("onboarding gate", () => {
     }
   });
 
-  it("offers a configured install onboarding once at the provider, then lands on the task list after Skip", async () => {
+  it("offers a configured install onboarding once at the provider, then lands on Home after Skip", async () => {
     notOnboarded();
     render(<App />);
     await screen.findByTestId("onboarding-step-provider");
     // Content mounts before Dialog's opening effect: wait for the accessible modal over the board.
     expect(await screen.findByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    await screen.findByRole("button", { name: "open list task" });
+    await screen.findByTestId("home-view-mock");
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
 
     // The shell now answers with the mark set.
@@ -1176,7 +1237,7 @@ describe("onboarding gate", () => {
     render(<App />);
     await screen.findByTestId("onboarding-step-provider");
     const guide = await screen.findByRole("dialog", { name: "Alinery onboarding" });
-    const skip = within(guide).getByRole("button", { name: "Skip Onboarding" });
+    const skip = within(guide).getByRole("button", { name: "Skip to Home" });
     vi.useFakeTimers();
     try {
       fireEvent.keyDown(skip, { key: "n", metaKey: true });
@@ -1205,7 +1266,8 @@ describe("onboarding gate", () => {
     fireEvent(provider, new Event("cancel", { bubbles: true, cancelable: true }));
     const guide = await screen.findByRole("dialog", { name: "Alinery onboarding" });
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
-    fireEvent(guide, new Event("cancel", { bubbles: true, cancelable: true }));
+    expect(screen.queryByRole("dialog", { name: /providers/i })).toBeNull();
+    fireEvent.click(within(guide).getByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
   });
@@ -1214,7 +1276,7 @@ describe("onboarding gate", () => {
     notOnboarded();
     window.localStorage.setItem("alinery.onboardingStep.v1", "goal");
     render(<App />);
-    await screen.findByTestId("onboarding-step-goal");
+    await screen.findByTestId("onboarding-step-kickoff");
   });
 
   it("opens the setup screen on first run, then onboarding on the repository it opens", async () => {
@@ -1231,9 +1293,9 @@ describe("onboarding gate", () => {
     await screen.findByTestId("onboarding-step-provider");
     expect(await screen.findByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    await screen.findByRole("button", { name: "open list task" });
+    await screen.findByTestId("home-view-mock");
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
   });
 
@@ -1248,6 +1310,7 @@ describe("onboarding gate", () => {
     fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Invoices" } });
     fireEvent.click(screen.getByRole("button", { name: "Create project" }));
     await screen.findByTestId("onboarding-step-provider");
+    expect(readProjectStart("/repo")).toBe("fresh");
     expect(ipcMocks.createProjectFolder).toHaveBeenCalledWith("", "Invoices");
     expect(ipcMocks.setActiveRepo).toHaveBeenCalledWith("/repo");
     expect(screen.queryByTestId("setup-screen")).toBeNull();
@@ -1265,8 +1328,8 @@ describe("onboarding gate", () => {
       expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
       expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
 
-      fireEvent.click(within(onboarding).getByRole("button", { name: "Skip Onboarding" }));
-      await screen.findByRole("button", { name: "open list task" });
+      fireEvent.click(within(onboarding).getByRole("button", { name: "Skip to Home" }));
+      await screen.findByTestId("home-view-mock");
       expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
       const dialog = await screen.findByRole("alertdialog", { name: "Share anonymous usage?" }, { timeout: 3000 });
       expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
@@ -1390,12 +1453,13 @@ describe("startup view", () => {
     expect(chat === null || (chat.dataset.active === "false" && chat.closest("[hidden]") !== null)).toBe(true);
   });
 
-  it("lands a new user on Chat once onboarding is skipped", async () => {
+  it("lands a new user on Home once onboarding is skipped", async () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, local_onboarded: false, appearance: DEFAULT_APPEARANCE });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+    expect(screen.getByTestId("home-view-mock")).toBeTruthy();
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("false");
     expect(screen.queryByRole("button", { name: "open list task" })).toBeNull();
   });
 

@@ -2,14 +2,16 @@ import "../onboarding.css";
 import { ArrowRight, Check, Coffee, Layers, ShieldCheck, Workflow, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ThinkingOrb } from "thinking-orbs";
-import { GoalGrid } from "../GoalGrid";
 import { ORB_SPEED } from "../Indicators";
 import * as ipc from "../ipc";
 import { BrandMark } from "../Logo";
-import { ONBOARDING_STEPS, type OnboardingGoal, type OnboardingStepId, readSavedOnboardingStep, writeSavedOnboardingStep } from "../onboarding";
+import { ONBOARDING_STEPS, type OnboardingStepId, readSavedOnboardingStep, writeSavedOnboardingStep } from "../onboarding";
 import { InlineStatus, ModelInput, repoName } from "../shared";
 import { readEffectiveConfig, readRepoSettings, writeRepoOverrides } from "../sync/settings";
+import { type WriteDraftArgs, writeDraftForRepo } from "../sync/tasks";
+import { toast } from "../toast";
 import type { AccountStatus, AppConfig, Config } from "../types";
+import { FirstTask, type FirstTaskStatus } from "./FirstTask";
 
 // `needle` pre-fills the accounts dialog search; it matches the host daemon's login row ids (`anthropic`, `openai-codex`, `xai`).
 const PROVIDER_CARDS = [
@@ -26,7 +28,8 @@ export function OnboardingFlow({
   onChangeRepo,
   onOpenProviderSetup,
   onCompleteToWorkspace,
-  onPickGoal,
+  onBusy,
+  providerSetupOpen = false,
 }: {
   appConfig: AppConfig;
   initialStep?: OnboardingStepId;
@@ -34,10 +37,12 @@ export function OnboardingFlow({
   onChangeRepo: () => void;
   onOpenProviderSetup: (tab: "models" | "accounts", onPick?: (model: string) => void, preselect?: string) => void;
   onCompleteToWorkspace: () => void;
-  /** Finish onboarding on the new-task form, with the goal's playbook and starting text filled in. */
-  onPickGoal: (goal: OnboardingGoal) => void;
+  onBusy?: (kind: "create" | null) => void;
+  providerSetupOpen?: boolean;
 }) {
   const [step, setStep] = useState<OnboardingStepId>(() => initialStep ?? readSavedOnboardingStep());
+  const [taskStatus, setTaskStatus] = useState<FirstTaskStatus>(null);
+  const draft = useRef<WriteDraftArgs | null>(null);
   const [repoConfig, setRepoConfig] = useState<Config | null>(null);
   const [defaultModel, setDefaultModel] = useState<string>("");
   const [modelError, setModelError] = useState("");
@@ -131,6 +136,11 @@ export function OnboardingFlow({
       .catch((error) => setModelError(String(error)));
   };
 
+  const skip = () => {
+    if (draft.current) writeDraftForRepo(draft.current).catch((error) => toast.error(`Couldn't save your first task as a draft. ${error}`));
+    onCompleteToWorkspace();
+  };
+
   const stepIndex = ONBOARDING_STEPS.findIndex((item) => item.id === step);
 
   return (
@@ -157,6 +167,7 @@ export function OnboardingFlow({
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  disabled={taskStatus !== null}
                   data-autofocus={active ? "" : undefined}
                   className={`onboarding-step-pill${active ? " active" : ""}${idx < stepIndex ? " completed" : ""}`}
                   onClick={() => goToStep(item.id)}
@@ -169,21 +180,24 @@ export function OnboardingFlow({
           </div>
 
           <div className="onboarding-header-actions">
-            <button type="button" className="btn ghost small" onClick={onCompleteToWorkspace}>
-              Skip Onboarding
+            <button type="button" className="btn ghost small" onClick={skip}>
+              Skip to Home
             </button>
           </div>
         </header>
 
-        {step === "goal" && (
-          <div className="onboarding-body onboarding-body-models" data-dir={direction} data-testid="onboarding-step-goal">
-            <div className="onboarding-model-setup">
-              <h2>What do you want to accomplish?</h2>
-              <p className="onboarding-lede">Pick one and we'll open a new task with a playbook that fits. You fill in the details before anything runs.</p>
-              <GoalGrid onPick={onPickGoal} />
-            </div>
-          </div>
-        )}
+        <FirstTask
+          key={appConfig.active_repo}
+          repo={appConfig.active_repo}
+          active={step === "kickoff"}
+          providerSetupOpen={providerSetupOpen}
+          onSignIn={() => onOpenProviderSetup("accounts")}
+          draft={draft}
+          status={taskStatus}
+          setStatus={setTaskStatus}
+          onBusy={onBusy}
+          onStarted={onCompleteToWorkspace}
+        />
 
         {step === "provider" && (
           <div className="onboarding-body onboarding-body-models" data-dir={direction} data-testid="onboarding-step-provider">
@@ -337,27 +351,17 @@ export function OnboardingFlow({
           </div>
         )}
 
-        <footer className="onboarding-footer">
-          <div className="onboarding-footer-left">
-            {step === "goal" && (
-              <button type="button" className="btn ghost" onClick={() => goToStep("provider")}>
-                Back
-              </button>
-            )}
-          </div>
-          <div className="onboarding-footer-right">
-            {step === "provider" ? (
-              <button type="button" className="btn" onClick={() => goToStep("goal")}>
+        {step === "provider" && (
+          <footer className="onboarding-footer">
+            <div className="onboarding-footer-left" />
+            <div className="onboarding-footer-right">
+              <button type="button" className="btn" onClick={() => goToStep("kickoff")}>
                 Continue
                 <ArrowRight size={15} aria-hidden="true" />
               </button>
-            ) : (
-              <button type="button" className="btn ghost" onClick={onCompleteToWorkspace}>
-                Something else, take me to the workspace
-              </button>
-            )}
-          </div>
-        </footer>
+            </div>
+          </footer>
+        )}
       </div>
     </div>
   );

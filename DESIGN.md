@@ -149,7 +149,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 - Grid views.
 - Task detail: compact header, artifacts and sessions as tabs, a Files panel over the worktree, and a read-only Git tab. In the compact header the task's name keeps its room: Branch and Worktree give up theirs first and drop out of the row whole when they no longer fit, Worktree before Branch, since Details holds both.
 - Plan and document review with inline comments.
-- First-run onboarding (Models, then Playbooks).
+- First-run onboarding (Provider, then First task).
 - Session conversation, terminal, and session action state.
 - Artifact viewer, diff review, comments, and review handoff.
 - Create task and create session flows.
@@ -308,7 +308,9 @@ Rules:
 - Respect `prefers-reduced-motion` and preserve the same information without movement.
 - Never use `transition: all`.
 
-Onboarding's playbook demo is a guided explanation: use a constant zoom and an interruptible `320ms` camera transition to center the next step, followed by a restrained `180ms` detail entrance. This is an explicit exception to routine transition timing. Dwell for `2600ms` on automatic steps, `3800ms` at checkpoints, and `2800ms` on completion. The current progress segment fills linearly over its dwell time; pausing preserves both the fill and remaining time. Completed segments stay filled, and reduced motion uses static progress. Highlight only the incoming connection. Graph nodes put the title above a quiet icon-and-status row, combining example numbers into that row when needed; avoid floating status pills and keep the incoming arrow clear. Pause for manual inspection, reveal keyboard-selected content immediately, and suppress movement for reduced motion. Hover feedback must ease in and out over `180ms`, without moving cards. Finish onboarding opens New Task with the chosen playbook for both new and existing repositories; it never starts execution automatically.
+First task uses the playbook ring at the person's pace. Keep the selected step in sync with Back, Next step and keyboard or pointer selection on the ring. A hand marks each stop, including any the person adds. Explain fixed stops in words. Announce step changes without moving focus.
+
+The playbook guide's demo is a guided explanation: use a constant zoom and an interruptible `320ms` camera transition to center the next step, followed by a restrained `180ms` detail entrance. This is an explicit exception to routine transition timing. Dwell for `2600ms` on automatic steps, `3800ms` at checkpoints, and `2800ms` on completion. The current progress segment fills linearly over its dwell time; pausing preserves both the fill and remaining time. Completed segments stay filled, and reduced motion uses static progress. Highlight only the incoming connection. Graph nodes put the title above a quiet icon-and-status row, combining example numbers into that row when needed; avoid floating status pills and keep the incoming arrow clear. Pause for manual inspection, reveal keyboard-selected content immediately, and suppress movement for reduced motion. Hover feedback must ease in and out over `180ms`, without moving cards. “Use this playbook” opens New Task with the chosen playbook; it never starts execution automatically.
 
 ### Iconography and imagery
 
@@ -358,7 +360,7 @@ Shared Alinery components should own the final class names, tokens, semantics, a
 - Grid view columns and task placement.
 - Markdown plan/document reader with inline comments.
 - Parent-to-child task context and the human gate before descending into subtasks.
-- First-run onboarding.
+- First-run onboarding and the shared playbook ring.
 - Session row, session controls, lifecycle, and live status.
 - Status indicator and attention state.
 - Prompt composer, model selection, and attachments.
@@ -414,9 +416,9 @@ AI components are not chat bubbles by default. Choose the structure that best ex
 - Secondary actions recede visually; destructive actions are separated and plainly labeled.
 - Do not hide essential actions exclusively behind hover.
 - Hover-only actions must also appear on keyboard focus.
-- Menus and dialogs support Escape, correct focus trapping, and focus restoration.
-- The onboarding overlay uses the shared native dialog. Background workspace shortcuts stay inactive, and Escape dismisses only the topmost nested dialog.
-- On the final onboarding step, place secondary Build a new playbook beside primary Finish onboarding and omit Skip. Keep the mechanics explanation in the How work moves disclosure, expanded by default and available to collapse.
+- Dialogs trap focus and restore it on close. Escape closes menus and dismissible dialogs.
+- The native onboarding dialog blocks workspace shortcuts and stays open on Escape or a backdrop press. Escape still closes a nested provider dialog.
+- Keep Skip to Home visible on both steps. It saves a nonempty sentence when draft autosave is on. In First task, pin Start this task below the scrolling left column and center the ring on the right. A successful start opens Home.
 - Destructive confirmations default focus to the safe choice.
 - Lists and tables preserve selection during refresh when the selected object still exists.
 - Streaming content should not steal scroll position or cause avoidable layout shift.

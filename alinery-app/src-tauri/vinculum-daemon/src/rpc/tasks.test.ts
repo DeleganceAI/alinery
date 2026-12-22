@@ -116,6 +116,22 @@ test("a wrong digest, an out-of-order chunk and an oversized file are refused", 
   expect(await code(c.blobs.beginUpload({ meta: meta(), target: { target: { case: "staged", value: { name: "huge" } } }, size: BigInt(26 * 1024 * 1024), sha256: "0".repeat(64) }))).toBe(Code.InvalidArgument);
 });
 
+// What onboarding's first task sends: no slug, branch, folder or base, and one of the playbook's automatic steps held back.
+test("a create that names no branch starts from HEAD among several branches and keeps the steps it was told to stop at", async () => {
+  const c = await start();
+  git(c.repo, "branch", "other");
+  git(c.repo, "checkout", "-q", "-b", "work");
+  git(c.repo, "commit", "-q", "--allow-empty", "-m", "only on work");
+  const steps = ["implementation", "structure", "tdd"];
+  const playbookSource = readFileSync(join(import.meta.dir, "../../../playbooks/superdevelop/playbook.md"), "utf8");
+  const res = await c.tasks.createTask(createRequest("Send reminders, and let people…", { playbookRef: { scope: "bundled", key: "superdevelop" }, playbookSource, autoAdvance: { steps } }));
+  expect(res.created).toMatchObject({ creation: "ready", errors: [] });
+  const slug = res.created?.task?.slug ?? "";
+  expect(slug).toBe("send-reminders-and-let-people");
+  expect(readFileSync(join(c.repo, ".git", "refs", "heads", slug), "utf8")).toBe(readFileSync(join(c.repo, ".git", "refs", "heads", "work"), "utf8"));
+  expect(JSON.parse(readFileSync(join(c.alinery, "tasks", slug, "execution.json"), "utf8")).enabled_steps).toEqual(steps);
+});
+
 test("CreateTask makes the task, its worktree, ticket and staged attachment, and the row is in the store before the reply", async () => {
   const c = await start();
   const bytes = randomBytes(300 * 1024);
