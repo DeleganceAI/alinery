@@ -13004,7 +13004,8 @@ button.chat-path-link:focus-visible {
    Cancel/Add footer visible (and keyboard reachable) at the minimum supported height. */
 .add-mcp-dialog[open] { display: flex; flex-direction: column; }
 .add-mcp-dialog .mh, .add-mcp-dialog .mfoot { flex: 0 0 auto; }
-.add-mcp-dialog .mb { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* Positioned, so the rows' screen-reader labels scroll with it instead of overflowing the dialog. */
+.add-mcp-dialog .mb { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .add-mcp-dialog fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
 .add-mcp-dialog .mb, .add-mcp-dialog fieldset { display: flex; flex-direction: column; gap: 16px; }
 .add-mcp-dialog .mb { padding-bottom: 16px; }
@@ -13012,14 +13013,22 @@ button.chat-path-link:focus-visible {
 .add-mcp-dialog .mfoot { margin-top: 0; }
 .add-mcp-dialog :is(p, h5) { margin: 0; }
 .add-mcp-dialog p { font-weight: 400; line-height: 1.5; }
-.add-mcp-dialog :is(.mb, fieldset) > .btn { align-self: flex-start; }
+.add-mcp-dialog h5 { font: inherit; }
+.add-mcp-dialog .btn.small { align-self: flex-start; }
 .mcp-destination { display: flex; gap: 8px; }
 .mcp-destination .field-select { flex: 1; min-width: 0; }
 .mcp-name-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
 .mcp-enabled .opt { padding: 0 0 4px; }
 .mcp-enabled .dsc { padding-left: 28px; }
-.mcp-key-value-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
-.mcp-key-value-row .field-input { flex: 1 1 150px; min-width: 0; }
-.mcp-probe-tools ul { max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
+.mcp-argument { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.mcp-key-value-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 8px; }
+.mcp-key-value-rows > span { grid-column: 1; font-weight: 400; }
+.mcp-key-value-rows > span + span { grid-column: 2 / -1; }
+.mcp-key-value-rows .btn { min-width: calc(60px * var(--ui-scale)); }
+.mcp-key-value-rows > p { grid-column: 1 / -1; }
+.mcp-test { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.mcp-test-actions { display: flex; gap: 8px; }
+.mcp-probe-tools summary { cursor: pointer; color: var(--text-muted); font-size: calc(12px * var(--ui-scale)); }
+.mcp-probe-tools ul { margin: 8px 0 0; padding-left: 20px; font-family: var(--font-mono); font-size: calc(12px * var(--ui-scale)); max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
 .mcp-custom-servers { margin-bottom: 16px; }
 .mcp-custom-servers .vinculum-customization-actions { flex-wrap: wrap; }
