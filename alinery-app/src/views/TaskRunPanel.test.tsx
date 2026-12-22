@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetRunReadings } from "../runRate";
 import { mockIpc } from "../test/mockIpc";
 import type { ExecutionRecord, NormalizedStep, SessionObservation, Task, TaskExecutionReply } from "../types";
-import { forgetRunSamples, ratePerMinute, runControlsUnavailable, TaskRunPanel, worked } from "./TaskRunPanel";
+import { runControlsUnavailable, TaskRunPanel, worked } from "./TaskRunPanel";
 
 const spies = vi.hoisted(() => ({
   setStepContinuation: vi.fn(async () => undefined),
@@ -105,7 +106,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  forgetRunSamples();
+  forgetRunReadings();
 });
 
 describe("TaskRunPanel", () => {
@@ -270,29 +271,6 @@ describe("TaskRunPanel", () => {
     await waitFor(() => expect(spies.setRunCheckInForRepo).toHaveBeenLastCalledWith("/repo", "t", 0, 5));
     rerender(<TaskRunPanel repo="/repo" slug="t" task={task} view={view({ paused: true, check_in_hit: "tokens", executions: {} })} />);
     expect(screen.getByText("Token check-in reached")).toBeDefined();
-  });
-
-  it("reads the token rate from the last minute, and lets it fall away smoothly once tokens stop", () => {
-    expect(ratePerMinute([])).toBe(0);
-    expect(ratePerMinute([[0, 5]])).toBe(0);
-    const samples: [number, number][] = [
-      [0, 0],
-      [100_000, 1000],
-      [130_000, 4000],
-    ];
-    // The minute from 70s: 1000 * 70/100 = 700 at its start, 4000 at its end.
-    expect(ratePerMinute(samples)).toBe(3300);
-    // No new tokens: the minute slides on and the rate shrinks with it, not to 0 at once.
-    expect(ratePerMinute(samples, 160_000)).toBe(3000);
-    expect(ratePerMinute(samples, 175_000)).toBe(1500);
-    expect(ratePerMinute(samples, 190_000)).toBe(0);
-    // Less than a minute of readings: the rate is over what there is.
-    expect(
-      ratePerMinute([
-        [0, 0],
-        [30_000, 3000],
-      ]),
-    ).toBe(6000);
   });
 
   it("counts the run's clock from the time sessions worked: overlaps once, gaps not at all, a working one up to now", () => {

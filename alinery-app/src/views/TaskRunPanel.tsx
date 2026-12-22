@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { stepHasDestination } from "../PlaybookGraph";
 import { isLive, isStopped, isWaiting, isWorking, type Observations } from "../rolloutModel";
+import { addReading, ratePerMinute, readingsOf, type Sample, tokensOf } from "../runRate";
 import { isTurnActive } from "../sessionMessage";
 import { executionControlsAvailable, ModelInput, vinculumDefaultModel } from "../shared";
 import { setStepContinuation } from "../sync/execution";
@@ -184,54 +185,13 @@ export function StopResumeButtons({
 }
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-/** Everything sent plus everything received. A call sends the whole conversation again; the part the provider served from its cache still counts as sent. */
-const sentOf = (usage: SessionUsage) => usage.input + usage.cacheWrite + usage.cacheRead;
-const tokensOf = (usage: SessionUsage) => sentOf(usage) + usage.output;
-
-/** A reading of the run's token total: when, in ms, and how many. */
-type Sample = [at: number, total: number];
-const RATE_WINDOW_MS = 60_000;
-/** The total at a moment between readings, on the straight line joining them. */
-function totalAt(samples: Sample[], at: number): number {
-  const after = samples.findIndex(([when]) => when >= at);
-  if (after <= 0) return samples[Math.max(0, after)][1];
-  const [t0, v0] = samples[after - 1];
-  const [t1, v1] = samples[after];
-  return v0 + ((v1 - v0) * (at - t0)) / (t1 - t0);
-}
-
-/**
- * Tokens a minute over the minute up to `now`: what the newest reading holds less the total a minute before it. As
- * `now` moves on with no new tokens, the minute slides past them and the rate falls away smoothly to 0, rather than
- * dropping to 0 the moment no session is mid-turn. 0 until there are two readings.
- */
-export function ratePerMinute(samples: Sample[], now = samples[samples.length - 1]?.[0] ?? 0): number {
-  if (samples.length < 2) return 0;
-  const start = Math.max(samples[0][0], now - RATE_WINDOW_MS);
-  const span = now - start;
-  // A total can drop when a session's history cannot be read for a moment.
-  return span > 0 ? Math.max(0, ((samples[samples.length - 1][1] - totalAt(samples, start)) / span) * 60_000) : 0;
-}
-
-/**
- * Each task's readings, kept while the app runs. A panel that kept its own started every visit with one reading, so the
- * rate read 0 until the next one ten seconds later and then jumped. With the earlier readings still here, the first
- * reading on coming back gives the rate at once: the tokens since the last visit over the time away, or over the last
- * minute when the visit was that recent.
- */
-// ponytail: never pruned, sixty readings a task for the app's lifetime; store them in the daemon if the history
-// should outlive the app or the map's size ever matters.
-const runSamples = new Map<string, Sample[]>();
-/** For tests: readings from one test must not set the next one's rate. */
-export const forgetRunSamples = () => runSamples.clear();
-
 /** The minute-long rate at each reading, as a line. Flat until three readings exist. */
 function Trace({ samples }: { samples: Sample[] }) {
   const rates = samples.slice(1).map(([at], index) => ratePerMinute(samples.slice(0, index + 2), at));
   const top = Math.max(...rates, 0) || 1;
   const points = rates.length > 1 ? rates.map((rate, index) => `${(index / (rates.length - 1)) * 100},${22 - (rate / top) * 20}`).join(" ") : "0,22 100,22";
   return (
-    <svg className="task-run-trace" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Token rate since this tab opened">
+    <svg className="task-run-trace" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Recent token rate">
       <polyline points={points} />
     </svg>
   );
@@ -605,9 +565,8 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
   // Read again when the run's state moves or a session's turn ends, and every ten seconds while sessions work: a
   // long turn makes many model calls and none of them moves the run's state.
   const [usage, setUsage] = useState<SessionUsage[]>([]);
-  const samplesKey = `${repo}\n${slug}`;
   const [, redraw] = useState(0);
-  const samples = runSamples.get(samplesKey) ?? [];
+  const samples = readingsOf(repo, slug)?.samples ?? [];
   const [usageRead, setUsageRead] = useState(false);
   const workingCount = executions.filter((execution) => isWorking(execution, observations)).length;
   const usageKey = `${view?.revision ?? ""}:${workingCount}`;
@@ -620,9 +579,7 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
           if (!current) return;
           setUsage(rows);
           setUsageRead(true);
-          const total = rows.reduce((used, row) => used + tokensOf(row), 0);
-          // Ten minutes of ten-second readings.
-          runSamples.set(samplesKey, [...(runSamples.get(samplesKey) ?? []), [Date.now(), total] as Sample].slice(-60));
+          addReading(repo, slug, rows);
           redraw((count) => count + 1);
         })
         .catch(() => {});
