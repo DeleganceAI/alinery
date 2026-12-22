@@ -4079,6 +4079,10 @@ dialog.modal {
   padding: 0;
   color: inherit;
 }
+/* With no control to start on, focus lands on the dialog itself: the ring marks controls, not the window. */
+dialog.modal:focus-visible {
+  outline: none;
+}
 dialog.modal::backdrop {
   background: var(--scrim);
 }
