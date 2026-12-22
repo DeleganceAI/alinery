@@ -1580,8 +1580,12 @@ export function SessionView({
           {harnessDisplayName(harness) + (chatMetaHead ? ` · ${chatMetaHead}` : "")}
         </span>
         <StatusDot id={id} slug={taskSlug} repoPath={repoPath} observation={observation} terminalLabel={terminalLabel} />
-        <span className="session-path dim mono">
-          {id} · {cwd}
+        <span className="session-path dim mono" title={`${id} · ${cwd}`}>
+          <span className="session-path-id">{id}</span>
+          <span>&nbsp;·&nbsp;</span>
+          <span className="session-path-dir">
+            <bdi dir="ltr">{cwd}</bdi>
+          </span>
         </span>
         <CopyTextButton text={cwd} label="worktree path" />
       </div>

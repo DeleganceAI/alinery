@@ -423,7 +423,7 @@ AI components are not chat bubbles by default. Choose the structure that best ex
 - Destructive confirmations default focus to the safe choice.
 - Lists and tables preserve selection during refresh when the selected object still exists.
 - Streaming content should not steal scroll position or cause avoidable layout shift.
-- Long paths and identifiers truncate in the middle or end as appropriate, with the full value available on demand.
+- Long paths and identifiers truncate at the start, middle or end as appropriate, with the full value available on demand.
 
 ## Accessibility
 
