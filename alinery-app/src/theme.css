@@ -8727,8 +8727,33 @@ button.chat-prompt-image:focus-visible {
   outline-offset: -2px;
 }
 .artifacthead:has(> .artifacttabs) {
-  padding: 0 10px 0 0;
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 0;
+  border-bottom: 0;
   background: var(--surface);
+}
+.artifacthead > .artifacttabs,
+.artifacthead-actions {
+  flex: 1 0 auto;
+  border-bottom: 1px solid var(--border);
+}
+.artifacthead > .artifacttabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.artifacthead > .artifacttabs > .artifacttab {
+  min-width: 0;
+  padding: 0 12px;
+}
+/* What a panel does with its list. Beside the tabs when there is room, else on its own row: never over them. */
+.artifacthead-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 3px 8px;
 }
 .artifactpane > .artifacthead:first-child:has(> .artifacttabs) {
   background: var(--canvas);
@@ -9703,6 +9728,10 @@ button.chat-prompt-image:focus-visible {
 .stacked-lists-resizer:focus-visible {
   border-color: var(--accent);
   background: var(--accent-subtle);
+}
+.artifactlist > .dim {
+  padding: 9px 12px;
+  font-size: calc(12px * var(--ui-scale));
 }
 .artifactlist > .repo-tree {
   margin: 0 12px 12px;

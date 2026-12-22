@@ -1658,12 +1658,12 @@ export function SessionView({
                     )}
                   </div>
                   {showInfo ? null : (
-                    <>
+                    <div className="artifacthead-actions">
                       <PullCommentsButton onPull={() => pullTeamComments(repoPath)} />
                       <span className="pill">
                         {displayedArtifactItems.length}/{artifactNames.length}
                       </span>
-                    </>
+                    </div>
                   )}
                 </div>
                 {artifactErr && (

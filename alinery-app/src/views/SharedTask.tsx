@@ -284,8 +284,10 @@ export function SharedTaskView({
                 Playbook
               </button>
             </div>
-            <PullCommentsButton onPull={() => onRefresh().then(() => undefined)} title="Pull the latest tasks, artifacts and comments" />
-            <span className="pill">{task.artifacts.length}</span>
+            <div className="artifacthead-actions">
+              <PullCommentsButton onPull={() => onRefresh().then(() => undefined)} title="Pull the latest tasks, artifacts and comments" />
+              <span className="pill">{task.artifacts.length}</span>
+            </div>
           </div>
           <div className="artifactlist">
             {task.artifacts.length === 0 && <div className="dim">No playbook artifacts yet.</div>}

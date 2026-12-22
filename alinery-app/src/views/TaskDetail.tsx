@@ -1520,10 +1520,12 @@ export function TaskDetail({
                     Comments
                   </button>
                 </div>
-                <PullCommentsButton onPull={() => pullTeamComments(repoPath)} />
-                <span className="pill">
-                  {displayedArtifactItems.length}/{artifactNames.length}
-                </span>
+                <div className="artifacthead-actions">
+                  <PullCommentsButton onPull={() => pullTeamComments(repoPath)} />
+                  <span className="pill">
+                    {displayedArtifactItems.length}/{artifactNames.length}
+                  </span>
+                </div>
               </div>
               <StackedLists
                 upper={
