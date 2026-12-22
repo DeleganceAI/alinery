@@ -6045,6 +6045,11 @@ dialog .dialog-error {
   font-family: var(--font-mono);
   font-size: calc(13px * var(--ui-scale));
 }
+/* Monospace is for the path or host you type. A name, and what a field says about itself, are prose. */
+.remote-name-input,
+.remote-input::placeholder {
+  font-family: var(--font-ui);
+}
 .remote-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -12725,17 +12730,14 @@ button.chat-path-link:focus-visible {
 .custom-endpoint-reference-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
   gap: 6px;
 }
 .custom-endpoint-copy {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
 }
 .custom-endpoint-copy-hint {
-  padding-left: 8px;
   color: var(--text-muted);
   font-size: calc(11.5px * var(--ui-scale));
 }

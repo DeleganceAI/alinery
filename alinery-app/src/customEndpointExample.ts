@@ -46,7 +46,7 @@ export const CUSTOM_ENDPOINT_STARTER = `my-endpoint:
     - id: org/model-name
       contextWindow: 128000
       maxTokens: 8192
-      reasoning: false               # true if the model thinks: turns on its thinking levels
+      reasoning: false  # true if the model thinks: turns on its thinking levels
 `;
 
 /**
