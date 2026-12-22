@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as ipc from "./ipc";
 import { providerLabel, tokenLifetime } from "./remoteRepo";
-import { Dialog, InlineStatus, LoadingState } from "./shared";
+import { Checkbox, Dialog, InlineStatus, LoadingState } from "./shared";
 import type { RemoteSharingView } from "./types";
 
 const HOSTED = "hosted-models";
@@ -112,10 +112,7 @@ export function RemoteCredentialsForm({
               <ul className="remote-share-list">
                 {view.keys.map((provider) => (
                   <li key={provider}>
-                    <label>
-                      <input type="checkbox" checked={shared.has(keyItem(provider))} onChange={(event) => toggle(keyItem(provider), event.target.checked)} />
-                      <span>{providerLabel(provider)}</span>
-                    </label>
+                    <Checkbox checked={shared.has(keyItem(provider))} onChange={(on) => toggle(keyItem(provider), on)} label={providerLabel(provider)} />
                   </li>
                 ))}
               </ul>
@@ -143,18 +140,12 @@ export function RemoteCredentialsForm({
             <ul className="remote-share-list">
               {view.grok ? (
                 <li>
-                  <label>
-                    <input type="checkbox" checked={shared.has(GROK)} onChange={(event) => toggle(GROK, event.target.checked)} />
-                    <span>Grok API key</span>
-                  </label>
+                  <Checkbox checked={shared.has(GROK)} onChange={(on) => toggle(GROK, on)} label="Grok API key" />
                 </li>
               ) : null}
               {view.custom_providers ? (
                 <li>
-                  <label>
-                    <input type="checkbox" checked={shared.has(CUSTOM)} onChange={(event) => toggle(CUSTOM, event.target.checked)} />
-                    <span>Custom endpoints and their keys</span>
-                  </label>
+                  <Checkbox checked={shared.has(CUSTOM)} onChange={(on) => toggle(CUSTOM, on)} label="Custom endpoints and their keys" />
                 </li>
               ) : null}
             </ul>
@@ -165,10 +156,7 @@ export function RemoteCredentialsForm({
           <legend>Alinery hosted models</legend>
           {view.hosted ? (
             <>
-              <label className="remote-share-row">
-                <input type="checkbox" checked={shared.has(HOSTED)} onChange={(event) => toggle(HOSTED, event.target.checked)} />
-                <span>Let this host use Alinery hosted models</span>
-              </label>
+              <Checkbox checked={shared.has(HOSTED)} onChange={(on) => toggle(HOSTED, on)} label="Let this host use Alinery hosted models" />
               <p className="dsc">
                 The host receives an access token {lifetime ? `valid ${lifetime}` : "that expires"}. It is renewed each time you connect to this host from this Mac, so connect from
                 a Mac before it runs out. After that, hosted models stop working on the host until you do.
