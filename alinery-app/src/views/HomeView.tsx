@@ -15,6 +15,7 @@ import type { BoardNav, BoardTask, ChatThread, SessionListItem, SessionObservati
 import { threadKey, threadLabel, useChatRegistry } from "./chatThreadSession";
 import { readDocumentPins, setDocumentPinned } from "./documentPins";
 import { ago, askKey, beingWritten, ChatDesk, DocumentDesk, isPaused, REASON_LABEL, type RenderSession, TaskDesk } from "./HomeDesk";
+import { HomeRate } from "./HomeRate";
 import { baseName, QuickLook } from "./QuickLook";
 import { readTaskPins } from "./taskListPins";
 import "./HomeView.css";
@@ -29,6 +30,8 @@ export type HomeViewProps = {
   /** False while a dialog or the palette owns the keyboard. */
   active: boolean;
   visibility: ChatPrefs;
+  /** Whether to read and show how fast the tasks use tokens. */
+  tokenRate: boolean;
   registerNav: (nav: BoardNav | null) => void;
   /** `artifact` is the file its page opens on. */
   onOpenTask: (task: BoardTask, artifact?: string) => void;
@@ -73,6 +76,7 @@ export function HomeView({
   linkKey,
   active,
   visibility,
+  tokenRate,
   registerNav,
   onOpenTask,
   onOpenChat,
@@ -450,6 +454,8 @@ export function HomeView({
           </div>
         ) : null}
       </section>
+      {/* After the work, so Tab still goes from a row to its work. */}
+      {tokenRate && readable.size > 0 && <HomeRate needsYou={needsYou} running={running} items={items} current={key} onPick={(task) => focusRow(`task:${task}`)} />}
       {look && (
         <QuickLook
           doc={look}

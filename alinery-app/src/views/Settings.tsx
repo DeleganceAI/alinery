@@ -2039,6 +2039,18 @@ export function Settings({
           Choose the view Alinery opens on launch.
         </p>
       </div>
+      <Checkbox
+        checked={appearance.home_token_rate !== false}
+        disabled={!isGlobal}
+        onChange={(enabled) => {
+          if (isGlobal) saveAppearance({ ...appearance, home_token_rate: enabled });
+        }}
+        label={
+          <>
+            Show token rate on Home <span className="dsc">— how fast your tasks use tokens, under Home's list</span>
+          </>
+        }
+      />
       <div className="field">
         <label id="appearance-theme-label">Theme</label>
         <div className="theme-cards" role="group" aria-labelledby="appearance-theme-label" aria-describedby="appearance-theme-hint">

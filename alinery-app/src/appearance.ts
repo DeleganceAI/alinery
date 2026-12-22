@@ -47,6 +47,7 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   chat_show_copy_buttons: true,
   session_default_view: "chat",
   startup_view: "chat",
+  home_token_rate: true,
   mode: "system",
 };
 
@@ -171,6 +172,7 @@ export function normalizeAppearance(input: AppearancePrefs): AppearancePrefs {
     ...normalizeChatView(raw),
     session_default_view: normalizeSessionDefaultView(raw.session_default_view),
     startup_view: normalizeStartupView(raw.startup_view),
+    home_token_rate: raw.home_token_rate !== false,
     mode,
     ava_chat: normalizeChatView(raw.ava_chat ?? {}),
   };

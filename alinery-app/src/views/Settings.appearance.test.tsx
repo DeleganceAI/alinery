@@ -109,6 +109,14 @@ describe("appearance mode cards", () => {
   });
 });
 
+it("turns the token rate on Home off", async () => {
+  const onAppearanceChange = renderAppearanceSection();
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Show token rate on Home/ }));
+  await waitFor(() => expect(ipc.writeAppearance).toHaveBeenCalled());
+  expect(vi.mocked(ipc.writeAppearance).mock.calls[0][0].home_token_rate).toBe(false);
+  expect((onAppearanceChange.mock.calls[0][0] as AppearancePrefs).home_token_rate).toBe(false);
+});
+
 describe("interface scale slider", () => {
   it("previews every step but writes once, on release", async () => {
     renderAppearanceSection();

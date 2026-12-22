@@ -184,7 +184,7 @@ export function StopResumeButtons({
   );
 }
 
-const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+export const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 /** The minute-long rate at each reading, as a line. Flat until three readings exist. */
 function Trace({ samples }: { samples: Sample[] }) {
   const rates = samples.slice(1).map(([at], index) => ratePerMinute(samples.slice(0, index + 2), at));
@@ -275,6 +275,12 @@ function useNow(ticking: boolean): number {
 
 /** A session's start and end in epoch seconds; no end while it works. */
 type Span = [start: number, end: number | null];
+// ponytail: a session's span runs from its start to its last turn's end, so a wait in the middle of one session
+// still counts; per-turn times would need the session history.
+export const spanOf = (session: Pick<SessionDisplayMeta, "created" | "started_at" | "ended_at" | "status_changed_at" | "activity_at">, working: boolean): Span => {
+  const start = session.started_at ?? session.created;
+  return [start, working ? null : (session.ended_at ?? session.status_changed_at ?? session.activity_at ?? start)];
+};
 /** Seconds covered by any span: sessions side by side count once, and the gaps between them not at all. */
 export function worked(spans: Span[], now: number): number {
   let total = 0;
@@ -599,13 +605,9 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
   // after the last reading if the panel's re-render ever shows up in a profile.
   const rate = ratePerMinute(samples, useNow(samples.length > 1));
   const waitingIds = new Set(executions.filter(isWaiting).map((execution) => execution.owner_session_id));
-  // ponytail: a session's span runs from its start to its last turn's end, so a wait in the middle of one session
-  // still counts; per-turn times would need the session history.
-  const spans = sessions.map((session): Span => {
-    const start = session.started_at ?? session.created;
+  const spans = sessions.map((session) => {
     const observation = observations[session.id];
-    const working = observation?.lifecycle.state === "live" && isTurnActive({ observation }) && !waitingIds.has(session.id);
-    return [start, working ? null : (session.ended_at ?? session.status_changed_at ?? session.activity_at ?? start)];
+    return spanOf(session, observation?.lifecycle.state === "live" && isTurnActive({ observation }) && !waitingIds.has(session.id));
   });
   const used = usage.reduce((total, row) => total + tokensOf(row), 0);
   const failed = executions.filter((execution) => execution.lifecycle === "failed" || execution.lifecycle === "launch_failed").length;

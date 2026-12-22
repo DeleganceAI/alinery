@@ -133,7 +133,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 
 ### Primary navigation
 
-- Home: the first tab. A list on the left (Needs you, Running, Pinned, Recent documents, Recent chats) and the work of the picked row on the right, where it can be answered, reviewed, resumed, recovered, or read without leaving. It shows the task's own sessions and actions and never adds a second version of them. Rows, not cards. Each row says its state in words, and nothing on it counts down or keeps score.
+- Home: the first tab. A list on the left (Needs you, Running, Pinned, Recent documents, Recent chats) and the work of the picked row on the right, where it can be answered, reviewed, resumed, recovered, or read without leaving. It shows the task's own sessions and actions and never adds a second version of them. Rows, not cards. Each row says its state in words, and nothing on it counts down or keeps score. At the foot of the list one line says how many tokens a minute the tasks use; opened, a dial has one equal part per task, filled while it uses tokens, with the cost and the counts in words. It changes in steps, never moves by itself, says "at least" when a task cannot be read, and never calls a quiet task stuck. A switch in Appearance hides it and stops the reading.
 - Tasks: the default list projection of durable work. Grid views are user-configurable layouts of the same tasks, one tab each, preserving task, session, and playbook behavior.
 - Sessions: live and historical agent activity.
 - Chat: a supporting conversation with the repository's agent, with a canvas of up to four panels beside the thread. It does not replace the task loop.

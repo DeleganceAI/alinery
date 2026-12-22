@@ -167,6 +167,7 @@ fn appearance_defaults_sanitize_and_round_trip() {
     assert!(empty.appearance.chat_show_copy_buttons);
     assert_eq!(empty.appearance.session_default_view, "chat");
     assert_eq!(empty.appearance.startup_view, "chat");
+    assert!(empty.appearance.home_token_rate);
 
     let old_default = AppearancePrefs {
         accent_color: "#38459D".into(),
@@ -212,6 +213,7 @@ fn appearance_defaults_sanitize_and_round_trip() {
         chat_show_copy_buttons: false,
         session_default_view: "terminal".into(),
         startup_view: "grid:custom-board".into(),
+        home_token_rate: false,
         chat_startup_default: true,
         mode: "light".into(),
         ava_chat: std::collections::BTreeMap::from([
@@ -234,6 +236,7 @@ fn appearance_defaults_sanitize_and_round_trip() {
     assert!(!sanitize_appearance(back.clone()).chat_show_agent_bubbles);
     assert!(!sanitize_appearance(back.clone()).chat_show_block_copy_buttons);
     assert!(!back.chat_show_copy_buttons);
+    assert!(!sanitize_appearance(back.clone()).home_token_rate);
     let ava = sanitize_appearance(back.clone()).ava_chat;
     assert_eq!(ava.get("chat_show_tools"), Some(&toml::Value::Boolean(true)));
     assert_eq!(ava.get("chat_max_width"), Some(&toml::Value::String("600".into())));
