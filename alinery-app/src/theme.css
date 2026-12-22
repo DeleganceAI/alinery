@@ -6698,7 +6698,7 @@ dialog .dialog-error {
 }
 .chat-msg-title {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale));
   font-weight: 500;
   color: var(--text-strong);
 }
@@ -6708,15 +6708,16 @@ dialog .dialog-error {
   color: var(--text-muted);
 }
 .chat-sign-in-instructions {
-  margin: 16px 0;
-  padding: 12px 16px;
+  margin: 0;
   color: var(--accent);
-  font-size: 24px;
+  font-size: calc(24px * var(--ui-scale));
   font-weight: 600;
   line-height: 1.4;
-  text-align: center;
   overflow-wrap: anywhere;
   user-select: text;
+}
+.chat-sign-in-instructions + .dim {
+  margin: 4px 0 0;
 }
 .chat-sign-in-instructions .copy-value-button {
   color: inherit;
@@ -6732,14 +6733,14 @@ dialog .dialog-error {
 }
 /* The browser's failed callback is the expected last step of a sign-in that runs on another machine. */
 .chat-sign-in-callback {
-  margin: 0 0 8px;
+  margin: 4px 0 0;
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
   line-height: 1.5;
 }
 /* Armed: this window catches the redirect, so the sign-in finishes without the address bar. */
 .chat-sign-in-armed {
-  margin: 0 0 8px;
+  margin: 4px 0 0;
   color: var(--accent);
   font-size: calc(12px * var(--ui-scale));
   line-height: 1.5;
@@ -7928,6 +7929,7 @@ button.chat-prompt-image:focus-visible {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
+  font-size: calc(13px * var(--ui-scale));
   cursor: default;
 }
 .chat-provider-cards button.chat-model-item:enabled {
@@ -8105,11 +8107,16 @@ button.chat-prompt-image:focus-visible {
   cursor: default;
 }
 .chat-ui-prompt {
-  margin: 0 12px 8px;
-  padding: 10px 12px;
+  margin: 0;
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
+}
+.chat-ui-prompt .field-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
 }
 .chat-ui-prompt-options {
   display: flex;
