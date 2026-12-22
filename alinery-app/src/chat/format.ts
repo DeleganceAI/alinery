@@ -62,3 +62,14 @@ export function formatTokenCount(n: number): string {
   }
   return String(n);
 }
+
+const COMPACTION_REASONS = new Map([
+  ["manual", "on request"],
+  ["threshold", "automatic"],
+  ["overflow", "context was full"],
+]);
+
+/** Why the harness compacted the context, in plain words. A reason it adds later shows as it is. */
+export function formatCompactionReason(reason: string): string {
+  return COMPACTION_REASONS.get(reason) ?? reason;
+}

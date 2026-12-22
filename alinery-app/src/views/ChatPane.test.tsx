@@ -31,9 +31,9 @@ describe("ChatPane compaction tail", () => {
       />,
     );
     expect(two.getAllByText(/Compacting context/)).toHaveLength(2);
-    expect(two.container.textContent).toContain("Compacting context · threshold · attempt 1");
-    expect(two.container.textContent).toContain("Compacting context · manual · attempt 2");
-    expect(two.container.textContent).toContain("retrying at 2026-09-05T12:11:00.000Z");
+    expect(two.container.textContent).toContain("Compacting context · automatic · attempt 1");
+    expect(two.container.textContent).toContain("Compacting context · on request · attempt 2");
+    expect(two.container.textContent).toMatch(/retrying at \d{2}:\d{2} · busy/);
     expect(two.container.textContent).toContain("busy");
     expect(two.container.textContent).toContain("Compaction failed: no room. The conversation is unchanged.");
     expect(two.container.textContent).not.toContain("waiting");
@@ -47,7 +47,7 @@ describe("ChatPane compaction tail", () => {
   it("renders two compactions that share a reason, attempt, blocking flag, and retry time", () => {
     const same = { reason: "manual", blocking: false, attempt: 1 };
     const view = render(<ChatPane entries={[]} compactionState={{ compactions: [same, { ...same }], failure: null }} />);
-    expect(view.getAllByText("Compacting context · manual · attempt 1")).toHaveLength(2);
+    expect(view.getAllByText("Compacting context · on request · attempt 1")).toHaveLength(2);
     view.unmount();
   });
 

@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
 import { ChatMarkdown, CopyChatMessageButton } from "../chat/CopyMessage";
-import { type ChatStampParts, formatChatStamp, formatIso } from "../chat/format";
+import { type ChatStampParts, formatChatStamp, formatCompactionReason, formatIso } from "../chat/format";
 import { PromptImages } from "../chat/PromptImages";
 import { type Actor, type ChatEntry, type ChatEntryType, TYPE_LABEL, type WrapUpPrompt, whoLabel, whoLane } from "../chat/types";
 import type { TurnRetryControl } from "../useTurnRetry";
@@ -70,7 +70,7 @@ function CompactionRow({
   copyText?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const label = entry.reason ? `Context compacted · ${entry.reason}` : "Context compacted";
+  const label = entry.reason ? `Context compacted · ${formatCompactionReason(entry.reason)}` : "Context compacted";
   // The collapsed line is the chevron, the label, and the reason. The summary is not the agent's,
   // so the row takes no agent lane and its accessible name does not say Agent, labels on or off.
   return (

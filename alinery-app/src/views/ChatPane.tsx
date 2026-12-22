@@ -1,6 +1,6 @@
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { chatMaxWidthCss } from "../appearance";
-import { formatDuration } from "../chat/format";
+import { formatChatStamp, formatCompactionReason, formatDuration } from "../chat/format";
 import { type JournalItem, journalItems, nudgeInsertionIndex } from "../chat/journalRows";
 import { PromptImageReaderContext, type PromptImageSource } from "../chat/PromptImages";
 import { ACTOR, type ChatEntry, type SessionChatStatus, type WrapUpPrompt } from "../chat/types";
@@ -221,8 +221,8 @@ function ChatPaneImpl({
               // biome-ignore lint/suspicious/noArrayIndexKey: the wire has no task id and the row has no local state
               <li key={`compaction-${index}`} className="chat-journal-item" data-node="meta">
                 <p className="chat-work-meta">
-                  {`Compacting context · ${item.reason} · attempt ${item.attempt}`}
-                  {item.retryAt !== undefined ? ` · retrying at ${new Date(item.retryAt).toISOString()}` : ""}
+                  {`Compacting context · ${formatCompactionReason(item.reason)} · attempt ${item.attempt}`}
+                  {item.retryAt !== undefined ? ` · retrying at ${formatChatStamp(item.retryAt, { date: false })}` : ""}
                   {item.retryError ? ` · ${item.retryError}` : ""}
                 </p>
               </li>
