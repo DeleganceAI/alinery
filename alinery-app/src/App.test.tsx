@@ -224,6 +224,8 @@ const gitMocks = vi.hoisted(() => ({
   removeWorktreeForRepo: vi.fn(async () => {}),
   pushAndCompareUrlForRepo: vi.fn(async () => ""),
   listWorktreeFilesForRepo: vi.fn(async () => ({ paths: [], truncated: false })),
+  listFirstFilesForRepo: vi.fn(),
+  addFirstFilesForRepo: vi.fn(async () => {}),
 }));
 vi.mock("./sync/git", () => gitMocks);
 
@@ -1074,7 +1076,62 @@ describe("onboarding gate", () => {
     fireEvent.click(within(setup).getByTitle(task.repo_path));
     await waitFor(() => expect(screen.queryByTestId("setup-screen")).toBeNull());
     fireEvent.click(await screen.findByRole("tab", { name: /First task/ }));
-    expect(await screen.findByText(/did not add the files that were already there/)).toBeTruthy();
+    expect(await screen.findByText(/files that were already in this folder/)).toBeTruthy();
+  });
+
+  describe("files a project's history does not have yet", () => {
+    const rows = [
+      { path: "src/", files: 3, bytes: 3000, reason: null, inside: ["a", "b", "c"] },
+      { path: ".env", files: 1, bytes: 20, reason: "private", inside: [] },
+    ];
+    const pickAgain = async () => {
+      ipcMocks.listHosts.mockResolvedValue([localHost(false)]);
+      resumeFirstTask("provider");
+      fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Where should Alinery work?" })).getByTitle(task.repo_path));
+    };
+    const reopen = async () => {
+      gitMocks.listFirstFilesForRepo.mockResolvedValue({ rows, packages: [], unlisted: false, unreadable: false });
+      await pickAgain();
+      return screen.findByRole("dialog", { name: /^Add your files to/ });
+    };
+    const firstTask = async () => {
+      await waitFor(() => expect(screen.queryByTestId("setup-screen")).toBeNull());
+      fireEvent.click(await screen.findByRole("tab", { name: /First task/ }));
+      await screen.findByRole("textbox", { name: "Say it in a sentence" });
+    };
+
+    it("offers them before setup closes, and is done with it once they are added", async () => {
+      window.localStorage.setItem("alinery.projectStart.v1", JSON.stringify({ repo: task.repo_path, start: "git" }));
+      const offer = await reopen();
+      expect(screen.getByTestId("setup-screen")).toBeTruthy();
+      fireEvent.click(within(offer).getByRole("button", { name: /^Add 3 files/ }));
+      await firstTask();
+      expect(gitMocks.addFirstFilesForRepo).toHaveBeenCalledWith(task.repo_path, ["src/"]);
+      expect(screen.queryByText(/files that were already in this folder/)).toBeNull();
+      expect(window.localStorage.getItem("alinery.projectStart.v1")).toBeNull();
+    });
+
+    it.each([
+      ["drops the note once there is nothing left to add", async () => ({ rows: [], packages: [], unlisted: false, unreadable: false }), 0],
+      ["keeps the note when it could not ask", () => Promise.reject(new Error("no answer")), 1],
+    ])("%s", async (_, answer, notes) => {
+      window.localStorage.setItem("alinery.projectStart.v1", JSON.stringify({ repo: task.repo_path, start: "git" }));
+      gitMocks.listFirstFilesForRepo.mockImplementation(answer);
+      await pickAgain();
+      await firstTask();
+      expect(screen.queryAllByText(/files that were already in this folder/)).toHaveLength(notes);
+    });
+
+    it("goes on without them after Not now, and offers them again from the first task", async () => {
+      fireEvent.click(within(await reopen()).getByRole("button", { name: "Not now" }));
+      await firstTask();
+      expect(gitMocks.addFirstFilesForRepo).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Choose files to add…" }));
+      fireEvent.click(within(await screen.findByRole("dialog", { name: /^Add your files to/ })).getByRole("button", { name: /^Add 3 files/ }));
+      await waitFor(() => expect(screen.queryByText(/files that were already in this folder/)).toBeNull());
+      expect(window.localStorage.getItem("alinery.projectStart.v1")).toBeNull();
+    });
   });
 
   it("leaves a replay for an already onboarded repository without marking the host again", async () => {

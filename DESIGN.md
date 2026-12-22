@@ -144,6 +144,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 ### Core screens
 
 - Project setup shows two equal rows separated by hairlines. “Open a project” uses an existing folder on this computer or an SSH host. “Start fresh” creates a named folder on this computer. Each row expands in place and closes the other. The screen sits directly on the window, anchored from the top. Add repository opens the same content in a dialog.
+- Add your files opens over project setup when the project’s Git history holds no files, since a task could not see them. It lists what is there with sizes. Files named like passwords or keys, and very large ones, come first and start unticked, each with its reason. A folder opens to the names of the files in it. Not now changes nothing, and First task keeps a way back to the list.
 - Home (the startup view of a new install; everyone else keeps the one they have): opening it moves no focus. The list is one tab stop, moved with j, k, or the arrows, and Tab goes to the work. What is being read stays when something new arrives. After an answer the next item that needs the person comes up, but never while they are writing. Space opens a document in a quick look over the page: the arrows walk the listed documents, Space or Escape closes it, and focus returns to the row of the one read last. `c` puts a second document beside it, picked by name; the arrows then scroll the one with the keyboard. A document is pinned from there or from the right side.
 - Task list.
 - Grid views.

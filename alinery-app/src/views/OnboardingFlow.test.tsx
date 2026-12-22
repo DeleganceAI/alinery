@@ -94,6 +94,7 @@ describe("OnboardingFlow", () => {
   const flowProps = () => ({
     appConfig: baseConfig,
     onChangeRepo: vi.fn(),
+    onAddFiles: vi.fn(),
     onOpenProviderSetup: vi.fn(),
     onCompleteToWorkspace: vi.fn(),
   });
@@ -119,6 +120,7 @@ describe("OnboardingFlow", () => {
         appConfig={baseConfig}
         initialStep="provider"
         onChangeRepo={vi.fn()}
+        onAddFiles={vi.fn()}
         onOpenProviderSetup={(_tab, onPick) => {
           pick = onPick;
         }}
@@ -140,7 +142,16 @@ describe("OnboardingFlow", () => {
     const refresh = vi.spyOn(ipc, "accountRefresh").mockResolvedValue({ signedIn: true, email: "dev@example.com", plan: null, paid: false, unavailable: false });
     const openPlans = vi.spyOn(ipc, "accountOpenPlans").mockResolvedValue(undefined);
     const onOpenProviderSetup = vi.fn();
-    render(<OnboardingFlow appConfig={baseConfig} initialStep="provider" onChangeRepo={vi.fn()} onOpenProviderSetup={onOpenProviderSetup} onCompleteToWorkspace={vi.fn()} />);
+    render(
+      <OnboardingFlow
+        appConfig={baseConfig}
+        initialStep="provider"
+        onChangeRepo={vi.fn()}
+        onAddFiles={vi.fn()}
+        onOpenProviderSetup={onOpenProviderSetup}
+        onCompleteToWorkspace={vi.fn()}
+      />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Get the Founder plan" }));
     await waitFor(() => expect(openPlans).toHaveBeenCalledTimes(1));
     expect(signIn).toHaveBeenCalledTimes(1);
