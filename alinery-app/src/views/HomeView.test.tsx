@@ -752,3 +752,69 @@ it("clears the right side when the only thing listed was an unavailable pin", as
   fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
   expect(screen.queryByRole("heading", { name: "1-plan.md" })).toBeNull();
 });
+
+it("puts a second document beside the first, picked by name, and goes back to one", async () => {
+  fakeBoard.set({ tasks: [task("a")] });
+  written("a", "1.md", "2.md", "3.md");
+  render(home(props()));
+  await waitFor(() => expect(names("Recent documents")).toEqual(["3.md", "2.md", "1.md"]));
+  key(" ", document.body);
+  const look = within(screen.getByRole("dialog", { name: "Quick look" }));
+  key("c");
+  // The next one in the list, until another is picked.
+  expect(await look.findByRole("heading", { name: "About 2.md" })).toBeDefined();
+  expect(look.getByRole("heading", { name: "About 3.md" })).toBeDefined();
+  const pick = look.getByRole("combobox", { name: "Compare with" });
+  expect(
+    within(pick)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["2.md · Task a", "1.md · Task a"]);
+  fireEvent.change(pick, { target: { value: (within(pick).getByRole("option", { name: /^1.md/ }) as HTMLOptionElement).value } });
+  expect(await look.findByRole("heading", { name: "About 1.md" })).toBeDefined();
+  expect(look.queryByRole("heading", { name: "About 2.md" })).toBeNull();
+  // Beside another the arrows scroll. They do not walk to the next document.
+  key("ArrowDown", look.getByRole("region", { name: "3.md, Task a" }));
+  expect(current()).toBe("3.md");
+  fireEvent.click(look.getByRole("button", { name: "Stop comparing" }));
+  expect(look.queryByRole("heading", { name: "About 1.md" })).toBeNull();
+  expect(document.activeElement).toBe(look.getByRole("region", { name: "3.md, Task a" }));
+  key("ArrowDown");
+  expect(current()).toBe("2.md");
+});
+
+it("offers no comparison for the only document, and drops a second one that is gone", async () => {
+  fakeBoard.set({ tasks: [task("a")] });
+  written("a", "1.md");
+  render(home(props()));
+  await waitFor(() => expect(names("Recent documents")).toHaveLength(1));
+  key(" ", document.body);
+  const look = within(screen.getByRole("dialog", { name: "Quick look" }));
+  expect(look.queryByRole("button", { name: "Compare" })).toBeNull();
+  key("c");
+  expect(look.queryByRole("combobox")).toBeNull();
+  act(() => written("a", "0.md", "1.md"));
+  fireEvent.click(look.getByRole("button", { name: "Compare" }));
+  expect(look.getAllByRole("region")).toHaveLength(2);
+  act(() => fakeArtifacts.set("a", { items: [{ name: "1.md", modified_at_ms: 1000, playbook_step: "", session_id: "", handoffs: [] }] }));
+  expect(look.getAllByRole("region")).toHaveLength(1);
+  expect(look.getByRole("button", { name: "Open in task" })).toBeDefined();
+});
+
+it("keeps the second document of a comparison while newer ones arrive, and lets it go once the look is closed", async () => {
+  fakeBoard.set({ tasks: [task("a")] });
+  written("a", "1.md", "2.md", "3.md", "4.md", "5.md");
+  render(home(props()));
+  await waitFor(() => expect(names("Recent documents")).toHaveLength(5));
+  fireEvent.click(screen.getByRole("button", { name: /2.md/ }));
+  key(" ", document.body);
+  const look = within(screen.getByRole("dialog", { name: "Quick look" }));
+  key("c");
+  const pane = look.getByRole("region", { name: "1.md, Task a" });
+  pane.focus();
+  act(() => written("a", "1.md", "2.md", "3.md", "4.md", "5.md", "6.md", "7.md"));
+  expect(look.getByRole("region", { name: "1.md, Task a" })).toBe(pane);
+  expect(document.activeElement).toBe(pane);
+  key(" ", pane);
+  expect(names("Recent documents")).toEqual(["7.md", "6.md", "5.md", "4.md", "3.md", "2.md"]);
+});
