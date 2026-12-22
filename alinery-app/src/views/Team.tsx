@@ -8,7 +8,7 @@ import { InlineStatus, LoadingState } from "../shared";
 import { sharedTasks } from "../sharedTask";
 import { toast } from "../toast";
 import type { AppearancePrefs, DesktopTeams, TeamShare, TeamShareDetail } from "../types";
-import { SharedTaskList, SharedTaskView } from "./SharedTask";
+import { SharedTaskList, SharedTaskView, ShareStatus } from "./SharedTask";
 
 function repoLabel(repo: string): string {
   const trimmed = repo.replace(/\/$/, "");
@@ -287,7 +287,7 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
                     <div className="rtt">{row.name}</div>
                     {row.last_sync_error ? <div className="rts">{row.last_sync_error}</div> : null}
                   </div>
-                  <span className="pill">{row.online ? "Online" : "Offline"}</span>
+                  <ShareStatus share={row} />
                 </div>
               ))}
             </div>

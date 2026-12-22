@@ -21,9 +21,11 @@ function onActivate(event: KeyboardEvent<HTMLElement>, run: () => void) {
   run();
 }
 
-function ShareStatus({ share }: { share: TeamShare }) {
+/** Neither state waits on the person, so it is a dot and a word, not a chip (DESIGN.md, Session indicators). */
+export function ShareStatus({ share }: { share: TeamShare }) {
   return (
-    <span className="pill" title={share.last_sync_error || undefined}>
+    <span className="statusdot" title={share.last_sync_error || undefined}>
+      <span className="d" style={{ background: share.online ? "var(--success)" : "var(--text-faint)" }} />
       {share.online ? "Online" : "Offline"}
     </span>
   );
