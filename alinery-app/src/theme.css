@@ -5628,6 +5628,10 @@ header:has(~ main .task-info-panel) nav.tabs {
   flex: 0 0 auto;
   display: inline-flex;
 }
+/* A choice, not an action: it has a field's fill, so Send stays the only filled button. */
+.chat-model-bar .btn:not(:hover) {
+  background: var(--surface);
+}
 .chat-main > .chat-model-bar {
   display: flex;
   justify-content: center;

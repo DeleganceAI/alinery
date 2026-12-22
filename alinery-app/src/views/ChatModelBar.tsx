@@ -99,7 +99,7 @@ export function ChatModelBar({
       <div className="btn-group">
         <button
           type="button"
-          className="btn small chat-model-btn"
+          className="btn ghost small chat-model-btn"
           aria-haspopup="menu"
           aria-expanded={open === "model"}
           title={disabledReason ?? title ?? "Change model"}
@@ -113,7 +113,7 @@ export function ChatModelBar({
         {thinking ? (
           <button
             type="button"
-            className="btn small chat-thinking-btn"
+            className="btn ghost small chat-thinking-btn"
             aria-label={`Thinking level: ${thinking}`}
             aria-haspopup="menu"
             aria-expanded={open === "thinking"}
