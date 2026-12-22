@@ -464,6 +464,13 @@ export function QuickChat({
                   Reconnect
                 </button>
               </div>
+            ) : chat.canRecover ? (
+              <div className="chat-banner chat-banner-recover" role="status">
+                <span>This thread exited. The conversation is saved.</span>
+                <button type="button" className="btn small" onClick={() => chat.recover()}>
+                  Recover
+                </button>
+              </div>
             ) : null}
             {chat.error ? (
               <div className="chat-banner" role="alert">

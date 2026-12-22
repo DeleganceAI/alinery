@@ -4,11 +4,12 @@ import { flushSync } from "react-dom";
 import { ArtifactCommentsPanel, CommentsPanelToggle, focusCommentOpener, useCommentsPanel } from "../ArtifactCommentsPanel";
 import { type ArtifactCommentAnchor, ArtifactMarkdown } from "../ArtifactMarkdown";
 import { CopyArtifactButton } from "../chat/CopyMessage";
+import { ORB_STATE } from "../Indicators";
 import { ListToolbar } from "../ListToolbar";
 import { MainTabs, type OpenTab, useOpenTabs } from "../MainTabs";
 import { PaneResizer } from "../PaneResizer";
 import { PullCommentsButton } from "../PullCommentsButton";
-import { EmptyState, formatAbsolute, formatAge, InlineStatus, useMinuteNow } from "../shared";
+import { EmptyState, formatAbsolute, formatAge, InlineStatus, LoadingState, useMinuteNow } from "../shared";
 import { type SharedTask, sharedArtifactComments } from "../sharedTask";
 import type { AppearancePrefs, TeamCommentAnchor, TeamShare, TeamShareDetail } from "../types";
 import { useArtifactPaneWidth } from "../useArtifactPaneWidth";
@@ -20,9 +21,11 @@ function onActivate(event: KeyboardEvent<HTMLElement>, run: () => void) {
   run();
 }
 
-function ShareStatus({ share }: { share: TeamShare }) {
+/** Neither state waits on the person, so it is a dot and a word, not a chip (DESIGN.md, Session indicators). */
+export function ShareStatus({ share }: { share: TeamShare }) {
   return (
-    <span className="pill" title={share.last_sync_error || undefined}>
+    <span className="statusdot" title={share.last_sync_error || undefined}>
+      <span className="d" style={{ background: share.online ? "var(--success)" : "var(--text-faint)" }} />
       {share.online ? "Online" : "Offline"}
     </span>
   );
@@ -33,16 +36,21 @@ export function SharedTaskList({
   share,
   tasks,
   loaded,
+  error,
   onBack,
   onOpen,
   onRefresh,
+  onRetry,
 }: {
   share: TeamShare;
   tasks: SharedTask[];
   loaded: boolean;
+  /** Why the tasks have not loaded. Once they have, a failed refresh leaves them on screen. */
+  error: string;
   onBack: () => void;
   onOpen: (task: SharedTask) => void;
   onRefresh: () => Promise<void>;
+  onRetry: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -69,12 +77,29 @@ export function SharedTaskList({
         query={query}
         onQueryChange={setQuery}
         shown={visible.length}
-        total={tasks.length}
+        total={loaded ? tasks.length : null}
         filtered={terms.length > 0}
         onReset={() => setQuery("")}
       />
       {share.last_sync_error && <InlineStatus tone="warning">{share.last_sync_error}</InlineStatus>}
-      {!loaded ? null : tasks.length === 0 ? (
+      {error && (
+        <InlineStatus
+          tone={loaded ? "warning" : "error"}
+          detail={error}
+          action={
+            <button type="button" className="btn ghost" onClick={onRetry}>
+              Retry
+            </button>
+          }
+        >
+          {loaded ? "Couldn't refresh this daemon's tasks" : "Couldn't load this daemon's tasks"}
+        </InlineStatus>
+      )}
+      {!loaded ? (
+        error ? null : (
+          <LoadingState label="Loading tasks" state={ORB_STATE} />
+        )
+      ) : tasks.length === 0 ? (
         <div className="list list-empty">
           <EmptyState title="No tasks shared yet." hint="Tasks appear here once this daemon syncs." />
         </div>
@@ -125,7 +150,12 @@ export function SharedTaskList({
                         {task.archived && <span className="pill task-archived">Archived</span>}
                         {task.draft && <span className="pill">Draft</span>}
                       </span>
-                      <span className="task-subline">{task.branch || task.slug}</span>
+                      <span className="task-subline">
+                        <span>{task.branch || task.slug}</span>
+                        <span className="task-compact-meta">
+                          {`Playbook: ${task.playbook} · Artifacts: ${task.artifacts.length} · Comments: ${task.commentCount} · Created: ${task.created ? formatAge(task.created, now) : "—"} · Updated: ${updated ? formatAge(updated, now) : "—"}`}
+                        </span>
+                      </span>
                     </td>
                     <td className="task-col-playbook">
                       <span className="task-playbook" title={task.playbook}>
@@ -233,15 +263,18 @@ export function SharedTaskView({
           <strong className="editable-name-text" title={task.name}>
             {task.name}
           </strong>
-          <div className="session-context">
+          <div className="session-context shared-task-context">
             <span className="session-task" title={share.name}>
               <span className="session-task-label">Daemon:</span> {share.name}
+            </span>
+            <span className="session-task" title={task.branch || task.slug}>
+              {task.branch && <span className="session-task-label">Branch: </span>}
+              <span className="mono">{task.branch || task.slug}</span>
             </span>
           </div>
         </div>
         <span className="pill">{task.playbook}</span>
         <ShareStatus share={share} />
-        <span className="session-path dim mono">{task.branch || task.slug}</span>
       </div>
       <div className={`sessionbody${collapse.collapsed ? " pane-collapsed" : ""}`} style={{ ["--artifact-width" as string]: `${width}px` }}>
         <aside className="artifactpane">

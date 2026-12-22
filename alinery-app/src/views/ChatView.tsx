@@ -11,11 +11,13 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Play,
   Plus,
+  RotateCcw,
   Trash2,
   X,
 } from "lucide-react";
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChatComposer } from "../ChatComposer";
 import { DROP_WITHOUT_FILE } from "../chat/attachments";
@@ -44,6 +46,7 @@ import {
   setChatModel,
   setChatPinned,
   setChatThinkingLevel,
+  startChatThread,
   useCanvas,
   useChatThreads,
   useOpenChatRepos,
@@ -58,6 +61,8 @@ import { ChatCanvas } from "./ChatCanvas";
 import { ChatModelBar, ComposerStats } from "./ChatModelBar";
 import { ChatPane } from "./ChatPane";
 import { OpenChatTaskContext } from "./ChatTaskCard";
+import { ChatThreadMenu, type ChatThreadMenuItem } from "./ChatThreadMenu";
+import { archiveBatchCopy, archiveFailureCopy, isRecoverable, mayBeRunning, repoGroups, shiftRange, visibleThreadKeys } from "./chatRail";
 import { ChatSessionContext, ChatSessionProvider, chatActivity, errorMessage, threadKey, threadLabel, useChatRegistry, useChatThread } from "./chatThreadSession";
 
 /** The shortest path tail that tells this repo apart from every other one shown: `alinery`, or `work/alinery` beside `oss/alinery`. */
@@ -69,16 +74,6 @@ export function repoLabel(path: string, all: string[]): string {
     if (!others.some((other) => other.slice(-n).join("/") === tail)) return tail;
   }
   return path;
-}
-
-/** Threads under their repo, known repos first (empty ones too, so a thread can start there), pinned first within a repo. */
-function repoGroups(repos: string[], threads: ChatThread[]): { path: string; rows: ChatThread[] }[] {
-  const order = [...repos];
-  for (const thread of threads) if (!order.includes(thread.repo_path)) order.push(thread.repo_path);
-  return order.map((path) => ({
-    path,
-    rows: threads.filter((thread) => thread.repo_path === path).sort((a, b) => Number(Boolean(b.session.pinned)) - Number(Boolean(a.session.pinned))),
-  }));
 }
 
 /**
@@ -100,6 +95,114 @@ function OpenReposNotice({ repos, error, className }: { repos: string[] | null; 
   return <p className={className}>No repositories are currently available to Chat in this window. Open or check one in the repo switcher.</p>;
 }
 
+function ThreadRow({
+  thread,
+  repoText,
+  picked,
+  current,
+  tabOpen,
+  kind,
+  showArchived,
+  renaming,
+  onActivate,
+  onContextMenu,
+  onMenuKey,
+  onStartRename,
+  onSaveName,
+  onCancelRename,
+  onPin,
+  onArchive,
+  onResume,
+}: {
+  thread: ChatThread;
+  repoText: string | null;
+  picked: boolean;
+  current: boolean;
+  tabOpen: boolean;
+  kind: ObservationDisplayKind;
+  showArchived: boolean;
+  renaming: boolean;
+  onActivate: (event: MouseEvent<HTMLButtonElement>) => void;
+  onContextMenu: (event: MouseEvent<HTMLLIElement>) => void;
+  onMenuKey: (event: KeyboardEvent<HTMLLIElement>) => void;
+  onStartRename: () => void;
+  onSaveName: (name: string) => Promise<void>;
+  onCancelRename: () => void;
+  onPin: () => void;
+  onArchive: () => void;
+  onResume: () => void;
+}) {
+  const archived = Boolean(thread.session.archived);
+  return (
+    <li
+      className="chat-thread"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onContextMenu(event);
+      }}
+      onKeyDown={onMenuKey}
+    >
+      {renaming ? (
+        <NameEditor value={thread.name ?? ""} label="Thread name" onSave={onSaveName} onCancel={onCancelRename} />
+      ) : (
+        <>
+          <button
+            type="button"
+            className="chat-thread-btn"
+            aria-current={current ? "true" : undefined}
+            aria-selected={picked ? "true" : undefined}
+            data-open={tabOpen ? "true" : undefined}
+            data-archived={archived ? "true" : undefined}
+            aria-label={archived ? threadLabel(thread) : `${threadLabel(thread)}, ${obsLabel(kind)}`}
+            onClick={onActivate}
+          >
+            <span
+              className="chat-thread-name"
+              onDoubleClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onStartRename();
+              }}
+            >
+              {threadLabel(thread)}
+            </span>
+            {repoText !== null ? (
+              <span className="chat-thread-repo" title={thread.repo_path}>
+                {repoText}
+              </span>
+            ) : null}
+            <span className="chat-thread-trail">
+              {thread.session.pinned ? <Pin size={12} aria-hidden="true" className="chat-thread-pin" /> : null}
+              {archived ? null : <StatusMarker kind={kind} />}
+            </span>
+          </button>
+          {showArchived && archived ? (
+            <button type="button" className="btn ghost small chat-thread-resume" onClick={onResume}>
+              Resume
+            </button>
+          ) : (
+            <span className="chat-thread-actions">
+              <button
+                type="button"
+                className={`chat-icon-btn${thread.session.pinned ? " on" : ""}`}
+                aria-label={`${thread.session.pinned ? "Unpin" : "Pin"} ${threadLabel(thread)}`}
+                title={thread.session.pinned ? "Unpin" : "Pin"}
+                onClick={onPin}
+              >
+                {thread.session.pinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
+              </button>
+              <button type="button" className="chat-icon-btn" aria-label={`Archive ${threadLabel(thread)}`} title="Archive" onClick={onArchive}>
+                <Archive size={13} aria-hidden="true" />
+              </button>
+            </span>
+          )}
+        </>
+      )}
+    </li>
+  );
+}
+
 const NO_TRANSCRIPT = emptyTranscript();
 
 /** `session_list_statuses` keys a root session as `repo::id` (empty task slug). */
@@ -111,13 +214,6 @@ function railKey(thread: ChatThread): string {
 function railKind(thread: ChatThread, polled: SessionObservation | undefined): ObservationDisplayKind {
   if (polled) return chatActivity(polled, NO_TRANSCRIPT).kind;
   return thread.session.ended_at != null || thread.session.started_at == null ? "exited" : "loading";
-}
-
-/** Whether archiving would stop a process. Unknown (not polled yet) counts as running, so the dialog never under-discloses. */
-function mayBeRunning(thread: ChatThread, observation: SessionObservation | undefined | null): boolean {
-  const process = observation?.state?.process.state;
-  if (process) return process === "alive" || process === "starting";
-  return thread.session.started_at != null && thread.session.ended_at == null;
 }
 
 const RESUME_IN_CHECKOUT = "The conversation is kept. Continuing it later opens in the repository checkout, on whatever branch is checked out then, not on this worktree's branch.";
@@ -173,6 +269,10 @@ function ChatViewBody({
 }) {
   const [showArchived, setShowArchived] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [pickedKeys, setPickedKeys] = useState<string[]>([]);
+  const [anchorKey, setAnchorKey] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ChatThreadMenuItem[]; returnFocus: HTMLElement | null } | null>(null);
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const [railWidth, railResizerProps, railCollapse] = useArtifactPaneWidth(appearance, onAppearanceChange, "left", window.innerWidth <= 900);
   const collapsed = railCollapse.collapsed;
   const setCollapsed = railCollapse.setCollapsed;
@@ -240,6 +340,8 @@ function ChatViewBody({
   const [collapsedRepos, setCollapsedRepos] = useState<Set<string>>(() => new Set());
   const selectedKeyRef = useRef(selectedKey);
   selectedKeyRef.current = selectedKey;
+  const threadsRef = useRef(threads);
+  threadsRef.current = threads;
   // An explicit pick (the select or a repo's "+") stays the target after its repo closes: the form
   // says so and will not create, rather than quietly retarget another repo. No pick follows the
   // first open repo.
@@ -374,13 +476,70 @@ function ChatViewBody({
   }, [selectedId, selectedRepo]);
 
   const groups = repoGroups(dirs, threads);
+  const pinned = threads.filter((thread) => thread.session.pinned);
   const repoPaths = groups.map((group) => group.path);
   const repoName = (path: string) => repoLabel(path, repoPaths);
+  const visibleKeys = visibleThreadKeys(
+    pinned.map(threadKey),
+    groups.map((group) => ({ path: group.path, rowKeys: group.rows.map(threadKey) })),
+    collapsedRepos,
+  );
+  const dirsRef = useRef(dirs);
+  dirsRef.current = dirs;
+  const collapsedRef = useRef(collapsedRepos);
+  collapsedRef.current = collapsedRepos;
+  const showArchivedRef = useRef(showArchived);
+  showArchivedRef.current = showArchived;
+  const observationRef = useRef(observation);
+  observationRef.current = observation;
+  const railObsRef = useRef(railObservations);
+  railObsRef.current = railObservations;
+  const selectionKeyRef = useRef(selectionKey);
+  selectionKeyRef.current = selectionKey;
+
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (menu) return;
+      const reset = selectedKey ? [selectedKey] : [];
+      setPickedKeys((current) => (current.length === reset.length && current.every((key, index) => key === reset[index]) ? current : reset));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu, selectedKey]);
+
+  useEffect(() => {
+    const live = new Set(threads.map((thread) => threadKey(thread)));
+    setPickedKeys((current) => {
+      const next = current.filter((key) => live.has(key));
+      return next.length === current.length ? current : next;
+    });
+    setAnchorKey((current) => (current != null && !live.has(current) ? null : current));
+    setRenamingKey((current) => (current != null && !live.has(current) ? null : current));
+  }, [threads]);
+
+  function observationFor(thread: ChatThread): SessionObservation | undefined | null {
+    return threadKey(thread) === selectionKeyRef.current ? observationRef.current : railObsRef.current[railKey(thread)];
+  }
+
+  function reportArchive(succeeded: ChatThread[], failed: ChatThread[]) {
+    const message = archiveFailureCopy(
+      succeeded.map((thread) => threadLabel(thread)),
+      failed.map((thread) => threadLabel(thread)),
+    );
+    if (message) setError(message);
+    if (showArchivedRef.current) return;
+    const drop = new Set(succeeded.map((thread) => threadKey(thread)));
+    setPickedKeys((current) => {
+      const next = current.filter((key) => !drop.has(key));
+      return next.length === current.length ? current : next;
+    });
+  }
 
   async function archiveThread(thread: ChatThread) {
     const repo = thread.repo_path;
     const id = thread.session.id;
-    const running = mayBeRunning(thread, threadKey(thread) === selectionKey ? observation : railObservations[railKey(thread)]);
+    const running = mayBeRunning(thread, observationFor(thread));
     const subject = `Archive “${threadLabel(thread)}” in ${repoName(repo)}.`;
     const stops = running ? " Its Ava process is still running, and archiving stops it." : "";
     setError("");
@@ -441,6 +600,243 @@ function ChatViewBody({
     } catch (cause) {
       setError(errorMessage(cause));
     }
+  }
+
+  const MISSING_PICK = "Those threads are no longer in the list. Pick the threads that are still listed.";
+
+  function threadsFor(keys: string[], source: ChatThread[]): ChatThread[] {
+    return keys.flatMap((key) => {
+      const found = source.find((item) => threadKey(item) === key);
+      return found ? [found] : [];
+    });
+  }
+
+  function resolveTargets(pick: string[]): ChatThread[] | null {
+    const found = threadsFor(pick, threadsRef.current);
+    if (found.length === 0) {
+      setError(MISSING_PICK);
+      return null;
+    }
+    return found;
+  }
+
+  function resolveOne(pick: string[], key: string): ChatThread | null {
+    const found = resolveTargets(pick);
+    if (!found) return null;
+    const thread = found.find((item) => threadKey(item) === key);
+    if (!thread) {
+      setError(MISSING_PICK);
+      return null;
+    }
+    return thread;
+  }
+
+  async function archiveAll(path: string) {
+    const targets = threads.filter((thread) => thread.repo_path === path && !thread.session.archived);
+    const copy = archiveBatchCopy({
+      mode: "all-in-repo",
+      repoName: repoName(path),
+      threads: targets.map((thread) => ({
+        label: threadLabel(thread),
+        repo: repoName(path),
+        running: mayBeRunning(thread, observationFor(thread)),
+        pinned: thread.session.pinned === true,
+        archived: false,
+      })),
+    });
+    if (!copy) return;
+    const accepted = await confirmDanger(copy.title, copy.body, copy.accept);
+    if (accepted !== true) return;
+    const succeeded: ChatThread[] = [];
+    const failed: ChatThread[] = [];
+    for (const thread of targets) {
+      try {
+        await archiveChatThread(thread.repo_path, thread.session.id, false);
+        succeeded.push(thread);
+      } catch {
+        failed.push(thread);
+      }
+    }
+    reportArchive(succeeded, failed);
+  }
+
+  function latestVisibleKeys(): string[] {
+    const latest = threadsRef.current;
+    const latestGroups = repoGroups(dirsRef.current, latest);
+    return visibleThreadKeys(
+      latest.filter((thread) => thread.session.pinned).map(threadKey),
+      latestGroups.map((group) => ({ path: group.path, rowKeys: group.rows.map(threadKey) })),
+      collapsedRef.current,
+    );
+  }
+
+  async function archivePicked(pick: string[]) {
+    const found = resolveTargets(pick);
+    if (!found) return;
+    const nonArchived = found.filter((thread) => !thread.session.archived);
+    if (nonArchived.length === 1) {
+      await archiveThread(nonArchived[0]);
+      return;
+    }
+    const wanted = new Set(nonArchived.map(threadKey));
+    const visible = latestVisibleKeys();
+    const orderedKeys = [...visible.filter((key) => wanted.has(key)), ...pick.filter((key) => wanted.has(key) && !visible.includes(key))];
+    const ordered = threadsFor(orderedKeys, nonArchived);
+    const archived = found.filter((thread) => thread.session.archived);
+    const paths = new Set(ordered.map((thread) => thread.repo_path));
+    const only = [...paths][0];
+    const shared = paths.size === 1 && only ? repoName(only) : "";
+    const itemOf = (thread: ChatThread, isArchived: boolean) => ({
+      label: threadLabel(thread),
+      repo: repoLabel(thread.repo_path, repoPaths),
+      running: mayBeRunning(thread, observationFor(thread)),
+      pinned: thread.session.pinned === true,
+      archived: isArchived,
+    });
+    const copy = archiveBatchCopy({
+      mode: "selection",
+      repoName: shared,
+      threads: [...ordered.map((thread) => itemOf(thread, false)), ...archived.map((thread) => itemOf(thread, true))],
+    });
+    if (!copy) {
+      setError(MISSING_PICK);
+      return;
+    }
+    const accepted = await confirmDanger(copy.title, copy.body, copy.accept);
+    if (accepted !== true) return;
+    const succeeded: ChatThread[] = [];
+    const failed: ChatThread[] = [];
+    for (const thread of ordered) {
+      try {
+        await archiveChatThread(thread.repo_path, thread.session.id, false);
+        succeeded.push(thread);
+      } catch {
+        failed.push(thread);
+      }
+    }
+    reportArchive(succeeded, failed);
+  }
+
+  function buildMenuItems(pick: string[]): ChatThreadMenuItem[] {
+    const targets = threadsFor(pick, threads);
+    if (targets.length === 0) return [];
+    const items: ChatThreadMenuItem[] = [];
+    const single = targets.length === 1 ? targets[0] : undefined;
+    if (single && isRecoverable(single, observationFor(single))) {
+      const key = threadKey(single);
+      items.push({
+        label: "Recover",
+        icon: <RotateCcw size={16} aria-hidden="true" />,
+        onSelect: () => {
+          const latest = resolveOne(pick, key);
+          if (!latest) return;
+          if (key === selectedKeyRef.current) {
+            chat.recover();
+            return;
+          }
+          void startChatThread(latest.repo_path, latest.session.id, latest.session.model ?? "").then(
+            (reply) => {
+              if (reply.start === "failed") setError(reply.errors?.[0]?.message ?? "start failed");
+            },
+            (cause) => setError(errorMessage(cause)),
+          );
+        },
+      });
+    }
+    if (single?.session.archived) {
+      const key = threadKey(single);
+      items.push({
+        label: "Resume",
+        icon: <Play size={16} aria-hidden="true" />,
+        onSelect: () => {
+          const latest = resolveOne(pick, key);
+          if (latest) void resume(latest);
+        },
+      });
+    }
+    if (single && !single.session.archived) {
+      const key = threadKey(single);
+      const pinnedNow = single.session.pinned === true;
+      items.push({
+        label: pinnedNow ? "Unpin" : "Pin",
+        icon: pinnedNow ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />,
+        onSelect: () => {
+          const latest = resolveOne(pick, key);
+          if (latest) togglePin(latest);
+        },
+      });
+    }
+    if (single) {
+      const key = threadKey(single);
+      items.push({
+        label: "Rename",
+        icon: <Pencil size={16} aria-hidden="true" />,
+        onSelect: () => {
+          if (resolveOne(pick, key)) setRenamingKey(key);
+        },
+      });
+    }
+    const tail: ChatThreadMenuItem[] = [];
+    if (single && threadKey(single) === selectionKey && !single.checkout && !mayBeRunning(single, observationFor(single))) {
+      const key = threadKey(single);
+      tail.push({
+        label: "Remove worktree",
+        icon: <Trash2 size={16} aria-hidden="true" />,
+        danger: true,
+        onSelect: () => {
+          if (resolveOne(pick, key)) void removeWorktree();
+        },
+      });
+    }
+    const archivable = targets.filter((thread) => !thread.session.archived);
+    if (archivable.length > 0) {
+      tail.push({
+        label: archivable.length === 1 ? "Archive" : `Archive ${archivable.length} threads`,
+        icon: <Archive size={16} aria-hidden="true" />,
+        danger: true,
+        onSelect: () => {
+          void archivePicked(pick);
+        },
+      });
+    }
+    if (items.length > 0 && tail.length > 0) items.push({ sep: true });
+    items.push(...tail);
+    return items;
+  }
+
+  function openThreadMenu(key: string, x: number, y: number, returnFocus: HTMLElement | null) {
+    const pick = pickedKeys.includes(key) ? pickedKeys : [key];
+    if (!pickedKeys.includes(key)) {
+      setPickedKeys([key]);
+      setAnchorKey(key);
+    }
+    const items = buildMenuItems(pick);
+    if (!items.some((item) => !("sep" in item))) return;
+    setMenu({ x, y, items, returnFocus });
+  }
+
+  function menuReturnFocus(li: HTMLElement): HTMLElement | null {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && li.contains(active)) return active;
+    return li.querySelector("button.chat-thread-btn");
+  }
+
+  async function saveThreadName(thread: ChatThread, name: string) {
+    await renameSession({ repoPath: thread.repo_path, taskSlug: "", sessionId: thread.session.id, name });
+    setRenamingKey((current) => (current === threadKey(thread) ? null : current));
+  }
+
+  function activateThread(thread: ChatThread, event: MouseEvent<HTMLButtonElement>) {
+    const key = threadKey(thread);
+    if (event.shiftKey) {
+      const next = shiftRange(visibleKeys, anchorKey, key);
+      setPickedKeys(next);
+      if (anchorKey == null) setAnchorKey(key);
+      return;
+    }
+    setPickedKeys([key]);
+    setAnchorKey(key);
+    setSelectedKey(key);
   }
 
   async function createThread() {
@@ -550,11 +946,63 @@ function ChatViewBody({
                 </button>
               </div>
             </div>
-            <div className="chat-rail-scroll">
+            <div
+              className="chat-rail-scroll"
+              onMouseDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                setPickedKeys(selectedKey ? [selectedKey] : []);
+              }}
+            >
+              {pinned.length === 0 ? null : (
+                <section className="chat-repo chat-pinned" aria-label="Pinned threads">
+                  <div className="chat-repo-head">
+                    <div className="chat-repo-toggle" aria-label="Pinned threads">
+                      <Pin size={16} aria-hidden="true" />
+                      <span className="chat-repo-name">Pinned</span>
+                      <span className="chat-repo-count">{pinned.length}</span>
+                    </div>
+                  </div>
+                  <ul className="chat-thread-list">
+                    {pinned.map((thread) => {
+                      const key = threadKey(thread);
+                      return (
+                        <ThreadRow
+                          key={key}
+                          thread={thread}
+                          repoText={repoLabel(thread.repo_path, repoPaths)}
+                          picked={pickedKeys.includes(key)}
+                          current={key === selectedKey}
+                          tabOpen={openKeys.includes(key)}
+                          kind={key === selectionKey ? statusKind : railKind(thread, railObservations[railKey(thread)])}
+                          showArchived={showArchived}
+                          renaming={renamingKey === key}
+                          onStartRename={() => setRenamingKey(key)}
+                          onSaveName={(name) => saveThreadName(thread, name)}
+                          onCancelRename={() => setRenamingKey((current) => (current === key ? null : current))}
+                          onActivate={(event) => activateThread(thread, event)}
+                          onContextMenu={(event) => openThreadMenu(key, event.clientX, event.clientY, event.currentTarget)}
+                          onMenuKey={(event) => {
+                            if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            openThreadMenu(key, rect.left, rect.bottom, menuReturnFocus(event.currentTarget));
+                          }}
+                          onPin={() => togglePin(thread)}
+                          onArchive={() => void archiveThread(thread)}
+                          onResume={() => void resume(thread)}
+                        />
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
               {/* Shown paths, not the open set: a closed repo's group stays until its threads reload, and "none available" must not sit above it. */}
               <OpenReposNotice repos={openRepos === null ? null : repoPaths} error={reposError} className="chat-rail-empty" />
               {groups.map(({ path, rows }) => {
                 const open = !collapsedRepos.has(path);
+                const hasArchivable = threads.some((thread) => thread.repo_path === path && !thread.session.archived);
+                const pinnedHere = threads.some((thread) => thread.repo_path === path && thread.session.pinned);
                 return (
                   <section key={path} className="chat-repo">
                     <div className="chat-repo-head">
@@ -563,6 +1011,16 @@ function ChatViewBody({
                         <FolderGit2 size={14} aria-hidden="true" />
                         <span className="chat-repo-name">{repoName(path)}</span>
                         <span className="chat-repo-count">{rows.length}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-icon-btn chat-repo-add"
+                        aria-label={`Archive all threads in ${repoName(path)}`}
+                        title={hasArchivable ? "Archive all threads in this repository" : "No threads to archive"}
+                        disabled={!hasArchivable}
+                        onClick={() => void archiveAll(path)}
+                      >
+                        <Archive size={16} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -576,55 +1034,38 @@ function ChatViewBody({
                     </div>
                     {open ? (
                       <ul className="chat-thread-list">
-                        {rows.length === 0 ? <li className="chat-thread-none">No threads</li> : null}
+                        {rows.length === 0 ? (
+                          <li className="chat-thread-none">{pinnedHere ? "No threads. Pinned ones are listed above. Unpin one to list it here." : "No threads"}</li>
+                        ) : null}
                         {rows.map((thread) => {
                           const key = threadKey(thread);
-                          const archived = Boolean(thread.session.archived);
-                          const kind = key === selectionKey ? statusKind : railKind(thread, railObservations[railKey(thread)]);
                           return (
-                            <li key={key} className="chat-thread">
-                              <button
-                                type="button"
-                                className="chat-thread-btn"
-                                aria-current={key === selectedKey ? "true" : undefined}
-                                data-open={openKeys.includes(key) ? "true" : undefined}
-                                data-archived={archived ? "true" : undefined}
-                                aria-label={archived ? threadLabel(thread) : `${threadLabel(thread)}, ${obsLabel(kind)}`}
-                                onClick={() => setSelectedKey(key)}
-                              >
-                                <span className="chat-thread-name">{threadLabel(thread)}</span>
-                                <span className="chat-thread-trail">
-                                  {thread.session.pinned ? <Pin size={12} aria-hidden="true" className="chat-thread-pin" /> : null}
-                                  {archived ? null : <StatusMarker kind={kind} />}
-                                </span>
-                              </button>
-                              {showArchived && archived ? (
-                                <button type="button" className="btn ghost small chat-thread-resume" onClick={() => resume(thread)}>
-                                  Resume
-                                </button>
-                              ) : (
-                                <span className="chat-thread-actions">
-                                  <button
-                                    type="button"
-                                    className={`chat-icon-btn${thread.session.pinned ? " on" : ""}`}
-                                    aria-label={`${thread.session.pinned ? "Unpin" : "Pin"} ${threadLabel(thread)}`}
-                                    title={thread.session.pinned ? "Unpin" : "Pin"}
-                                    onClick={() => togglePin(thread)}
-                                  >
-                                    {thread.session.pinned ? <PinOff size={13} aria-hidden="true" /> : <Pin size={13} aria-hidden="true" />}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="chat-icon-btn"
-                                    aria-label={`Archive ${threadLabel(thread)}`}
-                                    title="Archive"
-                                    onClick={() => void archiveThread(thread)}
-                                  >
-                                    <Archive size={13} aria-hidden="true" />
-                                  </button>
-                                </span>
-                              )}
-                            </li>
+                            <ThreadRow
+                              key={key}
+                              thread={thread}
+                              repoText={null}
+                              picked={pickedKeys.includes(key)}
+                              current={key === selectedKey}
+                              tabOpen={openKeys.includes(key)}
+                              kind={key === selectionKey ? statusKind : railKind(thread, railObservations[railKey(thread)])}
+                              showArchived={showArchived}
+                              renaming={renamingKey === key}
+                              onStartRename={() => setRenamingKey(key)}
+                              onSaveName={(name) => saveThreadName(thread, name)}
+                              onCancelRename={() => setRenamingKey((current) => (current === key ? null : current))}
+                              onActivate={(event) => activateThread(thread, event)}
+                              onContextMenu={(event) => openThreadMenu(key, event.clientX, event.clientY, event.currentTarget)}
+                              onMenuKey={(event) => {
+                                if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+                                event.preventDefault();
+                                event.stopPropagation();
+                                const rect = event.currentTarget.getBoundingClientRect();
+                                openThreadMenu(key, rect.left, rect.bottom, menuReturnFocus(event.currentTarget));
+                              }}
+                              onPin={() => togglePin(thread)}
+                              onArchive={() => void archiveThread(thread)}
+                              onResume={() => void resume(thread)}
+                            />
                           );
                         })}
                       </ul>
@@ -693,6 +1134,18 @@ function ChatViewBody({
             <div className="chat-titlebar-actions">
               {selected ? (
                 <>
+                  {chat.canRecover ? (
+                    <button
+                      type="button"
+                      className="chat-icon-btn"
+                      aria-label={`Recover ${threadLabel(selected)}`}
+                      title="Recover"
+                      disabled={sending}
+                      onClick={() => chat.recover()}
+                    >
+                      <RotateCcw size={16} aria-hidden="true" />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className={`chat-icon-btn${selected.session.pinned ? " on" : ""}`}
@@ -781,6 +1234,13 @@ function ChatViewBody({
                 Reconnect
               </button>
             </div>
+          ) : chat.canRecover ? (
+            <div className="chat-banner chat-banner-recover" role="status">
+              <span>This thread exited. The conversation is saved.</span>
+              <button type="button" className="btn small" onClick={() => chat.recover()}>
+                Recover
+              </button>
+            </div>
           ) : null}
           {error ? (
             <div className="chat-banner" role="alert">
@@ -801,7 +1261,13 @@ function ChatViewBody({
               thinkingTitle={activity.turnActive ? NEXT_TURN_THINKING_TITLE : undefined}
               thinking={transcript.sessionMeta.thinking}
               thinkingLevels={transcript.sessionMeta.thinkingLevels}
-              disabledReason={connection.state === "ready" && processLive ? null : "Ava is not running in this thread. Send a message to start it, then change this."}
+              disabledReason={
+                connection.state === "ready" && processLive
+                  ? null
+                  : selected && isRecoverable(selected, observation)
+                    ? "This thread exited. Recover it, then change this."
+                    : "Ava is not running in this thread. Send a message to start it, then change this."
+              }
               onPickModel={pickModel}
               onPickThinking={pickThinking}
               onProviders={() => chat.setProvidersDialog({ tab: "models", preselect: "" })}
@@ -894,6 +1360,7 @@ function ChatViewBody({
             </div>
           </Dialog>
         ) : null}
+        {menu ? <ChatThreadMenu x={menu.x} y={menu.y} items={menu.items} returnFocus={menu.returnFocus} onClose={() => setMenu(null)} /> : null}
       </div>
     </OpenChatTaskContext.Provider>
   );

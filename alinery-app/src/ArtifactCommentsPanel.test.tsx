@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ArtifactCommentsPanel } from "./ArtifactCommentsPanel";
+import { ArtifactCommentsPanel, focusCommentOpener } from "./ArtifactCommentsPanel";
 import type { ArtifactComment } from "./ArtifactMarkdown";
 
 vi.mock("./WindowChrome", () => ({ WindowControls: () => null }));
@@ -50,6 +50,15 @@ describe("ArtifactCommentsPanel", () => {
     calls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
     expect(calls).toEqual(["body:Which release?", "save"]);
+  });
+
+  it("names a comment on the whole artifact, with no part of it to go to", () => {
+    const whole = { anchor_id: "", anchor_kind: "", anchor_label: "", anchor_excerpt: "", line_start: 0, line_end: 0 };
+    render(panel({ comments: [comment("c1", whole, "Good to go.", 1), comment("c2", anchor, "Which release?", 2)], active: whole }));
+    expect(screen.getAllByTitle("Show in the artifact").length).toBe(1);
+    // Escape in its reply, which took the Reply button's place, comes back to the heading.
+    focusCommentOpener(null);
+    expect(document.activeElement).toBe(screen.getByText("Whole artifact"));
   });
 
   it("saves on Enter, and starts a new line with Shift or Cmd", () => {
