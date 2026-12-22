@@ -1,11 +1,11 @@
 import { ArrowUpRight, ChevronDown, ChevronUp, FileText } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { defaultFocus, formatElapsed, needsNudge, type RolloutEntry, type RolloutRow } from "./rolloutModel";
+import { defaultFocus, formatElapsed, needsNudge, type RolloutEntry, type RolloutRow, recoverable } from "./rolloutModel";
 import { hasAcknowledgedExit, observationDisplayKind } from "./sessionAttention";
 import { formatAbsolute, StatusDot } from "./shared";
 import type { SessionDisplayMeta, SessionObservation } from "./types";
 import type { SessionBare } from "./views/SessionView";
-import { sessionIsRecoverable, sessionIsResumable, sessionTerminalLabel } from "./vinculumHarness";
+import { sessionIsResumable, sessionTerminalLabel } from "./vinculumHarness";
 import "./TaskRollout.css";
 
 /** `index` is a session's place among the ones that ran together, written as a subscript: step 3's second is 3₂. */
@@ -63,8 +63,6 @@ export function TaskRollout({
   const kindOf = (entry: RolloutEntry) => (observations[entry.session.id] ? observationDisplayKind(observations[entry.session.id]) : "loading");
   const asked = (entry: RolloutEntry) => ["waiting_for_input", "waiting_for_approval"].includes(kindOf(entry));
   const nudge = (entry: RolloutEntry) => kindOf(entry) === "idle" && needsNudge(entry.execution, entry.session.id);
-  /** Its step stopped before it was accepted and the conversation is on disk: only the person can bring it back. */
-  const recoverable = (entry: RolloutEntry) => !entry.session.archived && sessionIsRecoverable(entry.session.harness, entry.session.id, entry.execution);
   /** A session of no step that ran and ended: it can be reopened, but nothing waits on it. */
   const resumable = (entry: RolloutEntry) =>
     !entry.session.archived && sessionIsResumable(entry.session.harness, entry.session.generic, entry.execution, entry.end != null && entry.session.started_at != null);

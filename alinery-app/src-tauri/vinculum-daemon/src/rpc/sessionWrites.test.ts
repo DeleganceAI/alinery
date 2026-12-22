@@ -124,7 +124,7 @@ async function start() {
   });
   const transport = transportFor(SECRET);
   const agentTransport = transportFor(agentToken);
-  return { runner, canvasCalls, turnCalls, repo, alinery, task, store, feed: f, events, running, metaAtKill, storeAtKill, session: createClient(SessionService, transport), chat: createClient(ChatService, transport), agentSession: createClient(SessionService, agentTransport), agentChat: createClient(ChatService, agentTransport) };
+  return { runner, canvasCalls, turns, turnCalls, repo, alinery, task, store, feed: f, events, running, metaAtKill, storeAtKill, session: createClient(SessionService, transport), chat: createClient(ChatService, transport), agentSession: createClient(SessionService, agentTransport), agentChat: createClient(ChatService, agentTransport) };
 }
 type Ctx = Awaited<ReturnType<typeof start>>;
 
@@ -327,6 +327,33 @@ test("compact admits once per mutation, normalizes a blank instruction, and refu
   expect(denied).toContain("ACT");
   expect(await code(c.agentChat.compactChatThread({ meta: meta(), threadId: "chat1" }))).toBe(Code.PermissionDenied);
   expect(c.turnCalls.some((line) => line.includes("\"no\""))).toBe(false);
+});
+
+test("only admitted chat prompts update activity in the file and row, and a failed stamp preserves the reply", async () => {
+  const c = await start();
+  const threadId = "chat1";
+  sessionMeta(c, "", threadId, { harness: "vinculum", generic: true });
+  const path = metaPathOf(c.repo, "", threadId);
+  const activity = () => JSON.parse(readFileSync(path, "utf8")).activity_at;
+  const send = () => c.chat.promptChatThread({ meta: meta(), threadId, text: "hi" });
+
+  c.turns.prompt = async () => undefined;
+  await send();
+  expect(activity()).toBeUndefined();
+
+  c.turns.prompt = async () => ({ submissionId: "", status: "queued" });
+  const before = Math.floor(Date.now() / 1000);
+  await send();
+  const stamp = activity();
+  expect(stamp).toBeGreaterThanOrEqual(before);
+  expect(stamp).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  expect(c.store.get(sessionKey("", threadId))?.value).toMatchObject({ value: { activityAt: BigInt(stamp) } });
+
+  c.turns.prompt = async () => {
+    rmSync(path);
+    return { submissionId: "7", status: "queued" };
+  };
+  expect(await send()).toMatchObject({ submissionId: "7", status: "queued" });
 });
 
 test("a chat thread's turn controls refuse an id that is not a chat thread", async () => {

@@ -1,4 +1,6 @@
-import type { ExecutionRecord, NormalizedStep, SessionDisplayMeta, TaskExecutionState } from "./types";
+import { isTurnActive } from "./sessionMessage";
+import type { ExecutionRecord, NormalizedStep, SessionDisplayMeta, SessionObservation, TaskExecutionState } from "./types";
+import { sessionIsRecoverable } from "./vinculumHarness";
 
 // The rollout is a task's sessions in the order they ran: one row per moment, and a row holds more than one session
 // only when their running times overlap (a fan-out, or an auxiliary session opened beside a running step). It is a
@@ -20,6 +22,23 @@ export type RolloutEntry = {
   review?: string;
 };
 export type RolloutRow = RolloutEntry[];
+
+const LIVE: ExecutionRecord["lifecycle"][] = ["starting", "running", "finishing"];
+export const isLive = (execution: ExecutionRecord) => LIVE.includes(execution.lifecycle);
+/** Outputs are ready and the session waits for the person to review them. */
+export const isWaiting = (execution: ExecutionRecord) => execution.lifecycle === "running" && !!execution.ready && !execution.receipt_id;
+export type Observations = Record<string, SessionObservation | undefined>;
+/** Its session is open with no turn in progress: interrupted, or it ended a turn without publishing its outputs. */
+export const isStopped = (execution: ExecutionRecord, observations: Observations) => {
+  const observation = observations[execution.owner_session_id];
+  return isLive(execution) && !isWaiting(execution) && observation?.lifecycle.state === "live" && !isTurnActive({ observation });
+};
+/** Live and not known to be stopped or waiting; a session not observed yet counts as working. */
+export const isWorking = (execution: ExecutionRecord, observations: Observations) => isLive(execution) && !isWaiting(execution) && !isStopped(execution, observations);
+
+/** Its step stopped before it was accepted and the conversation is on disk: only the person can bring it back. */
+export const recoverable = (entry: Pick<RolloutEntry, "session" | "execution">) =>
+  !entry.session.archived && sessionIsRecoverable(entry.session.harness, entry.session.id, entry.execution);
 
 /**
  * An idle session of this step will not move without the person: the step waits for them, so the engine sends it no
@@ -77,7 +96,7 @@ export function buildRollout(
       const folders = new Set(artifacts.map((item) => item.path.slice(0, item.path.lastIndexOf("/") + 1)).filter(Boolean));
       for (const folder of folders) for (const path of extras.get(folder) ?? []) artifacts.push({ path, pending: false });
       const start = startOf(session);
-      const ready = execution?.owner_session_id === session.id && execution.lifecycle === "running" && !execution.receipt_id ? execution.ready : undefined;
+      const ready = execution?.owner_session_id === session.id && isWaiting(execution) ? execution.ready : undefined;
       return {
         session,
         execution,
