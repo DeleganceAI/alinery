@@ -170,9 +170,9 @@ export function useCommentsPanel() {
   return { open, setOpen, focused, openThread };
 }
 
-/** Escape in a composer: back to what opened it, or to the thread's quote when that was a Reply button the composer replaced. */
+/** Escape in a composer: back to what opened it, or to the thread's heading when that was a Reply button the composer replaced. */
 export function focusCommentOpener(opener: HTMLElement | null) {
-  (opener?.isConnected ? opener : document.querySelector<HTMLElement>(".comment-thread.writing .comment-thread-quote"))?.focus();
+  (opener?.isConnected ? opener : document.querySelector<HTMLElement>(".comment-thread.writing :is(.comment-thread-quote, .comment-thread-whole)"))?.focus();
 }
 
 export function CommentsPanelToggle({ open, count, onToggle }: { open: boolean; count: number; onToggle?: () => void }) {
@@ -344,14 +344,20 @@ export function ArtifactCommentsPanel({
           const image = repoPath && taskSlug ? areaImageName(anchor.anchor_excerpt) : null;
           return (
             <section key={id} data-thread={id} className={`comment-thread${writing ? " writing" : ""}${shown === id ? " shown" : ""}`}>
-              <button type="button" className="comment-thread-quote" title="Show in the artifact" onClick={() => locate(id)}>
-                {anchor.anchor_kind === "region" && <span className="comment-thread-kind">Area</span>}
-                {image && repoPath && taskSlug ? (
-                  <AreaImage repoPath={repoPath} taskSlug={taskSlug} name={image} />
-                ) : (
-                  <span className="comment-thread-quote-text">{quote || "Rendered block"}</span>
-                )}
-              </button>
+              {id ? (
+                <button type="button" className="comment-thread-quote" title="Show in the artifact" onClick={() => locate(id)}>
+                  {anchor.anchor_kind === "region" && <span className="comment-thread-kind">Area</span>}
+                  {image && repoPath && taskSlug ? (
+                    <AreaImage repoPath={repoPath} taskSlug={taskSlug} name={image} />
+                  ) : (
+                    <span className="comment-thread-quote-text">{quote || "Rendered block"}</span>
+                  )}
+                </button>
+              ) : (
+                <div className="comment-thread-whole" tabIndex={-1}>
+                  Whole artifact
+                </div>
+              )}
               {missing.has(id) && <div className="comment-thread-missing">This part of the artifact has changed.</div>}
               {entries.map((comment, index) => {
                 const seconds = Math.floor(comment.created_at_ms / 1000);
