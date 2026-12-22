@@ -359,6 +359,7 @@ export default function App() {
   const mountedGridViewIds = mountedGridViews.repoKey === repoKey ? mountedGridViews.ids : [];
   const keptGridViews = gridViews.filter((gridView) => gridView.id === activeGridViewId || mountedGridViewIds.includes(gridView.id));
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: view.kind catches Back returning to a tab that has gone
   useEffect(() => {
     if (!appConfig) return;
     setView((current) => {
@@ -367,7 +368,7 @@ export default function App() {
       if (current.kind !== "grid") return current;
       return gridViews.length ? resolveGridTopLevelRoute(current, gridViews) : { kind: "chat" };
     });
-  }, [appConfig, gridViews, showTeam]);
+  }, [appConfig, gridViews, showTeam, view.kind]);
 
   const navRef = useRef<BoardNav | null>(null);
   const registerNav = useCallback((n: BoardNav | null) => {
@@ -1587,7 +1588,8 @@ export default function App() {
                     />
                   </div>
                 )}
-                {(teamVisited || view.kind === "team") && (
+                {/* Dropped with its tab, not hidden: what it holds belongs to the account that signed out. */}
+                {showTeam && (teamVisited || view.kind === "team") && (
                   <div className="view" hidden={view.kind !== "team" || daemon.repo_busy || settingUp}>
                     <TeamView
                       active={view.kind === "team" && !daemon.repo_busy && !settingUp}

@@ -795,6 +795,49 @@ describe("Team tab", () => {
     });
     expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
   });
+
+  it("shows the next account nothing of the last one's, even when its own requests fail", async () => {
+    const signedIn = { signedIn: true, email: "a@example.com", plan: null, paid: false, unavailable: false };
+    vi.mocked(ipc.accountStatus).mockResolvedValue(signedIn);
+    vi.mocked(ipc.accountRefresh).mockResolvedValue(signedIn);
+    vi.mocked(ipc.accountSignIn).mockResolvedValue({ ...signedIn, email: "b@example.com" });
+    vi.mocked(ipc.accountSignOut).mockResolvedValue({ ...signedIn, signedIn: false, email: null, remoteRevoked: true });
+    vi.mocked(ipc.accountTeamShares).mockResolvedValue({ shares: [{ id: "s1", team_id: "team-1", name: "billing-service", mine: false }] });
+    vi.mocked(ipc.accountTeamShare).mockResolvedValue({ tasks: [{ task_slug: "retry-invoices" }], artifacts: [], comments: [] });
+    await openTeam();
+    fireEvent.click(await screen.findByText("billing-service"));
+    await screen.findAllByText("retry-invoices");
+
+    const account = async (item: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+    };
+    await account("Sign out");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Team" })).toBeNull());
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [{ teamId: "team-2", name: "Northwind", role: "member", balanceCents: 0 }], pendingInvites: [] });
+    await account("Sign in");
+    const tab = await screen.findByRole("button", { name: "Team" });
+    vi.mocked(ipc.accountTeams).mockRejectedValue("accounts answered 503");
+    vi.mocked(ipc.accountTeamShares).mockRejectedValue("accounts answered 503");
+    vi.mocked(ipc.accountTeamShare).mockRejectedValue("accounts answered 503");
+    fireEvent.click(tab);
+    expect(screen.queryAllByText("retry-invoices")).toEqual([]);
+    expect(await screen.findByText("Couldn't load your teams or shared daemons")).toBeTruthy();
+    expect(screen.queryByText("billing-service")).toBeNull();
+  });
+
+  it("sends Back to Chat when the tab went away behind the view opened from it", async () => {
+    await openTeam();
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true });
+    await screen.findByText(/^create task:/);
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [], pendingInvites: [] });
+    await act(async () => {
+      fireEvent.focus(window);
+    });
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true"));
+  });
 });
 
 it("opens Playbooks from the top tab after selecting a repository, without an intro shortcut", async () => {
