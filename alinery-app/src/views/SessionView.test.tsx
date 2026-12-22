@@ -330,6 +330,17 @@ describe("SessionView artifact pane", () => {
     expect(screen.getByLabelText("1 unsent comment")).toBeDefined();
   });
 
+  it("does not say it is working on its one line while it waits for an answer", async () => {
+    const composerSlot = document.body.appendChild(document.createElement("div"));
+    const waiting = liveObservation("rpc");
+    if (waiting.state) waiting.state.agent = { state: "waiting_for_input", correlation_id: "q" };
+    sessionStatus.mockResolvedValue(waiting);
+    renderSession({ embedded: true, onOpenPath: () => {}, bare: { composerSlot, preview: true, verdict: { label: "Last message", text: "Which one?" }, onExpand: () => {} } });
+    await flushPromises();
+    expect(document.querySelector(".rollout-preview")?.textContent).toBe("Last message · Which one?");
+    composerSlot.remove();
+  });
+
   it("sends the task's unsent comments from a button inside the rollout's composer, where the session has no file open", async () => {
     const composerSlot = document.body.appendChild(document.createElement("div"));
     sessionStatus.mockResolvedValue(liveObservation("rpc"));

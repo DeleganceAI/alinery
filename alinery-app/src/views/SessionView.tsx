@@ -174,6 +174,8 @@ export type SessionBare = {
   /** Collapsed and not working: why it stopped. `text` falls back to the last thing the agent said or did. */
   verdict?: { label: string; text?: string; needsUser?: boolean; failed?: boolean };
   onExpand: () => void;
+  /** Leave the keyboard where it is when the question card appears: the list beside it is in use. */
+  keepFocus?: boolean;
 };
 
 export function SessionView({
@@ -1354,7 +1356,10 @@ export function SessionView({
     </InlineStatus>
   );
   const composerCanAbort = canAbortChatSession(messageReadiness);
-  const canInterrupt = turnActive && agentState !== "waiting_for_input" && agentState !== "waiting_for_approval";
+  const waitsForPerson = agentState === "waiting_for_input" || agentState === "waiting_for_approval";
+  const canInterrupt = turnActive && !waitsForPerson;
+  // A turn that waits on an answer is still a turn, but its one line must not say it is working.
+  const resting = !turnActive || waitsForPerson;
   const sendNowEnabled = canInterrupt && (messageDraft.body.trim().length > 0 || (messageDraft.attachments?.length ?? 0) > 0);
   // ponytail: a queued line keeps its images' names, not their bytes, so it cannot be sent again from here. Offered only
   // while every queued line is text; carry the bytes in the queue entity if image lines need it.
@@ -1513,6 +1518,7 @@ export function SessionView({
         mark={bare?.composerMark}
         asker={bare?.composerLabel}
         busy={messageSending || finishingStep}
+        autoFocus={!bare?.keepFocus}
         onSend={(text) => void sendAnswers(text)}
       />
     ) : null;
@@ -1881,21 +1887,19 @@ export function SessionView({
               <div className="termhost" ref={termhostRef} hidden={Boolean(fileTabs.current)}>
                 {bare?.preview && (
                   <button type="button" className="rollout-preview" onClick={bare.onExpand}>
-                    {chatStatus === "idle" ? <IdleDot /> : <RunningIndicator />}
+                    {resting ? <IdleDot /> : <RunningIndicator />}
                     <span className="rollout-preview-text">
-                      {chatStatus === "idle" && bare.verdict ? (
+                      {resting && bare.verdict ? (
                         <>
                           <span className={`rollout-verdict${bare.verdict.needsUser ? " needs-user" : ""}${bare.verdict.failed ? " failed" : ""}`}>{bare.verdict.label}</span>
                           {" · "}
                           {bare.verdict.text ?? workPreview(chat.entries)?.text ?? "no message"}
                         </>
                       ) : (
-                        (workPreview(chat.entries)?.text ?? (chatStatus === "idle" ? "Idle" : "Working…"))
+                        (workPreview(chat.entries)?.text ?? (resting ? "Idle" : "Working…"))
                       )}
                     </span>
-                    {chatStatus !== "idle" && workPreview(chat.entries)?.ms != null && (
-                      <span className="rollout-preview-time">{formatDuration(workPreview(chat.entries)?.ms ?? 0)}</span>
-                    )}
+                    {!resting && workPreview(chat.entries)?.ms != null && <span className="rollout-preview-time">{formatDuration(workPreview(chat.entries)?.ms ?? 0)}</span>}
                     <ChevronRight size={14} aria-hidden="true" />
                   </button>
                 )}

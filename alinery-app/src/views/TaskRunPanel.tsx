@@ -86,7 +86,7 @@ export function WaitAtNextStepButton({ repo, slug, view, unavailable }: { repo: 
 }
 
 /** What the status line says in place of "Paused" when a check-in paused the run. */
-const HIT_TEXT: Record<string, string> = { tokens: "Token check-in reached", time: "Time check-in reached" };
+export const HIT_TEXT: Record<string, string> = { tokens: "Token check-in reached", time: "Time check-in reached" };
 
 function runState(view: TaskExecutionReply | null | undefined, observations: Observations): { tone: "waiting" | "running" | "idle"; text: string } {
   const executions = Object.values(view?.state.executions ?? {});
@@ -111,7 +111,7 @@ const RESUME_PROMPT = "Continue where you left off.";
  * the sessions stay open and nothing is killed. Resume all, shown while the run is paused or a session is stopped,
  * lets the engine launch again and sends each stopped session a short prompt to carry on.
  */
-function StopResumeButtons({
+export function StopResumeButtons({
   repo,
   slug,
   view,
