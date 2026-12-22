@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import * as ipc from "../ipc";
 import { sharedTasks } from "../sharedTask";
@@ -23,6 +23,7 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
   const [shareId, setShareId] = useState<string | null>(null);
   const [taskSlug, setTaskSlug] = useState<string | null>(null);
   const [detail, setDetail] = useState<TeamShareDetail | null>(null);
+  const [detailError, setDetailError] = useState("");
   const [teamId, setTeamId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -33,13 +34,24 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
       .then((page) => setShares(page.shares ?? []))
       .catch((e) => setError(String(e)));
 
-  const loadDetail = (id: string) =>
-    ipc
-      .accountTeamShare(id)
-      .then((next) => setDetail(next))
-      .catch((e) => setError(String(e)));
+  // An answer for a share the user has since left says nothing about the one on screen.
+  const openShareId = useRef(shareId);
+  openShareId.current = shareId;
+  const pullDetail = (id: string) =>
+    ipc.accountTeamShare(id).then(
+      (next) => {
+        if (openShareId.current !== id) return;
+        setDetail(next);
+        setDetailError("");
+      },
+      (e) => {
+        if (openShareId.current === id) setDetailError(String(e));
+        throw e;
+      },
+    );
+  const loadDetail = (id: string) => pullDetail(id).catch(() => {});
 
-  const refresh = (id: string) => Promise.all([loadDetail(id), loadShares()]).then(() => undefined);
+  const refresh = (id: string) => Promise.all([pullDetail(id), loadShares()]).then(() => undefined);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: loads once each time the tab becomes active
   useEffect(() => {
@@ -94,7 +106,10 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
   const task = tasks.find((row) => row.slug === taskSlug) ?? null;
 
   const openShare = (id: string) => {
-    if (id !== shareId) setDetail(null);
+    if (id !== shareId) {
+      setDetail(null);
+      setDetailError("");
+    }
     setShareId(id);
     setTaskSlug(null);
   };
@@ -148,9 +163,14 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
         share={share}
         tasks={tasks}
         loaded={detail !== null}
+        error={detailError}
         onBack={() => setShareId(null)}
         onOpen={(next) => setTaskSlug(next.slug)}
         onRefresh={() => refresh(share.id)}
+        onRetry={() => {
+          setDetailError("");
+          loadDetail(share.id);
+        }}
       />
     );
   }
