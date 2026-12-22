@@ -242,6 +242,7 @@ export function TaskDetail({
   repoPath,
   initialTask,
   created,
+  artifact,
   onBack,
   renderSession,
   onOpenRelatedTask,
@@ -265,6 +266,8 @@ export function TaskDetail({
   initialTask?: Task;
   /** The task was just created, so the page opens on Run, where the run it started is steered. */
   created?: boolean;
+  /** The file to open on arrival. */
+  artifact?: string;
   onBack: () => void;
   /** The conversation of a session opened here, for its tab. `onClose` closes the tab (the session was archived); `onOpenPath`
    * opens a path from the conversation (`artifact:<name>` or `repo:<path>`) in this task's tabs. */
@@ -494,6 +497,13 @@ export function TaskDetail({
     openFileTab({ key: kind === "repo" ? `repo:${name}` : (node?.id ?? name), kind, name: path, node, mode: "preview" }, keep, origin);
     setArtifactErr(null);
   };
+  // Once, when the task's files have arrived. From then on the open tabs are the person's.
+  const landed = useRef(false);
+  useEffect(() => {
+    if (!artifact || landed.current || !liveArtifacts.ready) return;
+    landed.current = true;
+    if (liveArtifacts.items.some((item) => item.name === artifact)) openArtifactTab(artifact, findOwnedArtifactNode(liveArtifacts.tree, artifact) ?? null);
+  });
   const selectedArtifactImages = useMemo(() => treeArtifactImages(artifactTree, selectedArtifactNode), [artifactTree, selectedArtifactNode]);
   const selectedIsRepo = activeArtifactTab?.kind === "repo";
   const selectedDiff = activeArtifactTab?.kind === "diff" ? activeArtifactTab.diff : undefined;

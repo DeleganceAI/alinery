@@ -1,7 +1,8 @@
 import { isLive, isWaiting, isWorking, needsNudge, type Observations } from "./rolloutModel";
 import { classifySessionNotice, isSessionNoticeSuppressed, observationDisplayKind, sessionListItemKey } from "./sessionAttention";
 import type { RepoBoard } from "./sync/board";
-import type { BoardTask, ChatThread, ExecutionRecord, SessionListItem, TaskExecutionState } from "./types";
+import type { ArtifactListItem, BoardTask, ChatThread, ExecutionRecord, SessionListItem, TaskExecutionState } from "./types";
+import { type DocumentPin, documentKey } from "./views/documentPins";
 import { type PinnedRootPreference, pinIdentity } from "./views/taskListPins";
 
 const taskKey = (task: BoardTask) => pinIdentity({ repoKey: task.repo_path, taskSlug: task.slug });
@@ -99,6 +100,52 @@ export function homeRuns(
   const newest = (a: HomeRun, b: HomeRun) => (b.task.updated || b.task.created) - (a.task.updated || a.task.created);
   needsYou.sort((a, b) => priority.indexOf(a.asks[0].reason) - priority.indexOf(b.asks[0].reason) || newest(a, b));
   return { needsYou, running: running.sort(newest) };
+}
+
+/** `at` is when the file last changed. `task` is missing when the task is gone from the board. */
+export type HomeDocument = {
+  key: string;
+  repo: string;
+  slug: string;
+  name: string;
+  taskName: string;
+  task?: BoardTask;
+  at: number | null;
+  pinned: boolean;
+  state: "ready" | "loading" | "unavailable";
+};
+
+/** `tasks` are Home's, `known` also has the archived ones, whose pins stay. `held` has only the tasks whose files have been read. */
+export function homeDocuments(
+  tasks: readonly BoardTask[],
+  known: readonly BoardTask[],
+  readable: ReadonlySet<string>,
+  held: readonly { repo: string; slug: string; items: readonly ArtifactListItem[] }[],
+  pins: readonly DocumentPin[],
+) {
+  const files = new Map(held.map(({ repo, slug, items }) => [pinIdentity({ repoKey: repo, taskSlug: slug }), items]));
+  const byKey = new Map(known.map((task) => [taskKey(task), task]));
+  const keys = new Set(pins.map(documentKey));
+  // An unreadable project's pins are left out like the rest of its work, and Home says so once.
+  const pinned = pins.flatMap((pin): HomeDocument | [] => {
+    if (!readable.has(pin.repoKey)) return [];
+    const task = byKey.get(pinIdentity(pin));
+    const items = files.get(pinIdentity(pin));
+    const at = items?.find((item) => item.name === pin.name)?.modified_at_ms ?? null;
+    const state = at !== null ? "ready" : task && !items ? "loading" : "unavailable";
+    return { key: documentKey(pin), repo: pin.repoKey, slug: pin.taskSlug, name: pin.name, taskName: task?.name ?? pin.taskName, task, at, pinned: true, state };
+  });
+  const recent = tasks
+    .flatMap((task) =>
+      (files.get(taskKey(task)) ?? []).flatMap(({ name, modified_at_ms: at }): HomeDocument | [] => {
+        const key = documentKey({ repoKey: task.repo_path, taskSlug: task.slug, name });
+        // A step's document is listed before it is written, with no time. A comments file is the agent's copy.
+        if (at == null || name.endsWith(".comments.md") || keys.has(key)) return [];
+        return { key, repo: task.repo_path, slug: task.slug, name, taskName: task.name, task, at, pinned: false, state: "ready" };
+      }),
+    )
+    .sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || a.key.localeCompare(b.key));
+  return { pinned, recent };
 }
 
 export function recentChats(threads: readonly ChatThread[], readable: ReadonlySet<string>) {

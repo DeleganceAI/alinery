@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DEFAULT_CHAT_VISIBILITY } from "../chat/visibility";
 import { daemonTransport } from "../daemon/transport";
@@ -10,6 +10,7 @@ import { navReady, requireNav } from "../test/nav";
 import { sessionDaemon } from "../test/sessionDaemon";
 import type { AgentState, BoardNav, BoardTask, ChatThread, ExecutionRecord, SessionListItem, SessionObservation, TaskExecutionReply } from "../types";
 import { ChatSessionProvider } from "./chatThreadSession";
+import { DOCUMENT_PINS_KEY } from "./documentPins";
 import { executionRecord, executionReply } from "./executionTestFixture";
 import { HomeView, type HomeViewProps } from "./HomeView";
 import { TASK_PINS_STORAGE_KEY } from "./taskListPins";
@@ -94,7 +95,7 @@ const props = (over: Partial<HomeViewProps> = {}): HomeViewProps => ({
   onOpenTask: vi.fn(),
   onOpenChat: vi.fn(),
   onCreate: vi.fn(),
-  onDiagramZoomOpenChange: vi.fn(),
+  onOverlayOpenChange: vi.fn(),
   // The session is SessionView's own subject. Here it is what Home hands it.
   renderSession: (_repo, target, bare) => (
     <>
@@ -649,4 +650,105 @@ it("gives the list its keys back when one of a task's two asks is answered from 
   expect(document.activeElement).toBe(document.body);
   fireEvent.keyDown(document.body, { key: "j" });
   expect(current()).toBe("Task next");
+});
+
+/** Documents of a task that needs nothing, newest last. */
+function written(slug: string, ...names: string[]) {
+  for (const name of names) fakeArtifacts.texts[name] = `# About ${name}`;
+  fakeArtifacts.set(slug, { items: names.map((name, i) => ({ name, modified_at_ms: 1000 * (i + 1), playbook_step: "", session_id: "", handoffs: [] })) });
+}
+const key = (value: string, on: Element = document.activeElement ?? document.body) => fireEvent.keyDown(on, { key: value });
+
+it("opens a picked document with space, walks on with the arrows, and goes back to the one read last", async () => {
+  fakeBoard.set({ tasks: [task("a")] });
+  written("a", "1-old.md", "2-new.md");
+  const p = props();
+  render(home(p));
+  await waitFor(() => expect(names("Recent documents")).toEqual(["2-new.md", "1-old.md"]));
+  expect(await screen.findByRole("heading", { name: "About 2-new.md" })).toBeDefined();
+  key(" ", document.body);
+  const look = within(screen.getByRole("dialog", { name: "Quick look" }));
+  expect(await look.findByRole("heading", { name: "About 2-new.md" })).toBeDefined();
+  expect(p.onOverlayOpenChange).toHaveBeenLastCalledWith(true);
+  key("ArrowDown");
+  expect(await look.findByRole("heading", { name: "About 1-old.md" })).toBeDefined();
+  key("ArrowDown");
+  expect(look.getByRole("heading", { name: "1-old.md" })).toBeDefined();
+  // Where a click on the title, or on a button in WebKit, puts the focus.
+  key("ArrowUp", look.getByRole("heading", { name: "1-old.md" }).closest("[tabindex], dialog") as Element);
+  expect(look.getByRole("heading", { name: "2-new.md" })).toBeDefined();
+  key("ArrowDown");
+  // On a button space presses it, and a key held down does not open and close over and over.
+  key(" ", look.getByRole("button", { name: "Pin" }));
+  fireEvent.keyDown(document.activeElement as Element, { key: " ", repeat: true });
+  expect(screen.getByRole("dialog")).toBeDefined();
+  key(" ");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement?.textContent).toContain("1-old.md");
+  expect(p.onOverlayOpenChange).toHaveBeenLastCalledWith(false);
+  // The browser hands the key that closed it on to the list.
+  const taken = createEvent.keyDown(document.activeElement as Element, { key: " " });
+  taken.preventDefault();
+  fireEvent(document.activeElement as Element, taken);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  key("Enter");
+  expect(p.onOpenTask).toHaveBeenLastCalledWith(expect.objectContaining({ slug: "a" }), "1-old.md");
+});
+
+it("gives the app its keys back when it is left with a document open", async () => {
+  fakeBoard.set({ tasks: [task("a")] });
+  written("a", "1-plan.md");
+  const p = props();
+  const view = render(home(p));
+  await waitFor(() => expect(names("Recent documents")).toHaveLength(1));
+  key(" ", document.body);
+  expect(p.onOverlayOpenChange).toHaveBeenLastCalledWith(true);
+  view.unmount();
+  expect(p.onOverlayOpenChange).toHaveBeenLastCalledWith(false);
+});
+
+it("keeps the document being read listed while newer ones arrive", async () => {
+  fakeBoard.set({ tasks: [task("a")] });
+  written("a", "1.md");
+  render(home(props()));
+  await waitFor(() => expect(current()).toBe("1.md"));
+  act(() => written("a", "1.md", "2.md", "3.md", "4.md", "5.md", "6.md", "7.md"));
+  expect(names("Recent documents")).toEqual(["7.md", "6.md", "5.md", "4.md", "3.md", "1.md"]);
+  expect(current()).toBe("1.md");
+});
+
+it("pins a document for the next visit, and lets an unavailable one be taken off", async () => {
+  const saved = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (name: string) => saved.get(name) ?? null, setItem: (name: string, value: string) => saved.set(name, value), removeItem: vi.fn() });
+  fakeBoard.set({ tasks: [task("a")] });
+  written("a", "1-plan.md", "2-review.md");
+  const view = render(home(props()));
+  await waitFor(() => expect(names("Recent documents")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: /1-plan.md/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Pin" }));
+  expect(names("Pinned")).toEqual(["1-plan.md"]);
+  expect(names("Recent documents")).toEqual(["2-review.md"]);
+  expect(current()).toBe("1-plan.md");
+  view.unmount();
+
+  written("a", "2-review.md");
+  render(home(props()));
+  await waitFor(() => expect(names("Pinned")).toEqual(["1-plan.md"]));
+  expect(group("Pinned").getByText("Task a · Unavailable")).toBeDefined();
+  key(" ", document.body);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+  expect(names("Pinned")).toEqual([]);
+  expect(document.activeElement?.textContent).toContain("2-review.md");
+});
+
+it("clears the right side when the only thing listed was an unavailable pin", async () => {
+  const pins = { version: 1, documents: [{ repoKey: "/r", taskSlug: "a", name: "1-plan.md", taskName: "Task a" }] };
+  vi.stubGlobal("localStorage", { getItem: (name: string) => (name === DOCUMENT_PINS_KEY ? JSON.stringify(pins) : null), setItem: vi.fn(), removeItem: vi.fn() });
+  fakeBoard.set({ tasks: [task("a")] });
+  render(home(props()));
+  await waitFor(() => expect(names("Pinned")).toEqual(["1-plan.md"]));
+  fireEvent.click(group("Pinned").getByRole("button"));
+  fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+  expect(screen.queryByRole("heading", { name: "1-plan.md" })).toBeNull();
 });

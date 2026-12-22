@@ -117,8 +117,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The name gets the room it needs first. */
 .home-desk-head .home-meta {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .home-asks {
@@ -162,6 +166,9 @@
   margin: 24px -10px 0;
   padding: 0;
   background: none;
+}
+.home-desk-col > .artifactmd:first-child {
+  margin-top: 0;
 }
 .home-desk .home-desk-foot {
   max-width: 808px;
@@ -211,4 +218,66 @@
 .home-track li[data-at="now"] .home-meta {
   color: var(--text);
   font-weight: 400;
+}
+
+/* Quick look: one document over the page. */
+.modal.quick-look {
+  width: min(880px, calc(100vw - 48px));
+  max-width: none;
+  height: min(760px, calc(100dvh - 72px));
+  max-height: none;
+}
+.quick-look-box {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.quick-look-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 12px 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+.quick-look-head > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.quick-look-head h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: calc(14px * var(--ui-scale));
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-look-head .home-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-look-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px 32px;
+}
+/* It has the keys so they can scroll it, and is not a control to mark. */
+.quick-look-box:focus-visible,
+.quick-look-body:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.quick-look-body .artifactmd {
+  height: auto;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0;
+  overflow: visible;
+  background: none;
 }

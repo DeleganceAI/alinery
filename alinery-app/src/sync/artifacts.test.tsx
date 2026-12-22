@@ -11,9 +11,11 @@ import {
   addComment,
   FileNotShown,
   readArtifactText,
+  readDocumentText,
   readWorktreeText,
   saveCommentDraft,
   sendReviewHandoff,
+  useDocumentsForTasks,
   useTaskArtifacts,
   WORKTREE_FILE_MAX_BYTES,
 } from "./artifacts";
@@ -65,6 +67,26 @@ it("lists the task's artifacts in playbook order and its attachments after them"
     ["02-plan.md", false],
     ["shot.png", true],
   ]);
+});
+
+it("lists several tasks' files without attachments, and leaves out a task that has not answered", async () => {
+  const there = serve([attachment("shot.png", 0), artifact("02-plan.md", 1)]);
+  const silent = daemonHarness({
+    // biome-ignore lint/correctness/useYield: a stream that never sends
+    sync: scriptedSync(async function* (_req, _call, signal) {
+      await untilAborted(signal);
+    }).sync,
+  }).transport as Transport;
+  vi.mocked(daemonTransport).mockImplementation((repo) => (repo === "/there" ? there : silent));
+  const { result } = renderHook(() =>
+    useDocumentsForTasks([
+      { repo: "/there", slug: "task" },
+      { repo: "/silent", slug: "task" },
+    ]),
+  );
+  await waitFor(() => expect(result.current).toHaveLength(1));
+  expect(result.current[0]).toMatchObject({ repo: "/there", slug: "task" });
+  expect(result.current[0].items.map(({ name }) => name)).toEqual(["02-plan.md"]);
 });
 
 it("a comment another client added arrives on the stream with no poll", async () => {
@@ -146,11 +168,11 @@ it("reads an artifact's text through the blob stream", async () => {
   expect(await readArtifactText("/e", "task", "00-ticket.md")).toBe("# Ticket");
 });
 
-it("reads a worktree file, and declines a large or binary one naming its size", async () => {
-  const reply = (data: Uint8Array, total: number) =>
+it("reads a worktree file or a document, and declines a large or binary one naming its size", async () => {
+  const reply = (data: Uint8Array, total: number, from = "worktreeFile") =>
     serve([], undefined, undefined, {
       readBlob: async function* (req) {
-        expect(req.ref?.target?.case).toBe("worktreeFile");
+        expect(req.ref?.target?.case).toBe(from);
         expect(req.length).toBe(BigInt(WORKTREE_FILE_MAX_BYTES + 1));
         yield { data, total: BigInt(total) } as never;
       },
@@ -163,6 +185,8 @@ it("reads a worktree file, and declines a large or binary one naming its size", 
   expect(big.message).toBe("Too large to show (3.0 MB).");
   vi.mocked(daemonTransport).mockReturnValue(reply(new Uint8Array([1, 0, 2]), 2048));
   expect((await readWorktreeText("/e", "task", "x.png").catch((e) => e)).message).toBe("Binary file, not shown (2.0 KB).");
+  vi.mocked(daemonTransport).mockReturnValue(reply(new Uint8Array([1, 0, 2]), 2048, "artifact"));
+  expect(await readDocumentText("/e", "task", "x.md").catch((e) => e)).toBeInstanceOf(FileNotShown);
 });
 
 const handoffArgs = {
