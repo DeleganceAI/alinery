@@ -2537,7 +2537,7 @@ export function Settings({
       <>
         <div className="grid-view-settings-intro">
           <h3>Grid-based views</h3>
-          <p>Configure up to three named Grid views. Chat is ⌘1; their order assigns ⌘2, ⌘3 and ⌘4, and Tasks takes the number after them.</p>
+          <p>Configure up to three named Grid views. Home is ⌘1 and Chat is ⌘2. Grid views use ⌘3, ⌘4 and ⌘5 in order. Tasks takes the next number.</p>
         </div>
         <ol className="grid-view-settings-list">
           {gridViews.map((view, index) => {

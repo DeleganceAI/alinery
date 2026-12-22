@@ -1,0 +1,214 @@
+/* Home: a list and the work of its picked row (DESIGN.md §Core screens). Rows, not cards. */
+.home {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 30%) minmax(0, 1fr);
+}
+.home-list {
+  min-width: 0;
+  overflow: auto;
+  padding: 0 8px 24px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.home-note {
+  margin: 0;
+  padding: 12px 8px 0;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.5;
+}
+.home-group {
+  margin-top: 16px;
+}
+.home-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: calc(28px * var(--ui-scale));
+  padding: 0 8px;
+}
+.home-group-head h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: calc(14px * var(--ui-scale));
+  font-weight: 600;
+}
+.home-group ul,
+.home-track {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-meta {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+  font-variant-numeric: tabular-nums;
+}
+.home-empty {
+  margin: 0;
+  padding: 4px 8px;
+  line-height: 1.5;
+}
+.home-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.home-item:hover {
+  background: var(--surface-subtle);
+}
+.home-item[aria-current="true"] {
+  background: var(--accent-subtle);
+}
+.home-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.home-item-icon {
+  grid-row: span 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 1px;
+  color: var(--text-muted);
+}
+.home-item-name,
+.home-item .home-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-item-name {
+  color: var(--text-strong);
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 500;
+}
+
+.home-desk {
+  min-width: 0;
+}
+.home-desk-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px 0 24px;
+  border-bottom: 1px solid var(--border);
+}
+.home-desk-head h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: calc(14px * var(--ui-scale));
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-desk-head .home-meta {
+  flex: 1;
+  white-space: nowrap;
+}
+.home-asks {
+  flex: none;
+  flex-wrap: wrap;
+  margin: 12px 24px 0;
+}
+/* The body takes only the room it needs, so the box that answers sits right under a short question and at the bottom under a long document. */
+.home-desk-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 24px 12px;
+}
+.home-desk-col {
+  max-width: 760px;
+}
+.home-says {
+  margin: 0 0 16px;
+  color: var(--text-strong);
+  font-size: calc(16px * var(--ui-scale));
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.home-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.home-files {
+  margin-top: 16px;
+}
+.home-session .rollout-preview {
+  padding-left: 0;
+}
+/* The document is the desk's own text here: no pane of its own, and it scrolls with the rest. */
+.home-desk .artifactmd {
+  height: auto;
+  overflow: visible;
+  /* Blocks keep a 10px gutter for comments. Pull it out so the text starts at the desk's edge. */
+  margin: 24px -10px 0;
+  padding: 0;
+  background: none;
+}
+.home-desk .home-desk-foot {
+  max-width: 808px;
+  margin: 0;
+  padding: 0 24px 16px;
+}
+.home-desk .home-desk-foot .chat-composer {
+  padding-inline: 0;
+  background: none;
+}
+/* A chat keeps the desk's left edge. Its column is as wide as the Chat tab's. */
+.home-desk .quick-chat-body {
+  --chat-max-width: 908px;
+}
+.home-desk .quick-chat-body :is(.chat-journal, .chat-empty) {
+  margin-inline: 0;
+  padding-inline: 24px;
+}
+.home-desk .quick-chat-body :is(.chat-composer, .chat-banner, .chat-ui-prompt) {
+  box-sizing: border-box;
+  max-width: 908px;
+  padding-inline: 24px;
+  background: none;
+}
+.home-desk .home-desk-foot .question-card {
+  margin: 0 0 16px;
+}
+.home-track {
+  margin-top: 16px;
+}
+.home-track li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: calc(13px * var(--ui-scale));
+}
+.home-track li[data-at="done"] {
+  color: var(--text);
+}
+.home-track li[data-at="now"] {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.home-track li[data-at="now"] .home-meta {
+  color: var(--text);
+  font-weight: 400;
+}

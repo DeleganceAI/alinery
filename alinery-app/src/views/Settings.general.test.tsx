@@ -112,7 +112,8 @@ describe("Settings General", () => {
     expect(select.value).toBe("grid:planning");
     const options = Array.from(select.options);
     expect(options.find((option) => option.value === "grid:planning")?.textContent).toBe("Planning");
-    expect(options.map((option) => option.value)).toEqual(expect.arrayContaining(["list", "sessions", "chat", "notifications", "playbooks", "settings"]));
+    expect(options[0]).toMatchObject({ value: "home", textContent: "Home" });
+    expect(options.map((option) => option.value)).toEqual(expect.arrayContaining(["home", "list", "sessions", "chat", "notifications", "playbooks", "settings"]));
     expect(options.map((option) => option.value)).not.toContain("kanban");
   });
 

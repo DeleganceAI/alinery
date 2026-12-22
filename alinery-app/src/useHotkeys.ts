@@ -8,12 +8,12 @@ export type Handlers = {
   overlayOpen: boolean;
   isFullscreen: boolean;
   board: "grid" | "list" | "sessions" | "notifications" | null; // nav only active on a board view
-  // Digits run left to right through Grid views, Tasks, Sessions, and Chat.
   gridCount: number;
   toggleSearch: () => void;
   openCreate: () => void;
   goList: () => void;
   goGrid: (slot: number) => void;
+  goHome: () => void;
   goChat: () => void;
   goNotifications: () => void;
   goSettings: () => void;
@@ -82,13 +82,13 @@ export function useHotkeys(handlers: Handlers) {
         }
         const lk = k.toLowerCase();
         if (lk === "n") return end(e, H.openCreate);
-        // ⌘1..⌘7 follow the top bar left to right: Chat, the Grid views, then Tasks.
-        // Three Grid views ends Tasks at ⌘5, so ⌘8 and ⌘9 never move.
-        const digit = "1234567".indexOf(k);
-        if (digit >= 0) {
-          if (digit === 0) return end(e, H.goChat);
-          if (digit <= H.gridCount) return end(e, () => H.goGrid(digit - 1));
-          if (digit === H.gridCount + 1) return end(e, H.goList);
+        if (k === "1") return end(e, H.goHome);
+        if (k === "2") return end(e, H.goChat);
+        // Tasks follows the visible Grid views, so it moves from ⌘3 to at most ⌘6.
+        const slot = "3456".indexOf(k);
+        if (slot >= 0) {
+          if (slot < H.gridCount) return end(e, () => H.goGrid(slot));
+          if (slot === H.gridCount) return end(e, H.goList);
           return;
         }
         if (k === "8") return end(e, H.goNotifications);

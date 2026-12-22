@@ -2,6 +2,7 @@ import { shownGridViews } from "./gridViews";
 import type { GlobalSettings, StartupView, View } from "./types";
 
 const TABS = [
+  { value: "home", label: "Home" },
   { value: "list", label: "Task List" },
   { value: "sessions", label: "Sessions" },
   { value: "chat", label: "Chat" },

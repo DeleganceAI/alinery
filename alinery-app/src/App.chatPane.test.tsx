@@ -1,4 +1,4 @@
-// The Chat tab and ⌘1 both call switchTop("chat"). Chat stays mounted, so that path has to close a task opened beside the thread.
+// The Chat tab and ⌘2 both call switchTop("chat"). Chat stays mounted, so that path has to close a task opened beside the thread.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE } from "./appearance";
@@ -96,6 +96,7 @@ vi.mock("./TeamCommentsNotice", () => ({ TeamCommentsNotice: () => null }));
 vi.mock("./DaemonConflictBanner", () => ({ DaemonConflictBanner: () => null, RepoBusyBanner: () => null, HostGuardWarning: () => null }));
 vi.mock("./HotkeyBar", () => ({ HotkeyBar: () => null }));
 vi.mock("./views/Grid", () => ({ Grid: () => null }));
+vi.mock("./views/HomeView", () => ({ HomeView: () => null }));
 vi.mock("./views/TaskList", () => ({ TaskList: () => <div data-testid="task-list" /> }));
 vi.mock("./views/TaskDetail", () => ({
   TaskDetail: ({ slug, pane, onBack }: { slug: string; pane?: unknown; onBack: () => void }) => (
@@ -183,7 +184,7 @@ function thread(id: string): ChatThread {
 const threadRow = (id: string) => new RegExp(`^Chat ${id}(,|$)`);
 const chatTab = () => document.querySelector('button[data-tab="chat"]') as HTMLButtonElement;
 const tasksTab = () => document.querySelector('button[data-tab="list"]') as HTMLButtonElement;
-const pressChatShortcut = () => fireEvent.keyDown(document.body, { key: "1", metaKey: true });
+const pressChatShortcut = () => fireEvent.keyDown(document.body, { key: "2", metaKey: true });
 
 function expectPaneOpen() {
   const root = screen.getByTestId("chat-view");
@@ -253,7 +254,7 @@ afterEach(() => {
 });
 
 describe("Chat activation closes a task opened beside the thread", () => {
-  it("hides Threads for the pane, and the Chat tab and ⌘1 each put the list and the conversation back", async () => {
+  it("hides Threads for the pane, and the Chat tab and ⌘2 each put the list and the conversation back", async () => {
     await renderChat();
     await openPaneAndHide();
 

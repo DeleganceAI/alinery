@@ -58,6 +58,7 @@ const openUrl = vi.hoisted(() => vi.fn(async (_url: string | URL, _openWith?: st
 const confirmDanger = vi.hoisted(() => vi.fn(async () => true));
 const archiveSession = vi.hoisted(() => vi.fn());
 const pickAttachmentFilesDialog = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
+const onDragDropEvent = vi.hoisted(() => vi.fn(async () => () => {}));
 const chatFileStat = vi.hoisted(() => vi.fn(async (path: string) => ({ name: path.split("/").pop() ?? path, bytes: 12 })));
 const copyChatAttachments = vi.hoisted(() => vi.fn(async () => ({ copied: [] as string[], failures: [] as string[] })));
 const writeChatAttachmentBytes = vi.hoisted(() => vi.fn(async (_slug: string, fileName: string) => fileName));
@@ -163,7 +164,7 @@ vi.mock("../ipc", () =>
     getTaskExecution,
     openUrl,
     pickAttachmentFilesDialog,
-    getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }),
+    getCurrentWebview: () => ({ onDragDropEvent }),
     ...({
       chatFileStat,
       copyChatAttachments,
@@ -338,6 +339,19 @@ describe("SessionView artifact pane", () => {
     renderSession({ embedded: true, onOpenPath: () => {}, bare: { composerSlot, preview: true, verdict: { label: "Last message", text: "Which one?" }, onExpand: () => {} } });
     await flushPromises();
     expect(document.querySelector(".rollout-preview")?.textContent).toBe("Last message · Which one?");
+    composerSlot.remove();
+  });
+
+  it("takes a dropped file only where its message box is on the page", async () => {
+    onDragDropEvent.mockClear();
+    renderSession({ embedded: true, onOpenPath: () => {}, bare: { composerSlot: null, preview: true, onExpand: () => {} } });
+    await flushPromises();
+    expect(onDragDropEvent).not.toHaveBeenCalled();
+    cleanup();
+    const composerSlot = document.body.appendChild(document.createElement("div"));
+    renderSession({ embedded: true, onOpenPath: () => {}, bare: { composerSlot, preview: true, onExpand: () => {} } });
+    await flushPromises();
+    expect(onDragDropEvent).toHaveBeenCalled();
     composerSlot.remove();
   });
 
@@ -2178,6 +2192,19 @@ describe("Vinculum session chat", () => {
     renderSession({ intent: "attach" });
     const controls = within(await screen.findByRole("group", { name: "Session continuation controls" }));
     expect(controls.getByRole("button", { name: selected, pressed: true })).toBeDefined();
+  });
+
+  it("offers Finish step for a last step only where nothing around the session does, and not over an unsent message", async () => {
+    const record = executionRecord({ owner_session_id: "session", ready: { revision: 4, endpoint: true, destinations: [], roles: ["result.md"] } });
+    getTaskExecution.mockResolvedValue(executionReply([record]));
+    const slot = document.body.appendChild(document.createElement("div"));
+    const bare = { composerSlot: slot, preview: true, onExpand: () => {}, finish: true };
+    renderSession({ intent: "attach", bare });
+    expect((await within(slot).findByRole<HTMLButtonElement>("button", { name: "Finish step" })).disabled).toBe(false);
+    cleanup();
+    renderSession({ intent: "attach", bare, messageDraft: { body: "One more thing", pendingActions: [], attachments: [] } });
+    expect((await within(slot).findByRole<HTMLButtonElement>("button", { name: "Finish step" })).disabled).toBe(true);
+    slot.remove();
   });
 
   it("keeps a ready endpoint open for ordinary conversation and waits for a fresh review after sending", async () => {

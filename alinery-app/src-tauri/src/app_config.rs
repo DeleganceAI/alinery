@@ -340,7 +340,7 @@ pub(crate) fn sanitize_appearance(prefs: AppearancePrefs) -> AppearancePrefs {
             _ => default_session_default_view(),
         },
         startup_view: match prefs.startup_view.trim() {
-            view @ ("list" | "sessions" | "kanban" | "chat" | "notifications" | "playbooks" | "settings") => view.into(),
+            view @ ("home" | "list" | "sessions" | "kanban" | "chat" | "notifications" | "playbooks" | "settings") => view.into(),
             view if view.strip_prefix("grid:").is_some_and(|id| !id.trim().is_empty()) => view.into(),
             _ => default_startup_view(),
         },

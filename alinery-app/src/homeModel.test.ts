@@ -41,10 +41,19 @@ it("keeps parallel requests and work on one task row, excluding the asking steps
     [sessionListItemKey(busy)]: live({ state: "busy" }),
   });
   expect(result.running).toEqual([]);
-  expect(result.needsYou).toEqual([{ task: task("t"), reasons: ["waiting_for_input", "waiting_for_approval"], working: [records[2]] }]);
+  expect(result.needsYou).toEqual([
+    {
+      task: task("t"),
+      asks: [
+        { reason: "waiting_for_input", session: input, execution: records[0] },
+        { reason: "waiting_for_approval", session: approval, execution: records[1] },
+      ],
+      working: [records[2]],
+    },
+  ]);
 });
 
-it("collects review, spent reminders, a recoverable failure and a check-in once each", () => {
+it("asks once per session for its most urgent reason, and once for the run's check-in", () => {
   const stuck = session("stuck");
   const failed = { ...session("failed"), exit_code: 1 };
   const state = executionReply([
@@ -55,7 +64,13 @@ it("collects review, spent reminders, a recoverable failure and a check-in once 
   state.paused = true;
   state.check_in_hit = "tokens";
   const result = homeRuns([task("t")], () => state, [stuck, failed], { [sessionListItemKey(stuck)]: live({ state: "idle" }) });
-  expect(result.needsYou).toEqual([{ task: task("t"), reasons: ["failure", "review", "out_of_reminders", "recoverable", "check_in"], working: [] }]);
+  // The failed session is a failed exit and a failed step at once: still one ask.
+  expect(result.needsYou[0].asks.map((ask) => [ask.reason, ask.session?.id, ask.execution?.id])).toEqual([
+    ["failure", "failed", "lost"],
+    ["review", undefined, "gate"],
+    ["out_of_reminders", "stuck", "idle"],
+    ["check_in", undefined, undefined],
+  ]);
   expect(result.running).toEqual([]);
 });
 
@@ -95,8 +110,8 @@ it("does not ask for a review the engine is about to accept", () => {
   const ready = { revision: 1, endpoint: false, destinations: ["next"], roles: [] };
   const run = (extra: Parameters<typeof executionRecord>[0]) => homeRuns([task("t")], () => executionReply([executionRecord({ ready, ...extra })]).state, [], {});
   expect(run({ permission: { kind: "automatic" } })).toMatchObject({ needsYou: [], running: [{ working: [] }] });
-  expect(run({ permission: { kind: "automatic" }, ready: { ...ready, endpoint: true } }).needsYou).toMatchObject([{ reasons: ["review"] }]);
-  expect(run({}).needsYou).toMatchObject([{ reasons: ["review"] }]);
+  expect(run({ permission: { kind: "automatic" }, ready: { ...ready, endpoint: true } }).needsYou).toMatchObject([{ asks: [{ reason: "review" }] }]);
+  expect(run({}).needsYou).toMatchObject([{ asks: [{ reason: "review" }] }]);
 });
 
 it("drops a dismissed error beside the run, but keeps one that holds a step", () => {
@@ -105,7 +120,7 @@ it("drops a dismissed error beside the run, but keeps one that holds a step", ()
   const observed = { [sessionListItemKey(dismissed)]: errored };
   expect(homeRuns([task("t")], () => undefined, [dismissed], observed).needsYou).toEqual([]);
   const state = executionReply([executionRecord({ owner_session_id: "aux" })]).state;
-  expect(homeRuns([task("t")], () => state, [dismissed], observed).needsYou).toMatchObject([{ reasons: ["failure"] }]);
+  expect(homeRuns([task("t")], () => state, [dismissed], observed).needsYou).toMatchObject([{ asks: [{ reason: "failure" }] }]);
 });
 
 it("needs a prompt for an idle locked step, but never calls a busy step out of reminders", () => {
@@ -117,7 +132,7 @@ it("needs a prompt for an idle locked step, but never calls a busy step out of r
     [sessionListItemKey(locked)]: live({ state: "idle" }),
     [sessionListItemKey(busy)]: live({ state: "busy" }),
   });
-  expect(result.needsYou).toEqual([{ task: task("t"), reasons: ["waiting_for_input"], working: [active] }]);
+  expect(result.needsYou).toMatchObject([{ asks: [{ reason: "waiting_for_input", session: { id: "locked" } }], working: [active] }]);
 });
 
 it("ignores completed work, superseded failures, archived sessions and a manual pause", () => {
@@ -149,7 +164,7 @@ it("ignores a late check-in after completion but keeps it while a successor is q
   state.executions = executionReply([done, { ...queued, start_requested: false }]).state.executions;
   expect(homeRuns([task("t")], () => state, [], {}).needsYou).toEqual([]);
   state.executions = executionReply([done, queued]).state.executions;
-  expect(homeRuns([task("t")], () => state, [], {}).needsYou).toMatchObject([{ reasons: ["check_in"] }]);
+  expect(homeRuns([task("t")], () => state, [], {}).needsYou).toMatchObject([{ asks: [{ reason: "check_in" }] }]);
 });
 
 it("keeps unreadable repos visible, limits tasks to current rows and respects saved root pin order", () => {

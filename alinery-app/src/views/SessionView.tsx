@@ -176,6 +176,8 @@ export type SessionBare = {
   onExpand: () => void;
   /** Leave the keyboard where it is when the question card appears: the list beside it is in use. */
   keepFocus?: boolean;
+  /** Offer "Finish step" for a last step too: nothing around this session does. */
+  finish?: boolean;
 };
 
 export function SessionView({
@@ -482,7 +484,10 @@ export function SessionView({
     stageIncoming(accepted);
   };
 
+  // A session shown as one line has no box to drop on, and several can be on one page: the file would go to each of them.
+  const takesFiles = !bare || !!bare.composerSlot;
   useEffect(() => {
+    if (!takesFiles) return;
     const un = ipc.getCurrentWebview().onDragDropEvent((event) => {
       if (event.payload.type === "enter" || event.payload.type === "over") {
         setDropping(true);
@@ -500,7 +505,7 @@ export function SessionView({
     return () => {
       un.then((f) => f());
     };
-  }, [taskSlug]);
+  }, [taskSlug, takesFiles]);
 
   // ---- session durability & resume gate (issue #24) ----
   // An explicit navigation intent (Start fresh -> spawn, Resume -> resume) skips the gate and
@@ -2016,7 +2021,7 @@ export function SessionView({
                                         >
                                           {nudge.sent ? "Nudge sent" : nudge.pending ? "Sending nudge…" : "Nudge to wrap up"}
                                         </button>
-                                      ) : canShowReview && review && !review.endpoint && execution && executionView ? (
+                                      ) : canShowReview && review && (!review.endpoint || bare?.finish) && execution && executionView ? (
                                         <ReviewedCompletion
                                           repo={repoPath}
                                           slug={taskSlug}

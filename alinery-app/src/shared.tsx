@@ -785,8 +785,8 @@ export function TopBar({
       </div>
       <nav className="tabs" ref={tabsRef}>
         <span className="tab-indicator" aria-hidden="true" />
-        {/* Chat leads, then any Grid views, then Tasks. Shortcuts stay bound to the view, not its
-          position. Sessions, Notifications and Settings live in the command palette and account menu. */}
+        {/* Home and Chat stay first so their shortcuts never move when Grid views change. */}
+        {tab("home", "Home", String(trailingTabDigit(gridViews.length, "home")))}
         {tab("chat", "Chat", String(trailingTabDigit(gridViews.length, "chat")))}
         {gridViews.map((gridView, index) => gridTab(gridView, index))}
         {tab("list", "Tasks", String(trailingTabDigit(gridViews.length, "tasks")))}

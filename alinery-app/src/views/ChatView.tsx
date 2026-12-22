@@ -249,7 +249,7 @@ function ChatViewBody({
   /** Leaving the chat: a task as its own page, and the new-task form filled with an offer. */
   taskActions?: { openPage: (task: ChatTaskRef) => void; openEditor: (offer: ChatTaskOffer, target?: ChatTaskTarget) => void };
   /**
-   * How many times Chat has been activated (the tab and ⌘1). A change closes a task opened beside the
+   * How many times Chat has been activated (the tab and ⌘2). A change closes a task opened beside the
    * conversation and brings the thread list back. The same count changes nothing, including which thread is open.
    */
   chatActivation?: number;
