@@ -1943,7 +1943,7 @@ describe("Vinculum session chat", () => {
       state: { ...observedState, compactions: [{ reason: "threshold", blocking: false, attempt: 1 }], compactionFailure: null },
     });
     renderSession({ intent: "attach" });
-    expect(await screen.findByText("Compacting context · threshold · attempt 1")).toBeTruthy();
+    expect(await screen.findByText("Compacting context · automatic · attempt 1")).toBeTruthy();
     expect(screen.queryByText(/waiting for approval/i)).toBeNull();
   });
 
