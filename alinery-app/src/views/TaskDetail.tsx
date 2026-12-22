@@ -1612,7 +1612,7 @@ export function TaskDetail({
           {split && (
             <div className="task-pane-bar pane-bar-sessions">
               <div className="task-main-tabs">
-                <div className="task-main-tab on">
+                <div className="task-main-tab pinned on">
                   <span className="task-main-tab-label">Sessions</span>
                 </div>
               </div>

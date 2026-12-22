@@ -72,7 +72,7 @@ export function MainTabs({
   return (
     <div className="task-main-tabs" role="group" aria-label="Open files">
       {pinned && (
-        <div className={`task-main-tab${pinnedOn ? " on" : ""}`}>
+        <div className={`task-main-tab pinned${pinnedOn ? " on" : ""}`}>
           <button type="button" className="task-main-tab-label" aria-pressed={pinnedOn} onClick={() => onSelect("")}>
             {pinned}
           </button>

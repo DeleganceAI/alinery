@@ -8800,8 +8800,10 @@ button.chat-prompt-image:focus-visible {
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
 }
-.task-main-tab:first-child {
-  flex-basis: 120px;
+/* The pinned tab is the view's own name, so it is never cut. */
+.task-main-tab.pinned {
+  flex: 0 0 auto;
+  min-width: 120px;
 }
 .task-main-tab:hover {
   color: var(--text);
