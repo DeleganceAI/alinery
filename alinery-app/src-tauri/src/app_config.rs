@@ -751,6 +751,24 @@ pub(crate) fn init_picked_folder(path: String) -> Result<alinery_core::InitFolde
 }
 
 #[tauri::command]
+pub(crate) async fn create_project_folder(app: AppHandle, parent: String, name: String) -> Result<alinery_core::InitFolder, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let is_default = parent.is_empty();
+        let parent = if is_default {
+            app.path()
+                .home_dir()
+                .map_err(|_| "Couldn't find your home folder. Choose a folder for your project.")?
+                .join("Alinery")
+        } else {
+            PathBuf::from(parent)
+        };
+        alinery_core::create_project_folder(&parent, is_default, &name, alineryd_socket_namespace().as_deref())
+    })
+    .await
+    .map_err(|_| "Couldn't create the project. Please try again.")?
+}
+
+#[tauri::command]
 pub(crate) async fn pick_attachment_files_dialog(app: AppHandle) -> Result<Vec<String>, String> {
     Ok(app
         .dialog()
