@@ -30,22 +30,7 @@ const MIN_PROGRESS = 0.06;
 /** A group shows this many of its sessions as bubbles, then a count of the rest. */
 const MAX_DOTS = 12;
 
-/**
- * A task as one conversation: every session in the order it ran, each introduced by its step's bubble. A running
- * session shows one line of what it is doing; a click opens its messages in place. The session itself is mounted
- * for both (`renderSession`), so nothing here is a second conversation, and its composer lands in the one box
- * pinned at the bottom. Sessions that ran at the same time are a group: one line for the step, then a line each.
- */
-export function TaskRollout({
-  rows,
-  observations,
-  repoPath,
-  slug,
-  now,
-  renderSession,
-  onOpenSession,
-  onOpenArtifact,
-}: {
+type TaskRolloutProps = {
   rows: RolloutRow[];
   observations: Record<string, SessionObservation>;
   repoPath: string;
@@ -56,8 +41,39 @@ export function TaskRollout({
   renderSession: (session: SessionDisplayMeta, bare: SessionBare, collapse: () => void) => ReactNode;
   onOpenSession: (session: SessionDisplayMeta) => void;
   onOpenArtifact: (path: string) => void;
-}) {
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+};
+
+/**
+ * A task as one conversation: every session in the order it ran, each introduced by its step's bubble. A running
+ * session shows one line of what it is doing; a click opens its messages in place. The session itself is mounted
+ * for both (`renderSession`), so nothing here is a second conversation, and its composer lands in the one box
+ * pinned at the bottom. Sessions that ran at the same time are a group: one line for the step, then a line each.
+ */
+export function TaskRollout(props: TaskRolloutProps) {
+  // A task switch must read its own choices, even if the caller reuses this component.
+  const storageKey = `alinery.rolloutExpansion.v1:${JSON.stringify([props.repoPath, props.slug])}`;
+  return <Rollout key={storageKey} {...props} storageKey={storageKey} />;
+}
+
+function Rollout({ rows, observations, repoPath, slug, now, renderSession, onOpenSession, onOpenArtifact, storageKey }: TaskRolloutProps & { storageKey: string }) {
+  const [toggled, setToggled] = useState<Record<string, boolean>>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
+      if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+        return Object.fromEntries(Object.entries(stored).filter(([, value]) => typeof value === "boolean"));
+      }
+    } catch {
+      // A missing or unreadable preference must not prevent opening the rollout.
+    }
+    return {};
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(toggled));
+    } catch {
+      // Expansion still works for this visit when storage is unavailable.
+    }
+  }, [storageKey, toggled]);
   const [picked, setPicked] = useState("");
   const [composerSlot, setComposerSlot] = useState<HTMLElement | null>(null);
   const kindOf = (entry: RolloutEntry) => (observations[entry.session.id] ? observationDisplayKind(observations[entry.session.id]) : "loading");
@@ -92,7 +108,8 @@ export function TaskRollout({
     return entry.execution?.receipt_id || kind === "completed" ? "done" : "";
   };
   const stateClass = (entry: RolloutEntry) => (stateOf(entry) ? ` ${stateOf(entry)}` : "");
-  const isOpen = (entry: RolloutEntry) => toggled[entry.session.id] ?? needsUser(entry);
+  // Attention changes the indicators and composer, never the reader's expansion choices.
+  const isOpen = (entry: RolloutEntry) => toggled[entry.session.id] ?? false;
 
   // The one composer talks to a running session: the one the reader picked or last opened, else one waiting on them, else the newest step.
   // A stopped session that can be brought back holds the box too, as a Recover button: when picked, or by the same order when nothing is running.
@@ -271,9 +288,9 @@ export function TaskRollout({
             ]
               .filter(Boolean)
               .join(" · ");
-            // A group is one line until the reader opens it, or one of its sessions is waiting on them.
+            // Opening a group reveals its rows, not all their conversations; each level has its own choice.
             const id = row[0].session.id;
-            const open = toggled[`group:${id}`] ?? row.some(needsUser);
+            const open = toggled[`group:${id}`] ?? false;
             const flip = () => setToggled((current) => ({ ...current, [`group:${id}`]: !open }));
             return (
               <li key={id} className="rollout-row rollout-group">
