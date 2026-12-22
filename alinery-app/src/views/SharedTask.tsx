@@ -263,15 +263,18 @@ export function SharedTaskView({
           <strong className="editable-name-text" title={task.name}>
             {task.name}
           </strong>
-          <div className="session-context">
+          <div className="session-context shared-task-context">
             <span className="session-task" title={share.name}>
               <span className="session-task-label">Daemon:</span> {share.name}
+            </span>
+            <span className="session-task" title={task.branch || task.slug}>
+              {task.branch && <span className="session-task-label">Branch: </span>}
+              <span className="mono">{task.branch || task.slug}</span>
             </span>
           </div>
         </div>
         <span className="pill">{task.playbook}</span>
         <ShareStatus share={share} />
-        <span className="session-path dim mono">{task.branch || task.slug}</span>
       </div>
       <div className={`sessionbody${collapse.collapsed ? " pane-collapsed" : ""}`} style={{ ["--artifact-width" as string]: `${width}px` }}>
         <aside className="artifactpane">

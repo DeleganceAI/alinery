@@ -8141,6 +8141,13 @@ button.chat-prompt-image:focus-visible {
 .session-task-label {
   opacity: 0.7;
 }
+/* Two facts side by side, each only as wide as it reads. */
+.shared-task-context {
+  column-gap: 16px;
+}
+.shared-task-context > .session-task {
+  flex: 0 1 auto;
+}
 .session-path {
   flex: 1 1 12rem;
   min-width: 0;
