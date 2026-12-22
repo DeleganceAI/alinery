@@ -380,10 +380,6 @@
 .runtime-table .opt-copy {
   align-self: baseline;
 }
-/* The Add MCP server dialog lays a label and its field out on one line. */
-.add-mcp-dialog .field-select {
-  display: inline-block;
-}
 
 /* Custom system prompt: an explicit multiline draft, in both settings scopes. */
 .settings-custom-prompt-label {

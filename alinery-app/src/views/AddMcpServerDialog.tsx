@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { machineOf, repoDisplayPath } from "../remoteRepo";
-import { Dialog } from "../shared";
+import { Checkbox, Dialog } from "../shared";
 import { readCustomizations, testMcpConnection } from "../sync/agent";
 import type { McpProbeResult, McpServerDefinition } from "../types";
 import { initialMcpDraft, isMcpDraftDirty, type KeyValueRow, type McpDraft, mcpConnectionFingerprint, toMcpServerDefinition, validateMcpDraft, validMcpDraft } from "./mcpDraft";
@@ -195,87 +195,99 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
         <span className="mt">Add MCP server</span>
       </div>
       <div className="mb">
-        <p className="hint">Add a stdio or streamable HTTP server to the selected installation’s shared user mcp.json. Added means saved, not connected.</p>
-        <label htmlFor="mcp-destination">Destination repository</label>
-        <span className="field-select">
-          <select id="mcp-destination" value={draft.repository} disabled={busy} onChange={(event) => change("repository", event.target.value)}>
-            {groups.map(([machine, repos]) => (
-              <optgroup key={machine || "local"} label={machine || "This computer"}>
-                {repos.map((repo) => (
-                  <option key={repo} value={repo} disabled={!!availability[repo] && "unavailable" in availability[repo]}>
-                    {repoDisplayPath(repo)}
-                    {availability[repo] && "unavailable" in availability[repo] ? " (unavailable)" : ""}
-                  </option>
+        <p className="dsc">Add a stdio or streamable HTTP server to the selected installation’s shared user mcp.json. Added means saved, not connected.</p>
+        <div className="chat-dialog-field">
+          <label htmlFor="mcp-destination">Destination repository</label>
+          <div className="mcp-destination">
+            <span className="field-select">
+              <select id="mcp-destination" value={draft.repository} disabled={busy} onChange={(event) => change("repository", event.target.value)}>
+                {groups.map(([machine, repos]) => (
+                  <optgroup key={machine || "local"} label={machine || "This computer"}>
+                    {repos.map((repo) => (
+                      <option key={repo} value={repo} disabled={!!availability[repo] && "unavailable" in availability[repo]}>
+                        {repoDisplayPath(repo)}
+                        {availability[repo] && "unavailable" in availability[repo] ? " (unavailable)" : ""}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
-              </optgroup>
-            ))}
-          </select>
-          <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
-        </span>
-        <p className="hint mcp-destination-summary">
-          The daemon on {machineOf(draft.repository) || "this computer"} writes the installation’s shared primary user mcp.json. Sibling user .mcp.json entries and duplicate
-          conflicts remain read-only. Repository selection supplies identity and the stdio working-directory base: empty uses the selected repository and a relative path resolves
-          beneath it. Remote commands and HTTP connections run on the remote host.
-        </p>
-        {!anyAvailable && Object.keys(availability).length === repositories.length && (
-          <p role="alert" className="field-error">
-            No destination daemon is available. Retry, or Cancel to return to manual configuration.
-          </p>
-        )}
-        <button type="button" className="btn ghost small" disabled={busy} onClick={() => setRetry((value) => value + 1)}>
-          Retry
-        </button>
-        <fieldset disabled={busy}>
-          <label htmlFor="mcp-name">Name</label>
-          <input
-            id="mcp-name"
-            data-autofocus=""
-            className="field-input"
-            autoComplete="off"
-            value={draft.name}
-            aria-invalid={!!(showFieldError("name") && errors.name)}
-            aria-describedby={showFieldError("name") && errors.name ? "mcp-name-error" : undefined}
-            onBlur={() => touch("name")}
-            onChange={(event) => change("name", event.target.value)}
-          />
-          {showFieldError("name") && errors.name && (
-            <p id="mcp-name-error" role="alert" className="field-error">
-              {errors.name}
+              </select>
+              <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+            </span>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => setRetry((value) => value + 1)}>
+              Retry
+            </button>
+          </div>
+          {!anyAvailable && Object.keys(availability).length === repositories.length && (
+            <p role="alert" className="field-error">
+              No destination daemon is available. Retry, or Cancel to return to manual configuration.
             </p>
           )}
-          <label htmlFor="mcp-transport">Transport</label>
-          <span className="field-select">
-            <select id="mcp-transport" value={draft.transport} onChange={(event) => change("transport", event.target.value as McpDraft["transport"])}>
-              <option value="stdio">stdio</option>
-              <option value="http">Streamable HTTP</option>
-            </select>
-            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
-          </span>
-          <label className="skill-switch">
-            <input type="checkbox" checked={draft.enabled} onChange={(event) => change("enabled", event.target.checked)} /> Enabled
-          </label>
-          <p className="hint">
-            Saving an enabled definition and refreshing may launch the command or connect to the endpoint on the selected host and register its tools. Added still does not mean
-            Connected.
+          <p className="dsc">
+            The daemon on {machineOf(draft.repository) || "this computer"} writes the installation’s shared primary user mcp.json. Sibling user .mcp.json entries and duplicate
+            conflicts remain read-only. Repository selection supplies identity and the stdio working-directory base: empty uses the selected repository and a relative path resolves
+            beneath it. Remote commands and HTTP connections run on the remote host.
           </p>
-          {draft.transport === "stdio" ? (
-            <>
-              <label htmlFor="mcp-command">Command</label>
+        </div>
+        <fieldset disabled={busy}>
+          <div className="mcp-name-row">
+            <div className="chat-dialog-field">
+              <label htmlFor="mcp-name">Name</label>
               <input
-                id="mcp-command"
+                id="mcp-name"
+                data-autofocus=""
                 className="field-input"
                 autoComplete="off"
-                value={draft.command}
-                aria-invalid={!!(showFieldError("command") && errors.command)}
-                aria-describedby={showFieldError("command") && errors.command ? "mcp-command-error" : undefined}
-                onBlur={() => touch("command")}
-                onChange={(event) => change("command", event.target.value)}
+                value={draft.name}
+                aria-invalid={!!(showFieldError("name") && errors.name)}
+                aria-describedby={showFieldError("name") && errors.name ? "mcp-name-error" : undefined}
+                onBlur={() => touch("name")}
+                onChange={(event) => change("name", event.target.value)}
               />
-              {showFieldError("command") && errors.command && (
-                <p id="mcp-command-error" role="alert" className="field-error">
-                  {errors.command}
+              {showFieldError("name") && errors.name && (
+                <p id="mcp-name-error" role="alert" className="field-error">
+                  {errors.name}
                 </p>
               )}
+            </div>
+            <div className="chat-dialog-field">
+              <label htmlFor="mcp-transport">Transport</label>
+              <span className="field-select">
+                <select id="mcp-transport" value={draft.transport} onChange={(event) => change("transport", event.target.value as McpDraft["transport"])}>
+                  <option value="stdio">stdio</option>
+                  <option value="http">Streamable HTTP</option>
+                </select>
+                <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+              </span>
+            </div>
+          </div>
+          <div className="mcp-enabled">
+            <Checkbox checked={draft.enabled} disabled={busy} onChange={(enabled) => change("enabled", enabled)} label="Enabled" />
+            <p className="dsc">
+              Saving an enabled definition and refreshing may launch the command or connect to the endpoint on the selected host and register its tools. Added still does not mean
+              Connected.
+            </p>
+          </div>
+          {draft.transport === "stdio" ? (
+            <>
+              <div className="chat-dialog-field">
+                <label htmlFor="mcp-command">Command</label>
+                <input
+                  id="mcp-command"
+                  className="field-input"
+                  autoComplete="off"
+                  value={draft.command}
+                  aria-invalid={!!(showFieldError("command") && errors.command)}
+                  aria-describedby={showFieldError("command") && errors.command ? "mcp-command-error" : undefined}
+                  onBlur={() => touch("command")}
+                  onChange={(event) => change("command", event.target.value)}
+                />
+                {showFieldError("command") && errors.command && (
+                  <p id="mcp-command-error" role="alert" className="field-error">
+                    {errors.command}
+                  </p>
+                )}
+              </div>
               <h5>Arguments</h5>
               {draft.args.map((row, index) => (
                 <div className="mcp-key-value-row" key={row.id}>
@@ -309,18 +321,20 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
               <button type="button" className="btn ghost small" onClick={() => addRows("args")}>
                 Add argument
               </button>
-              <label htmlFor="mcp-cwd">Working directory</label>
-              <input
-                id="mcp-cwd"
-                className="field-input"
-                autoComplete="off"
-                value={draft.cwd}
-                aria-describedby="mcp-cwd-help"
-                onChange={(event) => change("cwd", event.target.value)}
-              />
-              <p id="mcp-cwd-help" className="hint">
-                Empty uses the selected repository. A relative path resolves beneath it.
-              </p>
+              <div className="chat-dialog-field">
+                <label htmlFor="mcp-cwd">Working directory</label>
+                <input
+                  id="mcp-cwd"
+                  className="field-input"
+                  autoComplete="off"
+                  value={draft.cwd}
+                  aria-describedby="mcp-cwd-help"
+                  onChange={(event) => change("cwd", event.target.value)}
+                />
+                <p id="mcp-cwd-help" className="dsc">
+                  Empty uses the selected repository. A relative path resolves beneath it.
+                </p>
+              </div>
               <MapRows
                 title="Environment"
                 rows={draft.env}
@@ -333,22 +347,24 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
             </>
           ) : (
             <>
-              <label htmlFor="mcp-url">URL</label>
-              <input
-                id="mcp-url"
-                className="field-input"
-                autoComplete="off"
-                value={draft.url}
-                aria-invalid={!!(showFieldError("url") && errors.url)}
-                aria-describedby={showFieldError("url") && errors.url ? "mcp-url-error" : undefined}
-                onBlur={() => touch("url")}
-                onChange={(event) => change("url", event.target.value)}
-              />
-              {showFieldError("url") && errors.url && (
-                <p id="mcp-url-error" role="alert" className="field-error">
-                  {errors.url}
-                </p>
-              )}
+              <div className="chat-dialog-field">
+                <label htmlFor="mcp-url">URL</label>
+                <input
+                  id="mcp-url"
+                  className="field-input"
+                  autoComplete="off"
+                  value={draft.url}
+                  aria-invalid={!!(showFieldError("url") && errors.url)}
+                  aria-describedby={showFieldError("url") && errors.url ? "mcp-url-error" : undefined}
+                  onBlur={() => touch("url")}
+                  onChange={(event) => change("url", event.target.value)}
+                />
+                {showFieldError("url") && errors.url && (
+                  <p id="mcp-url-error" role="alert" className="field-error">
+                    {errors.url}
+                  </p>
+                )}
+              </div>
               <MapRows
                 title="Headers"
                 rows={draft.headers}
@@ -360,8 +376,8 @@ export function AddMcpServerDialog({ repositories, initialRepository, onCommit, 
               />
             </>
           )}
-          <p className="hint">Environment and header values are stored as plaintext in mcp.json. They are masked here, not encrypted.</p>
-          <p className="hint">
+          <p className="dsc">Environment and header values are stored as plaintext in mcp.json. They are masked here, not encrypted.</p>
+          <p className="dsc">
             Testing launches the supplied stdio command on the selected host, or sends supplied HTTP headers to the endpoint there. It does not save or register tools.
           </p>
           <button type="button" className="btn secondary" disabled={!available || !validMcpDraft(testErrors)} onClick={() => void runTest()}>
