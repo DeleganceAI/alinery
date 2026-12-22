@@ -187,8 +187,12 @@ export function RemoteCredentialsForm({
           </p>
           {view.sign_ins.length > 0 ? <p className="dsc">Signed in on this Mac and not copied: {view.sign_ins.map(providerLabel).join(", ")}.</p> : null}
         </fieldset>
-        {error ? <InlineStatus tone="error">{error}</InlineStatus> : null}
       </div>
+      {error ? (
+        <div className="dialog-error">
+          <InlineStatus tone="error">{error}</InlineStatus>
+        </div>
+      ) : null}
       <div className="mfoot chat-new-foot">
         <button type="button" className="btn ghost" onClick={onCancel}>
           Cancel

@@ -642,6 +642,7 @@
 .setup-focus .setup-connect,
 .setup-focus .remote-progress,
 .setup-focus .remote-body,
+.setup-focus .dialog-error,
 .setup-focus > .inline-status {
   margin: 0 0 20px;
   text-align: left;

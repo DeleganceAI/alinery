@@ -6007,6 +6007,24 @@ header:has(~ main .task-info-panel) nav.tabs {
 .remote-dialog {
   width: min(560px, calc(100vw - 32px));
 }
+/* A long form scrolls in its body, so the footer's buttons stay reachable at the minimum window height. */
+.remote-dialog[open],
+.remote-dialog > form,
+.custom-endpoint-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.remote-dialog .mb,
+.custom-endpoint-dialog .mb {
+  min-height: 0;
+  overflow-y: auto;
+}
+/* A failed save, between the scrolling body and the footer: in view wherever the form is scrolled. */
+dialog .dialog-error {
+  flex: none;
+  padding: 0 18px;
+}
 .remote-body {
   display: flex;
   flex-direction: column;
@@ -10784,7 +10802,8 @@ button.chat-prompt-image:focus-visible {
   width: 8px;
   height: 8px;
 }
-::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
