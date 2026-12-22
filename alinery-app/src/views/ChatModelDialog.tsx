@@ -1,4 +1,4 @@
-import { Check, Search, Star, X } from "lucide-react";
+import { Check, ChevronDown, Search, Star, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { costBand } from "../chat/costBand";
 import { BUILTIN_MODEL_ROLES, type ModelRolesMap } from "../chat/modelRoles";
@@ -452,22 +452,25 @@ export function ChatModelDialog({
                     return (
                       <label key={role} className="chat-role-row">
                         <code>{role}</code>
-                        <select className="field-input" aria-label={`Model for ${role}`} value={assigned} onChange={(event) => onAssignRole(role, event.target.value || null)}>
-                          <option value="">Default model</option>
-                          {missing && (
-                            <option value={assigned} disabled>
-                              {assigned} (unavailable)
-                            </option>
-                          )}
-                          {roleModels.map((model) => {
-                            const key = `${model.provider}/${model.id}`;
-                            return (
-                              <option key={key} value={key}>
-                                {model.label ?? key}
+                        <span className="field-select">
+                          <select aria-label={`Model for ${role}`} value={assigned} onChange={(event) => onAssignRole(role, event.target.value || null)}>
+                            <option value="">Default model</option>
+                            {missing && (
+                              <option value={assigned} disabled>
+                                {assigned} (unavailable)
                               </option>
-                            );
-                          })}
-                        </select>
+                            )}
+                            {roleModels.map((model) => {
+                              const key = `${model.provider}/${model.id}`;
+                              return (
+                                <option key={key} value={key}>
+                                  {model.label ?? key}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                        </span>
                       </label>
                     );
                   })}

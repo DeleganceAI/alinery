@@ -2,18 +2,13 @@ import { readFileSync } from "node:fs";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockIpc } from "../test/mockIpc";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), test: vi.fn(), confirm: vi.fn(), commit: vi.fn(), close: vi.fn() }));
 vi.mock("../sync/agent", () => ({ readCustomizations: mocks.read, testMcpConnection: mocks.test }));
 vi.mock("../confirm", () => ({ confirmDanger: mocks.confirm }));
-vi.mock("../shared", () => ({
-  Dialog: ({ children, ariaLabel }: { children: React.ReactNode; ariaLabel: string }) => (
-    <div role="dialog" aria-label={ariaLabel}>
-      {children}
-    </div>
-  ),
-}));
+vi.mock("../ipc", () => mockIpc({}));
 const reply = (name = "existing") => ({ items: [{ name, kind: "MCP server", source: "mcp.json", path: null }], errors: [] });
 const open = (repositories = ["/one", "alinery+ssh://box/two"], initialRepository = "/one") =>
   render(<AddMcpServerDialog repositories={repositories} initialRepository={initialRepository} onCommit={mocks.commit} onClose={mocks.close} />);

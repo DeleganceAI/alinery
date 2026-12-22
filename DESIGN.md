@@ -341,6 +341,7 @@ Use the smallest variant set that covers real Alinery behavior:
 - Sizes: compact, default, and icon-only.
 - Every interactive component: default, hover, pressed, focus-visible, disabled, and loading where applicable.
 - Form controls: empty, populated, invalid, read-only, and disabled.
+- A field the person can change has the Surface fill and the strong border, whatever its type; Surface subtle means read-only or disabled.
 - Selection controls: unselected, selected, mixed where semantically valid, and unavailable.
 
 ### Alinery domain components

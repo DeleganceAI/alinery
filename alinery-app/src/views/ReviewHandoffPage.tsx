@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { repoDisplayPath, sameMachine } from "../remoteRepo";
@@ -59,7 +60,8 @@ export function ReviewHandoffPage({
     setSteps([]);
     setPhase("");
     setModel("");
-    setErr("");
+    // A failed send keeps its error: Confirm handoff stays disabled after it.
+    if (!attempted) setErr("");
     if (!selectedTask) return;
     Promise.all([readTaskExecution(selectedTask.repo_path, selectedTask.slug), readEffectiveConfig(selectedTask.repo_path)])
       .then(([execution, config]) => {
@@ -76,6 +78,7 @@ export function ReviewHandoffPage({
   }, [selectedTask?.repo_path, selectedTask?.slug]);
 
   const confirmDisabled = busy || attempted || !selectedTask || !selectedTask.worktree || !harness || !steps.some((step) => step.key === phase);
+  const blockedReason = busy || attempted || err ? "" : !selectedTask ? "Select a target task first." : !phase ? "Select a target step first." : "";
   const sendHandoff = () => {
     if (confirmDisabled || !selectedTask) return;
     setBusy(true);
@@ -108,35 +111,45 @@ export function ReviewHandoffPage({
     <div className="createpage" onKeyDown={onKey}>
       <div className="createform createform-page review-handoff-page">
         <h2 className="create-title">Send review findings to task</h2>
-        <div className="handoff-summary">
-          <span className="pill">Source task: {source.source_slug}</span>
-          <span className="pill">Source repository: {repoDisplayPath(source.source_repo_path)}</span>
-          <span className="pill">Session: {source.source_session}</span>
-          <span className="pill">Artifact: {source.source_artifact}</span>
-        </div>
+        <dl className="handoff-source">
+          <dt>Source task</dt>
+          <dd>{source.source_slug}</dd>
+          <dt>Source repository</dt>
+          <dd>{repoDisplayPath(source.source_repo_path)}</dd>
+          <dt>Session</dt>
+          <dd>{source.source_session}</dd>
+          <dt>Artifact</dt>
+          <dd>{source.source_artifact}</dd>
+        </dl>
         <label className="create-field">
           <span>Target task</span>
-          <select className="field-input" value={taskId} autoFocus onChange={(e) => setTaskId(e.target.value)}>
-            <option value="">Select task…</option>
-            {tasks.map((task) => (
-              <option key={taskKey(task)} value={taskKey(task)}>
-                {task.name}
-                {` — ${repoName(task.repo_path)} (${repoDisplayPath(task.repo_path)})`} · {task.branch || "no branch"}
-                {task.pr_url ? ` · ${task.pr_url}` : ""}
-              </option>
-            ))}
-          </select>
+          <span className="field-select">
+            <select value={taskId} autoFocus onChange={(e) => setTaskId(e.target.value)}>
+              <option value="">Select task…</option>
+              {tasks.map((task) => (
+                <option key={taskKey(task)} value={taskKey(task)}>
+                  {task.name}
+                  {` — ${repoName(task.repo_path)} (${repoDisplayPath(task.repo_path)})`} · {task.branch || "no branch"}
+                  {task.pr_url ? ` · ${task.pr_url}` : ""}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          </span>
         </label>
         <label className="create-field">
           <span>Target step</span>
-          <select className="field-input" value={phase} disabled={!selectedTask || steps.length === 0} onChange={(e) => setPhase(e.target.value)}>
-            <option value="">Select retained step…</option>
-            {steps.map((step) => (
-              <option key={step.key} value={step.key}>
-                {step.title}
-              </option>
-            ))}
-          </select>
+          <span className="field-select">
+            <select value={phase} disabled={!selectedTask || steps.length === 0} onChange={(e) => setPhase(e.target.value)}>
+              <option value="">Select retained step…</option>
+              {steps.map((step) => (
+                <option key={step.key} value={step.key}>
+                  {step.title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          </span>
         </label>
         <label className="create-field">
           <span>Model</span>
@@ -157,8 +170,8 @@ export function ReviewHandoffPage({
           <span>Working directory</span>
           <input className="field-input mono" value={selectedTask?.worktree || activeRepo} readOnly />
         </label>
-        <div className="handoff-preview">
-          <div className="handoff-preview-title">Preview</div>
+        <div className="create-field handoff-preview">
+          <span>Preview</span>
           <div>
             Copies <span className="mono">{source.source_artifact}</span> into the selected task as the next <span className="mono">review-handoff-00N.md</span>.
           </div>
@@ -186,13 +199,7 @@ export function ReviewHandoffPage({
           </InlineStatus>
         )}
         <div className="create-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={confirmDisabled}
-            title={busy ? "Sending…" : !selectedTask ? "Select a target task first" : !phase ? "Select a target step first" : undefined}
-            onClick={sendHandoff}
-          >
+          <button type="button" className="btn" disabled={confirmDisabled} aria-describedby={blockedReason ? "handoff-blocked" : undefined} onClick={sendHandoff}>
             {busy ? "Sending…" : "Confirm handoff"}
           </button>
           {created && (
@@ -203,6 +210,11 @@ export function ReviewHandoffPage({
           <button type="button" className="btn ghost" onClick={onCancel}>
             Cancel
           </button>
+          {blockedReason && (
+            <span id="handoff-blocked" className="hint">
+              {blockedReason}
+            </span>
+          )}
         </div>
       </div>
     </div>

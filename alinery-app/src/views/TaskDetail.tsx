@@ -1265,29 +1265,31 @@ export function TaskDetail({
             <div className="task-related">
               <div className="task-related-head">
                 <span className="k">Related</span>
-                <select
-                  className="field-input"
-                  aria-label="Tag a related task"
-                  value=""
-                  disabled={!!task?.archived || !!busy || relatedCandidates.length === 0}
-                  onChange={(event) => {
-                    const key = event.target.value;
-                    const candidate = relatedCandidates.find((item) => taskKey(item) === key);
-                    if (!candidate) return;
-                    saveRelated([
-                      ...relatedTags,
-                      { repo_path: relatedStoredPath(repoPath, candidate.repo_path) ?? candidate.repo_path, slug: candidate.slug, name: candidate.name },
-                    ]);
-                  }}
-                >
-                  <option value="">{relatedCandidates.length ? "Tag a related task…" : "No other open tasks"}</option>
-                  {relatedCandidates.map((candidate) => (
-                    <option key={taskKey(candidate)} value={taskKey(candidate)}>
-                      {candidate.name}
-                      {candidate.repo_path !== repoPath ? ` — ${repoName(candidate.repo_path)}` : ""}
-                    </option>
-                  ))}
-                </select>
+                <span className="field-select">
+                  <select
+                    aria-label="Tag a related task"
+                    value=""
+                    disabled={!!task?.archived || !!busy || relatedCandidates.length === 0}
+                    onChange={(event) => {
+                      const key = event.target.value;
+                      const candidate = relatedCandidates.find((item) => taskKey(item) === key);
+                      if (!candidate) return;
+                      saveRelated([
+                        ...relatedTags,
+                        { repo_path: relatedStoredPath(repoPath, candidate.repo_path) ?? candidate.repo_path, slug: candidate.slug, name: candidate.name },
+                      ]);
+                    }}
+                  >
+                    <option value="">{relatedCandidates.length ? "Tag a related task…" : "No other open tasks"}</option>
+                    {relatedCandidates.map((candidate) => (
+                      <option key={taskKey(candidate)} value={taskKey(candidate)}>
+                        {candidate.name}
+                        {candidate.repo_path !== repoPath ? ` — ${repoName(candidate.repo_path)}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                </span>
               </div>
               {relatedTags.length > 0 && (
                 <div className="task-related-tags">
