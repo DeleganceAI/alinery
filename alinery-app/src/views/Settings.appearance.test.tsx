@@ -74,6 +74,13 @@ afterEach(() => {
   vi.mocked(ipc.writeAppearance).mockClear();
 });
 
+it("resets to what a new install has, which opens on Home", async () => {
+  renderAppearanceSection(vi.fn(), { ...DEFAULT_APPEARANCE, mode: "dark", startup_view: "list" });
+  fireEvent.click(await screen.findByRole("button", { name: "Reset appearance" }));
+  await waitFor(() => expect(ipc.writeAppearance).toHaveBeenCalled());
+  expect(vi.mocked(ipc.writeAppearance).mock.calls[0][0]).toMatchObject({ mode: DEFAULT_APPEARANCE.mode, startup_view: "home" });
+});
+
 describe("appearance mode cards", () => {
   it("applies the chosen mode to the document and persists it", async () => {
     document.documentElement.setAttribute("data-theme", "dark");

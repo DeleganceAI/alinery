@@ -144,8 +144,8 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 ### Core screens
 
 - Repository setup screen: add, open, or create a repository on this computer or an SSH host. In place of every view it sits on the window with no card or header of its own, its form anchored from the top so nothing above a field moves as the field grows; from Add repository it opens as a dialog.
-- Home: opening it moves no focus. The list is one tab stop, moved with j, k, or the arrows, and Tab goes to the work. What is being read stays when something new arrives. After an answer the next item that needs the person comes up, but never while they are writing.
-- Task list (default startup view).
+- Home (the startup view of a new install; everyone else keeps the one they have): opening it moves no focus. The list is one tab stop, moved with j, k, or the arrows, and Tab goes to the work. What is being read stays when something new arrives. After an answer the next item that needs the person comes up, but never while they are writing.
+- Task list.
 - Grid views.
 - Task detail: compact header, artifacts and sessions as tabs, a Files panel over the worktree, and a read-only Git tab. In the compact header the task's name keeps its room: Branch and Worktree give up theirs first and drop out of the row whole when they no longer fit, Worktree before Branch, since Details holds both.
 - Plan and document review with inline comments.
@@ -645,7 +645,7 @@ Before approving app UI work, confirm:
 - [ ] The component uses shared Alinery tokens and shared component patterns.
 - [ ] The result is not stock shadcn and does not revive the TRON/cyberpunk treatment.
 - [ ] Chat was not treated as the primary loop; plan/doc comments remain the default collaboration surface.
-- [ ] Tasks remains the default startup view, and Grid views preserve existing task behavior.
+- [ ] A new install opens on Home, a saved startup view is never changed, and Grid views preserve existing task behavior.
 - [ ] Child or nested work still requires an explicit human accept of the parent plan.
 - [ ] Interface icons use Lucide or a product-specific SVG that follows Lucide's geometry; no competing icon family was introduced.
 - [ ] State is understandable without color or motion.

@@ -214,6 +214,26 @@ fn an_old_files_tasks_startup_moves_to_chat_once_and_a_later_choice_stays() {
 }
 
 #[test]
+fn only_a_computer_with_no_file_starts_on_home() {
+    let (dir, path) = temp_app("startup-home");
+    assert!(read_existing_app_config(&path).unwrap().is_none());
+    let mut first = crate::new_install_config();
+    assert_eq!(first.appearance.startup_view, "home");
+    // The first save keeps it, and a later choice wins.
+    crate::write_app_config_at(&path, &first).unwrap();
+    assert_eq!(read_existing_app_config(&path).unwrap().unwrap().appearance.startup_view, "home");
+    first.appearance.startup_view = "chat".into();
+    crate::write_app_config_at(&path, &first).unwrap();
+    assert_eq!(read_existing_app_config(&path).unwrap().unwrap().appearance.startup_view, "chat");
+    // A file that never saved one is an existing user's.
+    for source in ["known_repos = ['/a']\n", "[appearance]\nmode = 'dark'\n", "[appearance]\nstartup_view = 'chat'\n"] {
+        fs::write(&path, source).unwrap();
+        assert_eq!(read_existing_app_config(&path).unwrap().unwrap().appearance.startup_view, "chat", "{source}");
+    }
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_mark_survives_a_write_and_a_read_and_is_not_migrated_again() {
     let (dir, path) = temp_app("onboarded-roundtrip");
     let mut cfg = AppConfig {
