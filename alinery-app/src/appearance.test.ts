@@ -410,6 +410,14 @@ describe("contrast (WCAG AA)", () => {
     }
   });
 
+  it("keeps agent reply prose AAA on every surface", () => {
+    for (const theme of themes) {
+      for (const surface of surfaces) {
+        expect(contrastRatio(token(theme, "text-reading"), token(theme, surface)), `--text-reading (${theme}) vs --${surface}`).toBeGreaterThanOrEqual(7);
+      }
+    }
+  });
+
   it("keeps --text-faint AA on hover and inset surfaces", () => {
     for (const theme of themes) {
       for (const surface of surfaces) {

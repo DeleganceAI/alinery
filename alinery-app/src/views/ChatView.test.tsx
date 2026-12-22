@@ -166,7 +166,7 @@ function ResumeSwitchStamp({ ended }: { ended: ChatThread }) {
         onClick={() => {
           setCurrent((prev) => {
             if (prev.session.id === ended.session.id) return prev;
-            return thread(prev.session.id, { session: meta(prev.session.id, { started_at: prev.session.started_at, ended_at: 9, archived: false }) });
+            return thread(prev.session.id, { session: meta(prev.session.id, { started_at: prev.session.started_at, ended_at: 9, archived: true }) });
           });
         }}
       >
@@ -782,10 +782,7 @@ describe("ChatView", () => {
   });
 
   it("compacts a resumed chat only once the successor has a conversation, and does not prompt", async () => {
-    for (const extra of [
-      { id: "s-ended", archived: false },
-      { id: "s-arch", archived: true },
-    ]) {
+    for (const extra of [{ id: "s-arch", archived: true }]) {
       cleanup();
       fakeChat.reset();
       mocks.chatPrompt.mockClear();
@@ -838,13 +835,34 @@ describe("ChatView", () => {
     }
   });
 
+  it("compacts an exited non-archived chat in place and does not resume", async () => {
+    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: false }) });
+    fakeChat.set([ended]);
+    mocks.chatCompact.mockReset().mockResolvedValue(undefined);
+    mocks.startChatThread.mockImplementation(async () => {
+      fakeChat.set([thread("s-ended", { session: meta("s-ended", { started_at: 4, ended_at: null, archived: false }) })]);
+      return { start: "started", session: meta("s-ended", { started_at: 4, ended_at: null, archived: false }), execution: null };
+    });
+    render(chat());
+    fireEvent.click(await screen.findByRole("button", { name: threadRow("s-ended") }));
+    fireEvent.change(screen.getByLabelText("Message or /command"), { target: { value: "/Compact focus text" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(mocks.startChatThread).toHaveBeenCalledWith("/repo", "s-ended", "grok"));
+    expect(mocks.resumeChatThread).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.chatCompact).toHaveBeenCalledWith("/repo", "s-ended", "focus text"));
+    expect(screen.getByRole("heading", { name: "Chat s-ended" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: threadRow("s-next") })).toBeNull();
+    expect(mocks.chatPrompt).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByLabelText("Message or /command")).toHaveProperty("value", ""));
+  });
+
   it("does not leave a resumed /compact armed when refresh or rebind throws", async () => {
     for (const which of ["refresh", "rebind"] as const) {
       cleanup();
       mocks.chatCompact.mockClear();
       mocks.chatPrompt.mockClear();
       mocks.resumeChatThread.mockReset().mockResolvedValue("s-next");
-      const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5 }) });
+      const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: true }) });
       const successor = thread("s-next", { session: meta("s-next", { started_at: 3, ended_at: null, archived: false }) });
       showChat("s-next", observed("idle", "alive", "rpc"));
       const refresh = vi.fn(async () => {
@@ -877,11 +895,12 @@ describe("ChatView", () => {
       });
       expect(mocks.chatCompact).not.toHaveBeenCalled();
       expect(mocks.chatPrompt).not.toHaveBeenCalled();
+      expect(mocks.startChatThread).not.toHaveBeenCalled();
     }
   });
 
   it("calls compact once after alive even if send runs while the successor is only starting", async () => {
-    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5 }) });
+    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: true }) });
     const starting = observed("unknown", "alive", "rpc");
     mocks.resumeChatThread.mockImplementation(async () => {
       showChat("s-next", { ...starting, state: { ...starting.state, process: { state: "starting" } } });
@@ -904,6 +923,7 @@ describe("ChatView", () => {
     await waitFor(() => expect(mocks.chatCompact).toHaveBeenCalledTimes(1));
     expect(mocks.chatCompact).toHaveBeenCalledWith("/repo", "s-next", "keep the names");
     expect(mocks.chatPrompt).not.toHaveBeenCalled();
+    expect(mocks.startChatThread).not.toHaveBeenCalled();
   });
 
   it("releases a resumed /compact when the successor will not become alive", async () => {
@@ -933,7 +953,7 @@ describe("ChatView", () => {
         showChat("s-next", { ...starting, state: { ...starting.state, process: { state: "starting" } } });
         return "s-next";
       });
-      const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5 }) });
+      const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: true }) });
       render(<ResumeSwitch ended={ended} />);
       await waitFor(() => expect(screen.getByTestId("resume-link").getAttribute("data-link")).toBe("offline"));
       fireEvent.change(screen.getByLabelText("Message or /command"), { target: { value: "/compact keep the names" } });
@@ -970,12 +990,13 @@ describe("ChatView", () => {
       }
       expect(mocks.chatCompact).not.toHaveBeenCalled();
       expect(screen.getByLabelText("Message or /command")).toHaveProperty("value", "/compact keep the names");
+      expect(mocks.startChatThread).not.toHaveBeenCalled();
     }
   });
 
   it("keeps Reconnect when a resumed /compact successor is exited and ended_at is set", async () => {
     const starting = observed("unknown", "alive", "rpc");
-    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5 }) });
+    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: true }) });
     mocks.chatCompact.mockClear();
     mocks.chatPrompt.mockClear();
     mocks.resumeChatThread.mockReset().mockImplementation(async () => {
@@ -1021,9 +1042,10 @@ describe("ChatView", () => {
   });
 
   it("keeps a resumed /compact in the composer when the admit is refused", async () => {
-    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5 }) });
+    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: true }) });
     fakeChat.set([ended]);
     render(chat());
+    fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
     fireEvent.click(await screen.findByRole("button", { name: threadRow("s-ended") }));
     fireEvent.change(screen.getByLabelText("Message or /command"), { target: { value: "/compact keep the names" } });
     let conversationReady = false;
@@ -1048,10 +1070,11 @@ describe("ChatView", () => {
     expect(screen.queryByText("/compact", { selector: ".chat-face-strong" })).toBeNull();
     expect(screen.queryByText("keep the names", { selector: "p.chat-work-meta" })).toBeNull();
     expect(mocks.chatPrompt).not.toHaveBeenCalled();
+    expect(mocks.startChatThread).not.toHaveBeenCalled();
   });
 
   it("drops the seeded /compact row when a resumed successor will not start", async () => {
-    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5 }) });
+    const ended = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: true }) });
     const starting = observed("unknown", "alive", "rpc");
     const flips = [
       { name: "exited", observation: observed("unknown", "exited", "rpc") },
@@ -1076,6 +1099,7 @@ describe("ChatView", () => {
       showChat("s-next", { ...starting, state: { ...starting.state, process: { state: "starting" } } });
       fakeChat.set([ended]);
       render(chat());
+      fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
       fireEvent.click(await screen.findByRole("button", { name: threadRow("s-ended") }));
       fireEvent.change(screen.getByLabelText("Message or /command"), { target: { value: "/compact keep the names" } });
       fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -1094,6 +1118,7 @@ describe("ChatView", () => {
       });
       expect(mocks.chatCompact).not.toHaveBeenCalled();
       expect(screen.queryByText("/compact", { selector: ".chat-face-strong" })).toBeNull();
+      expect(mocks.startChatThread).not.toHaveBeenCalled();
     }
   });
 
@@ -1200,7 +1225,7 @@ describe("ChatView", () => {
     fakeChat.set([row]);
     render(chat());
     fireEvent.click(await screen.findByRole("button", { name: threadRow("s-ended") }));
-    // The daemon refuses a model change on a thread with no live session ("unknown-session"); a send resumes it first.
+    // An exited non-archived thread is recovered in place, not resumed. The model stays fixed until that thread is live again. The recoverable disabled reason is "This thread exited. Recover it, then change this." Other not-ready cases keep "Ava is not running in this thread. Send a message to start it, then change this."
     expect(((await screen.findByRole("button", { name: "xai/grok-4.6" })) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -1602,6 +1627,289 @@ describe("ChatView", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it("lists pinned threads above their repos and does not repeat them", async () => {
+    mocks.listChatRepos.mockResolvedValue(["/repo", "/other"]);
+    fakeChat.set([thread("s-a", { repo_path: "/repo", session: meta("s-a", { pinned: true }) }), thread("s-b", { repo_path: "/other", session: meta("s-b", { pinned: true }) })]);
+    render(chat());
+    const region = await screen.findByRole("region", { name: "Pinned threads" });
+    const groups = document.querySelectorAll(".chat-repo:not(.chat-pinned)");
+    expect(groups.length).toBeGreaterThan(0);
+    expect(region.compareDocumentPosition(groups[0] as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(region).getByText("repo")).toBeTruthy();
+    expect(within(region).getByText("other")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: threadRow("s-a") })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: threadRow("s-b") })).toHaveLength(1);
+    expect(screen.getAllByText("No threads. Pinned ones are listed above. Unpin one to list it here.")).toHaveLength(2);
+    for (const count of document.querySelectorAll(".chat-repo:not(.chat-pinned) .chat-repo-count")) expect(count.textContent).toBe("0");
+  });
+
+  it("plain click opens the thread and leaves only that row selected", async () => {
+    fakeChat.set([thread("s-one"), thread("s-two")]);
+    render(chat());
+    const rows = () => within(rail());
+    fireEvent.click(await rows().findByRole("button", { name: threadRow("s-one") }));
+    fireEvent.click(rows().getByRole("button", { name: threadRow("s-two") }));
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-two") })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-one") })
+        .getAttribute("aria-selected"),
+    ).toBeNull();
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-two") })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+    expect(screen.getByRole("heading", { name: "Chat s-two" })).toBeTruthy();
+  });
+
+  it("shift-click selects the inclusive range and does not change the open thread", async () => {
+    fakeChat.set([thread("s-a"), thread("s-b"), thread("s-c")]);
+    render(chat());
+    const rows = () => within(rail());
+    fireEvent.click(await rows().findByRole("button", { name: threadRow("s-a") }));
+    fireEvent.click(rows().getByRole("button", { name: threadRow("s-c") }), { shiftKey: true });
+    for (const id of ["s-a", "s-b", "s-c"]) {
+      expect(
+        rows()
+          .getByRole("button", { name: threadRow(id) })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    }
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-a") })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-c") })
+        .getAttribute("aria-current"),
+    ).toBeNull();
+    expect(screen.getByRole("heading", { name: "Chat s-a" })).toBeTruthy();
+  });
+
+  it("right-click selects an unpicked row without opening it and opens the menu", async () => {
+    fakeChat.set([thread("s-one"), thread("s-two")]);
+    render(chat());
+    const row = (await screen.findByRole("button", { name: threadRow("s-two") })).closest("li") as HTMLElement;
+    fireEvent.contextMenu(row);
+    expect(screen.getByRole("button", { name: threadRow("s-two") }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: threadRow("s-one") }).getAttribute("aria-selected")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Ava" })).toBeTruthy();
+    expect(screen.getByRole("menu")).toBeTruthy();
+  });
+
+  it("right-click on a picked row keeps the multi-pick", async () => {
+    fakeChat.set([thread("s-a"), thread("s-b"), thread("s-c")]);
+    render(chat());
+    const rows = () => within(rail());
+    fireEvent.click(await rows().findByRole("button", { name: threadRow("s-a") }));
+    fireEvent.click(rows().getByRole("button", { name: threadRow("s-c") }), { shiftKey: true });
+    fireEvent.contextMenu(
+      rows()
+        .getByRole("button", { name: threadRow("s-b") })
+        .closest("li") as HTMLElement,
+    );
+    for (const id of ["s-a", "s-b", "s-c"]) {
+      expect(
+        rows()
+          .getByRole("button", { name: threadRow(id) })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    }
+    expect(screen.getByRole("menu")).toBeTruthy();
+  });
+
+  it("Shift+F10 opens the menu without changing the open thread", async () => {
+    fakeChat.set([thread("s-one"), thread("s-two")]);
+    render(chat());
+    const rows = () => within(rail());
+    fireEvent.click(await rows().findByRole("button", { name: threadRow("s-one") }));
+    fireEvent.keyDown(
+      rows()
+        .getByRole("button", { name: threadRow("s-two") })
+        .closest("li") as HTMLElement,
+      { key: "F10", shiftKey: true },
+    );
+    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-one") })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-two") })
+        .getAttribute("aria-current"),
+    ).toBeNull();
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-two") })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(
+      rows()
+        .getByRole("button", { name: threadRow("s-one") })
+        .getAttribute("aria-selected"),
+    ).toBeNull();
+  });
+
+  it("archives one checkout thread from the menu", async () => {
+    fakeChat.set([thread("s-one")]);
+    vi.mocked(confirmDanger).mockResolvedValue(true);
+    render(chat());
+    fireEvent.contextMenu((await screen.findByRole("button", { name: threadRow("s-one") })).closest("li") as HTMLElement);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
+    await waitFor(() => expect(confirmDanger).toHaveBeenCalledWith("Archive chat", expect.any(String), "Archive"));
+    await waitFor(() => expect(mocks.archiveChatThread).toHaveBeenCalledWith("/repo", "s-one", false));
+    expect(askConfirm).not.toHaveBeenCalled();
+  });
+
+  it("renames the one selected thread from the menu, and a name from a double-click", async () => {
+    fakeChat.set([thread("s-one", { name: "Notes" }), thread("s-two")]);
+    mocks.renameSession.mockResolvedValue({ name: "Release notes", source: "user" });
+    render(chat());
+    const rows = () => within(rail());
+    fireEvent.contextMenu((await rows().findByText("Notes")).closest("li") as HTMLElement);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const input = screen.getByLabelText("Thread name") as HTMLInputElement;
+    expect(input.value).toBe("Notes");
+    expect(screen.getByRole("heading", { name: "Ava" })).toBeTruthy();
+    fireEvent.change(input, { target: { value: "Release notes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.renameSession).toHaveBeenCalledWith({ repoPath: "/repo", taskSlug: "", sessionId: "s-one", name: "Release notes" }));
+
+    fireEvent.click(rows().getByRole("button", { name: "Notes, Exited" }));
+    fireEvent.click(rows().getByRole("button", { name: threadRow("s-two") }), { shiftKey: true });
+    fireEvent.contextMenu(
+      rows()
+        .getByRole("button", { name: threadRow("s-two") })
+        .closest("li") as HTMLElement,
+    );
+    expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+
+    fireEvent.doubleClick(rows().getByText("Chat s-two"));
+    expect((screen.getByLabelText("Thread name") as HTMLInputElement).value).toBe("");
+  });
+
+  it("archives two threads in two repos from the menu without asking to remove a worktree", async () => {
+    mocks.listChatRepos.mockResolvedValue(["/repo", "/other"]);
+    fakeChat.set([thread("s-one", { repo_path: "/repo" }), thread("s-two", { repo_path: "/other" })]);
+    vi.mocked(confirmDanger).mockResolvedValue(true);
+    vi.mocked(askConfirm).mockClear();
+    render(chat());
+    fireEvent.click(await screen.findByRole("button", { name: threadRow("s-one") }));
+    fireEvent.click(screen.getByRole("button", { name: threadRow("s-two") }), { shiftKey: true });
+    fireEvent.contextMenu(screen.getByRole("button", { name: threadRow("s-two") }).closest("li") as HTMLElement);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archive 2 threads" }));
+    await waitFor(() => expect(confirmDanger).toHaveBeenCalledWith("Archive chats", expect.any(String), "Archive"));
+    await waitFor(() => expect(mocks.archiveChatThread).toHaveBeenCalledWith("/repo", "s-one", false));
+    expect(mocks.archiveChatThread).toHaveBeenCalledWith("/other", "s-two", false);
+    expect(askConfirm).not.toHaveBeenCalled();
+  });
+
+  it("archive-all confirms every non-archived thread in that repo, including a pinned one", async () => {
+    mocks.listChatRepos.mockResolvedValue(["/repo", "/other"]);
+    fakeChat.set([
+      thread("s-pin", { session: meta("s-pin", { pinned: true }) }),
+      thread("s-plain"),
+      thread("s-other", { repo_path: "/other" }),
+      thread("s-arch", { session: meta("s-arch", { archived: true }) }),
+    ]);
+    vi.mocked(confirmDanger).mockResolvedValue(true);
+    render(chat());
+    const button = await screen.findByRole("button", { name: "Archive all threads in repo" });
+    expect(button.nextElementSibling).toBe(screen.getByRole("button", { name: "New thread in repo" }));
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.archiveChatThread).toHaveBeenCalledWith("/repo", "s-pin", false));
+    expect(mocks.archiveChatThread).toHaveBeenCalledWith("/repo", "s-plain", false);
+    expect(mocks.archiveChatThread).not.toHaveBeenCalledWith("/other", "s-other", expect.anything());
+    expect(mocks.archiveChatThread).not.toHaveBeenCalledWith("/repo", "s-arch", expect.anything());
+  });
+
+  it("archives nothing when archive-all is cancelled", async () => {
+    fakeChat.set([thread("s-one")]);
+    vi.mocked(confirmDanger).mockResolvedValueOnce(false);
+    render(chat());
+    fireEvent.click(await screen.findByRole("button", { name: "Archive all threads in repo" }));
+    await waitFor(() => expect(confirmDanger).toHaveBeenCalled());
+    expect(mocks.archiveChatThread).not.toHaveBeenCalled();
+  });
+
+  it("disables archive-all when the repo has no non-archived thread", async () => {
+    fakeChat.set([thread("s-arch", { session: meta("s-arch", { archived: true }) })]);
+    render(chat());
+    fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
+    expect((await screen.findByRole("button", { name: "Archive all threads in repo" })) as HTMLButtonElement).toHaveProperty("disabled", true);
+  });
+
+  it("hover Archive inside a multi-pick archives only that row", async () => {
+    fakeChat.set([thread("s-one"), thread("s-two")]);
+    vi.mocked(confirmDanger).mockResolvedValue(true);
+    render(chat());
+    fireEvent.click(await screen.findByRole("button", { name: threadRow("s-one") }));
+    fireEvent.click(screen.getByRole("button", { name: threadRow("s-two") }), { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Archive Chat s-two" }));
+    await waitFor(() => expect(mocks.archiveChatThread).toHaveBeenCalledWith("/repo", "s-two", false));
+    expect(mocks.archiveChatThread).not.toHaveBeenCalledWith("/repo", "s-one", expect.anything());
+  });
+
+  it("opening an exited thread does not start or resume it and does not show a lost connection", async () => {
+    fakeChat.set([thread("s-done")]);
+    render(chat());
+    fireEvent.click(await screen.findByRole("button", { name: threadRow("s-done") }));
+    await waitFor(() => expect(link()).toBe("offline"));
+    expect(mocks.startChatThread).not.toHaveBeenCalled();
+    expect(mocks.resumeChatThread).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Lost the connection/)).toBeNull();
+  });
+
+  it("shows Recover for an exited non-archived thread and reopens it in place", async () => {
+    const row = thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: false }) });
+    fakeChat.set([row]);
+    mocks.startChatThread.mockImplementation(async () => {
+      fakeChat.set([thread("s-ended", { session: meta("s-ended", { started_at: 4, ended_at: null, archived: false }) })]);
+      return { start: "started", session: meta("s-ended", { started_at: 4, ended_at: null }), execution: null };
+    });
+    render(chat());
+    fireEvent.click(await screen.findByRole("button", { name: threadRow("s-ended") }));
+    expect(await screen.findByRole("button", { name: "Recover Chat s-ended" })).toBeTruthy();
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toContain("This thread exited. The conversation is saved.");
+    fireEvent.click(within(banner).getByRole("button", { name: "Recover" }));
+    await waitFor(() => expect(mocks.startChatThread).toHaveBeenCalledWith("/repo", "s-ended", "grok"));
+    expect(mocks.resumeChatThread).not.toHaveBeenCalled();
+  });
+
+  it("sending in an exited non-archived thread reopens it and does not resume", async () => {
+    fakeChat.set([thread("s-ended", { session: meta("s-ended", { started_at: 1, ended_at: 5, archived: false }) })]);
+    mocks.startChatThread.mockImplementation(async () => {
+      fakeChat.set([thread("s-ended", { session: meta("s-ended", { started_at: 4, ended_at: null, archived: false }) })]);
+      return { start: "started", session: meta("s-ended", { started_at: 4, ended_at: null }), execution: null };
+    });
+    mocks.chatPrompt.mockResolvedValue(undefined);
+    render(chat());
+    fireEvent.click(await screen.findByRole("button", { name: threadRow("s-ended") }));
+    fireEvent.change(screen.getByLabelText("Message or /command"), { target: { value: "hello again" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(mocks.startChatThread).toHaveBeenCalledWith("/repo", "s-ended", "grok"));
+    expect(mocks.resumeChatThread).not.toHaveBeenCalled();
+  });
+
+  it("Show archived then Resume still resumes and does not start", async () => {
+    fakeChat.set([thread("s-arch", { session: meta("s-arch", { archived: true, started_at: 1, ended_at: 5 }) })]);
+    mocks.resumeChatThread.mockResolvedValue("s-next");
+    render(chat());
+    fireEvent.click(screen.getByRole("button", { name: "Show archived" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(mocks.resumeChatThread).toHaveBeenCalledWith("/repo", "s-arch"));
+    expect(mocks.startChatThread).not.toHaveBeenCalled();
   });
 });
 

@@ -4,7 +4,7 @@ import type { ServiceImpl } from "@connectrpc/connect";
 import { Capability } from "alinery-proto/alinery/v1/admin_pb";
 import type { ChatService } from "alinery-proto/alinery/v1/chat_pb";
 import { canvasRel, closePanelByUser, enableCanvas } from "../domain/canvas.ts";
-import { archiveChatThread, createChatThread, loadChat, removeChatWorktree, resumeChatThread, setChatPinned } from "../domain/chat.ts";
+import { archiveChatThread, createChatThread, loadChat, recoverChatThread, removeChatWorktree, resumeChatThread, setChatPinned } from "../domain/chat.ts";
 import type { Json } from "../domain/sessionOps.ts";
 import type { Dedupe } from "../sync/dedupe.ts";
 import type { Store } from "../sync/store.ts";
@@ -36,7 +36,10 @@ export function chatService(c: SessionControl, dedupe: Dedupe, store: Store): Se
     startChatThread: (req, ctx) => {
       requireCapability(ctx, Capability.ACT);
       return once(req.meta, async () => {
-        const reply = ranOrFail(await c.runner.start({ task_slug: "", session_id: req.threadId }));
+        const meta = loadChat(c.repo, req.threadId);
+        const reply = ranOrFail(
+          meta.ended_at != null ? await recoverChatThread(c.repo, c.runner, req.threadId) : await c.runner.start({ task_slug: "", session_id: req.threadId }),
+        );
         await settle(req.threadId);
         return { applied: applied(), started: started(reply) };
       });
