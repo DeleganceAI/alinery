@@ -2,7 +2,7 @@ import { Code, ConnectError, createRouterTransport, type Transport } from "@conn
 import { GitService } from "alinery-proto/alinery/v1/git_pb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { daemonTransport } from "../daemon/transport";
-import { listTaskPullRequests, pushAndCompareUrlForRepo, removeWorktreeForRepo, taskSourceBranchesForRepo } from "./git";
+import { addFirstFilesForRepo, listFirstFilesForRepo, listTaskPullRequests, pushAndCompareUrlForRepo, removeWorktreeForRepo, taskSourceBranchesForRepo } from "./git";
 
 const ipc = vi.hoisted(() => ({ lookupTaskPullRequest: vi.fn() }));
 vi.mock("../ipc", async () => (await import("../test/mockIpc")).mockIpc(ipc));
@@ -25,6 +25,8 @@ function serve() {
         pushAndCompareUrl: wrap("pushAndCompareUrl"),
         taskPullRequestInputs: wrap("taskPullRequestInputs"),
         recordDiscoveredPullRequest: wrap("recordDiscoveredPullRequest"),
+        listFirstFiles: wrap("listFirstFiles"),
+        addFirstFiles: wrap("addFirstFiles"),
       } as never);
     }) as Transport;
   });
@@ -36,6 +38,26 @@ beforeEach(() => {
   serve();
 });
 afterEach(() => vi.resetAllMocks());
+
+describe("first files", () => {
+  it("reads every reason the daemon gives, and sends the chosen rows as they were listed", async () => {
+    handlers.listFirstFiles = () => ({
+      rows: [0, 1, 2, 3].map((reason) => ({ path: `r${reason}`, files: 2, bytes: 5n, reason, inside: ["a"] })),
+      packages: ["venv"],
+      unlisted: false,
+      unreadable: true,
+    });
+    expect(await listFirstFilesForRepo("/repo")).toEqual({
+      rows: [null, "private", "large", "repository"].map((reason, i) => ({ path: `r${i}`, files: 2, bytes: 5, reason, inside: ["a"] })),
+      packages: ["venv"],
+      unlisted: false,
+      unreadable: true,
+    });
+    handlers.addFirstFiles = () => ({});
+    await addFirstFilesForRepo("/repo", ["src/", "a.txt"]);
+    expect(seen[1]).toMatchObject({ method: "addFirstFiles", repo: "/repo", req: { rows: ["src/", "a.txt"], meta: { mutationId: expect.any(String) } } });
+  });
+});
 
 describe("source branches", () => {
   it("reads the branches, HEAD and the saved choice from the repository's daemon", async () => {

@@ -6,7 +6,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
-import { GitService } from "alinery-proto/alinery/v1/git_pb";
+import { FirstFileReason, GitService } from "alinery-proto/alinery/v1/git_pb";
 import { TaskService } from "alinery-proto/alinery/v1/tasks_pb";
 import { BlobStore } from "../domain/blobs.ts";
 import { recordWorktreeTree } from "../domain/gitActions.ts";
@@ -154,4 +154,23 @@ test("archiving a task deletes its execution refs and no other task's", async ()
   await recordWorktreeTree(c.repo, other.slug, "e1");
   await c.tasks.archiveTask({ meta: meta(), slug: t.slug });
   expect(sh(c.repo, "for-each-ref", "--format=%(refname)", "refs/alinery/")).toBe(`refs/alinery/executions/${other.slug}/e1`);
+});
+
+test("the files of a new project are listed, added once per call, and counted as a commit", async () => {
+  const c = await start();
+  writeFileSync(join(c.repo, "notes.md"), "hi");
+  writeFileSync(join(c.repo, ".env"), "TOKEN=1");
+  const { rows, unlisted } = await c.git.listFirstFiles({});
+  expect(unlisted).toBe(false);
+  expect(rows.map(({ path, files, bytes, reason }) => ({ path, files, bytes, reason }))).toEqual([
+    { path: ".env", files: 1, bytes: 7n, reason: FirstFileReason.PRIVATE },
+    { path: "notes.md", files: 1, bytes: 2n, reason: FirstFileReason.UNSPECIFIED },
+  ]);
+  const same = meta();
+  await c.git.addFirstFiles({ meta: same, rows: ["notes.md"] });
+  await c.git.addFirstFiles({ meta: same, rows: ["notes.md"] });
+  expect(sh(c.repo, "ls-tree", "-r", "--name-only", "HEAD")).toBe("notes.md");
+  expect(c.events.map((e) => e.event)).toEqual(["git.commit"]);
+  expect((await c.git.listFirstFiles({})).rows).toEqual([]);
+  expect(await code(c.git.addFirstFiles({ meta: meta(), rows: [".env"] }))).toBe(Code.FailedPrecondition);
 });

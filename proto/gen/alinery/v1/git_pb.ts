@@ -4,8 +4,8 @@
 // @generated from file alinery/v1/git.proto (package alinery.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Applied, MutationMeta } from "./common_pb";
 import { file_alinery_v1_common } from "./common_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file alinery/v1/git.proto.
  */
 export const file_alinery_v1_git: GenFile = /*@__PURE__*/
-  fileDesc("ChRhbGluZXJ5L3YxL2dpdC5wcm90bxIKYWxpbmVyeS52MSIyChBUYXNrU291cmNlQnJhbmNoEhAKCGZ1bGxfcmVmGAEgASgJEgwKBG5hbWUYAiABKAkiigEKDlRhc2tTb3VyY2VIZWFkEisKBmJyYW5jaBgBIAEoCzIZLmFsaW5lcnkudjEuVGFza1NvdXJjZVJlZkgAEhYKDGRldGFjaGVkX29pZBgCIAEoCUgAEisKBnVuYm9ybhgDIAEoCzIZLmFsaW5lcnkudjEuVGFza1NvdXJjZVJlZkgAQgYKBGhlYWQiLwoNVGFza1NvdXJjZVJlZhIQCghmdWxsX3JlZhgBIAEoCRIMCgRuYW1lGAIgASgJIjoKE1Rhc2tTb3VyY2VTZWxlY3Rpb24SEAoIYmFzZV9yZWYYASABKAkSEQoJYXZhaWxhYmxlGAIgASgIIlEKGVRhc2tTb3VyY2VCcmFuY2hlc1JlcXVlc3QSHgoRc2VsZWN0ZWRfYmFzZV9yZWYYASABKAlIAIgBAUIUChJfc2VsZWN0ZWRfYmFzZV9yZWYiuwEKGlRhc2tTb3VyY2VCcmFuY2hlc1Jlc3BvbnNlEi4KCGJyYW5jaGVzGAEgAygLMhwuYWxpbmVyeS52MS5UYXNrU291cmNlQnJhbmNoEigKBGhlYWQYAiABKAsyGi5hbGluZXJ5LnYxLlRhc2tTb3VyY2VIZWFkEjYKCHNlbGVjdGVkGAMgASgLMh8uYWxpbmVyeS52MS5UYXNrU291cmNlU2VsZWN0aW9uSACIAQFCCwoJX3NlbGVjdGVkIk0KFVJlbW92ZVdvcmt0cmVlUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESDAoEc2x1ZxgCIAEoCSI+ChZSZW1vdmVXb3JrdHJlZVJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiUAoYUHVzaEFuZENvbXBhcmVVcmxSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIMCgRzbHVnGAIgASgJIlYKGVB1c2hBbmRDb21wYXJlVXJsUmVzcG9uc2USEwoLY29tcGFyZV91cmwYASABKAkSJAoHYXBwbGllZBgCIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCJUCg9TZXRQclVybFJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEgwKBHNsdWcYAiABKAkSCwoDdXJsGAMgASgJIjgKEFNldFByVXJsUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCJeChVDb21taXRXb3JrdHJlZVJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEgwKBHNsdWcYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSI+ChZDb21taXRXb3JrdHJlZVJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiLAocVGFza1B1bGxSZXF1ZXN0SW5wdXRzUmVxdWVzdBIMCgRzbHVnGAEgASgJImcKHVRhc2tQdWxsUmVxdWVzdElucHV0c1Jlc3BvbnNlEg4KBnByX3VybBgBIAEoCRIOCgZicmFuY2gYAiABKAkSFwoKb3JpZ2luX3VybBgDIAEoCUgAiAEBQg0KC19vcmlnaW5fdXJsIo0BCiJSZWNvcmREaXNjb3ZlcmVkUHVsbFJlcXVlc3RSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIMCgRzbHVnGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIUCgxwcmV2aW91c191cmwYBCABKAkSCwoDdXJsGAUgASgJIksKI1JlY29yZERpc2NvdmVyZWRQdWxsUmVxdWVzdFJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiKAoYTGlzdFdvcmt0cmVlRmlsZXNSZXF1ZXN0EgwKBHNsdWcYASABKAkiPQoZTGlzdFdvcmt0cmVlRmlsZXNSZXNwb25zZRINCgVwYXRocxgBIAMoCRIRCgl0cnVuY2F0ZWQYAiABKAgiIgoSV29ya3RyZWVMb2dSZXF1ZXN0EgwKBHNsdWcYASABKAkiTwoOV29ya3RyZWVDb21taXQSCwoDb2lkGAEgASgJEg8KB3N1YmplY3QYAiABKAkSDgoGYXV0aG9yGAMgASgJEg8KB3RpbWVfbXMYBCABKAMiiAEKE1dvcmt0cmVlTG9nUmVzcG9uc2USKwoHY29tbWl0cxgBIAMoCzIaLmFsaW5lcnkudjEuV29ya3RyZWVDb21taXQSDAoEYmFzZRgCIAEoCRIRCgl0cnVuY2F0ZWQYAyABKAgSDgoGc3RhZ2VkGAQgASgNEhMKC3VuY29tbWl0dGVkGAUgASgNImgKE1dvcmt0cmVlRGlmZlJlcXVlc3QSDAoEc2x1ZxgBIAEoCRIQCgZjb21taXQYAiABKAlIABIQCgZzdGFnZWQYAyABKAhIABIVCgt1bmNvbW1pdHRlZBgEIAEoCEgAQggKBnRhcmdldCI4ChRXb3JrdHJlZURpZmZSZXNwb25zZRINCgVwYXRjaBgBIAEoCRIRCgl0cnVuY2F0ZWQYAiABKAgiFQoTR2l0T3JpZ2luVXJsUmVxdWVzdCI+ChRHaXRPcmlnaW5VcmxSZXNwb25zZRIXCgpvcmlnaW5fdXJsGAEgASgJSACIAQFCDQoLX29yaWdpbl91cmwykggKCkdpdFNlcnZpY2USYwoSVGFza1NvdXJjZUJyYW5jaGVzEiUuYWxpbmVyeS52MS5UYXNrU291cmNlQnJhbmNoZXNSZXF1ZXN0GiYuYWxpbmVyeS52MS5UYXNrU291cmNlQnJhbmNoZXNSZXNwb25zZRJXCg5SZW1vdmVXb3JrdHJlZRIhLmFsaW5lcnkudjEuUmVtb3ZlV29ya3RyZWVSZXF1ZXN0GiIuYWxpbmVyeS52MS5SZW1vdmVXb3JrdHJlZVJlc3BvbnNlEmAKEVB1c2hBbmRDb21wYXJlVXJsEiQuYWxpbmVyeS52MS5QdXNoQW5kQ29tcGFyZVVybFJlcXVlc3QaJS5hbGluZXJ5LnYxLlB1c2hBbmRDb21wYXJlVXJsUmVzcG9uc2USRQoIU2V0UHJVcmwSGy5hbGluZXJ5LnYxLlNldFByVXJsUmVxdWVzdBocLmFsaW5lcnkudjEuU2V0UHJVcmxSZXNwb25zZRJXCg5Db21taXRXb3JrdHJlZRIhLmFsaW5lcnkudjEuQ29tbWl0V29ya3RyZWVSZXF1ZXN0GiIuYWxpbmVyeS52MS5Db21taXRXb3JrdHJlZVJlc3BvbnNlEmwKFVRhc2tQdWxsUmVxdWVzdElucHV0cxIoLmFsaW5lcnkudjEuVGFza1B1bGxSZXF1ZXN0SW5wdXRzUmVxdWVzdBopLmFsaW5lcnkudjEuVGFza1B1bGxSZXF1ZXN0SW5wdXRzUmVzcG9uc2USfgobUmVjb3JkRGlzY292ZXJlZFB1bGxSZXF1ZXN0Ei4uYWxpbmVyeS52MS5SZWNvcmREaXNjb3ZlcmVkUHVsbFJlcXVlc3RSZXF1ZXN0Gi8uYWxpbmVyeS52MS5SZWNvcmREaXNjb3ZlcmVkUHVsbFJlcXVlc3RSZXNwb25zZRJRCgxHaXRPcmlnaW5VcmwSHy5hbGluZXJ5LnYxLkdpdE9yaWdpblVybFJlcXVlc3QaIC5hbGluZXJ5LnYxLkdpdE9yaWdpblVybFJlc3BvbnNlEmAKEUxpc3RXb3JrdHJlZUZpbGVzEiQuYWxpbmVyeS52MS5MaXN0V29ya3RyZWVGaWxlc1JlcXVlc3QaJS5hbGluZXJ5LnYxLkxpc3RXb3JrdHJlZUZpbGVzUmVzcG9uc2USTgoLV29ya3RyZWVMb2cSHi5hbGluZXJ5LnYxLldvcmt0cmVlTG9nUmVxdWVzdBofLmFsaW5lcnkudjEuV29ya3RyZWVMb2dSZXNwb25zZRJRCgxXb3JrdHJlZURpZmYSHy5hbGluZXJ5LnYxLldvcmt0cmVlRGlmZlJlcXVlc3QaIC5hbGluZXJ5LnYxLldvcmt0cmVlRGlmZlJlc3BvbnNlYgZwcm90bzM", [file_alinery_v1_common]);
+  fileDesc("ChRhbGluZXJ5L3YxL2dpdC5wcm90bxIKYWxpbmVyeS52MSIyChBUYXNrU291cmNlQnJhbmNoEhAKCGZ1bGxfcmVmGAEgASgJEgwKBG5hbWUYAiABKAkiigEKDlRhc2tTb3VyY2VIZWFkEisKBmJyYW5jaBgBIAEoCzIZLmFsaW5lcnkudjEuVGFza1NvdXJjZVJlZkgAEhYKDGRldGFjaGVkX29pZBgCIAEoCUgAEisKBnVuYm9ybhgDIAEoCzIZLmFsaW5lcnkudjEuVGFza1NvdXJjZVJlZkgAQgYKBGhlYWQiLwoNVGFza1NvdXJjZVJlZhIQCghmdWxsX3JlZhgBIAEoCRIMCgRuYW1lGAIgASgJIjoKE1Rhc2tTb3VyY2VTZWxlY3Rpb24SEAoIYmFzZV9yZWYYASABKAkSEQoJYXZhaWxhYmxlGAIgASgIIlEKGVRhc2tTb3VyY2VCcmFuY2hlc1JlcXVlc3QSHgoRc2VsZWN0ZWRfYmFzZV9yZWYYASABKAlIAIgBAUIUChJfc2VsZWN0ZWRfYmFzZV9yZWYiuwEKGlRhc2tTb3VyY2VCcmFuY2hlc1Jlc3BvbnNlEi4KCGJyYW5jaGVzGAEgAygLMhwuYWxpbmVyeS52MS5UYXNrU291cmNlQnJhbmNoEigKBGhlYWQYAiABKAsyGi5hbGluZXJ5LnYxLlRhc2tTb3VyY2VIZWFkEjYKCHNlbGVjdGVkGAMgASgLMh8uYWxpbmVyeS52MS5UYXNrU291cmNlU2VsZWN0aW9uSACIAQFCCwoJX3NlbGVjdGVkIk0KFVJlbW92ZVdvcmt0cmVlUmVxdWVzdBImCgRtZXRhGAEgASgLMhguYWxpbmVyeS52MS5NdXRhdGlvbk1ldGESDAoEc2x1ZxgCIAEoCSI+ChZSZW1vdmVXb3JrdHJlZVJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiUAoYUHVzaEFuZENvbXBhcmVVcmxSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIMCgRzbHVnGAIgASgJIlYKGVB1c2hBbmRDb21wYXJlVXJsUmVzcG9uc2USEwoLY29tcGFyZV91cmwYASABKAkSJAoHYXBwbGllZBgCIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCJUCg9TZXRQclVybFJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEgwKBHNsdWcYAiABKAkSCwoDdXJsGAMgASgJIjgKEFNldFByVXJsUmVzcG9uc2USJAoHYXBwbGllZBgBIAEoCzITLmFsaW5lcnkudjEuQXBwbGllZCJeChVDb21taXRXb3JrdHJlZVJlcXVlc3QSJgoEbWV0YRgBIAEoCzIYLmFsaW5lcnkudjEuTXV0YXRpb25NZXRhEgwKBHNsdWcYAiABKAkSDwoHbWVzc2FnZRgDIAEoCSI+ChZDb21taXRXb3JrdHJlZVJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiLAocVGFza1B1bGxSZXF1ZXN0SW5wdXRzUmVxdWVzdBIMCgRzbHVnGAEgASgJImcKHVRhc2tQdWxsUmVxdWVzdElucHV0c1Jlc3BvbnNlEg4KBnByX3VybBgBIAEoCRIOCgZicmFuY2gYAiABKAkSFwoKb3JpZ2luX3VybBgDIAEoCUgAiAEBQg0KC19vcmlnaW5fdXJsIo0BCiJSZWNvcmREaXNjb3ZlcmVkUHVsbFJlcXVlc3RSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIMCgRzbHVnGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIUCgxwcmV2aW91c191cmwYBCABKAkSCwoDdXJsGAUgASgJIksKI1JlY29yZERpc2NvdmVyZWRQdWxsUmVxdWVzdFJlc3BvbnNlEiQKB2FwcGxpZWQYASABKAsyEy5hbGluZXJ5LnYxLkFwcGxpZWQiKAoYTGlzdFdvcmt0cmVlRmlsZXNSZXF1ZXN0EgwKBHNsdWcYASABKAkiPQoZTGlzdFdvcmt0cmVlRmlsZXNSZXNwb25zZRINCgVwYXRocxgBIAMoCRIRCgl0cnVuY2F0ZWQYAiABKAgiIgoSV29ya3RyZWVMb2dSZXF1ZXN0EgwKBHNsdWcYASABKAkiTwoOV29ya3RyZWVDb21taXQSCwoDb2lkGAEgASgJEg8KB3N1YmplY3QYAiABKAkSDgoGYXV0aG9yGAMgASgJEg8KB3RpbWVfbXMYBCABKAMiiAEKE1dvcmt0cmVlTG9nUmVzcG9uc2USKwoHY29tbWl0cxgBIAMoCzIaLmFsaW5lcnkudjEuV29ya3RyZWVDb21taXQSDAoEYmFzZRgCIAEoCRIRCgl0cnVuY2F0ZWQYAyABKAgSDgoGc3RhZ2VkGAQgASgNEhMKC3VuY29tbWl0dGVkGAUgASgNImgKE1dvcmt0cmVlRGlmZlJlcXVlc3QSDAoEc2x1ZxgBIAEoCRIQCgZjb21taXQYAiABKAlIABIQCgZzdGFnZWQYAyABKAhIABIVCgt1bmNvbW1pdHRlZBgEIAEoCEgAQggKBnRhcmdldCI4ChRXb3JrdHJlZURpZmZSZXNwb25zZRINCgVwYXRjaBgBIAEoCRIRCgl0cnVuY2F0ZWQYAiABKAgiFwoVTGlzdEZpcnN0RmlsZXNSZXF1ZXN0IncKDEZpcnN0RmlsZVJvdxIMCgRwYXRoGAEgASgJEg0KBWZpbGVzGAIgASgNEg0KBWJ5dGVzGAMgASgEEisKBnJlYXNvbhgEIAEoDjIbLmFsaW5lcnkudjEuRmlyc3RGaWxlUmVhc29uEg4KBmluc2lkZRgFIAMoCSJ4ChZMaXN0Rmlyc3RGaWxlc1Jlc3BvbnNlEiYKBHJvd3MYASADKAsyGC5hbGluZXJ5LnYxLkZpcnN0RmlsZVJvdxIQCghwYWNrYWdlcxgCIAMoCRIQCgh1bmxpc3RlZBgDIAEoCBISCgp1bnJlYWRhYmxlGAQgASgIIkwKFEFkZEZpcnN0RmlsZXNSZXF1ZXN0EiYKBG1ldGEYASABKAsyGC5hbGluZXJ5LnYxLk11dGF0aW9uTWV0YRIMCgRyb3dzGAIgAygJIhcKFUFkZEZpcnN0RmlsZXNSZXNwb25zZSIVChNHaXRPcmlnaW5VcmxSZXF1ZXN0Ij4KFEdpdE9yaWdpblVybFJlc3BvbnNlEhcKCm9yaWdpbl91cmwYASABKAlIAIgBAUINCgtfb3JpZ2luX3VybCqSAQoPRmlyc3RGaWxlUmVhc29uEiEKHUZJUlNUX0ZJTEVfUkVBU09OX1VOU1BFQ0lGSUVEEAASHQoZRklSU1RfRklMRV9SRUFTT05fUFJJVkFURRABEhsKF0ZJUlNUX0ZJTEVfUkVBU09OX0xBUkdFEAISIAocRklSU1RfRklMRV9SRUFTT05fUkVQT1NJVE9SWRADMsEJCgpHaXRTZXJ2aWNlEmMKElRhc2tTb3VyY2VCcmFuY2hlcxIlLmFsaW5lcnkudjEuVGFza1NvdXJjZUJyYW5jaGVzUmVxdWVzdBomLmFsaW5lcnkudjEuVGFza1NvdXJjZUJyYW5jaGVzUmVzcG9uc2USVwoOUmVtb3ZlV29ya3RyZWUSIS5hbGluZXJ5LnYxLlJlbW92ZVdvcmt0cmVlUmVxdWVzdBoiLmFsaW5lcnkudjEuUmVtb3ZlV29ya3RyZWVSZXNwb25zZRJgChFQdXNoQW5kQ29tcGFyZVVybBIkLmFsaW5lcnkudjEuUHVzaEFuZENvbXBhcmVVcmxSZXF1ZXN0GiUuYWxpbmVyeS52MS5QdXNoQW5kQ29tcGFyZVVybFJlc3BvbnNlEkUKCFNldFByVXJsEhsuYWxpbmVyeS52MS5TZXRQclVybFJlcXVlc3QaHC5hbGluZXJ5LnYxLlNldFByVXJsUmVzcG9uc2USVwoOQ29tbWl0V29ya3RyZWUSIS5hbGluZXJ5LnYxLkNvbW1pdFdvcmt0cmVlUmVxdWVzdBoiLmFsaW5lcnkudjEuQ29tbWl0V29ya3RyZWVSZXNwb25zZRJsChVUYXNrUHVsbFJlcXVlc3RJbnB1dHMSKC5hbGluZXJ5LnYxLlRhc2tQdWxsUmVxdWVzdElucHV0c1JlcXVlc3QaKS5hbGluZXJ5LnYxLlRhc2tQdWxsUmVxdWVzdElucHV0c1Jlc3BvbnNlEn4KG1JlY29yZERpc2NvdmVyZWRQdWxsUmVxdWVzdBIuLmFsaW5lcnkudjEuUmVjb3JkRGlzY292ZXJlZFB1bGxSZXF1ZXN0UmVxdWVzdBovLmFsaW5lcnkudjEuUmVjb3JkRGlzY292ZXJlZFB1bGxSZXF1ZXN0UmVzcG9uc2USUQoMR2l0T3JpZ2luVXJsEh8uYWxpbmVyeS52MS5HaXRPcmlnaW5VcmxSZXF1ZXN0GiAuYWxpbmVyeS52MS5HaXRPcmlnaW5VcmxSZXNwb25zZRJgChFMaXN0V29ya3RyZWVGaWxlcxIkLmFsaW5lcnkudjEuTGlzdFdvcmt0cmVlRmlsZXNSZXF1ZXN0GiUuYWxpbmVyeS52MS5MaXN0V29ya3RyZWVGaWxlc1Jlc3BvbnNlEk4KC1dvcmt0cmVlTG9nEh4uYWxpbmVyeS52MS5Xb3JrdHJlZUxvZ1JlcXVlc3QaHy5hbGluZXJ5LnYxLldvcmt0cmVlTG9nUmVzcG9uc2USUQoMV29ya3RyZWVEaWZmEh8uYWxpbmVyeS52MS5Xb3JrdHJlZURpZmZSZXF1ZXN0GiAuYWxpbmVyeS52MS5Xb3JrdHJlZURpZmZSZXNwb25zZRJXCg5MaXN0Rmlyc3RGaWxlcxIhLmFsaW5lcnkudjEuTGlzdEZpcnN0RmlsZXNSZXF1ZXN0GiIuYWxpbmVyeS52MS5MaXN0Rmlyc3RGaWxlc1Jlc3BvbnNlElQKDUFkZEZpcnN0RmlsZXMSIC5hbGluZXJ5LnYxLkFkZEZpcnN0RmlsZXNSZXF1ZXN0GiEuYWxpbmVyeS52MS5BZGRGaXJzdEZpbGVzUmVzcG9uc2ViBnByb3RvMw", [file_alinery_v1_common]);
 
 /**
  * @generated from message alinery.v1.TaskSourceBranch
@@ -646,6 +646,138 @@ export const WorktreeDiffResponseSchema: GenMessage<WorktreeDiffResponse> = /*@_
   messageDesc(file_alinery_v1_git, 24);
 
 /**
+ * The files of a project whose Git history holds none yet, for the person to check before they are added. A task works from
+ * that history, so it cannot see them. No rows and not `unlisted`: there is nothing to offer.
+ *
+ * @generated from message alinery.v1.ListFirstFilesRequest
+ */
+export type ListFirstFilesRequest = Message<"alinery.v1.ListFirstFilesRequest"> & {
+};
+
+/**
+ * Describes the message alinery.v1.ListFirstFilesRequest.
+ * Use `create(ListFirstFilesRequestSchema)` to create a new message.
+ */
+export const ListFirstFilesRequestSchema: GenMessage<ListFirstFilesRequest> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_git, 25);
+
+/**
+ * @generated from message alinery.v1.FirstFileRow
+ */
+export type FirstFileRow = Message<"alinery.v1.FirstFileRow"> & {
+  /**
+   * a file, or a folder of the top level ending in a slash: everything in it that has no row of its own
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: uint32 files = 2;
+   */
+  files: number;
+
+  /**
+   * @generated from field: uint64 bytes = 3;
+   */
+  bytes: bigint;
+
+  /**
+   * @generated from field: alinery.v1.FirstFileReason reason = 4;
+   */
+  reason: FirstFileReason;
+
+  /**
+   * for a folder: the names below it that adding this row commits
+   *
+   * @generated from field: repeated string inside = 5;
+   */
+  inside: string[];
+};
+
+/**
+ * Describes the message alinery.v1.FirstFileRow.
+ * Use `create(FirstFileRowSchema)` to create a new message.
+ */
+export const FirstFileRowSchema: GenMessage<FirstFileRow> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_git, 26);
+
+/**
+ * @generated from message alinery.v1.ListFirstFilesResponse
+ */
+export type ListFirstFilesResponse = Message<"alinery.v1.ListFirstFilesResponse"> & {
+  /**
+   * @generated from field: repeated alinery.v1.FirstFileRow rows = 1;
+   */
+  rows: FirstFileRow[];
+
+  /**
+   * names of folders that tools fill, never added
+   *
+   * @generated from field: repeated string packages = 2;
+   */
+  packages: string[];
+
+  /**
+   * there are files, but too many to list, or too slow
+   *
+   * @generated from field: bool unlisted = 3;
+   */
+  unlisted: boolean;
+
+  /**
+   * some have a name that is not UTF-8, and no row
+   *
+   * @generated from field: bool unreadable = 4;
+   */
+  unreadable: boolean;
+};
+
+/**
+ * Describes the message alinery.v1.ListFirstFilesResponse.
+ * Use `create(ListFirstFilesResponseSchema)` to create a new message.
+ */
+export const ListFirstFilesResponseSchema: GenMessage<ListFirstFilesResponse> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_git, 27);
+
+/**
+ * Commits the chosen rows, as the folder is now: what has gained a row of its own since the listing is left out.
+ *
+ * @generated from message alinery.v1.AddFirstFilesRequest
+ */
+export type AddFirstFilesRequest = Message<"alinery.v1.AddFirstFilesRequest"> & {
+  /**
+   * @generated from field: alinery.v1.MutationMeta meta = 1;
+   */
+  meta?: MutationMeta | undefined;
+
+  /**
+   * @generated from field: repeated string rows = 2;
+   */
+  rows: string[];
+};
+
+/**
+ * Describes the message alinery.v1.AddFirstFilesRequest.
+ * Use `create(AddFirstFilesRequestSchema)` to create a new message.
+ */
+export const AddFirstFilesRequestSchema: GenMessage<AddFirstFilesRequest> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_git, 28);
+
+/**
+ * @generated from message alinery.v1.AddFirstFilesResponse
+ */
+export type AddFirstFilesResponse = Message<"alinery.v1.AddFirstFilesResponse"> & {
+};
+
+/**
+ * Describes the message alinery.v1.AddFirstFilesResponse.
+ * Use `create(AddFirstFilesResponseSchema)` to create a new message.
+ */
+export const AddFirstFilesResponseSchema: GenMessage<AddFirstFilesResponse> = /*@__PURE__*/
+  messageDesc(file_alinery_v1_git, 29);
+
+/**
  * @generated from message alinery.v1.GitOriginUrlRequest
  */
 export type GitOriginUrlRequest = Message<"alinery.v1.GitOriginUrlRequest"> & {
@@ -656,7 +788,7 @@ export type GitOriginUrlRequest = Message<"alinery.v1.GitOriginUrlRequest"> & {
  * Use `create(GitOriginUrlRequestSchema)` to create a new message.
  */
 export const GitOriginUrlRequestSchema: GenMessage<GitOriginUrlRequest> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_git, 25);
+  messageDesc(file_alinery_v1_git, 30);
 
 /**
  * @generated from message alinery.v1.GitOriginUrlResponse
@@ -673,7 +805,44 @@ export type GitOriginUrlResponse = Message<"alinery.v1.GitOriginUrlResponse"> & 
  * Use `create(GitOriginUrlResponseSchema)` to create a new message.
  */
 export const GitOriginUrlResponseSchema: GenMessage<GitOriginUrlResponse> = /*@__PURE__*/
-  messageDesc(file_alinery_v1_git, 26);
+  messageDesc(file_alinery_v1_git, 31);
+
+/**
+ * @generated from enum alinery.v1.FirstFileReason
+ */
+export enum FirstFileReason {
+  /**
+   * nothing against adding it
+   *
+   * @generated from enum value: FIRST_FILE_REASON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * its name says it may hold passwords or keys
+   *
+   * @generated from enum value: FIRST_FILE_REASON_PRIVATE = 1;
+   */
+  PRIVATE = 1,
+
+  /**
+   * @generated from enum value: FIRST_FILE_REASON_LARGE = 2;
+   */
+  LARGE = 2,
+
+  /**
+   * has a Git history of its own, and cannot be added
+   *
+   * @generated from enum value: FIRST_FILE_REASON_REPOSITORY = 3;
+   */
+  REPOSITORY = 3,
+}
+
+/**
+ * Describes the enum alinery.v1.FirstFileReason.
+ */
+export const FirstFileReasonSchema: GenEnum<FirstFileReason> = /*@__PURE__*/
+  enumDesc(file_alinery_v1_git, 0);
 
 /**
  * Git work on a task's repository and worktree. The daemon runs git (platform/git.ts is its one spawn site), so the
@@ -793,6 +962,26 @@ export const GitService: GenService<{
     methodKind: "unary";
     input: typeof WorktreeDiffRequestSchema;
     output: typeof WorktreeDiffResponseSchema;
+  },
+  /**
+   * VIEW
+   *
+   * @generated from rpc alinery.v1.GitService.ListFirstFiles
+   */
+  listFirstFiles: {
+    methodKind: "unary";
+    input: typeof ListFirstFilesRequestSchema;
+    output: typeof ListFirstFilesResponseSchema;
+  },
+  /**
+   * ACT
+   *
+   * @generated from rpc alinery.v1.GitService.AddFirstFiles
+   */
+  addFirstFiles: {
+    methodKind: "unary";
+    input: typeof AddFirstFilesRequestSchema;
+    output: typeof AddFirstFilesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_alinery_v1_git, 0);

@@ -94,6 +94,7 @@ export function FirstTask({
   active,
   providerSetupOpen,
   onSignIn,
+  onAddFiles,
   draft,
   status,
   setStatus,
@@ -104,13 +105,14 @@ export function FirstTask({
   active: boolean;
   providerSetupOpen: boolean;
   onSignIn: () => void;
+  onAddFiles: () => Promise<boolean>;
   draft: RefObject<WriteDraftArgs | null>;
   status: FirstTaskStatus;
   setStatus: (status: FirstTaskStatus) => void;
   onBusy?: (kind: "create" | null) => void;
   onStarted: () => void;
 }) {
-  const [origin] = useState(() => readProjectStart(repo));
+  const [origin, setOrigin] = useState(() => readProjectStart(repo));
   const [choices, setChoices] = useState<{ kind: Kind; book: ScopedPlaybook }[] | null>(null);
   const [selected, setSelected] = useState(KINDS[0].key);
   const [text, setText] = useState("");
@@ -128,6 +130,8 @@ export function FirstTask({
   const heading = useRef<HTMLHeadingElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
   const signedOut = useRef(false);
+  const filesAdded = useRef(false);
+  const [listing, setListing] = useState(false);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -138,12 +142,16 @@ export function FirstTask({
     };
   }, [draft]);
 
+  // The project can be picked again, and its files added, while this waits behind the Provider step.
+  useEffect(() => {
+    if (active) setOrigin(readProjectStart(repo));
+  }, [active, repo]);
+
   useEffect(() => {
     if (!active || choices !== null) return;
     let cancelled = false;
-    const kinds = KINDS.filter((kind) => !origin || kind.key !== "bug-hunting");
     void Promise.all(
-      kinds.map(async (kind) => {
+      KINDS.map(async (kind) => {
         const book = await readPlaybook({ scope: "bundled", key: kind.key }, repo).catch(() => null);
         return book?.definition.step.length ? { kind, book } : null;
       }),
@@ -153,7 +161,7 @@ export function FirstTask({
     return () => {
       cancelled = true;
     };
-  }, [active, choices, origin, repo]);
+  }, [active, choices, repo]);
 
   useEffect(() => {
     if (!active) return;
@@ -201,6 +209,13 @@ export function FirstTask({
     if (error) errorBox.current?.focus();
   }, [error]);
 
+  // The button that offered the files goes with them, once their dialog has closed.
+  useEffect(() => {
+    if (origin || !filesAdded.current) return;
+    filesAdded.current = false;
+    box.current?.focus();
+  }, [origin]);
+
   // After a sign-in the box takes the place of the button that had focus.
   useEffect(() => {
     if (ready === false) signedOut.current = true;
@@ -211,7 +226,9 @@ export function FirstTask({
     }
   }, [ready, providerSetupOpen]);
 
-  const choice = choices?.find(({ kind }) => kind.key === selected) ?? choices?.[0];
+  // There is no code to find a bug in yet.
+  const offered = choices?.filter(({ kind }) => !origin || kind.key !== "bug-hunting");
+  const choice = offered?.find(({ kind }) => kind.key === selected) ?? offered?.[0];
   const description = text.trim();
   const name = nameOf(description);
   const steps = choice?.book.definition.step ?? [];
@@ -279,6 +296,20 @@ export function FirstTask({
       setAt(0);
     });
     heading.current?.focus();
+  };
+
+  const addFiles = async () => {
+    if (listing) return;
+    setListing(true);
+    try {
+      if (!(await onAddFiles()) || !alive.current) return;
+      filesAdded.current = true;
+      setOrigin(null);
+    } catch (e) {
+      toast.error(`Couldn't list the files in this folder. ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setListing(false);
+    }
   };
 
   const start = async () => {
@@ -450,7 +481,7 @@ export function FirstTask({
             <h1 className="view-title">What do you want to do first?</h1>
             <fieldset className="first-task-kinds" disabled={locked}>
               <legend className="first-task-why">Each kind of work has its own steps. You see them all before anything starts.</legend>
-              {choices?.map(({ kind: item, book: { definition } }) => (
+              {offered?.map(({ kind: item, book: { definition } }) => (
                 <label key={item.key}>
                   <input
                     type="radio"
@@ -475,7 +506,15 @@ export function FirstTask({
             {gate}
             {ready && defaults && (
               <div className="first-task-sentence">
-                {origin === "git" && <p>Alinery set up Git in this folder but did not add the files that were already there. A task cannot see them until you commit them.</p>}
+                {origin === "git" && (
+                  <>
+                    <p>The files that were already in this folder are not in the project's Git history. A task cannot see them until you add them.</p>
+                    {/* Not `disabled` while it lists: focus comes back to it when the list closes. */}
+                    <button type="button" className="btn ghost small" disabled={locked} aria-disabled={listing} onClick={() => void addFiles()}>
+                      {listing ? "Listing the files…" : "Choose files to add…"}
+                    </button>
+                  </>
+                )}
                 <label htmlFor="first-task-text">Say it in a sentence</label>
                 <div className="chat-composer-box first-task-box">
                   <textarea

@@ -3,7 +3,8 @@
 // Each write that reaches outside the repository (commit, push, remove a worktree) records a usage event, as the shell did.
 import type { ServiceImpl } from "@connectrpc/connect";
 import { Capability } from "alinery-proto/alinery/v1/admin_pb";
-import type { GitService } from "alinery-proto/alinery/v1/git_pb";
+import { FirstFileReason, type GitService } from "alinery-proto/alinery/v1/git_pb";
+import { addFirstFiles, listFirstFiles } from "../domain/firstFiles.ts";
 import { commitWorktree, originUrl, pullRequestInputs, pushAndCompareUrl, recordDiscoveredPullRequest, removeWorktree, setPrUrl, taskSourceBranches } from "../domain/gitActions.ts";
 import { listWorktreeFiles } from "../domain/worktreeFiles.ts";
 import { worktreeDiff, worktreeLog } from "../domain/worktreeHistory.ts";
@@ -20,6 +21,8 @@ export type GitDeps = {
   refresh: (rel: string) => Promise<void>;
   telemetry: Sender;
 };
+
+const REASON = { private: FirstFileReason.PRIVATE, large: FirstFileReason.LARGE, repository: FirstFileReason.REPOSITORY };
 
 export function gitService(d: GitDeps, dedupe: Dedupe, store: Store): ServiceImpl<typeof GitService> {
   const applied = async (slug: string) => {
@@ -108,6 +111,23 @@ export function gitService(d: GitDeps, dedupe: Dedupe, store: Store): ServiceImp
     worktreeDiff: (req, ctx) => {
       requireCapability(ctx, Capability.VIEW);
       return domain(() => worktreeDiff(d.repo, req.slug, req.target));
+    },
+    listFirstFiles: (_req, ctx) => {
+      requireCapability(ctx, Capability.VIEW);
+      return domain(async () => {
+        const found = await listFirstFiles(d.repo);
+        return { ...found, rows: found.rows.map((r) => ({ ...r, bytes: BigInt(r.bytes), reason: r.reason && REASON[r.reason] })) };
+      });
+    },
+    addFirstFiles: (req, ctx) => {
+      requireCapability(ctx, Capability.ACT);
+      return dedupe.once(metaOf(req.meta), () =>
+        domain(async () => {
+          await addFirstFiles(d.repo, req.rows);
+          d.telemetry.record(() => ({ event: "git.commit", source: "alineryd" }));
+          return {};
+        }),
+      );
     },
     gitOriginUrl: (_req, ctx) => {
       requireCapability(ctx, Capability.VIEW);

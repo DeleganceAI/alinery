@@ -13,7 +13,7 @@ export async function openFolderAsRepo(hostId: string | null, path: string): Pro
   if (classified.kind === "refused") return { kind: "refused", message: classified.message };
   const choice = await askConfirm({
     title: "Initialize Git?",
-    body: `${classified.path} is not a Git repository. Initialize Git in this folder${hostId === null ? "" : " on the remote host"} and create an empty starter commit so tasks can run? Existing files will not be committed. Cancel leaves the folder unchanged.`,
+    body: `${classified.path} is not a Git repository. Initialize Git in this folder${hostId === null ? "" : " on the remote host"} and create an empty starter commit so tasks can run? You choose next which of its files to add. Cancel leaves the folder unchanged.`,
     choices: [
       { key: "init", label: "Initialize Git" },
       { key: "cancel", label: "Cancel", tone: "ghost" },

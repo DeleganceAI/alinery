@@ -368,7 +368,7 @@ describe("this computer", () => {
     await choose("/raw");
     fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Initialize Git?" });
-    expect(within(dialog).getByText(/empty starter commit/).textContent).toContain("Existing files will not be committed.");
+    expect(within(dialog).getByText(/empty starter commit/).textContent).toContain("You choose next which of its files to add.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Initialize Git" }));
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/inited", false, "git"));
     expect(ipc.initPickedFolder).toHaveBeenCalledWith("/canon");

@@ -25,7 +25,7 @@ const config = { active_repo: repo, known_repos: [repo], appearance: DEFAULT_APP
 const signedIn = { providers: [], custom: [], models: [{ provider: "demo", id: "model" }] };
 const signedOut = { ...signedIn, models: [] };
 const ready: CreateTaskResult = { creation: "ready", start: "started", task: { slug: "task" } as Task, errors: [], sessions: [], executions: [] };
-const props = { onChangeRepo: vi.fn(), onOpenProviderSetup: vi.fn(), onCompleteToWorkspace: vi.fn(), onBusy: vi.fn() };
+const props = { onChangeRepo: vi.fn(), onAddFiles: vi.fn(), onOpenProviderSetup: vi.fn(), onCompleteToWorkspace: vi.fn(), onBusy: vi.fn() };
 const flow = (providerSetupOpen = false, active_repo = repo) => (
   <OnboardingFlow {...props} appConfig={{ ...config, active_repo }} initialStep="kickoff" providerSetupOpen={providerSetupOpen} />
 );
@@ -86,9 +86,47 @@ it.each(["fresh", "git"] as const)("omits bugs and uses the right example and wa
     "placeholder",
     origin === "fresh" ? "A small app that tracks who borrowed which book" : "Send invoice reminders three days before they are due",
   );
-  expect(!!screen.queryByText("Alinery set up Git in this folder but did not add the files that were already there. A task cannot see them until you commit them.")).toBe(
-    origin === "git",
-  );
+  expect(!!screen.queryByText(/files that were already in this folder/)).toBe(origin === "git");
+  expect(!!screen.queryByRole("button", { name: "Choose files to add…" })).toBe(origin === "git");
+});
+
+it("treats the project as any other once its files are added, and keeps the sentence", async () => {
+  saveProjectStart(repo, "git");
+  render(flow());
+  fireEvent.change(await box(), { target: { value: sentence } });
+  props.onAddFiles.mockResolvedValueOnce(false);
+  await act(async () => fireEvent.click(button("Choose files to add…")));
+  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  props.onAddFiles.mockResolvedValueOnce(true);
+  await act(async () => fireEvent.click(button("Choose files to add…")));
+  expect(screen.queryByText(/files that were already in this folder/)).toBeNull();
+  expect(screen.getByRole("radio", { name: /^Fix/ })).toBeTruthy();
+  expect(await box()).toHaveProperty("value", sentence);
+  expect(document.activeElement).toBe(await box());
+});
+
+it("asks for the files once while they are being listed", async () => {
+  saveProjectStart(repo, "git");
+  render(flow());
+  await box();
+  let done: (added: boolean) => void = () => {};
+  props.onAddFiles.mockImplementationOnce(() => new Promise((resolve) => (done = resolve)));
+  fireEvent.click(button("Choose files to add…"));
+  fireEvent.click(button("Listing the files…"));
+  expect(props.onAddFiles).toHaveBeenCalledTimes(1);
+  await act(async () => done(false));
+  expect(button("Choose files to add…").getAttribute("aria-disabled")).toBe("false");
+});
+
+it("says why the files could not be listed, and leaves the note", async () => {
+  const shown = vi.spyOn(toast, "error");
+  saveProjectStart(repo, "git");
+  render(flow());
+  await box();
+  props.onAddFiles.mockRejectedValueOnce(new Error("no answer"));
+  await act(async () => fireEvent.click(button("Choose files to add…")));
+  expect(shown).toHaveBeenCalledWith("Couldn't list the files in this folder. no answer");
+  expect(button("Choose files to add…")).toBeTruthy();
 });
 
 it("retries when none loads and selects the first readable kind", async () => {

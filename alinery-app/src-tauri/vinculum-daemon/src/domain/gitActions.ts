@@ -126,7 +126,7 @@ export async function recordDiscoveredPullRequest(repo: string, slug: string, br
 
 /** Missing identity must not block local work. Supply only absent fields, for this invocation,
  * preserving repository/global settings and Git's author/committer environment overrides. */
-async function gitIdentityArgs(repo: string): Promise<string[]> {
+export async function gitIdentityArgs(repo: string): Promise<string[]> {
   const args: string[] = [];
   for (const [key, fallback] of [["user.name", "Alinery"], ["user.email", "alinery@users.noreply.local"]]) {
     const value = await git(repo, ["config", "--get", key]);

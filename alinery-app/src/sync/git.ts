@@ -3,7 +3,7 @@
 // API call (it needs this machine's token, 2.3.4), reached through `ipc`. A commit or push queues the automatic backup in the daemon.
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import type { TaskSourceHead as HeadProto } from "alinery-proto/alinery/v1/git_pb";
-import { GitService } from "alinery-proto/alinery/v1/git_pb";
+import { FirstFileReason, GitService } from "alinery-proto/alinery/v1/git_pb";
 import { daemonTransport } from "../daemon/transport";
 import * as ipc from "../ipc";
 import type { PullRequest, PullRequestSnapshot, TaskActivityRef, TaskSourceBranches, TaskSourceHead } from "../types";
@@ -71,6 +71,33 @@ export async function worktreeDiffForRepo(repo: string, slug: string, target: Gi
         : { case: "uncommitted" as const, value: true };
   const r = await call(() => git(repo).worktreeDiff({ slug, target: t }));
   return { patch: r.patch, truncated: r.truncated };
+}
+
+/** `private`: named like a password or key file. `repository`: has a Git history of its own, so it cannot be added. */
+export type FirstFileRow = { path: string; files: number; bytes: number; reason: "private" | "large" | "repository" | null; inside: string[] };
+export type FirstFiles = { rows: FirstFileRow[]; packages: string[]; unlisted: boolean; unreadable: boolean };
+
+const FIRST_FILE_REASON = {
+  [FirstFileReason.UNSPECIFIED]: null,
+  [FirstFileReason.PRIVATE]: "private",
+  [FirstFileReason.LARGE]: "large",
+  [FirstFileReason.REPOSITORY]: "repository",
+} as const;
+
+/** What is in a folder whose Git history has no files yet; no rows and not `unlisted` when there is nothing to add. */
+export async function listFirstFilesForRepo(repo: string): Promise<FirstFiles> {
+  const r = await call(() => git(repo).listFirstFiles({}));
+  return {
+    rows: r.rows.map(({ path, files, bytes, reason, inside }) => ({ path, files, bytes: Number(bytes), reason: FIRST_FILE_REASON[reason], inside })),
+    packages: r.packages,
+    unlisted: r.unlisted,
+    unreadable: r.unreadable,
+  };
+}
+
+/** Commits the chosen rows to the project's history. */
+export async function addFirstFilesForRepo(repo: string, rows: string[]): Promise<void> {
+  await call(() => git(repo).addFirstFiles({ meta: newMutationMeta(), rows }));
 }
 
 /** The URL of the repository's `origin` remote, or null when it has none. A bare `#123` in an issue import resolves against it. */

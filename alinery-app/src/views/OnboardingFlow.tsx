@@ -26,6 +26,7 @@ export function OnboardingFlow({
   appConfig,
   initialStep,
   onChangeRepo,
+  onAddFiles,
   onOpenProviderSetup,
   onCompleteToWorkspace,
   onBusy,
@@ -35,6 +36,8 @@ export function OnboardingFlow({
   initialStep?: OnboardingStepId;
   /** Leave onboarding for the setup screen, to run it against another repository. */
   onChangeRepo: () => void;
+  /** Offer to add the project's files to its history. False when they still are not in it. */
+  onAddFiles: () => Promise<boolean>;
   onOpenProviderSetup: (tab: "models" | "accounts", onPick?: (model: string) => void, preselect?: string) => void;
   onCompleteToWorkspace: () => void;
   onBusy?: (kind: "create" | null) => void;
@@ -192,6 +195,7 @@ export function OnboardingFlow({
           active={step === "kickoff"}
           providerSetupOpen={providerSetupOpen}
           onSignIn={() => onOpenProviderSetup("accounts")}
+          onAddFiles={onAddFiles}
           draft={draft}
           status={taskStatus}
           setStatus={setTaskStatus}

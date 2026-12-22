@@ -104,6 +104,8 @@ export type GitOptions = {
   input?: string;
   /** Refuse output that is not valid UTF-8 instead of replacing the bad bytes (source discovery must not show a mangled ref name). */
   strict?: boolean;
+  /** Stop git after this long. It then answers with a code above 128. */
+  timeoutMs?: number;
 };
 
 /** Runs `git -C <dir> <args>`; resolves with the exit code and both streams. Throws only when git cannot start. */
@@ -114,6 +116,7 @@ export async function git(dir: string, args: string[], lookup: GitLookup = syste
     stdin: options.input === undefined ? "ignore" : new Blob([options.input]),
     stdout: "pipe",
     stderr: "pipe",
+    timeout: options.timeoutMs,
   });
   const [out, err, code] = await Promise.all([new Response(child.stdout).arrayBuffer(), new Response(child.stderr).arrayBuffer(), child.exited]);
   const decoder = new TextDecoder("utf-8", { fatal: options.strict === true });

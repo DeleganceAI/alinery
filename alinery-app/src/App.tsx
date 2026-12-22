@@ -48,6 +48,7 @@ import { resolveStartupView } from "./startupView";
 import { useRepoBoard, useSessionItems } from "./sync/board";
 import { liveDrawerShellsNow } from "./sync/chat";
 import { useCheckInHits } from "./sync/execution";
+import { type FirstFiles, listFirstFilesForRepo } from "./sync/git";
 import { liveSessionsNow } from "./sync/hooks";
 import { observationNow } from "./sync/sessionObservation";
 import { createDrawerTerminal, createSession, killSession, markSessionNotificationRead, startSession } from "./sync/sessions";
@@ -85,6 +86,7 @@ import { useRemoteHosts } from "./useRemoteHosts";
 import { useSessionNoticeSnapshot } from "./useSessionNoticeSnapshot";
 import { readStoredTaskSessionSort, writeStoredTaskSessionSort } from "./useSessionSort";
 import { useUpdateStatus } from "./useUpdateStatus";
+import { AddFilesDialog } from "./views/AddFilesDialog";
 import { ChatView } from "./views/ChatView";
 import { CreateSessionPage } from "./views/CreateSessionPage";
 import { CreateTaskPage } from "./views/CreateTaskPage";
@@ -259,6 +261,7 @@ export default function App() {
   // The setup screen over the board (null when closed). With no repo open it is the whole window and has no state of its own.
   const [setupTab, setSetupTab] = useState<SetupTab | null>(null);
   const [openingFromSetup, setOpeningFromSetup] = useState(false);
+  const [filesOffer, setFilesOffer] = useState<{ repo: string; found: FirstFiles; done: (added: boolean) => void } | null>(null);
   const remoteHosts = useRemoteHosts(remoteDialog !== null || setupTab !== null || !appConfig?.active_repo || Boolean(appConfig?.known_repos.some(isRemoteRepo)));
   // The setup screen replaces every view. Team and Chat are drawn by `chrome` itself, so they are told, or they draw over it.
   const settingUp = Boolean(appConfig && shouldShowSetup(appConfig, remoteHosts.hosts));
@@ -894,17 +897,30 @@ export default function App() {
     }, TELEMETRY_PROMPT_DELAY_MS);
   };
 
+  /** Offer to add what is in a folder whose Git history has no files yet. Null when there was nothing to offer. */
+  const offerFiles = async (repo: string): Promise<boolean | null> => {
+    const found = await listFirstFilesForRepo(repo);
+    if (!found.rows.length && !found.unlisted) return null;
+    const added = await new Promise<boolean>((done) => setFilesOffer({ repo, found, done }));
+    setFilesOffer(null);
+    return added;
+  };
+
   // The setup screen picked a repo: open it, and run onboarding there when its host has not run it.
   const openFromSetup = async (key: string, hostConnected: boolean, start?: ProjectStart): Promise<boolean> => {
     setOpeningFromSetup(true);
     try {
       if (!(await setRepo(key, hostConnected))) return false;
+      // A project opens without this too, and an SSH host can run a daemon from before the call.
+      const added = await offerFiles(key).catch(() => undefined);
       setSetupTab(null);
       const hosts = await ipc.listHosts().catch(() => []);
       const entry = hosts.find((candidate) => candidate.host_id === (machineOf(key) || "local"));
       if (entry && !entry.onboarded) {
         // Picking the same project again from the list keeps what is known about it.
-        saveProjectStart(key, start ?? readProjectStart(key) ?? undefined);
+        const known = start ?? readProjectStart(key) ?? undefined;
+        const settled = added || (added === null && known === "git");
+        saveProjectStart(key, settled ? undefined : added === false ? "git" : known);
         openOnboarding();
       } else if (entry && onboardingOpen) closeOnboarding();
       return true;
@@ -1349,7 +1365,7 @@ export default function App() {
 
   // It stays mounted under the setup dialog: mounted again, it would open above it and hide why a project did not open.
   const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && !settingUp && !(openingFromSetup && setupTab === null) && view.kind !== "playbooks";
-  const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen || setupTab !== null;
+  const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen || setupTab !== null || filesOffer !== null;
   // Avoid stuck overlayOpen after leaving task/session with zoom still flagged open.
   useEffect(() => {
     if (view.kind !== "task" && view.kind !== "session") setDiagramZoomOpen(false);
@@ -1549,6 +1565,7 @@ export default function App() {
             onClose={() => setSetupTab(null)}
           />
         )}
+        {filesOffer && <AddFilesDialog repo={filesOffer.repo} found={filesOffer.found} onDone={filesOffer.done} />}
         {remoteDialog && (
           <RemoteModal
             entry={remoteDialog}
@@ -1762,6 +1779,11 @@ export default function App() {
         providerSetupOpen={manualProviderSetup !== null}
         onBusy={setBusy}
         onChangeRepo={() => openSetup()}
+        onAddFiles={async () => {
+          const settled = (await offerFiles(appConfig.active_repo)) !== false;
+          if (settled) saveProjectStart(appConfig.active_repo, undefined);
+          return settled;
+        }}
         onOpenProviderSetup={(tab, onPick, preselect) => setManualProviderSetup({ tab, onPick, preselect })}
         onCompleteToWorkspace={completeOnboarding}
       />
