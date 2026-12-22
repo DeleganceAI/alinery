@@ -38,9 +38,9 @@ describe("applyTabPill", () => {
 });
 
 describe("primaryTabOf", () => {
-  it("resolves a drill-down view to the tab it was opened from", () => {
-    const task: View = { kind: "task", slug: "s", from: { kind: "list" } };
-    expect(primaryTabOf(task)).toBe("list");
+  it.each(["home", "list"] as const)("resolves a drill-down view to the %s tab it was opened from", (kind) => {
+    const task: View = { kind: "task", slug: "s", from: { kind } };
+    expect(primaryTabOf(task)).toBe(kind);
   });
 
   it("walks multiple nesting levels back to the owning primary tab", () => {

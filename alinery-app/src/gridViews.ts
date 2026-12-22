@@ -33,17 +33,15 @@ export function shownGridViews(global?: Pick<GlobalSettings, "experiments" | "gr
   return global?.experiments?.show_canvas ? normalizeGridViews(global.grid_views) : [];
 }
 
-/** Top-bar shortcut digits run left to right: Chat is ⌘1, then Grid view 1 is ⌘2, view 2 ⌘3, view 3 ⌘4.
- *  Tasks takes the digit after the last Grid view (`trailingTabDigit`), and ⌘8 / ⌘9 stay Notifications and
- *  Settings. Sessions has no tab; the command palette still opens it. */
+/** Grid views start at ⌘3 because Home and Chat always come first. */
 export function gridViewShortcutDigit(index: number): number {
-  return index + 2;
+  return index + 3;
 }
 
-/** The digit of a top-bar tab. `gridCount` is how many Grid views are shown; Chat leads, and Tasks follows
- *  the Grid views. */
-export function trailingTabDigit(gridCount: number, tab: "tasks" | "chat"): number {
-  return tab === "chat" ? 1 : gridCount + 2;
+/** Tasks takes the next Grid slot so the digits follow the visible tabs. */
+export function trailingTabDigit(gridCount: number, tab: "home" | "chat" | "tasks"): number {
+  if (tab === "home") return 1;
+  return tab === "chat" ? 2 : gridViewShortcutDigit(gridCount);
 }
 
 export function gridViewShortcut(index: number): string {

@@ -52,7 +52,7 @@ afterEach(() => {
 describe("TopBar navigation", () => {
   const tabLabels = () => Array.from(document.querySelectorAll("nav.tabs .tab")).map((tab) => tab.firstChild?.textContent);
 
-  it("leads with Chat, then every custom grid and Tasks, and has no Sessions or Notifications tab", () => {
+  it("leads with Home and Chat, then every custom grid and Tasks, and has no Sessions or Notifications tab", () => {
     render(
       <TopBar
         active="list"
@@ -66,17 +66,18 @@ describe("TopBar navigation", () => {
         {...callbacks}
       />,
     );
-    expect(tabLabels()).toEqual(["Chat", "Planning", "Triage", "Tasks", "Playbooks"]);
-    // Chat is ⌘1; two Grid views take ⌘2 and ⌘3 and push Tasks to ⌘4.
-    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2", "3", "4"]);
+    expect(tabLabels()).toEqual(["Home", "Chat", "Planning", "Triage", "Tasks", "Playbooks"]);
+    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2", "3", "4", "5"]);
     expect(screen.queryByRole("button", { name: /^Sessions/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Notifications/ })).toBeNull();
   });
 
-  it("always shows the Chat tab first on ⌘1, with Tasks on ⌘2 when there are no Grid views", () => {
+  it("puts Home on ⌘1, Chat on ⌘2 and Tasks on ⌘3 when there are no Grid views", () => {
     render(<TopBar active="list" scope="active" appConfig={appConfig} isDev={false} {...callbacks} />);
-    expect(tabLabels()).toEqual(["Chat", "Tasks", "Playbooks"]);
-    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2"]);
+    expect(tabLabels()).toEqual(["Home", "Chat", "Tasks", "Playbooks"]);
+    expect(Array.from(document.querySelectorAll("nav.tabs .k")).map((badge) => badge.textContent)).toEqual(["1", "2", "3"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Home/ }));
+    expect(callbacks.onSwitch).toHaveBeenCalledWith("home");
   });
 
   it("hides the Team tab unless the account belongs to a team", () => {

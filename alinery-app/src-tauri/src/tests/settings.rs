@@ -349,7 +349,7 @@ primary = "#ff00ff"
 
 #[test]
 fn startup_view_sanitization() {
-    for view in ["list", "sessions", "kanban", "chat", "notifications", "playbooks", "settings", "grid:custom-board"] {
+    for view in ["home", "list", "sessions", "kanban", "chat", "notifications", "playbooks", "settings", "grid:custom-board"] {
         let prefs = AppearancePrefs {
             startup_view: format!(" {view} "),
             ..AppearancePrefs::default()

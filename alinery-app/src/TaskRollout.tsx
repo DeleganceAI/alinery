@@ -1,9 +1,10 @@
 import { ArrowUpRight, ChevronDown, ChevronUp, FileText } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { defaultFocus, formatElapsed, needsNudge, type RolloutEntry, type RolloutRow, recoverable } from "./rolloutModel";
 import { hasAcknowledgedExit, observationDisplayKind } from "./sessionAttention";
 import { formatAbsolute, StatusDot } from "./shared";
 import type { SessionDisplayMeta, SessionObservation } from "./types";
+import { useFollowEnd } from "./useFollowEnd";
 import type { SessionBare } from "./views/SessionView";
 import { sessionIsResumable, sessionTerminalLabel } from "./vinculumHarness";
 import "./TaskRollout.css";
@@ -120,21 +121,7 @@ export function TaskRollout({
     </span>
   );
 
-  // One scroll for the whole task: follow new output while the reader is at the bottom, and stay put once they scroll up.
-  const stream = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLOListElement>(null);
-  const stick = useRef(true);
-  useEffect(() => {
-    const el = stream.current;
-    if (!el || !list.current || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(list.current);
-    // The stream itself shrinks when the box under it grows (the question card, a taller composer): keep the last line in view.
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const { stream, content: list, onScroll } = useFollowEnd<HTMLDivElement, HTMLOListElement>();
 
   // The line beside a step is its progress: the files its sessions owe, filled as they are written.
   const progress = (entries: RolloutEntry[], label: string) => {
@@ -238,14 +225,7 @@ export function TaskRollout({
 
   return (
     <div className="rollout">
-      <div
-        className="rollout-stream"
-        ref={stream}
-        onScroll={(event) => {
-          const el = event.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
-        }}
-      >
+      <div className="rollout-stream" ref={stream} onScroll={onScroll}>
         {rows.length === 0 && <p className="dim">No sessions yet.</p>}
         <ol className="rollout-rows" aria-label="Rollout" ref={list}>
           {rows.map((row) => {

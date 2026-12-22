@@ -1260,6 +1260,7 @@ describe("Task List keyboard focus", () => {
         openCreate: none,
         goList: none,
         goGrid: none,
+        goHome: none,
         goChat: none,
         goNotifications: none,
         goSettings: none,

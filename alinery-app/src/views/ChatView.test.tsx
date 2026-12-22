@@ -1991,7 +1991,7 @@ const BESIDE_TASK = {
   ],
 };
 
-/** `chatActivation` is what App bumps from the Chat tab and from ⌘1. This host only moves that count. */
+/** `chatActivation` is what App bumps from the Chat tab and from ⌘2. This host only moves that count. */
 function BesideHost({ activation }: { activation: number }) {
   return (
     <ChatView

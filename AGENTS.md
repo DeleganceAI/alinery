@@ -155,7 +155,7 @@ MCP is the daemon binary's `--mcp` mode (`alinery-app/src-tauri/vinculum-daemon/
 
 ## Frontend Views (no router)
 
-`useState` switch in `App.tsx`: Grid views (user-configurable, one tab each), Tasks, Sessions, Chat (when enabled), Notifications, Playbooks and Settings, plus the task detail, session, create and review-handoff pages. The repository setup screen (`views/SetupScreen.tsx`) replaces all of them when `shouldShowSetup` says so. Reuse `<SessionTerminal>` for every terminal.
+`useState` switch in `App.tsx`: Home (`views/HomeView.tsx`; its groups are derived in `homeModel.ts`, and its right side mounts the same bare `SessionView` as the task's rollout), Grid views (user-configurable, one tab each), Tasks, Sessions, Chat (when enabled), Notifications, Playbooks and Settings, plus the task detail, session, create and review-handoff pages. The repository setup screen (`views/SetupScreen.tsx`) replaces all of them when `shouldShowSetup` says so. Reuse `<SessionTerminal>` for every terminal.
 
 **Never use `window.confirm` / `alert` / `prompt`.** `tauri_plugin_dialog::init()` injects an init script that replaces them: `window.confirm` becomes **async**, so `if (!window.confirm(msg)) return;` tests a Promise (always truthy) and the destructive action runs with no dialog. Every confirmation goes through `alinery-app/src/confirm.tsx`: `await confirmDanger(...)` for yes/no, `await askConfirm({choices, defaultKey})` when there are more than two answers. Default focus is the safe choice, never the danger button. Guarded by `scripts/tests/check-no-window-confirm.sh`.
 

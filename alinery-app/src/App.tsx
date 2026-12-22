@@ -6,9 +6,10 @@ import {
   Copy,
   FolderPlus,
   Grid3X3,
+  House,
   List,
   MessageSquare,
-  Play,
+  type Play,
   Plus,
   RefreshCw,
   Settings as SettingsIcon,
@@ -89,6 +90,7 @@ import { CreateSessionPage } from "./views/CreateSessionPage";
 import { CreateTaskPage } from "./views/CreateTaskPage";
 import { ChatSessionProvider } from "./views/chatThreadSession";
 import { Grid } from "./views/Grid";
+import { HomeView } from "./views/HomeView";
 import { NotificationsList } from "./views/NotificationsList";
 import { OnboardingFlow } from "./views/OnboardingFlow";
 import { PlaybookGuide } from "./views/PlaybookGuide";
@@ -229,7 +231,7 @@ export default function App() {
   const [teamVisited, setTeamVisited] = useState(false);
   const [chatVisited, setChatVisited] = useState(false);
   // Chat stays mounted, so a task opened beside the thread survives a tab change unless Chat is activated again.
-  // The tab and ⌘1 both come through switchTop, including a press while Chat is already showing.
+  // The tab and ⌘2 both come through switchTop, including a press while Chat is already showing.
   const [chatActivation, setChatActivation] = useState(0);
   // The Chat view's focused thread directory, for the terminal drawer's "cd here". Ephemeral, like the drawer:
   // the view reports it, the drawer reads it while Chat is the view on screen.
@@ -1187,7 +1189,8 @@ export default function App() {
         embedded={nav.embedded}
         bare={nav.bare}
         active={nav.active}
-        follow={sessionFollow}
+        // Following moves the app from page to page, and Home is not one of them.
+        follow={from.kind === "home" ? undefined : sessionFollow}
         onOpenSession={
           nav.onOpenSession ?? ((session, intent) => void openTaskSession({ repoPath, taskSlug: s.taskSlug, session, intent, from: from.kind === "session" ? from.from : from }))
         }
@@ -1369,6 +1372,9 @@ export default function App() {
       const gridView = gridViews[slot];
       if (hasRepo && gridView) switchTop("grid", { instant: true, gridViewId: gridView.id });
     },
+    goHome: () => {
+      if (hasRepo) switchTop("home", { instant: true });
+    },
     goChat: () => {
       if (hasRepo) switchTop("chat", { instant: true });
     },
@@ -1419,6 +1425,7 @@ export default function App() {
           // Its old label's words still find it.
           action("run", pi(ArrowUpRight), "Open selected", "⌘↵", () => navRef.current?.openSelected(), "Open selected run session"),
           action("new-task", pi(Plus), "New task", "⌘N", openCreate),
+          action("home", pi(House), "Go to Home", `⌘${trailingTabDigit(gridViews.length, "home")}`, () => switchTop("home", { instant: true })),
           action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
           ...gridViews.map((gridView, index) =>
             action(`grid-${gridView.id}`, pi(Grid3X3), `Go to ${gridView.name}`, gridViewShortcut(index), () => switchTop("grid", { instant: true, gridViewId: gridView.id })),
@@ -1732,7 +1739,7 @@ export default function App() {
       onAddRemote={() => openSetup("ssh")}
       remoteStates={remoteStates}
       onRemoveRepo={removeRepo}
-      onBrand={() => (gridViews[0] ? switchTop("grid", { gridViewId: gridViews[0].id }) : switchTop("chat"))}
+      onBrand={() => switchTop("home")}
       onSearch={() => setSearchOpen(true)}
       onCreate={() => openCreate()}
       update={update.status}
@@ -1774,6 +1781,30 @@ export default function App() {
       {guideModal}
       {view.kind !== "grid" && (
         <div key={isPrimaryTab(view.kind) ? view.kind : "nested"} className={isPrimaryTab(view.kind) ? viewFadeClass(navInstant) : undefined}>
+          {view.kind === "home" && (
+            <div className="view nopad">
+              <HomeView
+                key={`home:${repoKey}`}
+                repos={boardRepos}
+                allRepos={scope === "all"}
+                knownRepos={appConfig.known_repos}
+                linkKey={String(daemon.reachable)}
+                active={!overlayOpen}
+                visibility={chatViewVisibility}
+                registerNav={registerNav}
+                onOpenTask={openBoardTask}
+                onOpenChat={() => switchTop("chat")}
+                onCreate={() => openCreate()}
+                onDiagramZoomOpenChange={setDiagramZoomOpen}
+                renderSession={(repoPath, target, bare, onOpenPath) => (
+                  <Suspense fallback={<LoadingState label="Opening session…" />}>
+                    {/* Not active: "Follow next session" moves the app from page to page, and Home is not one of them. */}
+                    {sessionViewFor(repoPath, target, view, { onBack: () => undefined, embedded: true, active: false, bare, onOpenPath })}
+                  </Suspense>
+                )}
+              />
+            </div>
+          )}
           {view.kind === "list" && (
             <div className="view">
               <TaskList

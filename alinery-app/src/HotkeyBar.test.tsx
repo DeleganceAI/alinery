@@ -54,12 +54,19 @@ describe("HotkeyBar runtime status", () => {
   });
 });
 
-describe("HotkeyBar named Grid hints", () => {
+describe("HotkeyBar view hints", () => {
+  it("shows Home navigation and work shortcuts without task actions", () => {
+    const html = renderToStaticMarkup(<HotkeyBar view="home" daemon={daemon} />);
+    for (const hint of ["⌘K</b>Search", "⌘N</b>Create", "j / k</b>Down/up", "tab</b>Work", "↵</b>Open"]) expect(html).toContain(hint);
+    expect(html).not.toContain("Archive");
+    expect(html).not.toContain("Duplicate");
+  });
+
   it("shows the active Grid view's assigned shortcut", () => {
-    const html = renderToStaticMarkup(<HotkeyBar view="grid" daemon={daemon} gridViewName="Triage" gridViewShortcut="⌘4" />);
-    expect(html).toContain("⌘4");
+    const html = renderToStaticMarkup(<HotkeyBar view="grid" daemon={daemon} gridViewName="Triage" gridViewShortcut="⌘5" />);
+    expect(html).toContain("⌘5");
     expect(html).toContain("Triage");
-    expect(html).not.toContain("⌘3</b>Grid");
+    expect(html).not.toContain("</b>Grid");
   });
 
   it("advertises only the assigned view shortcut ranges", () => {

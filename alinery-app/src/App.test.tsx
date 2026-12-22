@@ -32,6 +32,8 @@ import type {
 } from "./types";
 import type * as CreateTaskModule from "./views/CreateTaskPage";
 import { executionReply } from "./views/executionTestFixture";
+import type { HomeSession } from "./views/HomeDesk";
+import type { HomeViewProps } from "./views/HomeView";
 import type * as ProviderSetupModule from "./views/ProviderSetupDialog";
 import type { SessionsList as SessionsListComponent } from "./views/SessionsList";
 import type { TaskDetail as TaskDetailComponent } from "./views/TaskDetail";
@@ -285,7 +287,7 @@ vi.mock("./sync/settings", async (actual) => ({
   readEffectiveConfig,
 }));
 vi.mock("./tabMotion", () => {
-  const isPrimaryTab = (kind: string) => ["list", "grid", "sessions", "chat", "team", "notifications", "playbooks", "settings"].includes(kind);
+  const isPrimaryTab = (kind: string) => ["home", "list", "grid", "sessions", "chat", "team", "notifications", "playbooks", "settings"].includes(kind);
   return {
     isPrimaryTab,
     primaryTabOf: (view: { kind: string; from?: unknown }) => {
@@ -373,6 +375,13 @@ vi.mock("./views/Grid", () => ({
       </div>
     );
   },
+}));
+vi.mock("./views/HomeView", () => ({
+  HomeView: ({ renderSession }: HomeViewProps) => (
+    <div data-testid="home-view-mock">
+      {renderSession("/repo", { id: "on-home", taskSlug: "task" } as HomeSession, { composerSlot: null, preview: true, onExpand: () => {} }, () => {})}
+    </div>
+  ),
 }));
 vi.mock("./views/ChatView", () => ({
   ChatView: ({ active }: { active?: boolean }) => {
@@ -618,12 +627,16 @@ vi.mock("./views/SessionView", () => ({
   SessionView: ({
     id,
     intent,
+    active,
+    follow,
     onBack,
     onStartFresh,
     onStartReviewHandoff,
   }: {
     id: string;
     intent?: string;
+    active?: boolean;
+    follow?: object;
     onBack: () => void;
     onStartFresh: () => void;
     onStartReviewHandoff: (source: { task: string; session: string; artifact: string }) => void;
@@ -632,6 +645,8 @@ vi.mock("./views/SessionView", () => ({
       <div>
         <span>session:{id}</span>
         <span>session intent:{intent}</span>
+        <span>session active:{String(active)}</span>
+        <span>session follow:{String(!!follow)}</span>
         <button type="button" onClick={onBack}>
           back from session
         </button>
@@ -1267,6 +1282,21 @@ async function renderApp() {
 }
 
 describe("startup view", () => {
+  it("opens the saved Home view at startup", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: "home" } });
+    await renderApp();
+    expect(screen.getByTestId("home-view-mock")).toBeTruthy();
+    // An active session offers "Follow next session", and one that knows about following can turn it off elsewhere.
+    expect(await screen.findByText("session active:false")).toBeTruthy();
+    expect(screen.getByText("session follow:false")).toBeTruthy();
+  });
+
+  it("opens the saved Chat view at startup", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: "chat" } });
+    await renderApp();
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+  });
+
   it("opens Chat with no startup preference despite a previously visited canvas", async () => {
     window.localStorage.setItem("alinery:navigation:active-grid-view", "default-kanban-plus");
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: undefined } });
@@ -1722,14 +1752,29 @@ describe("session navigation acknowledgment", () => {
     expect(sessionWrites.markSessionNotificationRead).toHaveBeenLastCalledWith("/repo", "review-task", "review-target");
   });
 
+  it("opens Home on ⌘1 and unmounts it when ⌘2 opens Chat", async () => {
+    await renderApp();
+    fireEvent.keyDown(document.body, { key: "1", metaKey: true });
+    expect(screen.getByTestId("home-view-mock")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "2", metaKey: true });
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+    expect(screen.queryByTestId("home-view-mock")).toBeNull();
+  });
+
+  it("opens Home from the brand even with a Grid view configured", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("img", { name: "Alinery" }));
+    expect(screen.getByTestId("home-view-mock")).toBeTruthy();
+  });
+
   it("lists the remapped top-level actions in the command palette, with Go to Sessions and no Sessions shortcut", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
-    // One Grid view by default, so the bar reads ⌘1 Chat, ⌘2 Canvas, ⌘3 Tasks; Sessions has no tab or shortcut.
-    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain("⌘1");
-    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain("⌘2");
-    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain("⌘3");
+    expect(screen.getByText("Go to Home").closest(".pitem")?.textContent).toContain("⌘1");
+    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain("⌘2");
+    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain("⌘3");
+    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain("⌘4");
     expect(screen.getByText("Go to Sessions").closest(".pitem")?.textContent).not.toContain("⌘");
     expect(screen.queryByText("Go to Kanban")).toBeNull();
     expect(screen.getByText("Go to Notifications").closest(".pitem")?.textContent).toContain("⌘8");
@@ -1754,13 +1799,13 @@ describe("session navigation acknowledgment", () => {
     expect(screen.queryByText("Go to Kanban")).toBeNull();
   });
 
-  it("always shows the Chat tab and palette entry on ⌘1, and Canvas only while its experiment is on", async () => {
+  it("always shows the Chat tab and palette entry on ⌘2, and Canvas only while its experiment is on", async () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, global: { ...appConfig.global, experiments: {} } });
     await renderApp();
     expect(screen.queryByRole("button", { name: /Canvas/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘1");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘2");
     expect(screen.queryByText("Go to Canvas")).toBeNull();
     cleanup();
 
@@ -1769,7 +1814,7 @@ describe("session navigation acknowledgment", () => {
     expect(screen.getByRole("button", { name: /Canvas/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘1");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘2");
   });
 
   it("keeps the Chat view mounted, and paused, while another tab is open", async () => {
@@ -1918,7 +1963,7 @@ describe("collection filter shortcuts", () => {
     const search = await screen.findByRole("combobox", { name: "Search actions, tasks, and sessions" });
     fireEvent.keyDown(search, { key: "Escape" });
     status.focus();
-    fireEvent.keyDown(status, { key: "3", metaKey: true });
+    fireEvent.keyDown(status, { key: "4", metaKey: true });
     expect(await screen.findByRole("button", { name: "open list task" })).toBeDefined();
   });
 });

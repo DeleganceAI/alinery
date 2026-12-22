@@ -1203,6 +1203,7 @@ export type SettingsSectionKey =
   | "system.experimental";
 
 export type View =
+  | { kind: "home" }
   | { kind: "list" }
   | { kind: "grid"; gridViewId: string }
   | { kind: "chat" }
@@ -1239,7 +1240,7 @@ export type View =
     }
   | { kind: "reviewHandoff"; from: View; source: ReviewHandoffSource };
 
-export type Tab = "list" | "grid" | "chat" | "sessions" | "notifications" | "playbooks" | "team" | "settings";
+export type Tab = "home" | "list" | "grid" | "chat" | "sessions" | "notifications" | "playbooks" | "team" | "settings";
 
 export type ChatBranch = { label: string; checkout: boolean };
 

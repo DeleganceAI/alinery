@@ -133,6 +133,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 
 ### Primary navigation
 
+- Home: the first tab. A list on the left (Needs you, Running, Pinned, Recent chats) and the work of the picked row on the right, where it can be answered, reviewed, resumed, or recovered without leaving. It shows the task's own sessions and actions and never adds a second version of them. Rows, not cards. Each row says its state in words, and nothing on it counts down or keeps score.
 - Tasks: the default list projection of durable work. Grid views are user-configurable layouts of the same tasks, one tab each, preserving task, session, and playbook behavior.
 - Sessions: live and historical agent activity.
 - Chat: a supporting conversation with the repository's agent, with a canvas of up to four panels beside the thread. It does not replace the task loop.
@@ -143,6 +144,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 ### Core screens
 
 - Repository setup screen: add, open, or create a repository on this computer or an SSH host. In place of every view it sits on the window with no card or header of its own, its form anchored from the top so nothing above a field moves as the field grows; from Add repository it opens as a dialog.
+- Home: opening it moves no focus. The list is one tab stop, moved with j, k, or the arrows, and Tab goes to the work. What is being read stays when something new arrives. After an answer the next item that needs the person comes up, but never while they are writing.
 - Task list (default startup view).
 - Grid views.
 - Task detail: compact header, artifacts and sessions as tabs, a Files panel over the worktree, and a read-only Git tab. In the compact header the task's name keeps its room: Branch and Worktree give up theirs first and drop out of the row whole when they no longer fit, Worktree before Branch, since Details holds both.

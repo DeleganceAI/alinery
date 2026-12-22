@@ -1,4 +1,4 @@
-import { isLive, isWaiting, isWorking, needsNudge, type Observations, recoverable } from "./rolloutModel";
+import { isLive, isWaiting, isWorking, needsNudge, type Observations } from "./rolloutModel";
 import { classifySessionNotice, isSessionNoticeSuppressed, observationDisplayKind, sessionListItemKey } from "./sessionAttention";
 import type { RepoBoard } from "./sync/board";
 import type { BoardTask, ChatThread, ExecutionRecord, SessionListItem, TaskExecutionState } from "./types";
@@ -21,9 +21,11 @@ export function homeBoard(repos: readonly string[], board: RepoBoard, pins: read
 }
 
 // Live requests block a turn, then failures and review block progress, then follow-ups. Newest task first within each reason.
-const priority = ["waiting_for_input", "waiting_for_approval", "failure", "review", "out_of_reminders", "recoverable", "check_in"] as const;
-type Reason = (typeof priority)[number];
-type HomeRun = { task: BoardTask; reasons: Reason[]; working: ExecutionRecord[] };
+const priority = ["waiting_for_input", "waiting_for_approval", "failure", "review", "out_of_reminders", "check_in"] as const;
+export type HomeReason = (typeof priority)[number];
+/** One thing the person has to do. A session or step asks once, for its most urgent reason. A check-in is the whole run's. */
+export type HomeAsk = { reason: HomeReason; session?: SessionListItem; execution?: ExecutionRecord };
+export type HomeRun = { task: BoardTask; asks: HomeAsk[]; working: ExecutionRecord[] };
 
 /** `items` must include archived sessions: a failed step whose session was archived is over, and only the archived row says so. */
 export function homeRuns(
@@ -53,10 +55,15 @@ export function homeRuns(
       else pending.push(execution);
     }
 
-    const reasons = new Set<Reason>();
+    const asks = new Map<string, HomeAsk>();
+    const ask = (next: HomeAsk) => {
+      const key = next.session?.id || next.execution?.owner_session_id || next.execution?.id || "run";
+      const had = asks.get(key);
+      if (!had || priority.indexOf(next.reason) < priority.indexOf(had.reason)) asks.set(key, next);
+    };
     // The daemon can hit a check-in after the last step has finished. A task made without starting keeps held records that never run.
-    if (state?.check_in_hit && (!executions.length || pending.some((execution) => execution.lifecycle !== "queued" || execution.start_requested))) reasons.add("check_in");
-    const owners = new Set(pending.map((execution) => execution.owner_session_id));
+    if (state?.check_in_hit && (!executions.length || pending.some((execution) => execution.lifecycle !== "queued" || execution.start_requested))) ask({ reason: "check_in" });
+    const owners = new Map(pending.map((execution) => [execution.owner_session_id, execution]));
     const byId: Observations = {};
     const blocked = new Set<string>();
     for (const item of sessions?.values() ?? []) {
@@ -66,7 +73,7 @@ export function homeRuns(
       // Dismissing an error ends it for a session beside the run. A step's error still holds the run.
       if (notice === "failure" && !owners.has(item.id) && isSessionNoticeSuppressed({ item, notice }, observation)) continue;
       if (notice && notice !== "unread_completion") {
-        reasons.add(notice);
+        ask({ reason: notice, session: item, execution: owners.get(item.id) });
         blocked.add(item.id);
       }
     }
@@ -76,22 +83,21 @@ export function homeRuns(
       const session = sessions?.get(id);
       if (session?.archived) continue;
       // An automatic step is briefly ready too, until the engine accepts it. Only an endpoint or a locked step waits for the person.
-      if (isWaiting(execution) && (execution.ready?.endpoint || execution.permission.kind === "locked")) reasons.add("review");
-      if (execution.lifecycle === "failed" || execution.lifecycle === "launch_failed") reasons.add("failure");
-      if (session && recoverable({ session, execution })) reasons.add("recoverable");
+      if (isWaiting(execution) && (execution.ready?.endpoint || execution.permission.kind === "locked")) ask({ reason: "review", session, execution });
+      if (execution.lifecycle === "failed" || execution.lifecycle === "launch_failed") ask({ reason: "failure", session, execution });
       const observation = byId[id];
       if (observation && observationDisplayKind(observation) === "idle" && needsNudge(execution, id))
-        reasons.add(execution.nudges_spent ? "out_of_reminders" : "waiting_for_input");
+        ask({ reason: execution.nudges_spent ? "out_of_reminders" : "waiting_for_input", session, execution });
       if (!blocked.has(id) && isWorking(execution, byId)) working.push(execution);
     }
-    const row = { task, reasons: priority.filter((reason) => reasons.has(reason)), working };
+    const row = { task, asks: [...asks.values()].sort((a, b) => priority.indexOf(a.reason) - priority.indexOf(b.reason)), working };
     // Between turns and between steps nothing is working, but an unpaused run still moves by itself. A held step does not.
     const moving = !state?.paused && pending.some((execution) => isLive(execution) || (execution.lifecycle === "queued" && execution.start_requested));
-    if (reasons.size) needsYou.push(row);
+    if (asks.size) needsYou.push(row);
     else if (working.length || moving) running.push(row);
   }
   const newest = (a: HomeRun, b: HomeRun) => (b.task.updated || b.task.created) - (a.task.updated || a.task.created);
-  needsYou.sort((a, b) => priority.indexOf(a.reasons[0]) - priority.indexOf(b.reasons[0]) || newest(a, b));
+  needsYou.sort((a, b) => priority.indexOf(a.asks[0].reason) - priority.indexOf(b.asks[0].reason) || newest(a, b));
   return { needsYou, running: running.sort(newest) };
 }
 

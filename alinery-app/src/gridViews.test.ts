@@ -72,13 +72,15 @@ describe("Grid view definitions", () => {
     expect(nextGridViewName(views)).toBe("Grid view 2");
   });
 
-  it("puts Chat on ⌘1, numbers Grid views ⌘2 / ⌘3 / ⌘4, then Tasks", () => {
-    expect([0, 1, 2].map(gridViewShortcut)).toEqual(["⌘2", "⌘3", "⌘4"]);
-    expect(trailingTabDigit(0, "chat")).toBe(1);
-    expect(trailingTabDigit(3, "chat")).toBe(1);
-    expect(trailingTabDigit(0, "tasks")).toBe(2);
-    expect(trailingTabDigit(1, "tasks")).toBe(3);
-    expect(trailingTabDigit(3, "tasks")).toBe(5);
+  it("puts Home and Chat first, numbers Grid views ⌘3 / ⌘4 / ⌘5, then Tasks", () => {
+    expect([0, 1, 2].map(gridViewShortcut)).toEqual(["⌘3", "⌘4", "⌘5"]);
+    expect(trailingTabDigit(0, "home")).toBe(1);
+    expect(trailingTabDigit(3, "home")).toBe(1);
+    expect(trailingTabDigit(0, "chat")).toBe(2);
+    expect(trailingTabDigit(3, "chat")).toBe(2);
+    expect(trailingTabDigit(0, "tasks")).toBe(3);
+    expect(trailingTabDigit(1, "tasks")).toBe(4);
+    expect(trailingTabDigit(3, "tasks")).toBe(6);
   });
 
   it("falls back safely for stale Grid IDs", () => {
