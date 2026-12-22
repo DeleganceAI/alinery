@@ -20,6 +20,7 @@ import defaultHarnessesToml from "../../../harnesses.default.toml" with { type: 
 import { appendException, appendInfo, quoteLogValue } from "../platform/log.ts";
 import { writeAtomic, writeDurable } from "../platform/fs.ts";
 import { DomainError } from "../platform/lock.ts";
+import { ensureInitialCommit } from "./gitActions.ts";
 import { type Obj, Refuse, bool, obj, present, refuse, req, str, strings, tomlParse, uint } from "../sync/parsers/serde.ts";
 
 // ---- the global tier (`app.toml`, table `[global]`) --------------------------------------------------
@@ -483,11 +484,13 @@ export async function ensureIgnored(repo: string): Promise<void> {
  * The repository half of `set_active_repo` (`ensure_repo_ready`): `.alinery/`, the ignore entry, `harnesses.toml` and
  * `config.toml`, each created only when missing, so a second call touches nothing. `harnesses.toml` is new
  * (Rust's `ensure_harnesses_toml` only made the directory); it holds the bundled rows, which read as no overlay.
+ * A new Git repository also gets an empty starter commit so task creation needs no manual Git setup.
  */
 export async function ensureRepoReady(repo: string): Promise<void> {
   const alinery = join(repo, ".alinery");
   mkdirSync(alinery, { recursive: true });
   await ensureIgnored(repo);
+  await ensureInitialCommit(repo);
   for (const [name, text] of [["harnesses.toml", defaultHarnessesToml], ["config.toml", defaultConfigToml]] as const) {
     const path = join(alinery, name);
     if (!(await Bun.file(path).exists())) await writeDurable(path, text);

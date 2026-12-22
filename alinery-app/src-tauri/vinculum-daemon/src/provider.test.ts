@@ -3,15 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { inputForHosted, installAlineryProvider, refreshHostedProviders, resolveModel, thinkingForHosted } from "./provider.ts";
-import { vinculumAuthContext } from "./runtime.ts";
+import { credentialPath, openCredentialStore } from "./credentials.ts";
+import { openProviderRuntime, vinculumAuthContext } from "./runtime.ts";
 
-test("an old alinery grok id is xAI and a real provider prefix is kept", () => {
-  expect(resolveModel("/missing.toml", "alinery/grok-4.7")).toEqual({ provider: "xai", modelId: "grok-4.7" });
-  expect(resolveModel("/missing.toml", "anthropic/claude-sonnet")).toEqual({ provider: "anthropic", modelId: "claude-sonnet" });
-  expect(resolveModel("/missing.toml", "openrouter/anthropic/claude")).toEqual({ provider: "openrouter", modelId: "anthropic/claude" });
+test("an old alinery grok id is xAI and a real provider prefix is kept", async () => {
+  const models = { getAvailable: async () => { throw new Error("explicit choices must not be replaced"); } };
+  expect(await resolveModel(models, "alinery/grok-4.7")).toEqual({ provider: "xai", modelId: "grok-4.7" });
+  expect(await resolveModel(models, "anthropic/claude-sonnet")).toEqual({ provider: "anthropic", modelId: "claude-sonnet" });
+  expect(await resolveModel(models, "openrouter/anthropic/claude")).toEqual({ provider: "openrouter", modelId: "anthropic/claude" });
 });
 
-test("a blank model prefers the hosted catalog", () => {
+test("a blank model prefers authenticated hosted models", async () => {
   const dir = join(tmpdir(), `alinery-resolve-${crypto.randomUUID()}`);
   mkdirSync(join(dir, "instances", "one"), { recursive: true });
   writeFileSync(
@@ -19,7 +21,45 @@ test("a blank model prefers the hosted catalog", () => {
     JSON.stringify({ token: "t", expires_at: 1, catalog: { base_url: "https://inference.example/v1", models: [{ id: "DeepSeek-V4.1-Flash", name: "DeepSeek", context_window: 1, max_tokens: 1 }] } }),
   );
   const appConfig = join(dir, "instances", "one", "config.toml");
-  expect(resolveModel(appConfig, "")).toEqual({ provider: "alinery", modelId: "DeepSeek-V4.1-Flash" });
+  expect(await resolveModel(openProviderRuntime(appConfig).models, "")).toEqual({ provider: "alinery", modelId: "DeepSeek-V4.1-Flash" });
+});
+
+test("a blank model only uses connected providers, including after credentials change", async () => {
+  const dir = join(tmpdir(), `alinery-default-${crypto.randomUUID()}`);
+  mkdirSync(dir, { recursive: true });
+  const appConfig = join(dir, "app.toml");
+  const credentials = openCredentialStore(credentialPath(appConfig));
+  const runtime = openProviderRuntime(appConfig);
+  const previous = process.env.XAI_API_KEY;
+  delete process.env.XAI_API_KEY;
+  try {
+    expect(await resolveModel(runtime.models, "")).toBeNull();
+    await credentials.modify("anthropic", async () => ({ type: "api_key", key: "claude-only" }));
+    const resolved = await resolveModel(runtime.models, "  ");
+    expect(resolved?.provider).toBe("anthropic");
+    expect((await runtime.catalog()).models).toContainEqual({ provider: resolved?.provider, id: resolved?.modelId });
+    await credentials.delete("anthropic");
+    expect(await resolveModel(runtime.models, "")).toBeNull();
+    await credentials.modify("anthropic", async () => ({ type: "oauth", access: "claude-access", refresh: "claude-refresh", expires: Date.now() + 60_000 }));
+    expect((await resolveModel(runtime.models, ""))?.provider).toBe("anthropic");
+    await credentials.delete("anthropic");
+    process.env.XAI_API_KEY = "grok-connected";
+    expect((await resolveModel(runtime.models, ""))?.provider).toBe("xai");
+    await credentials.modify("anthropic", async () => ({ type: "api_key", key: "claude-too" }));
+    expect((await resolveModel(runtime.models, ""))?.provider).toBe("xai");
+  } finally {
+    if (previous === undefined) delete process.env.XAI_API_KEY;
+    else process.env.XAI_API_KEY = previous;
+  }
+});
+
+test("a hosted catalog without a token cannot become the default", async () => {
+  const dir = join(tmpdir(), `alinery-no-token-${crypto.randomUUID()}`);
+  mkdirSync(dir, { recursive: true });
+  const appConfig = join(dir, "app.toml");
+  writeFileSync(join(dir, "inference.json"), JSON.stringify({ token: "", catalog: { models: [{ id: "DeepSeek-V4.1-Flash" }] } }));
+  await openCredentialStore(credentialPath(appConfig)).modify("anthropic", async () => ({ type: "api_key", key: "claude-only" }));
+  expect((await resolveModel(openProviderRuntime(appConfig).models, ""))?.provider).not.toBe("alinery");
 });
 
 test("hosted thinking becomes the Pi map, and a model without it does not think", () => {

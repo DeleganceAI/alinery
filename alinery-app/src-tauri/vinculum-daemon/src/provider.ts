@@ -71,7 +71,7 @@ export type ResolvedModel = { provider: string; modelId: string };
  * A blank session model is not a model. Chats and auxiliary sessions are created that way when settings have no default.
  * `alinery/grok-*` stays on disk and is read as xAI. The provider prefix is otherwise kept, and only the first slash splits it.
  */
-export function resolveModel(appConfig: string, requested: string): ResolvedModel | null {
+export async function resolveModel(models: Pick<MutableModels, "getAvailable">, requested: string): Promise<ResolvedModel | null> {
   refreshHostedProviders();
   const trimmed = requested.trim();
   const slash = trimmed.indexOf("/");
@@ -81,11 +81,15 @@ export function resolveModel(appConfig: string, requested: string): ResolvedMode
   if (id && grok.has(id) && (prefix === "" || prefix === "alinery" || prefix === "xai")) return { provider: "xai", modelId: id };
   if (prefix && id) return { provider: prefix, modelId: id };
   if (id) return { provider: "alinery", modelId: id };
-  const hosted = readInference(appConfig)?.catalog.models ?? [];
-  const preferred = hosted.find((model) => model.id === "DeepSeek-V4.1-Flash") ?? hosted[0];
-  if (preferred?.id) return { provider: "alinery", modelId: preferred.id };
-  const fallback = xaiProvider().getModels()[0]?.id;
-  return fallback ? { provider: "xai", modelId: fallback } : null;
+  // The catalog of all built-ins is not a list of usable models. In particular, xAI's first
+  // built-in used to win even when the only connected provider was Claude.
+  const available = await models.getAvailable();
+  const preferred = available.find((model) => model.provider === "alinery" && model.id === "DeepSeek-V4.1-Flash")
+    ?? available.find((model) => model.provider === "alinery")
+    // Grok was the default before; connecting a second provider must not move its users.
+    ?? available.find((model) => model.provider === "xai")
+    ?? available[0];
+  return preferred ? { provider: preferred.provider, modelId: preferred.id } : null;
 }
 
 /** A team's key can land after the daemon started; its provider exists only once registered. */
@@ -172,8 +176,8 @@ function streamAlinery(appConfig: string, teamId: string | null, method: StreamM
 }
 
 /** One tools-off reply through whichever provider owns the model. The caller does not write it into a conversation. */
-export async function completeConfiguredText(models: Pick<MutableModels, "getModel" | "completeSimple">, appConfig: string, requested: string, messages: Context["messages"]): Promise<string> {
-  const resolved = resolveModel(appConfig, requested);
+export async function completeConfiguredText(models: Pick<MutableModels, "getModel" | "completeSimple" | "getAvailable">, requested: string, messages: Context["messages"]): Promise<string> {
+  const resolved = await resolveModel(models, requested);
   if (!resolved) throw new Error("no model is configured");
   const model = models.getModel(resolved.provider, resolved.modelId);
   if (!model) throw new Error(`model ${resolved.provider}/${resolved.modelId} is unavailable`);
