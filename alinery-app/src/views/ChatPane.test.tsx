@@ -390,6 +390,13 @@ describe("ChatPane", () => {
     }
   });
 
+  it("puts the question card in the conversation as its last row", () => {
+    const reply: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "text", text: "Which one?" };
+    const view = render(<ChatPane entries={[reply]} tail={<p>The agent asks</p>} />);
+    expect(view.getByText("The agent asks").closest(".chat-journal > li")).toBe(view.container.querySelector(".chat-journal > li:last-child"));
+    view.unmount();
+  });
+
   it("switches from a static review marker to the activity orb when the agent starts working again", () => {
     const view = render(<ChatPane entries={[]} status="idle" stepActivity="Ready for review" />);
     const strip = view.getByTestId("chat-activity");

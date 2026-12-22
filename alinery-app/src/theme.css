@@ -6520,10 +6520,18 @@ dialog .dialog-error {
   border: 1px solid var(--text-faint);
   border-radius: 50%;
 }
-.chat-journal-item[data-node="wait"]::after {
+.chat-journal-item[data-node="wait"]::after,
+.chat-journal-item[data-node="ask"]::after {
   background: var(--warning);
   border-radius: 2px;
   transform: rotate(45deg);
+}
+/* The question card's own color. */
+.chat-journal-item[data-node="ask"]::after {
+  background: var(--accent);
+}
+.chat-journal-item > .question-card {
+  margin: 0;
 }
 .chat-journal-item[data-node="error"]::after {
   background: var(--danger);
@@ -12959,14 +12967,6 @@ button.chat-path-link:focus-visible {
 .question-card-peek {
   color: var(--text);
   font-weight: 400;
-}
-/* The session tab's card is the conversation's last row (ChatPane's tail): it lines up with the journal and scrolls with it. */
-.chat-tail {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: var(--chat-max-width, 900px);
-  margin-inline: auto;
-  padding: 0 10px;
 }
 .question-card-head {
   display: flex;
