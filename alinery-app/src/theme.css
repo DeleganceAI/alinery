@@ -913,15 +913,24 @@ nav.tabs .tab:hover:not(.on) {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding-bottom: 24px;
+  /* Reaches the window edge, so the scroll bar has the margin and not the lists' right border. */
+  margin-right: -16px;
+  padding: 0 16px 24px 0;
+}
+/* A Settings section's width, so a row's action stays near its name. */
+.team-page > * {
+  max-width: 860px;
 }
 .team-page section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
 }
-.team-page h3 {
+.team-page section > p {
+  margin: 0;
+}
+.team-page h2 {
   margin: 0;
   color: var(--text-strong);
   font-size: calc(16px * var(--ui-scale));
@@ -933,13 +942,15 @@ nav.tabs .tab:hover:not(.on) {
 }
 .team-page .team-list {
   flex: none;
-  max-height: 280px;
 }
 .team-list .row {
   cursor: default;
 }
 .team-list .row[role="button"] {
   cursor: pointer;
+}
+.team-list .row:last-child {
+  border-bottom: 0;
 }
 .team-list .rtt,
 .team-list .rts {

@@ -195,7 +195,7 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
 
   return (
     <div className="team-page">
-      <h2 className="view-title">Team</h2>
+      <h1 className="view-title">Team</h1>
       {error ? (
         <InlineStatus
           tone={neverLoaded ? "error" : "warning"}
@@ -219,7 +219,7 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
         </InlineStatus>
       ) : null}
       <section>
-        <h3>Your daemons</h3>
+        <h2>Your daemons</h2>
         {teamPots || !teamsError ? (
           <div className="field settings-select-field">
             <label htmlFor="share-with">Share with</label>
@@ -266,7 +266,7 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
       {/* With no answer there is nothing true to put under this heading; the error above says so. */}
       {!shares && sharesError ? null : (
         <section>
-          <h3>Shared with you</h3>
+          <h2>Shared with you</h2>
           {!sharedWithYou ? <LoadingState label="Loading shared daemons" state={ORB_STATE} /> : null}
           {sharedWithYou?.length === 0 ? <p className="dim">No teammate has shared a daemon yet.</p> : null}
           {sharedWithYou && sharedWithYou.length > 0 ? (
