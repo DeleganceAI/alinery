@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Context } from "@earendil-works/pi-ai";
+import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import { createProvider, type MutableModels } from "@earendil-works/pi-ai/models";
+import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { xaiProvider } from "@earendil-works/pi-ai/providers/xai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
@@ -88,8 +89,37 @@ export async function resolveModel(models: Pick<MutableModels, "getAvailable">, 
     ?? available.find((model) => model.provider === "alinery")
     // Grok was the default before; connecting a second provider must not move its users.
     ?? available.find((model) => model.provider === "xai")
-    ?? available[0];
+    ?? currentModel(available);
   return preferred ? { provider: preferred.provider, modelId: preferred.id } : null;
+}
+
+/**
+ * The first connected provider's model when nobody chose one. Pi lists a built-in provider's models by id, so its first
+ * can be its oldest (`gpt-4`). All of them take tools. This is the newest generation that thinks, has room for a playbook
+ * step and is not priced as a premium tier, then the dearest of it, because a generation's small models are the cheap ones.
+ * Free models come last: Google lists its open Gemma models, numbered apart from Gemini, beside it.
+ * A custom provider or a team's catalog is in an order somebody chose, so its first model stands.
+ */
+function currentModel(available: readonly Model<Api>[]): Model<Api> | undefined {
+  const first = available[0];
+  if (!first || !(getBuiltinProviders() as string[]).includes(first.provider)) return first;
+  // Pi carries no release date. The first number in the name is the generation ("GPT-6.1 Sol"), unless it is a size ("120B").
+  const generation = (model: Model<Api>) => /(?<!\d)\d{1,2}(?:\.\d+)?(?![\dB.])/i.exec(model.name)?.[0] ?? "";
+  const usable = available.filter(
+    (model) =>
+      model.provider === first.provider &&
+      model.reasoning &&
+      model.contextWindow >= 100_000 &&
+      model.cost.output <= 25 && // dollars per million tokens
+      !/preview|batch|fast|speed/i.test(model.id),
+  );
+  usable.sort(
+    (a, b) =>
+      Number(b.cost.output > 0) - Number(a.cost.output > 0) ||
+      generation(b).localeCompare(generation(a), "en", { numeric: true }) ||
+      b.cost.output - a.cost.output,
+  );
+  return usable[0] ?? first;
 }
 
 /** A team's key can land after the daemon started; its provider exists only once registered. */
