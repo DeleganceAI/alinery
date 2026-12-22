@@ -1792,6 +1792,7 @@ export default function App() {
                 linkKey={String(daemon.reachable)}
                 active={!overlayOpen}
                 visibility={chatViewVisibility}
+                tokenRate={appearance.home_token_rate !== false}
                 registerNav={registerNav}
                 onOpenTask={openBoardTask}
                 onOpenChat={() => switchTop("chat")}

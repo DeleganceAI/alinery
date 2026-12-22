@@ -120,6 +120,8 @@ pub(crate) struct AppearancePrefs {
     pub(crate) session_default_view: String,
     #[serde(default = "default_startup_view")]
     pub(crate) startup_view: String,
+    #[serde(default = "default_true")]
+    pub(crate) home_token_rate: bool,
     /// Always written as true. A file without it was saved while Tasks was the default, and every
     /// save wrote that default, so its `list` is not a choice (`migrate_startup_view`).
     #[serde(default)]
@@ -170,6 +172,7 @@ impl Default for AppearancePrefs {
             chat_show_copy_buttons: true,
             session_default_view: default_session_default_view(),
             startup_view: default_startup_view(),
+            home_token_rate: true,
             chat_startup_default: true,
             mode: default_appearance_mode(),
             ava_chat: BTreeMap::new(),
@@ -344,6 +347,7 @@ pub(crate) fn sanitize_appearance(prefs: AppearancePrefs) -> AppearancePrefs {
             view if view.strip_prefix("grid:").is_some_and(|id| !id.trim().is_empty()) => view.into(),
             _ => default_startup_view(),
         },
+        home_token_rate: prefs.home_token_rate,
         chat_startup_default: true,
         mode,
         ava_chat: prefs

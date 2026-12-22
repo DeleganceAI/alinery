@@ -3,7 +3,7 @@
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(280px, 30%) minmax(0, 1fr);
+  grid-template: minmax(0, 1fr) auto / minmax(280px, 30%) minmax(0, 1fr);
 }
 .home-list {
   min-width: 0;
@@ -97,7 +97,91 @@
 }
 
 .home-desk {
+  grid-area: 1 / 2 / -1;
   min-width: 0;
+}
+
+/* At the foot of the list: one line until it is opened. */
+.home-rate {
+  grid-area: 2 / 1;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  padding: 3px 8px 3px 16px;
+  border: solid var(--border);
+  border-width: 1px 1px 0 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: calc(12px * var(--ui-scale));
+  font-variant-numeric: tabular-nums;
+}
+.home-rate > svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.home-rate > svg path {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 8;
+}
+.home-rate > svg path.on {
+  stroke: color-mix(in srgb, var(--accent) 60%, var(--surface));
+  stroke-width: 22;
+}
+.home-rate > svg path.current {
+  stroke: var(--text);
+}
+.home-rate > svg path.on.current {
+  stroke: var(--accent);
+}
+.home-rate-now,
+.home-rate-counts {
+  margin: 0;
+}
+.home-rate-now {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-rate b {
+  color: var(--text-strong);
+  font-size: calc(13px * var(--ui-scale));
+  font-weight: 600;
+}
+.home-rate.open {
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0 14px;
+  padding-block: 12px;
+}
+.home-rate.open > svg path {
+  stroke-width: 4;
+  cursor: pointer;
+}
+.home-rate.open > svg path.on {
+  stroke-width: 14;
+}
+.home-rate.open .home-rate-now {
+  white-space: normal;
+}
+.home-rate.open b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: calc(28px * var(--ui-scale));
+  line-height: 1;
+}
+.home-rate.open .iconbtn {
+  align-self: start;
+}
+.home-rate-counts {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  padding-right: 8px;
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.45;
+  text-wrap: pretty;
 }
 .home-desk-head {
   flex: none;

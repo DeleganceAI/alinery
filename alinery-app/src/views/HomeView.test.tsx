@@ -89,6 +89,7 @@ const props = (over: Partial<HomeViewProps> = {}): HomeViewProps => ({
   linkKey: "",
   active: true,
   visibility: DEFAULT_CHAT_VISIBILITY,
+  tokenRate: false,
   registerNav: (next) => {
     nav = next;
   },
@@ -817,4 +818,20 @@ it("keeps the second document of a comparison while newer ones arrive, and lets 
   expect(document.activeElement).toBe(pane);
   key(" ", pane);
   expect(names("Recent documents")).toEqual(["7.md", "6.md", "5.md", "4.md", "3.md", "2.md"]);
+});
+
+it("puts the token rate after the work in the tab order, picks the row of a part, and leaves it out when switched off", async () => {
+  shown("runs", "asks");
+  show("runs", busy);
+  show("asks", asks);
+  const view = render(home(props({ tokenRate: true })));
+  await waitFor(() => expect(names("Running")).toEqual(["Task runs"]));
+  const rate = screen.getByRole("region", { name: "Token rate" });
+  expect(screen.getByRole("region", { name: "Work" }).compareDocumentPosition(rate)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  fireEvent.click(within(rate).getByRole("button", { name: "Expand token rate" }));
+  fireEvent.click(within(rate).getByText("Task runs: working").closest("path") as Element);
+  expect(current()).toBe("Task runs");
+  expect(document.activeElement?.textContent).toContain("Task runs");
+  view.rerender(home(props({ tokenRate: false })));
+  expect(screen.queryByRole("region", { name: "Token rate" })).toBeNull();
 });

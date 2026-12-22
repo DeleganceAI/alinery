@@ -75,6 +75,8 @@ export type AppearancePrefs = {
   session_default_view?: SessionDefaultView;
   /** View to open on launch. Absent in older configs defaults to the task list. */
   startup_view?: StartupView;
+  /** How fast the tasks use tokens, at the foot of Home's list. Absent → true. */
+  home_token_rate?: boolean;
   /** Absent in pre-reskin configs; normalizers default it to "system". */
   mode?: AppearanceMode;
   /** The Chat view's own copy of the chat_* settings above (those drive the Sessions view). Absent → defaults. */
