@@ -159,7 +159,19 @@ export function artifactHooks(actual: typeof Artifacts): typeof Artifacts {
       }, []);
       return slug ? rowsOf(slug) : NOT_READY;
     },
+    useDocumentsForTasks(tasks) {
+      const [, tick] = useState(0);
+      useEffect(() => {
+        const l = () => tick((n) => n + 1);
+        listeners.add(l);
+        return () => {
+          listeners.delete(l);
+        };
+      }, []);
+      return tasks.flatMap(({ repo, slug }) => (rowsOf(slug).ready ? { repo, slug, items: rowsOf(slug).items.filter((item) => !item.attachment) } : []));
+    },
     readArtifactText: (repo, slug, name) => fakeArtifacts.readArtifact(repo, slug, name),
+    readDocumentText: (repo, slug, name) => fakeArtifacts.readArtifact(repo, slug, name),
     readNodeText: (repo, slug, id) => fakeArtifacts.readNode(repo, slug, id),
     readWorktreeText: (repo, slug, path) => fakeArtifacts.readWorktree(repo, slug, path),
     readNodeBytes: (repo, slug, id) => fakeArtifacts.readBytes(repo, slug, id),

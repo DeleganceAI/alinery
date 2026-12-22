@@ -1,17 +1,21 @@
-import { CircleDashed, MessageSquare, SquareCheck } from "lucide-react";
+import { CircleDashed, FileText, MessageSquare, SquareCheck } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatPrefs } from "../chat/visibility";
-import { type HomeReason, type HomeRun, homeBoard, homeRuns, recentChats } from "../homeModel";
+import { type HomeDocument, type HomeReason, type HomeRun, homeBoard, homeDocuments, homeRuns, recentChats } from "../homeModel";
 import { type BadgeState, RunningIndicator, StateIcon } from "../Indicators";
 import { repoName, taskKey } from "../shared";
+import { useDocumentsForTasks } from "../sync/artifacts";
 import { useRepoBoard, useSessionItemsForTasks } from "../sync/board";
 import { useChatThreads, useOpenChatRepos } from "../sync/chat";
 import { executionKey, replyOf } from "../sync/execution";
 import { REPO_SCOPE, useKeyedScopes } from "../sync/hooks";
 import { useSessionObservations } from "../sync/sessionObservation";
+import { toast } from "../toast";
 import type { BoardNav, BoardTask, ChatThread, SessionListItem, SessionObservation, TaskExecutionReply } from "../types";
 import { threadKey, threadLabel, useChatRegistry } from "./chatThreadSession";
-import { ago, askKey, beingWritten, ChatDesk, isPaused, REASON_LABEL, type RenderSession, TaskDesk } from "./HomeDesk";
+import { readDocumentPins, setDocumentPinned } from "./documentPins";
+import { ago, askKey, beingWritten, ChatDesk, DocumentDesk, isPaused, REASON_LABEL, type RenderSession, TaskDesk } from "./HomeDesk";
+import { baseName, QuickLook } from "./QuickLook";
 import { readTaskPins } from "./taskListPins";
 import "./HomeView.css";
 
@@ -26,14 +30,16 @@ export type HomeViewProps = {
   active: boolean;
   visibility: ChatPrefs;
   registerNav: (nav: BoardNav | null) => void;
-  onOpenTask: (task: BoardTask) => void;
+  /** `artifact` is the file its page opens on. */
+  onOpenTask: (task: BoardTask, artifact?: string) => void;
   onOpenChat: () => void;
   onCreate: () => void;
-  onDiagramZoomOpenChange: (open: boolean) => void;
+  /** A quick look or a zoomed diagram is open, so the app's own keys rest. */
+  onOverlayOpenChange: (open: boolean) => void;
   renderSession: RenderSession;
 };
 
-const RECENT_CHATS = 5;
+const RECENT = 5;
 const ICON: Record<HomeReason, BadgeState> = {
   waiting_for_input: "waiting_for_input",
   waiting_for_approval: "waiting_for_approval",
@@ -50,6 +56,7 @@ type Desk = {
   /** The task was archived or removed while it was picked. */
   gone?: boolean;
   chat?: ChatThread;
+  doc?: HomeDocument;
   reply?: TaskExecutionReply;
   items: SessionListItem[];
   observations: Record<string, SessionObservation>;
@@ -58,7 +65,7 @@ type Desk = {
 const stage = ({ row, gone }: Desk) =>
   JSON.stringify([gone, row?.asks.map(({ reason, session, execution }) => [reason, session?.id, execution?.id]), row?.working.map((execution) => execution.id)]);
 
-/** Home: what needs you, what is running, what you pinned and your last chats on the left; the work of the picked row on the right. */
+/** Home: what needs you, what is running, what you pinned, your last documents and chats on the left; the work of the picked row on the right. */
 export function HomeView({
   repos,
   allRepos,
@@ -70,7 +77,7 @@ export function HomeView({
   onOpenTask,
   onOpenChat,
   onCreate,
-  onDiagramZoomOpenChange,
+  onOverlayOpenChange,
   renderSession,
 }: HomeViewProps) {
   // Mounted only while shown, so a pin made in Tasks is here on the next visit.
@@ -78,6 +85,7 @@ export function HomeView({
     const read = readTaskPins();
     return "document" in read ? read.document.roots : [];
   });
+  const [documentPins, setDocumentPins] = useState(() => readDocumentPins() ?? []);
   const [picked, setPicked] = useState("");
   const board = useRepoBoard(repos);
   const { tasks, pinned, readable, unreadable } = useMemo(() => homeBoard(repos, board, pins), [repos, board, pins]);
@@ -92,9 +100,18 @@ export function HomeView({
   const { needsYou, running } = useMemo(() => homeRuns(tasks, (task) => replies.get(taskKey(task))?.state, items, observations), [tasks, replies, items, observations]);
   const { repos: chatRepos } = useOpenChatRepos(true, `${knownRepos.join("\n")}\n${linkKey}`);
   const threads = useChatThreads(chatRepos ?? undefined, false);
-  // The one being read stays listed when newer ones arrive.
-  const chats = useMemo(() => recentChats(threads, readable).filter((thread, i) => i < RECENT_CHATS || `chat:${threadKey(thread)}` === picked), [threads, readable, picked]);
+  const chats = useMemo(() => recentChats(threads, readable).filter((thread, i) => i < RECENT || `chat:${threadKey(thread)}` === picked), [threads, readable, picked]);
   const registry = useChatRegistry();
+  const held = useDocumentsForTasks([
+    ...tasks.map((task) => ({ repo: task.repo_path, slug: task.slug })),
+    // An archived task's pins stay. A task that is gone has nothing to follow.
+    ...documentPins
+      .filter((pin) => readable.has(pin.repoKey) && board.tasks.some((task) => task.repo_path === pin.repoKey && task.slug === pin.taskSlug))
+      .map((pin) => ({ repo: pin.repoKey, slug: pin.taskSlug })),
+  ]);
+  const documents = useMemo(() => homeDocuments(tasks, board.tasks, readable, held, documentPins), [tasks, board.tasks, readable, held, documentPins]);
+  // What is being read stays listed when newer ones arrive.
+  const recent = documents.recent.filter((item, i) => i < RECENT || `doc:${item.key}` === picked);
 
   const idle = (task: BoardTask): HomeRun => ({ task, asks: [], working: [] });
   const byTask = new Map([...needsYou, ...running].map((row) => [taskKey(row.task), row]));
@@ -102,7 +119,8 @@ export function HomeView({
     ...[...needsYou, ...running].map((row) => ({ id: `task:${taskKey(row.task)}`, key: taskKey(row.task) })),
     ...pinned.map((task) => ({ id: `pin:${taskKey(task)}`, key: taskKey(task) })),
   ];
-  const ids = [...rows.map((row) => row.id), ...chats.map((thread) => `chat:${threadKey(thread)}`)];
+  const docs = [...documents.pinned, ...recent];
+  const ids = [...rows.map((row) => row.id), ...docs.map((item) => `doc:${item.key}`), ...chats.map((thread) => `chat:${threadKey(thread)}`)];
   // A picked row can leave the list while it is being read: its last step finishes, or its project drops. It stays on the
   // right, as it is now or as it was last seen, until the person picks another.
   const shown = useRef<Desk>({ at: "", items: [], observations });
@@ -111,6 +129,7 @@ export function HomeView({
   const key = rows.find((item) => item.id === at)?.key ?? (kept?.row && taskKey(kept.row.task));
   const task = tasks.find((item) => taskKey(item) === key);
   const chat = chats.find((thread) => `chat:${threadKey(thread)}` === at);
+  const doc = docs.find((item) => `doc:${item.key}` === at);
   const now: Desk = task
     ? {
         at,
@@ -121,9 +140,11 @@ export function HomeView({
       }
     : chat
       ? { at, chat, items: [], observations }
-      : kept?.row && readable.has(kept.row.task.repo_path)
-        ? { ...kept, gone: true }
-        : (kept ?? { at, items: [], observations });
+      : doc
+        ? { at, doc, items: [], observations }
+        : kept?.row && readable.has(kept.row.task.repo_path)
+          ? { ...kept, gone: true }
+          : (kept ?? { at, items: [], observations });
   // A run can also move on while a message about it is being written. Everything on the right waits until that is sent or
   // cleared: the box would go in the middle of a word, and the next keys would drive the list. Once it waits, looking
   // something up elsewhere on the page does not end that. A dialog may have been opened from the work, and would go with it.
@@ -154,6 +175,7 @@ export function HomeView({
   const focusRow = (id: string) => list.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus();
   const open = () => {
     if (desk.row) onOpenTask(desk.row.task);
+    else if (desk.doc?.task) onOpenTask(desk.doc.task, desk.doc.name);
     else if (desk.chat) {
       registry.requestOpen(threadKey(desk.chat));
       onOpenChat();
@@ -163,8 +185,47 @@ export function HomeView({
     const next = ids[Math.min(Math.max(ids.indexOf(at) + by, 0), ids.length - 1)];
     if (next) focusRow(next);
   };
-  const keys = useRef({ move, open });
-  keys.current = { move, open };
+  const [looking, setLooking] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const look = looking && doc?.state === "ready" ? doc : undefined;
+  const readableDocs = docs.filter((item) => item.state === "ready");
+  const walk = (by: number) => {
+    const next = readableDocs[readableDocs.findIndex((item) => item.key === doc?.key) + by];
+    if (next) setPicked(`doc:${next.key}`);
+  };
+  const startLook = () => {
+    if (doc?.state !== "ready") return false;
+    setPicked(at);
+    setLooking(true);
+    return true;
+  };
+  // The dialog gives focus back to where it was opened from. The row of the document read last is where the person is now.
+  const looked = useRef(false);
+  useEffect(() => {
+    if (looked.current && !look) {
+      setLooking(false);
+      focusRow(at);
+    }
+    looked.current = !!look;
+  });
+  const covered = !!look || zoomed;
+  useEffect(() => {
+    onOverlayOpenChange(covered);
+    return () => onOverlayOpenChange(false);
+  }, [onOverlayOpenChange, covered]);
+  const pin = (item: HomeDocument) => {
+    const next = setDocumentPinned({ repoKey: item.repo, taskSlug: item.slug, name: item.name, taskName: item.taskName }, !item.pinned);
+    if (!next) return toast.error(`${baseName(item.name)} could not be ${item.pinned ? "unpinned" : "pinned"}. Your saved pins could not be read or changed.`);
+    // An unavailable one has no other row to go to.
+    if (item.pinned && item.state !== "ready") {
+      const beside = ids[ids.indexOf(at) + 1] ?? ids[ids.indexOf(at) - 1] ?? "";
+      setPicked(beside);
+      focusRow(beside);
+    }
+    setDocumentPins(next);
+  };
+  const keys = useRef({ move, open, startLook });
+  keys.current = { move, open, startLook };
   useEffect(() => {
     registerNav({ moveRow: (by) => keys.current.move(by), moveCol: () => {}, openSelected: () => keys.current.open(), duplicateSelected: () => {}, archiveSelected: () => {} });
     return () => registerNav(null);
@@ -176,13 +237,15 @@ export function HomeView({
     if (!active) return;
     const onKey = (event: KeyboardEvent) => {
       const from = document.activeElement;
+      // The key that closed a quick look still arrives here, with the list already in focus.
+      if (event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || document.querySelector("dialog[open]")) return;
       // With nothing focused the list has the keys, unless what the person was using on the right has just gone.
       if (from && from !== document.body ? !list.current?.contains(from) : working.current === "keys") return;
       if (event.key === "j" || event.key === "ArrowDown") keys.current.move(1);
       else if (event.key === "k" || event.key === "ArrowUp") keys.current.move(-1);
       else if (event.key === "Enter") keys.current.open();
-      else return;
+      else if (event.key !== " " || event.repeat || !keys.current.startLook()) return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
@@ -249,6 +312,14 @@ export function HomeView({
     const since = asks[0].session?.status_changed_at ?? asks[0].session?.ended_at ?? task.updated;
     return `${REASON_LABEL[asks[0].reason]}${asks.length > 1 ? ` and ${asks.length - 1} more` : ""} · ${ago(since)}`;
   };
+  const documentItem = (file: HomeDocument) =>
+    item(
+      `doc:${file.key}`,
+      <FileText size={16} strokeWidth={1.5} aria-hidden="true" />,
+      baseName(file.name),
+      `${file.taskName} · ${file.state === "ready" ? ago((file.at ?? 0) / 1000) : file.state === "loading" ? "Loading…" : "Unavailable"}`,
+      file.repo,
+    );
   const down = unreadable.filter((repo) => repo.reason === "not_connected").map(({ repo }) => repoName(repo));
   const loading = unreadable.filter((repo) => repo.reason === "loading").map(({ repo }) => repoName(repo));
 
@@ -300,7 +371,7 @@ export function HomeView({
                 ),
               )}
             </Group>
-            <Group title="Pinned" count={pinned.length} empty="Pin a task in Tasks to keep it here.">
+            <Group title="Pinned" count={pinned.length + documents.pinned.length} empty="Pin a document here, or a task in Tasks, to keep it at hand.">
               {pinned.map((task) => {
                 const run = byTask.get(taskKey(task));
                 return item(
@@ -315,6 +386,10 @@ export function HomeView({
                   task.repo_path,
                 );
               })}
+              {documents.pinned.map(documentItem)}
+            </Group>
+            <Group title="Recent documents" count={recent.length} empty="Plans, research and reviews your tasks write show up here.">
+              {recent.map(documentItem)}
             </Group>
             <Group title="Recent chats" count={chats.length} empty="Ask about your project in Chat without starting a task.">
               {chats.map((thread) =>
@@ -354,11 +429,13 @@ export function HomeView({
             settled={settled}
             gone={!!desk.gone}
             onOpen={open}
-            onDiagramZoomOpenChange={onDiagramZoomOpenChange}
+            onDiagramZoomOpenChange={setZoomed}
             renderSession={renderSession}
           />
         ) : desk.chat ? (
           <ChatDesk key={threadKey(desk.chat)} thread={desk.chat} visibility={visibility} onOpen={open} onRebind={(key) => setPicked(`chat:${key}`)} />
+        ) : desk.doc ? (
+          <DocumentDesk doc={desk.doc} onOpen={open} onLook={startLook} onPin={() => desk.doc && pin(desk.doc)} onDiagramZoomOpenChange={setZoomed} />
         ) : readable.size > 0 ? (
           <div className="home-desk-body">
             <div className="home-desk-col">
@@ -370,6 +447,7 @@ export function HomeView({
           </div>
         ) : null}
       </section>
+      {look && <QuickLook doc={look} onWalk={walk} onPin={() => pin(look)} onOpen={open} onClose={() => setLooking(false)} onDiagramZoomOpenChange={setZoomed} />}
     </div>
   );
 }

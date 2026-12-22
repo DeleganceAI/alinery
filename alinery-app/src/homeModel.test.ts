@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { homeBoard, homeRuns, recentChats } from "./homeModel";
+import { homeBoard, homeDocuments, homeRuns, recentChats } from "./homeModel";
 import { sessionListItemKey } from "./sessionAttention";
 import type { AgentState, BoardTask, ChatThread, SessionListItem, SessionObservation } from "./types";
 import { executionRecord, executionReply } from "./views/executionTestFixture";
@@ -204,4 +204,29 @@ it("sorts scoped chats by activity or creation, ignoring pins and leaving rail o
   ];
   expect(recentChats(rail, new Set(["/r"])).map((c) => c.name)).toEqual(["active", "new", "pin"]);
   expect(rail[0].name).toBe("pin");
+});
+
+it("lists the newest written documents, without the ones pinned, the agent's comment copies and those still to come", () => {
+  const file = (name: string, modified_at_ms: number | null) => ({ name, modified_at_ms, playbook_step: "", session_id: "", handoffs: [] });
+  const held = [
+    { repo: "/r", slug: "a", items: [file("1-plan.md", 10), file("1-plan.comments.md", 99), file("2-next.md", null)] },
+    { repo: "/r", slug: "b", items: [file("1-plan.md", 30), file("notes/data.csv", 20)] },
+  ];
+  const tasks = [task("a"), task("b")];
+  const pin = (taskSlug: string, name: string, repoKey = "/r") => ({ repoKey, taskSlug, name, taskName: `Saved ${taskSlug}` });
+  const { pinned, recent } = homeDocuments(tasks, [...tasks, task("archived")], new Set(["/r"]), held, [
+    pin("b", "1-plan.md"),
+    pin("a", "2-next.md"),
+    pin("archived", "old.md"),
+    pin("gone", "x.md"),
+    pin("a", "1-plan.md", "/down"),
+  ]);
+  expect(recent.map(({ slug, name }) => `${slug}/${name}`)).toEqual(["b/notes/data.csv", "a/1-plan.md"]);
+  // A project that cannot be read says so once for all its work, so its pins are not listed.
+  expect(pinned.map(({ slug, name, state, taskName }) => [`${slug}/${name}`, state, taskName])).toEqual([
+    ["b/1-plan.md", "ready", "b"],
+    ["a/2-next.md", "unavailable", "a"],
+    ["archived/old.md", "loading", "archived"],
+    ["gone/x.md", "unavailable", "Saved gone"],
+  ]);
 });

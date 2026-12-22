@@ -736,7 +736,7 @@ export default function App() {
     setView({ kind: "settings", section });
   };
 
-  const openBoardTask = async (task: BoardTask) => {
+  const openBoardTask = async (task: BoardTask, artifact?: string) => {
     if (!appConfig || !(await confirmSettingsDraftLoss())) return;
     setRepoErr("");
     try {
@@ -747,7 +747,7 @@ export default function App() {
       if (task.draft && !task.archived) {
         setView({ kind: "create", from: view, draft: task }, { confirmed: true });
       } else {
-        setView({ kind: "task", slug: task.slug, repoPath: task.repo_path, from: view, initialTask: task }, { confirmed: true });
+        setView({ kind: "task", slug: task.slug, repoPath: task.repo_path, from: view, initialTask: task, artifact }, { confirmed: true });
       }
     } catch (e) {
       setRepoErr(String(e));
@@ -1207,13 +1207,14 @@ export default function App() {
     repoPath: string,
     slug: string,
     from: View,
-    opts: { initialTask?: Extract<View, { kind: "task" }>["initialTask"]; created?: boolean; onBack: () => void; pane?: { onFullView: () => void } },
+    opts: { initialTask?: Extract<View, { kind: "task" }>["initialTask"]; created?: boolean; artifact?: string; onBack: () => void; pane?: { onFullView: () => void } },
   ) => (
     <TaskDetail
       key={`task:${repoPath}:${slug}`}
       slug={slug}
       initialTask={opts.initialTask}
       created={opts.created}
+      artifact={opts.artifact}
       repoPath={repoPath}
       knownRepos={appConfig?.known_repos}
       sessionSort={taskSessionSort}
@@ -1795,7 +1796,7 @@ export default function App() {
                 onOpenTask={openBoardTask}
                 onOpenChat={() => switchTop("chat")}
                 onCreate={() => openCreate()}
-                onDiagramZoomOpenChange={setDiagramZoomOpen}
+                onOverlayOpenChange={setDiagramZoomOpen}
                 renderSession={(repoPath, target, bare, onOpenPath) => (
                   <Suspense fallback={<LoadingState label="Opening session…" />}>
                     {/* Not active: "Follow next session" moves the app from page to page, and Home is not one of them. */}
@@ -1940,7 +1941,12 @@ export default function App() {
                   </div>
                 }
               >
-                {taskDetailFor(view.repoPath || appConfig.active_repo, view.slug, view, { initialTask: view.initialTask, created: view.created, onBack: goBack })}
+                {taskDetailFor(view.repoPath || appConfig.active_repo, view.slug, view, {
+                  initialTask: view.initialTask,
+                  created: view.created,
+                  artifact: view.artifact,
+                  onBack: goBack,
+                })}
               </Suspense>
             </div>
           )}

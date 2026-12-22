@@ -27,7 +27,7 @@ import type {
   SessionMeta,
 } from "../types";
 import { whenReaches } from "./execution";
-import { acquireScope, useEntities, useScope } from "./hooks";
+import { acquireScope, useEntities, useKeyedScopes, useScope } from "./hooks";
 import { newMutationMeta } from "./mutation";
 import { addTaskAttachment, readBlob, readBlobSized } from "./tasks";
 
@@ -171,6 +171,20 @@ export function useTaskArtifacts(repo: string, slug: string): TaskArtifacts {
   return useMemo(() => (replica && slug ? rowsToArtifacts(rows, ready) : NONE), [replica, rows, ready, slug]);
 }
 
+/** The files of several tasks, without attachments. A task whose stream has not delivered yet is left out. */
+export function useDocumentsForTasks(tasks: readonly { repo: string; slug: string }[]): { repo: string; slug: string; items: ArtifactListItem[] }[] {
+  const held = useKeyedScopes(tasks.map(({ repo, slug }) => ({ repo, scope: taskScope(slug) })));
+  return useMemo(
+    () =>
+      held.flatMap(({ repo, scope, replica }) =>
+        replica.ready && scope.kind.case === "task"
+          ? { repo, slug: scope.kind.value.slug, items: replica.all().flatMap(({ value }) => (value.case === "artifact" ? itemOfArtifact(value.value) : [])) }
+          : [],
+      ),
+    [held],
+  );
+}
+
 export function rowsToArtifacts(rows: Entity[], ready: boolean): TaskArtifacts {
   const artifacts: Artifact[] = [];
   const attachments: Attachment[] = [];
@@ -208,15 +222,23 @@ export async function readNodeText(repo: string, taskSlug: string, nodeId: strin
 /** The viewer shows at most this much of a worktree file. */
 export const WORKTREE_FILE_MAX_BYTES = 1024 * 1024;
 
-/** A worktree file's text for the viewer; a file past the cap or with a NUL byte (binary) is an error that says so. */
-export async function readWorktreeText(repo: string, taskSlug: string, path: string): Promise<string> {
-  const { bytes, total } = await call(() => readBlobSized(repo, create(BlobRefSchema, { target: { case: "worktreeFile", value: { taskSlug, path } } }), WORKTREE_FILE_MAX_BYTES));
+/** A worktree file's text for the viewer. */
+export const readWorktreeText = (repo: string, taskSlug: string, path: string) =>
+  readSmallText(repo, create(BlobRefSchema, { target: { case: "worktreeFile", value: { taskSlug, path } } }));
+
+/** An artifact's text for a read-only view. */
+export const readDocumentText = (repo: string, taskSlug: string, name: string) =>
+  readSmallText(repo, create(BlobRefSchema, { target: { case: "artifact", value: { taskSlug, name } } }));
+
+/** A file past the cap or with a NUL byte (binary) is an error that says so. */
+async function readSmallText(repo: string, ref: BlobRef): Promise<string> {
+  const { bytes, total } = await call(() => readBlobSized(repo, ref, WORKTREE_FILE_MAX_BYTES));
   if (total > WORKTREE_FILE_MAX_BYTES) throw new FileNotShown(`Too large to show (${formatSize(total)}).`);
   if (bytes.subarray(0, 8192).includes(0)) throw new FileNotShown(`Binary file, not shown (${formatSize(total)}).`);
   return decode(bytes);
 }
 
-/** A worktree file the viewer declines to show (too large or binary); its message names the size. */
+/** A file the viewer declines to show (too large or binary); its message names the size. */
 export class FileNotShown extends Error {}
 
 export const formatSize = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`);

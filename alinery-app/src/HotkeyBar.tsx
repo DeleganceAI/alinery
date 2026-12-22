@@ -11,6 +11,7 @@ const HINTS: Record<string, Hint[]> = {
     ["⌘N", "Create"],
     ["j / k", "Down/up"],
     ["tab", "Work"],
+    ["space", "Quick look"],
     ["↵", "Open"],
   ],
   grid: [

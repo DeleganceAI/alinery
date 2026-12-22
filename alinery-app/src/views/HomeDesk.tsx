@@ -1,23 +1,21 @@
-import { ArrowUpRight, FileText } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChatPrefs } from "../chat/visibility";
 import { lineageSessionIntent } from "../executionLineage";
-import type { HomeAsk, HomeReason, HomeRun } from "../homeModel";
+import type { HomeAsk, HomeDocument, HomeReason, HomeRun } from "../homeModel";
 import { formatElapsed, isLive } from "../rolloutModel";
 import { sessionListItemKey } from "../sessionAttention";
 import { isTurnActive } from "../sessionMessage";
 import { formatAge, LoadingState, repoName } from "../shared";
-import { readArtifactText, useTaskArtifacts } from "../sync/artifacts";
+import { useTaskArtifacts } from "../sync/artifacts";
 import type { ChatThread, ExecutionRecord, SessionListItem, SessionObservation, TaskExecutionReply, View } from "../types";
 import { useFollowEnd } from "../useFollowEnd";
 import { ChatThreadBody } from "./ChatThreadBody";
 import { threadKey, threadLabel, useChatThread } from "./chatThreadSession";
+import { ArtifactQuickView, baseName, PinButton } from "./QuickLook";
 import type { SessionBare } from "./SessionView";
 import { HIT_TEXT, StopResumeButtons } from "./TaskRunPanel";
 import "../TaskRollout.css";
-
-// It brings mermaid, which only a document needs.
-const ArtifactMarkdown = lazy(() => import("../ArtifactMarkdown").then((module) => ({ default: module.ArtifactMarkdown })));
 
 /** What `renderSession` needs to mount a session, the same fields a session page is opened with. */
 export type HomeSession = Pick<Extract<View, { kind: "session" }>, "id" | "cwd" | "taskSlug" | "phase" | "harness" | "model" | "playbook" | "intent">;
@@ -32,15 +30,18 @@ export const REASON_LABEL: Record<HomeReason, string> = {
   check_in: "Paused at a check-in",
 };
 
-function DeskHead({ title, meta, onOpen }: { title: string; meta: string; onOpen: () => void }) {
+function DeskHead({ title, meta, open = "Open", onOpen, children }: { title: string; meta: string; open?: string; onOpen?: () => void; children?: ReactNode }) {
   return (
     <div className="home-desk-head">
       <h2 title={title}>{title}</h2>
       <span className="home-meta">{meta}</span>
-      <button type="button" className="btn ghost small" onClick={onOpen}>
-        Open
-        <ArrowUpRight size={14} strokeWidth={1.5} aria-hidden="true" />
-      </button>
+      {children}
+      {onOpen && (
+        <button type="button" className="btn ghost small" onClick={onOpen}>
+          {open}
+          <ArrowUpRight size={14} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
@@ -142,7 +143,7 @@ function says(props: TaskProps, { reason, session, execution }: HomeAsk): string
 }
 
 function Ask({ ask, ...props }: TaskProps & { ask: HomeAsk }) {
-  const { row, reply, behind, onOpen } = props;
+  const { row, reply, behind } = props;
   const { repo_path: repo, slug } = row.task;
   const { session, execution, reason } = ask;
   const [open, setOpen] = useState(false);
@@ -160,9 +161,7 @@ function Ask({ ask, ...props }: TaskProps & { ask: HomeAsk }) {
             </div>
           )}
           {session && <SessionLine {...props} session={session} open={open} onToggle={() => setOpen(!open)} slot={slot} />}
-          {reason === "review" && execution && !open && (
-            <Written repo={repo} slug={slug} execution={execution} onOpen={onOpen} onDiagramZoomOpenChange={props.onDiagramZoomOpenChange} />
-          )}
+          {reason === "review" && execution && !open && <Written repo={repo} slug={slug} execution={execution} onDiagramZoomOpenChange={props.onDiagramZoomOpenChange} />}
         </div>
       </div>
       {session && <MessageSlot session={session} slot={setSlot} />}
@@ -232,71 +231,69 @@ function SessionLine({
 }
 
 /** The document a step wrote for the review, read here so it can be judged without leaving. */
-function Written({
-  repo,
-  slug,
-  execution,
-  onOpen,
-  onDiagramZoomOpenChange,
-}: {
-  repo: string;
-  slug: string;
-  execution: ExecutionRecord;
-  onOpen: () => void;
-  onDiagramZoomOpenChange: (open: boolean) => void;
-}) {
+function Written({ repo, slug, execution, onDiagramZoomOpenChange }: { repo: string; slug: string; execution: ExecutionRecord; onDiagramZoomOpenChange: (open: boolean) => void }) {
   const artifacts = useTaskArtifacts(repo, slug);
   const [picked, setPicked] = useState("");
-  const [read, setRead] = useState<{ key: string; text?: string; error?: string }>({ key: "" });
   // The daemon says which step wrote a file, also for an output with a wildcard. One still to come has no time.
   const files = artifacts.items.filter((item) => item.execution_id === execution.id && item.modified_at_ms != null);
   const file = files.find((item) => item.name === picked) ?? files.find((item) => item.name.endsWith(".md")) ?? files[0];
-  const name = file?.name.endsWith(".md") ? file.name : "";
-  const key = name && `${name}\u0000${file?.modified_at_ms ?? ""}`;
-  useEffect(() => {
-    if (!name) return;
-    let live = true;
-    readArtifactText(repo, slug, name).then(
-      (text) => live && setRead({ key, text }),
-      (error) => live && setRead({ key, error: String(error) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [repo, slug, name, key]);
   if (!file && !artifacts.ready) return <LoadingState label="Loading what it wrote…" />;
   if (!file) return execution.outputs.length ? <p className="home-meta">What it wrote is not listed here. Open the task to look for it.</p> : null;
-  // A rewrite keeps the last text on screen until the new one is read.
-  const shown = read.key.startsWith(`${name}\u0000`) ? read : undefined;
   return (
     <>
       {files.length > 1 && (
         <fieldset className="btn-group home-files" aria-label="What this step wrote">
           {files.map((item) => (
             <button key={item.name} type="button" className="btn ghost small" aria-pressed={item === file} onClick={() => setPicked(item.name)}>
-              {item.name.slice(item.name.lastIndexOf("/") + 1)}
+              {baseName(item.name)}
             </button>
           ))}
         </fieldset>
       )}
-      {!name ? (
-        <button type="button" className="btn ghost small" onClick={onOpen}>
-          <FileText size={14} strokeWidth={1.5} aria-hidden="true" />
-          Open {file.name.slice(file.name.lastIndexOf("/") + 1)} in the task
-        </button>
-      ) : shown?.error ? (
-        <p role="alert">
-          Couldn't read {name}: {shown.error}
-        </p>
-      ) : shown?.text === undefined ? (
-        <LoadingState label="Loading what it wrote…" />
-      ) : (
-        <Suspense fallback={<LoadingState label="Loading what it wrote…" />}>
-          <article className="md artifactmd">
-            <ArtifactMarkdown text={shown.text} repoPath={repo} taskSlug={slug} artifactPath={name} onDiagramZoomOpenChange={onDiagramZoomOpenChange} />
-          </article>
-        </Suspense>
-      )}
+      <Suspense fallback={<LoadingState label="Loading the document…" />}>
+        <ArtifactQuickView repo={repo} slug={slug} name={file.name} modified={file.modified_at_ms} onDiagramZoomOpenChange={onDiagramZoomOpenChange} />
+      </Suspense>
+    </>
+  );
+}
+
+/** A document picked in the list, read in place. */
+export function DocumentDesk({
+  doc,
+  onOpen,
+  onLook,
+  onPin,
+  onDiagramZoomOpenChange,
+}: {
+  doc: HomeDocument;
+  onOpen: () => void;
+  onLook: () => void;
+  onPin: () => void;
+  onDiagramZoomOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <>
+      <DeskHead title={baseName(doc.name)} meta={`${doc.taskName} · ${repoName(doc.repo)}`} open="Open in task" onOpen={doc.task && onOpen}>
+        <PinButton doc={doc} onPin={onPin} />
+        {doc.state === "ready" && (
+          <button type="button" className="btn ghost small" title="Quick look (space)" onClick={onLook}>
+            Quick look
+          </button>
+        )}
+      </DeskHead>
+      <div className="home-desk-body">
+        <div className="home-desk-col">
+          {doc.state === "ready" ? (
+            <Suspense fallback={<LoadingState label="Loading the document…" />}>
+              <ArtifactQuickView repo={doc.repo} slug={doc.slug} name={doc.name} modified={doc.at} onDiagramZoomOpenChange={onDiagramZoomOpenChange} />
+            </Suspense>
+          ) : doc.state === "loading" ? (
+            <LoadingState label="Loading the document…" />
+          ) : (
+            <p className="home-says">This document is unavailable: its task does not list it now.</p>
+          )}
+        </div>
+      </div>
     </>
   );
 }

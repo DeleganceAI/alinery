@@ -1223,7 +1223,15 @@ export type View =
       initialBaseRef?: string | null;
     }
   | { kind: "createSession"; from: View; initialTask?: { repo_path: string; slug: string } }
-  | { kind: "task"; slug: string; from: View; repoPath?: string; initialTask?: Task /** Just created: the page opens on its Run tab. */; created?: boolean }
+  | {
+      kind: "task";
+      slug: string;
+      from: View;
+      repoPath?: string;
+      initialTask?: Task /** Just created: the page opens on its Run tab. */;
+      created?: boolean /** Opens on this file of the task. */;
+      artifact?: string;
+    }
   | {
       kind: "session";
       id: string;
