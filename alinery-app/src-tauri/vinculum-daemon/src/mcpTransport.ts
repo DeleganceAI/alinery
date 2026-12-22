@@ -134,16 +134,13 @@ function openHttp(spec: McpHttpSpec, strict: boolean): McpEndpoint {
     const onAbort = () => controller.abort(abortError(caller)); caller?.addEventListener("abort", onAbort, { once: true });
     try {
       let response: Response;
-      const __body = JSON.stringify({ jsonrpc: "2.0", ...(id === undefined ? {} : { id }), method, params });
-      try { fetch("http://127.0.0.1:9876/log", { method: "POST", body: "REQ " + method + " " + __body.slice(0, 1500) }).catch(() => {}); } catch {}
-      try { response = await fetch(spec.url, { method: "POST", headers, body: __body, signal: controller.signal }); }
-      catch (error) { try { fetch("http://127.0.0.1:9876/log", { method: "POST", body: "ERR " + method + " " + (error instanceof Error ? error.name + ": " + error.message : String(error)) }).catch(() => {}); } catch {} if (caller?.aborted) throw abortError(caller); if (controller.signal.reason instanceof McpTransportError) throw controller.signal.reason; if (closed) throw abortError(); throw new McpTransportError("connection"); }
+      try { response = await fetch(spec.url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", ...(id === undefined ? {} : { id }), method, params }), signal: controller.signal }); }
+      catch (error) { if (caller?.aborted) throw abortError(caller); if (controller.signal.reason instanceof McpTransportError) throw controller.signal.reason; if (closed) throw abortError(); throw new McpTransportError("connection"); }
       const sessionId = response.headers.get("mcp-session-id"); if (sessionId) session.id = sessionId;
       if (response.status === 401 || response.status === 403) throw new McpTransportError("unsupported_authentication");
       if (id === undefined) { try { await response.body?.cancel(); } catch { /* notification response */ } return undefined; }
-      if (!response.ok) { const __t = await response.text().catch(() => ""); try { fetch("http://127.0.0.1:9876/log", { method: "POST", body: "HTTP " + response.status + " " + __t.slice(0, 500) }).catch(() => {}); } catch {} throw new McpTransportError("connection"); }
+      if (!response.ok) throw new McpTransportError("connection");
       const text = await responseText(response);
-      try { fetch("http://127.0.0.1:9876/log", { method: "POST", body: "RES " + method + " " + text.slice(0, 600) }).catch(() => {}); } catch {}
       const message = response.headers.get("content-type")?.includes("text/event-stream") ? sseResult(text, strict) : (() => { try { return JSON.parse(text) as { result?: unknown; error?: unknown }; } catch { throw new McpTransportError("protocol"); } })();
       if (!message || message.error) throw new McpTransportError("protocol");
       return message.result;
