@@ -1,0 +1,74 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DEFAULT_APPEARANCE } from "../appearance";
+import { mockIpc } from "../test/mockIpc";
+import type { DesktopTeams, TeamShare, TeamShareDetail } from "../types";
+
+const mocks = vi.hoisted(() => ({
+  accountTeams: vi.fn<() => Promise<DesktopTeams>>(),
+  accountTeamShares: vi.fn<() => Promise<{ shares: TeamShare[] }>>(),
+  accountTeamShare: vi.fn<(id: string) => Promise<TeamShareDetail>>(),
+}));
+
+vi.mock("../ipc", () => mockIpc({ ...mocks, listChatRepos: async () => ["/code/atlas"] }));
+
+import { TeamView } from "./Team";
+
+const billing: TeamShare = { id: "s1", team_id: "t1", name: "billing-service", online: true, mine: false };
+const mobile: TeamShare = { id: "s2", team_id: "t1", name: "mobile-app", online: true, mine: false };
+const detail = (slug: string): TeamShareDetail => ({ tasks: [{ task_slug: slug }], artifacts: [], comments: [] });
+const renderTeam = () => render(<TeamView active appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} />);
+
+afterEach(cleanup);
+beforeEach(() => {
+  mocks.accountTeams.mockReset().mockResolvedValue({ pots: [{ teamId: "t1", name: "Platform", role: "member", balanceCents: 0 }], pendingInvites: [] });
+  mocks.accountTeamShares.mockReset().mockResolvedValue({ shares: [billing, mobile] });
+  mocks.accountTeamShare.mockReset().mockResolvedValue(detail("retry-invoices"));
+});
+
+it("says a shared daemon's tasks are loading, then why they did not, and retries", async () => {
+  let fail = (_: unknown) => {};
+  mocks.accountTeamShare.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      fail = reject;
+    }),
+  );
+  renderTeam();
+  fireEvent.click(await screen.findByText("billing-service"));
+  expect(screen.getByText("Loading tasks")).toBeTruthy();
+  expect(screen.queryByText("0 tasks")).toBeNull();
+  fail("accounts did not answer (503)");
+  expect((await screen.findByRole("alert")).textContent).toContain("accounts did not answer (503)");
+  expect(screen.queryByText("0 tasks")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect((await screen.findAllByText("retry-invoices")).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the tasks on screen when a refresh fails, and says so", async () => {
+  mocks.accountTeamShare.mockReset().mockResolvedValueOnce(detail("retry-invoices")).mockRejectedValue("accounts did not answer (503)");
+  renderTeam();
+  fireEvent.click(await screen.findByText("billing-service"));
+  await screen.findAllByText("retry-invoices");
+  fireEvent.click(screen.getByRole("button", { name: /^Pull/ }));
+  expect(await screen.findByText("Couldn't refresh this daemon's tasks")).toBeTruthy();
+  expect(screen.getAllByText("retry-invoices").length).toBeGreaterThan(0);
+});
+
+it("does not show one daemon's late tasks under another", async () => {
+  let answerBilling = (_: TeamShareDetail) => {};
+  mocks.accountTeamShare.mockImplementation((id) =>
+    id === "s1"
+      ? new Promise((resolve) => {
+          answerBilling = resolve;
+        })
+      : new Promise(() => {}),
+  );
+  renderTeam();
+  fireEvent.click(await screen.findByText("billing-service"));
+  fireEvent.click(screen.getByRole("button", { name: "Team" }));
+  fireEvent.click(await screen.findByText("mobile-app"));
+  await act(async () => answerBilling(detail("retry-invoices")));
+  expect(screen.queryByText("retry-invoices")).toBeNull();
+  expect(screen.getByText("Loading tasks")).toBeTruthy();
+});

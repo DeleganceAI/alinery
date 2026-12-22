@@ -4,11 +4,12 @@ import { flushSync } from "react-dom";
 import { ArtifactCommentsPanel, CommentsPanelToggle, focusCommentOpener, useCommentsPanel } from "../ArtifactCommentsPanel";
 import { type ArtifactCommentAnchor, ArtifactMarkdown } from "../ArtifactMarkdown";
 import { CopyArtifactButton } from "../chat/CopyMessage";
+import { ORB_STATE } from "../Indicators";
 import { ListToolbar } from "../ListToolbar";
 import { MainTabs, type OpenTab, useOpenTabs } from "../MainTabs";
 import { PaneResizer } from "../PaneResizer";
 import { PullCommentsButton } from "../PullCommentsButton";
-import { EmptyState, formatAbsolute, formatAge, InlineStatus, useMinuteNow } from "../shared";
+import { EmptyState, formatAbsolute, formatAge, InlineStatus, LoadingState, useMinuteNow } from "../shared";
 import { type SharedTask, sharedArtifactComments } from "../sharedTask";
 import type { AppearancePrefs, TeamCommentAnchor, TeamShare, TeamShareDetail } from "../types";
 import { useArtifactPaneWidth } from "../useArtifactPaneWidth";
@@ -33,16 +34,21 @@ export function SharedTaskList({
   share,
   tasks,
   loaded,
+  error,
   onBack,
   onOpen,
   onRefresh,
+  onRetry,
 }: {
   share: TeamShare;
   tasks: SharedTask[];
   loaded: boolean;
+  /** Why the tasks have not loaded. Once they have, a failed refresh leaves them on screen. */
+  error: string;
   onBack: () => void;
   onOpen: (task: SharedTask) => void;
   onRefresh: () => Promise<void>;
+  onRetry: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -69,12 +75,29 @@ export function SharedTaskList({
         query={query}
         onQueryChange={setQuery}
         shown={visible.length}
-        total={tasks.length}
+        total={loaded ? tasks.length : null}
         filtered={terms.length > 0}
         onReset={() => setQuery("")}
       />
       {share.last_sync_error && <InlineStatus tone="warning">{share.last_sync_error}</InlineStatus>}
-      {!loaded ? null : tasks.length === 0 ? (
+      {error && (
+        <InlineStatus
+          tone={loaded ? "warning" : "error"}
+          detail={error}
+          action={
+            <button type="button" className="btn ghost" onClick={onRetry}>
+              Retry
+            </button>
+          }
+        >
+          {loaded ? "Couldn't refresh this daemon's tasks" : "Couldn't load this daemon's tasks"}
+        </InlineStatus>
+      )}
+      {!loaded ? (
+        error ? null : (
+          <LoadingState label="Loading tasks" state={ORB_STATE} />
+        )
+      ) : tasks.length === 0 ? (
         <div className="list list-empty">
           <EmptyState title="No tasks shared yet." hint="Tasks appear here once this daemon syncs." />
         </div>
