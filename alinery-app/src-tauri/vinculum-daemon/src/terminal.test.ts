@@ -30,3 +30,39 @@ test("a no-harness shell can be written, detached, and reattached from scrollbac
   sub!.unsubscribe();
   killPty(id);
 });
+
+test("a shell started by a daemon with no TERM or locale still gets both", async () => {
+  // What an app opened from the Finder passes on. Without TERM, zsh draws backspace as a space.
+  const names = ["TERM", "LANG", "LC_ALL", "LC_CTYPE"] as const;
+  const saved = names.map((name) => [name, process.env[name]] as const);
+  const dir = mkdtempSync(join(tmpdir(), "vinculum-pty-"));
+  const scroll = join(dir, "s.scrollback");
+  const run = async (id: string, pattern: RegExp) => {
+    startShell(id, dir, scroll, 80, 24, () => undefined, "/bin/sh");
+    writePty(id, 'echo "env=$TERM,$LANG,$LC_CTYPE."\n');
+    const deadline = Date.now() + 4000;
+    let text = "";
+    while (Date.now() < deadline && !pattern.test(text)) {
+      await Bun.sleep(40);
+      try {
+        text = readFileSync(scroll, "utf8");
+      } catch {
+        /* no output yet */
+      }
+    }
+    killPty(id);
+    expect(text).toMatch(pattern);
+  };
+  try {
+    for (const name of names) delete process.env[name];
+    await run("bare", /env=xterm-256color,\w+\.UTF-8,\./);
+    process.env.TERM = "dumb";
+    process.env.LC_CTYPE = "de_DE.UTF-8";
+    await run("own-locale", /env=xterm-256color,,de_DE\.UTF-8\./);
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});

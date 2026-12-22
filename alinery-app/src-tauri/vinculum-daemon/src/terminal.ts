@@ -114,6 +114,17 @@ export function isPty(id: string): boolean {
   return shells.has(id);
 }
 
+/**
+ * The shell draws into the app's xterm, whatever started this daemon. One started from the Finder has neither a TERM, without
+ * which zsh draws backspace as a space, nor a locale, without which it garbles accented characters.
+ */
+function shellEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, TERM: "xterm-256color" };
+  // A minimal Linux host may have only C.UTF-8, with no en_US generated.
+  if (!env.LC_ALL && !env.LC_CTYPE && !env.LANG) env.LANG = process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8";
+  return env;
+}
+
 export function startShell(id: string, cwd: string, scrollback: string, cols: number, rows: number, onExit: (code: number | null) => void, shellPath = process.env.SHELL || "/bin/sh"): Shell {
   const previous = shells.get(id);
   if (previous && !previous.exited) return previous;
@@ -142,7 +153,7 @@ export function startShell(id: string, cwd: string, scrollback: string, cols: nu
   });
   const proc = spawnDetached([shellPath, "-i"], {
     cwd,
-    env: process.env,
+    env: shellEnv(),
     terminal,
   });
   shell.terminal = terminal;
