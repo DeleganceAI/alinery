@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE } from "../appearance";
 import { mockIpc } from "../test/mockIpc";
@@ -71,4 +71,49 @@ it("does not show one daemon's late tasks under another", async () => {
   await act(async () => answerBilling(detail("retry-invoices")));
   expect(screen.queryByText("retry-invoices")).toBeNull();
   expect(screen.getByText("Loading tasks")).toBeTruthy();
+});
+
+it("does not say nobody has shared until it knows", async () => {
+  let fail = (_: unknown) => {};
+  mocks.accountTeamShares.mockReset().mockReturnValueOnce(
+    new Promise((_, reject) => {
+      fail = reject;
+    }),
+  );
+  mocks.accountTeamShares.mockResolvedValue({ shares: [{ ...billing, name: "atlas", mine: true }] });
+  renderTeam();
+  // A daemon that may already be shared does not offer Share.
+  expect(((await screen.findByRole("button", { name: "Share" })) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText("Loading shared daemons")).toBeTruthy();
+  expect(screen.queryByText("No teammate has shared a daemon yet.")).toBeNull();
+  fail("accounts did not answer (503)");
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load shared daemons");
+  expect(screen.queryByText("No teammate has shared a daemon yet.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Stop sharing" })).toBeTruthy();
+  expect(screen.getByText("No teammate has shared a daemon yet.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("says the teams did not load when the backend answers with none", async () => {
+  mocks.accountTeams.mockReset().mockResolvedValue({ pots: [], pendingInvites: [] });
+  renderTeam();
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn't load your teams");
+  expect(screen.queryByText("Loading teams")).toBeNull();
+  expect(await screen.findByText("billing-service")).toBeTruthy();
+});
+
+it("keeps what it has when coming back to the tab finds the service down", async () => {
+  const view = (active: boolean) => <TeamView active={active} appearance={DEFAULT_APPEARANCE} onAppearanceChange={() => {}} />;
+  const { rerender } = render(view(true));
+  await screen.findByText("billing-service");
+  mocks.accountTeams.mockResolvedValue({ pots: [], pendingInvites: [] });
+  mocks.accountTeamShares.mockRejectedValue("accounts did not answer (503)");
+  rerender(view(false));
+  rerender(view(true));
+  const warning = await screen.findByRole("status");
+  await waitFor(() => expect(warning.textContent).toContain("Couldn't refresh your teams or shared daemons"));
+  expect(warning.textContent).toContain("accounts did not answer (503)");
+  expect(screen.getByText("billing-service")).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Platform" })).toBeTruthy();
 });
