@@ -1969,7 +1969,7 @@ export function SessionView({
                             compactionState={compactionState}
                             turnRetry={turnRetry}
                             onRetryStalled={() => void retryStalledTurn()}
-                            agentBusy={agentState === "busy"}
+                            agentState={agentState}
                             stepActivity={finishingStep ? "Finishing step…" : readyEndpoint && agentState !== "errored" ? "Ready for review" : undefined}
                             visibility={chatVisibility}
                             onLoadOlder={loadOlder}

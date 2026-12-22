@@ -14,8 +14,8 @@ import {
   visibleChatEntries,
   workRailDefaultExpanded,
 } from "../chat/visibility";
-import { IdleDot, RunningIndicator } from "../Indicators";
-import type { SessionCompactionLive } from "../types";
+import { IdleDot, RunningIndicator, StateIcon } from "../Indicators";
+import type { AgentState, SessionCompactionLive } from "../types";
 import type { TurnRetryControl } from "../useTurnRetry";
 import { ChatEntryRow } from "./ChatEntryRow";
 import { ChatTaskCard } from "./ChatTaskCard";
@@ -27,7 +27,7 @@ function ChatPaneImpl({
   stepActivity,
   turnRetry,
   onRetryStalled,
-  agentBusy = false,
+  agentState,
   wrapUpPrompt,
   deliveryNotice,
   tail,
@@ -45,10 +45,10 @@ function ChatPaneImpl({
   /** Stop a reply the model went quiet on and ask it to carry on; the quiet warning offers it. */
   onRetryStalled?: () => void;
   /**
-   * The agent is at work, as the session's observation says: not waiting for the person's answer or approval. `status` cannot
-   * tell, because a turn that waits for the person is still running. Only then is silence the model's, so only then is it warned about.
+   * What the agent is doing, as the session's observation says. `status` cannot tell, because a turn that waits for the
+   * person's answer or approval is still running. Only while it is busy is silence the model's, so only then is it warned about.
    */
-  agentBusy?: boolean;
+  agentState?: AgentState["state"];
   wrapUpPrompt?: WrapUpPrompt;
   deliveryNotice?: ReactNode;
   /** Drawn after the last row, inside the scroll: the session tab's question card, which the reader can scroll away from. */
@@ -92,7 +92,8 @@ function ChatPaneImpl({
     return rows;
   }, [transcript, wrapUpPrompt, failedEntryId, reason]);
   const shown = useMemo(() => visibleChatEntries(entries, visibility), [entries, visibility]);
-  const activity = chatActivityLabel(status, shown) ?? stepActivity;
+  const activity = chatActivityLabel(status, shown, agentState) ?? stepActivity;
+  const waiting = status !== "idle" && (agentState === "waiting_for_input" || agentState === "waiting_for_approval") ? agentState : undefined;
   const items = useMemo(() => journalItems(entries, status !== "idle", (entry) => isChatEntryVisible(entry, visibility)), [entries, status, visibility]);
   const stepOpen = useCallback((entry: ChatEntry) => workRailDefaultExpanded(entry, visibility), [visibility]);
 
@@ -210,7 +211,7 @@ function ChatPaneImpl({
                 )}
               </li>
             ))}
-            <ModelQuietNotice beat={modelBeat(status === "running" && agentBusy, transcript)} onShow={scrollToEnd} onRetry={onRetryStalled} />
+            <ModelQuietNotice beat={modelBeat(status === "running" && agentState === "busy", transcript)} onShow={scrollToEnd} onRetry={onRetryStalled} />
             {deliveryNotice ? (
               <li className="chat-journal-item" data-node="error">
                 {deliveryNotice}
@@ -235,8 +236,8 @@ function ChatPaneImpl({
           {tail ? <div className="chat-tail">{tail}</div> : null}
         </div>
         {activity ? (
-          <div className="chat-activity" role="status" data-testid="chat-activity" aria-live="polite">
-            {status === "running" ? <RunningIndicator /> : <IdleDot />}
+          <div className="chat-activity" data-waiting={waiting} role="status" data-testid="chat-activity" aria-live="polite">
+            {waiting ? <StateIcon state={waiting} /> : status === "running" ? <RunningIndicator /> : <IdleDot />}
             <span>{activity}</span>
           </div>
         ) : null}

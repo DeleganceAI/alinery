@@ -1,5 +1,5 @@
 import { CHAT_FONT_DEFAULT, CHAT_RAIL_FONT_DEFAULT, normalizeChatRailDensity, normalizeChatRailFontSize } from "../appearance";
-import type { AppearancePrefs, ChatMaxWidth, ChatRailDensity } from "../types";
+import type { AgentState, AppearancePrefs, ChatMaxWidth, ChatRailDensity } from "../types";
 import type { ChatEntry, SessionChatStatus } from "./types";
 
 /** Chat prefs from Settings → Chat (Journal + Density). */
@@ -107,9 +107,11 @@ export function workRailDefaultExpanded(entry: ChatEntry, prefs: ChatPrefs): boo
   return false;
 }
 
-/** Sticky journal activity copy while the session is not idle. */
-export function chatActivityLabel(status: SessionChatStatus, entries: ChatEntry[]): string | null {
+/** Sticky journal activity copy while the session is not idle. A turn that waits for the person is still running. */
+export function chatActivityLabel(status: SessionChatStatus, entries: ChatEntry[], agent?: AgentState["state"]): string | null {
   if (status === "idle") return null;
+  if (agent === "waiting_for_input") return "Waiting for your answer";
+  if (agent === "waiting_for_approval") return "Waiting for your approval";
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
     if (entry.type === "thinking" && entry.streaming && !entry.aborted) return "Thinking…";
