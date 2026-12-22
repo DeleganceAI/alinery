@@ -117,3 +117,17 @@ it("keeps what it has when coming back to the tab finds the service down", async
   expect(screen.getByText("billing-service")).toBeTruthy();
   expect(screen.getByRole("option", { name: "Platform" })).toBeTruthy();
 });
+
+it("says which team a daemon is shared with, whichever team is picked for the next one", async () => {
+  mocks.accountTeams.mockReset().mockResolvedValue({
+    pots: [
+      { teamId: "t1", name: "Platform", role: "member", balanceCents: 0 },
+      { teamId: "t2", name: "Mobile", role: "member", balanceCents: 0 },
+    ],
+    pendingInvites: [],
+  });
+  mocks.accountTeamShares.mockReset().mockResolvedValue({ shares: [{ id: "s0", team_id: "t2", name: "atlas", mine: true }] });
+  renderTeam();
+  expect(await screen.findByText("Shared with Mobile")).toBeTruthy();
+  expect((screen.getByLabelText("Share with") as HTMLSelectElement).value).toBe("t1");
+});

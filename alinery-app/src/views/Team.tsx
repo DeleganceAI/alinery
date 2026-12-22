@@ -240,12 +240,13 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
         {repos && repos.length > 0 ? (
           <div className="list team-list">
             {repos.map((repo) => {
-              const shared = shares?.some((row) => row.mine && row.name === repoLabel(repo).slice(0, 60));
+              const shared = shares?.find((row) => row.mine && row.name === repoLabel(repo).slice(0, 60));
+              const sharedTeam = teamPots?.find((pot) => pot.teamId === shared?.team_id)?.name;
               return (
                 <div key={repo} className="row">
                   <div className="rt">
                     <div className="rtt">{repoLabel(repo)}</div>
-                    {shared ? <div className="rts">Shared</div> : null}
+                    {shared ? <div className="rts">{sharedTeam ? `Shared with ${sharedTeam}` : "Shared"}</div> : null}
                   </div>
                   {shared ? (
                     <button type="button" className="btn ghost small" disabled={busy} onClick={() => void unshare(repo)}>
