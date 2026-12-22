@@ -130,7 +130,14 @@ export function AddSshHostDialog({ onClose, onAdded }: { onClose: () => void; on
         <div className="mb remote-body">
           <label className="chat-dialog-field">
             <span>Name</span>
-            <input type="text" className="remote-input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="A friendly name (optional)" spellCheck={false} />
+            <input
+              type="text"
+              className="remote-input remote-name-input"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="A friendly name (optional)"
+              spellCheck={false}
+            />
           </label>
           <label className="chat-dialog-field">
             <span>SSH host</span>
