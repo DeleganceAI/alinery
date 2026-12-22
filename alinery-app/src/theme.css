@@ -6384,6 +6384,23 @@ dialog .dialog-error {
 .chat-activity .ind-orb {
   flex-shrink: 0;
 }
+/* A still mark is as big as the moving one it takes turns with, so the line does not jump. */
+.chat-activity > svg {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+}
+.chat-activity > .ind-dot {
+  padding: calc(10px - 3px * var(--ui-scale));
+}
+.chat-activity[data-waiting="waiting_for_input"] > svg {
+  color: var(--accent);
+}
+.chat-activity[data-waiting="waiting_for_approval"] > svg {
+  color: var(--warning);
+}
 .chat-list {
   flex: 1 1 auto;
   min-height: 0;

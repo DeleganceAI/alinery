@@ -58,7 +58,7 @@ export function ChatThreadBody({ chat, thread, visibility }: { chat: ChatThreadH
           atStart={chat.transcript.fileStart === 0}
           turnRetry={chat.turnRetry}
           onRetryStalled={chat.retryStalled}
-          agentBusy={chat.observation?.state?.agent.state === "busy"}
+          agentState={chat.observation?.state?.agent.state}
           readImage={readThreadImages}
         />
       )}

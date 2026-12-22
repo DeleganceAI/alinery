@@ -335,7 +335,7 @@ describe("ChatPane", () => {
     vi.useFakeTimers();
     const reply: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "text", text: "A few hundred", streaming: true };
     const retry = vi.fn();
-    const view = render(<ChatPane entries={[reply]} status="running" agentBusy onRetryStalled={retry} />);
+    const view = render(<ChatPane entries={[reply]} status="running" agentState="busy" onRetryStalled={retry} />);
     try {
       const strip = view.getByTestId("chat-activity");
       act(() => void vi.advanceTimersByTime(14_000));
@@ -350,11 +350,11 @@ describe("ChatPane", () => {
       expect(retry).toHaveBeenCalledTimes(1);
       expect((view.getByRole("button", { name: "Trying again…" }) as HTMLButtonElement).disabled).toBe(true);
       // More of the reply is a sign of life: the warning goes.
-      view.rerender(<ChatPane entries={[{ ...reply, text: "A few hundred characters" }]} status="running" agentBusy onRetryStalled={retry} />);
+      view.rerender(<ChatPane entries={[{ ...reply, text: "A few hundred characters" }]} status="running" agentState="busy" onRetryStalled={retry} />);
       expect(view.queryByTestId("chat-model-quiet")).toBeNull();
       // A running tool is not the model's silence.
       view.rerender(
-        <ChatPane entries={[{ id: "2", at, actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }]} status="running" agentBusy onRetryStalled={retry} />,
+        <ChatPane entries={[{ id: "2", at, actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }]} status="running" agentState="busy" onRetryStalled={retry} />,
       );
       act(() => void vi.advanceTimersByTime(60_000));
       expect(view.queryByTestId("chat-model-quiet")).toBeNull();
@@ -368,12 +368,18 @@ describe("ChatPane", () => {
     vi.useFakeTimers();
     const asked: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "tool_call", tool: "alinery_ask_user", status: "ok" };
     // The turn is still running to the pane, and the tool call has returned; only the observation says the agent is not busy.
-    const view = render(<ChatPane entries={[asked]} status="running" agentBusy={false} onRetryStalled={() => {}} />);
+    const view = render(<ChatPane entries={[asked]} status="running" agentState="waiting_for_input" onRetryStalled={() => {}} />);
     try {
+      const strip = view.getByTestId("chat-activity");
+      expect(strip.textContent).toBe("Waiting for your answer");
+      expect(strip.querySelector(".ind-orb")).toBeNull();
+      expect(strip.dataset.waiting).toBe("waiting_for_input");
       act(() => void vi.advanceTimersByTime(120_000));
       expect(view.queryByTestId("chat-model-quiet")).toBeNull();
       // Answered: the model is awaited again, and its silence counts from now.
-      view.rerender(<ChatPane entries={[asked]} status="running" agentBusy onRetryStalled={() => {}} />);
+      view.rerender(<ChatPane entries={[asked]} status="running" agentState="busy" onRetryStalled={() => {}} />);
+      expect(strip.textContent).toBe("Working…");
+      expect(strip.querySelector(".ind-orb")).toBeTruthy();
       act(() => void vi.advanceTimersByTime(14_000));
       expect(view.queryByTestId("chat-model-quiet")).toBeNull();
       act(() => void vi.advanceTimersByTime(2_000));

@@ -102,6 +102,14 @@ describe("chatActivityLabel", () => {
     expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "thinking", text: "plan", streaming: true }])).toBe("Thinking…");
     expect(chatActivityLabel("running", [{ id: "1", actor: ACTOR.agent, type: "tool_call", tool: "read", status: "running" }])).toBe("Tool active…");
   });
+
+  it("says who a running turn waits for", () => {
+    const ask: ChatEntry[] = [{ id: "1", actor: ACTOR.agent, type: "tool_call", tool: "alinery_ask_user", status: "running" }];
+    expect(chatActivityLabel("running", ask, "waiting_for_input")).toBe("Waiting for your answer");
+    expect(chatActivityLabel("running", ask, "waiting_for_approval")).toBe("Waiting for your approval");
+    expect(chatActivityLabel("running", ask, "busy")).toBe("Tool active…");
+    expect(chatActivityLabel("idle", ask, "waiting_for_input")).toBeNull();
+  });
 });
 
 describe("waiting for the model", () => {
