@@ -4126,6 +4126,55 @@ dialog.modal::backdrop {
   margin-top: 8px;
 }
 
+/* App-update dialog (UpdateModal.tsx): determinate bar + the ring drawn over the top-bar update icon */
+.update-modal .update-note {
+  margin: 10px 0 4px;
+}
+.update-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+  margin: 14px 0 6px;
+}
+.update-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 150ms linear;
+}
+.update-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+  font-variant-numeric: tabular-nums;
+}
+.update-error {
+  font-family: var(--font-mono);
+  word-break: break-word;
+  color: var(--danger);
+}
+.update-ring {
+  display: block;
+}
+.update-ring-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.8;
+}
+.update-ring-bar {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 150ms linear;
+}
+.brand .iconbtn.upgrade:hover .update-ring-track {
+  stroke: var(--accent);
+}
+
 /* confirm dialog (confirm.tsx) — window.confirm is unusable here, see that file */
 .confirm-modal .confirm-body {
   line-height: 1.55;

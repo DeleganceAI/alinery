@@ -223,6 +223,7 @@ export function Settings({
   update = null,
   updateChecking = false,
   updating = false,
+  updateProgress = null,
   onCheckNow,
   onUpgrade,
   onClearUpdateOffer,
@@ -242,6 +243,8 @@ export function Settings({
   update?: UpdateStatus | null;
   updateChecking?: boolean;
   updating?: boolean;
+  /** Fractional download progress (0-1) while the app downloads or has staged an update; null/absent when idle. */
+  updateProgress?: number | null;
   onCheckNow?: () => Promise<UpdateStatus>;
   onUpgrade?: () => void;
   onClearUpdateOffer?: () => void;
@@ -2375,7 +2378,11 @@ export function Settings({
             <span className="mono">{appVersion || "Unknown"}</span>
             {displayedUpdate?.available && onUpgrade && (
               <button type="button" className="btn small" disabled={updating} onClick={onUpgrade}>
-                Upgrade to {displayedUpdate.available.version}
+                {updateProgress == null
+                  ? `Upgrade to ${displayedUpdate.available.version}`
+                  : updateProgress < 1
+                    ? `Downloading… ${Math.floor(updateProgress * 100)}%`
+                    : "Restart to update"}
               </button>
             )}
           </div>

@@ -31,10 +31,20 @@ pub fn request(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&
     }
 }
 
-/// Stream `url` to `dest`. A non-2xx response or a body over `max_bytes` (when set)
-/// deletes the partial file and returns Err.
-pub fn download(url: &str, dest: &Path, connect_timeout: Duration, total_timeout: Duration, max_bytes: Option<u64>) -> Result<(), String> {
-    let agent = agent(url, connect_timeout, total_timeout);
+/// Stream `url` into `dest`, reporting cumulative bytes via `on_bytes`.
+///
+/// There is deliberately no overall deadline: a slow-but-alive connection must not be
+/// cut off at a fixed wall-clock budget (a 300 s cap meant any link slower than
+/// `bytes / 300s` died with "timed out reading response", with the partial file deleted).
+/// The stall timeout covers a connection that goes silent; progress resets nothing.
+/// A non-2xx response or a body over `max_bytes` (when set) deletes the partial file.
+pub fn download(url: &str, dest: &Path, connect_timeout: Duration, stall_timeout: Duration, max_bytes: Option<u64>, mut on_bytes: impl FnMut(u64)) -> Result<(), String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(connect_timeout)
+        .timeout_read(stall_timeout)
+        .timeout_write(stall_timeout)
+        .https_only(url.len() >= 8 && url[..8].eq_ignore_ascii_case("https://"))
+        .build();
     let result = agent.get(url).call();
     let resp = match result {
         Ok(resp) => resp,
@@ -50,17 +60,32 @@ pub fn download(url: &str, dest: &Path, connect_timeout: Duration, total_timeout
     let mut file = File::create(dest).map_err(|e| format!("create {}: {e}", dest.display()))?;
     let limit = max_bytes.unwrap_or(u64::MAX);
     let mut reader = resp.into_reader().take(limit.saturating_add(1));
-    let copied = std::io::copy(&mut reader, &mut file).map_err(|e| {
-        let _ = std::fs::remove_file(dest);
-        format!("download {}: {e}", dest.display())
-    })?;
+    let mut buf = [0u8; 64 * 1024];
+    let mut copied: u64 = 0;
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if let Err(e) = file.write_all(&buf[..n]) {
+                    let _ = std::fs::remove_file(dest);
+                    return Err(format!("download {}: {e}", dest.display()));
+                }
+                copied += n as u64;
+                if copied > limit {
+                    let _ = std::fs::remove_file(dest);
+                    return Err(format!("download exceeded {limit} bytes"));
+                }
+                on_bytes(copied);
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(dest);
+                return Err(format!("download {}: {e}", dest.display()));
+            }
+        }
+    }
     if let Err(error) = file.flush() {
         let _ = std::fs::remove_file(dest);
         return Err(error.to_string());
-    }
-    if copied > limit {
-        let _ = std::fs::remove_file(dest);
-        return Err(format!("download exceeded {limit} bytes"));
     }
     Ok(())
 }
@@ -442,7 +467,7 @@ mod tests {
         });
         let dest = std::env::temp_dir().join(format!("alinery-http-ok-{}", std::process::id()));
         let _ = std::fs::remove_file(&dest);
-        download(&format!("http://{address}/start"), &dest, Duration::from_secs(1), Duration::from_secs(2), Some(100)).unwrap();
+        download(&format!("http://{address}/start"), &dest, Duration::from_secs(1), Duration::from_secs(2), Some(100), |_| {}).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), b"zip!");
         std::fs::remove_file(&dest).unwrap();
         server.join().unwrap();
@@ -453,7 +478,7 @@ mod tests {
         let (base, server) = serve(|_| "HTTP/1.1 404 Not Found\r\nContent-Length: 3\r\nConnection: close\r\n\r\nnope".into());
         let dest = std::env::temp_dir().join(format!("alinery-http-404-{}", std::process::id()));
         let _ = std::fs::remove_file(&dest);
-        let error = download(&format!("{base}/missing"), &dest, Duration::from_secs(1), Duration::from_secs(2), Some(100)).unwrap_err();
+        let error = download(&format!("{base}/missing"), &dest, Duration::from_secs(1), Duration::from_secs(2), Some(100), |_| {}).unwrap_err();
         assert!(error.contains("HTTP 404"), "{error}");
         assert!(!dest.exists(), "a failed download must not leave a file");
         server.join().unwrap();
@@ -464,9 +489,29 @@ mod tests {
         let (base, server) = serve(|_| "HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n12345678".into());
         let dest = std::env::temp_dir().join(format!("alinery-http-cap-{}", std::process::id()));
         let _ = std::fs::remove_file(&dest);
-        let error = download(&format!("{base}/big"), &dest, Duration::from_secs(1), Duration::from_secs(2), Some(4)).unwrap_err();
+        let error = download(&format!("{base}/big"), &dest, Duration::from_secs(1), Duration::from_secs(2), Some(4), |_| {}).unwrap_err();
         assert!(error.contains("exceeded 4 bytes"), "{error}");
         assert!(!dest.exists(), "an over-cap download must not leave a file");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn download_reports_cumulative_bytes_to_the_progress_callback() {
+        let body = vec![7u8; 200 * 1024];
+        let expected = body.len() as u64;
+        let payload = String::from_utf8(body).unwrap();
+        let (base, server) = serve(move |_| format!("HTTP/1.1 200 OK\r\nContent-Length: {expected}\r\nConnection: close\r\n\r\n{payload}"));
+        let dest = std::env::temp_dir().join(format!("alinery-http-progress-{}", std::process::id()));
+        let _ = std::fs::remove_file(&dest);
+        let mut seen = Vec::new();
+        download(&format!("{base}/file"), &dest, Duration::from_secs(2), Duration::from_secs(2), Some(expected + 1), |n| {
+            seen.push(n)
+        })
+        .unwrap();
+        assert!(!seen.is_empty(), "the progress callback must fire at least once");
+        assert!(seen.windows(2).all(|w| w[0] < w[1]), "byte counts must increase: {seen:?}");
+        assert_eq!(*seen.last().unwrap(), expected);
+        std::fs::remove_file(&dest).unwrap();
         server.join().unwrap();
     }
 
@@ -490,6 +535,7 @@ mod tests {
             Duration::from_millis(200),
             Duration::from_millis(400),
             Some(1000),
+            |_| {},
         )
         .unwrap_err();
         let _ = release_tx.send(());

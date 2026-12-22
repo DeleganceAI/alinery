@@ -258,6 +258,7 @@ const { ipcMocks, ipcModule, readEffectiveConfig } = vi.hoisted(() => {
     // useEffect cleanup cannot be.
     onProviderCallback: vi.fn(() => () => {}),
     onProviderCallbackExpired: vi.fn(() => () => {}),
+    onUpdateDownloadProgress: vi.fn(() => () => {}),
   };
   const cache: Record<string, unknown> = {};
   const ipcModule = new Proxy(ipcMocks, {

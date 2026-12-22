@@ -9,7 +9,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
-const { onGlobalSettingsRemoteSync, onProviderCallback, onProviderCallbackExpired, onRemoteHostConnected } = await import("./ipc");
+const { onGlobalSettingsRemoteSync, onProviderCallback, onProviderCallbackExpired, onRemoteHostConnected, onUpdateDownloadProgress } = await import("./ipc");
 
 function fire(name: string, payload: Event["payload"]) {
   for (const listener of listeners) if (listener.name === name) listener.handler({ payload });
@@ -69,6 +69,22 @@ describe("onProviderCallback", () => {
     await Promise.resolve();
     fire("provider_callback", {});
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("onUpdateDownloadProgress", () => {
+  it("forwards {downloaded, total}, tolerates malformed payloads, and stops when unlistened", async () => {
+    const handler = vi.fn();
+    const stop = onUpdateDownloadProgress(handler);
+    await Promise.resolve();
+    fire("update_download_progress", { downloaded: 512, total: 4096 });
+    expect(handler).toHaveBeenLastCalledWith({ downloaded: 512, total: 4096 });
+    fire("update_download_progress", { downloaded: "lots" });
+    fire("update_download_progress", null);
+    expect(handler).toHaveBeenCalledTimes(1);
+    stop();
+    fire("update_download_progress", { downloaded: 4096, total: 4096 });
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });
 

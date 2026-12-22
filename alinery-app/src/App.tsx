@@ -76,6 +76,7 @@ import type {
   TaskActivitySession,
   View,
 } from "./types";
+import { UpdateModal } from "./UpdateModal";
 import { useDaemonStatus } from "./useDaemonStatus";
 import { useDockBadgeCount } from "./useDockBadgeCount";
 import { useHotkeys } from "./useHotkeys";
@@ -291,6 +292,10 @@ export default function App() {
   const [appVersion, setAppVersion] = useState("");
   const [busy, setBusy] = useState<ToastBusy | null>(null);
   const [updating, setUpdating] = useState(false);
+  // One update flow for the whole app: the modal and the top-bar ring both render from it.
+  const [updateFlow, setUpdateFlow] = useState<{ phase: "downloading" | "ready" | "failed"; downloaded: number; total: number; error: string | null } | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [applying, setApplying] = useState(false);
   // Sessions list sort lives for this process only. Task Detail defaults to Updated
   // descending and remembers one install-wide choice across launches.
   const [globalSessionSort, setGlobalSessionSort] = useState<SessionSort>(PRIORITY_SESSION_SORT);
@@ -577,6 +582,14 @@ export default function App() {
   const chatViewVisibility = useMemo(() => chatVisibilityFromAppearance(appearance.ava_chat ?? {}), [appearance.ava_chat]);
   const isDev = isDevelopmentProductName(productName);
   const update = useUpdateStatus({ enabled: !isDev });
+  useEffect(
+    () =>
+      ipc.onUpdateDownloadProgress((p) => {
+        setUpdateFlow((flow) => (flow ? { ...flow, downloaded: p.downloaded, total: p.total } : flow));
+      }),
+    [],
+  );
+  const updateProgress = updateFlow && updateFlow.phase !== "failed" ? (updateFlow.total > 0 ? Math.min(1, updateFlow.downloaded / updateFlow.total) : 0) : null;
   const onAppearanceChange = (next: AppearancePrefs) => {
     const normalized = applyAppearance(next);
     setAppConfig((cfg) => (cfg ? { ...cfg, appearance: normalized } : { active_repo: "", known_repos: [], appearance: normalized }));
@@ -1048,6 +1061,42 @@ export default function App() {
     ipc.writeAppearance(next).catch((e) => toast(`Couldn't save appearance: ${String(e)}`, "error"));
   };
 
+  const startUpdateDownload = (release: { version: string; size: number }) => {
+    setUpdateModalOpen(true);
+    setUpdateFlow({ phase: "downloading", downloaded: 0, total: release.size, error: null });
+    setUpdating(true);
+    void ipc
+      .downloadUpdate(release.version)
+      .then(() => {
+        setUpdateFlow((flow) => (flow ? { ...flow, phase: "ready", downloaded: flow.total } : flow));
+      })
+      .catch((e) => {
+        setUpdateFlow((flow) => ({
+          phase: "failed",
+          downloaded: flow?.downloaded ?? 0,
+          total: flow?.total ?? release.size,
+          error: String(e),
+        }));
+        toast.error(`Couldn't update: ${String(e)}`);
+      })
+      .finally(() => setUpdating(false));
+  };
+
+  // The final step, from the modal's button: swap the bundle, then the window goes away.
+  const restartAndApply = async () => {
+    const version = update.status.available?.version;
+    if (!version) return;
+    setApplying(true);
+    try {
+      await ipc.applyUpdate(version);
+      await ipc.getCurrentWindow().destroy();
+    } catch (e) {
+      setApplying(false);
+      setUpdateFlow((flow) => (flow ? { ...flow, phase: "failed", error: String(e) } : flow));
+      toast.error(`Couldn't install the update: ${String(e)}`);
+    }
+  };
+
   // The in-app upgrader stops every session daemon on purpose — the running bundle has
   // to be dead before it can be replaced (docs/architecture/self-update.md) — so it warns
   // with the same loss-of-work grammar as the quit dialog above before doing anything.
@@ -1055,6 +1104,11 @@ export default function App() {
   const onUpgrade = async () => {
     const release = update.status.available;
     if (!release) return;
+    // A download (or a staged, not-yet-applied update) owns the flow; reopen its progress instead of starting a second one.
+    if (updateFlow) {
+      setUpdateModalOpen(true);
+      return;
+    }
     const repos = appConfig?.known_repos ?? [];
     const counts = await Promise.all(repos.map(liveSessions));
     const total = counts.reduce((a, b) => a + b, 0);
@@ -1090,19 +1144,18 @@ export default function App() {
       defaultKey: "cancel",
     });
     if (choice === "cancel") return;
+    if (choice === "upgrade") {
+      startUpdateDownload(release);
+      return;
+    }
     setUpdating(true);
     try {
       const staged = await ipc.downloadUpdate(release.version);
-      if (choice === "download") {
-        toast.success(`Downloaded to ${staged.scratch_dir}`);
-        try {
-          await ipc.revealItemInDir(staged.scratch_dir);
-        } catch (e) {
-          toast.error(`Couldn't reveal ${staged.scratch_dir}: ${String(e)}`);
-        }
-      } else {
-        await ipc.applyUpdate(release.version);
-        await ipc.getCurrentWindow().destroy();
+      toast.success(`Downloaded to ${staged.scratch_dir}`);
+      try {
+        await ipc.revealItemInDir(staged.scratch_dir);
+      } catch (e) {
+        toast.error(`Couldn't reveal ${staged.scratch_dir}: ${String(e)}`);
       }
     } catch (e) {
       toast.error(`Couldn't update: ${String(e)}`);
@@ -1718,6 +1771,7 @@ export default function App() {
       update={update.status}
       onUpgrade={onUpgrade}
       updating={updating}
+      updateProgress={updateProgress}
     />
   );
 
@@ -1755,6 +1809,22 @@ export default function App() {
     <>
       {onboardingModal}
       {guideModal}
+      {updateFlow && updateModalOpen && (
+        <UpdateModal
+          version={update.status.available?.version ?? ""}
+          phase={updateFlow.phase}
+          downloaded={updateFlow.downloaded}
+          total={updateFlow.total}
+          error={updateFlow.error}
+          applying={applying}
+          onHide={() => setUpdateModalOpen(false)}
+          onRestart={() => void restartAndApply()}
+          onRetry={() => {
+            const release = update.status.available;
+            if (release) startUpdateDownload(release);
+          }}
+        />
+      )}
       {view.kind !== "grid" && (
         <div key={isPrimaryTab(view.kind) ? view.kind : "nested"} className={isPrimaryTab(view.kind) ? viewFadeClass(navInstant) : undefined}>
           {view.kind === "list" && (
@@ -1877,6 +1947,7 @@ export default function App() {
                 update={update.status}
                 updateChecking={update.checking}
                 updating={updating}
+                updateProgress={updateProgress}
                 onCheckNow={update.checkNow}
                 onUpgrade={onUpgrade}
                 onClearUpdateOffer={update.clearOffer}
