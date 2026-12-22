@@ -251,6 +251,7 @@ const { ipcMocks, ipcModule, readEffectiveConfig } = vi.hoisted(() => {
     setHostOnboarded: vi.fn(),
     listHosts: vi.fn(),
     setActiveRepo: vi.fn(),
+    createProjectFolder: vi.fn(),
     pickRepoDialog: vi.fn(),
     classifyPickedFolder: vi.fn(),
     initPickedFolder: vi.fn(),
@@ -911,6 +912,11 @@ describe("task list starter actions", () => {
 /** The state of an install whose first host has not run onboarding. */
 const notOnboarded = () => ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, local_onboarded: false });
 
+async function expandOpenProject() {
+  await screen.findByTestId("setup-screen");
+  fireEvent.click(screen.getByRole("button", { name: /^Open a project/ }));
+}
+
 describe("onboarding gate", () => {
   it.each([
     { repository: "with existing tasks", tasks: [task] },
@@ -980,17 +986,28 @@ describe("onboarding gate", () => {
     render(<App />);
     await screen.findByTestId("provider-setup:auto");
     fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
-    const setup = await screen.findByRole("dialog", { name: "Set up work" });
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
     expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
     fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
     await screen.findByTestId("provider-setup:auto");
+  });
+
+  it("keeps the app's shortcuts off the page behind Add repository", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByRole("button", { name: "open list task" })).toBeTruthy();
   });
 
   it("returns to the provider step after cancelling Change repository without marking the host", async () => {
     notOnboarded();
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
-    const setup = await screen.findByRole("dialog", { name: "Set up work" });
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
     expect(screen.queryByTestId("onboarding-flow")).toBeNull();
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
     fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
@@ -1005,7 +1022,7 @@ describe("onboarding gate", () => {
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "onboarding" } });
     fireEvent.click(await screen.findByRole("option", { name: /Replay onboarding/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
-    const setup = await screen.findByRole("dialog", { name: "Set up work" });
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
     fireEvent.click(within(setup).getByTitle(task.repo_path));
     await screen.findByTestId("provider-setup:auto");
     expect(screen.queryByTestId("onboarding-flow")).toBeNull();
@@ -1026,7 +1043,7 @@ describe("onboarding gate", () => {
     render(<App />);
     await screen.findByRole("list", { name: "Playbook library" });
     fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
-    const setup = await screen.findByRole("dialog", { name: "Set up work" });
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
     fireEvent.click(within(setup).getByTitle(task.repo_path));
     await screen.findByRole("dialog", { name: "Alinery onboarding" });
     expect(screen.getByRole("button", { name: "open list task" })).toBeTruthy();
@@ -1064,7 +1081,7 @@ describe("onboarding gate", () => {
     // This computer has run onboarding; the new host has not.
     ipcMocks.listHosts.mockResolvedValue([localHost(true), { host_id: "box-a1b2c3", label: "box", local: false, onboarded: false, remote: remoteHost }]);
     render(<App />);
-    await screen.findByTestId("setup-screen");
+    await expandOpenProject();
     fireEvent.click(screen.getByRole("tab", { name: /SSH/ }));
     fireEvent.change(screen.getByLabelText("SSH host"), { target: { value: "box-a1b2c3" } });
     fireEvent.click(await screen.findByTitle("box-a1b2c3:/srv/app"));
@@ -1080,7 +1097,7 @@ describe("onboarding gate", () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", known_repos: ["alinery+ssh://box-a1b2c3/srv/second"] });
     cleanup();
     render(<App />);
-    await screen.findByTestId("setup-screen");
+    await expandOpenProject();
     fireEvent.click(screen.getByRole("tab", { name: /SSH/ }));
     fireEvent.change(screen.getByLabelText("SSH host"), { target: { value: "box-a1b2c3" } });
     fireEvent.click(await screen.findByTitle("box-a1b2c3:/srv/second"));
@@ -1121,7 +1138,7 @@ describe("onboarding gate", () => {
       ipcMocks.setActiveRepo.mockImplementation(async (path: string) => ({ ...appConfig, active_repo: path, known_repos: [remoteKey] }));
       ipcMocks.listHosts.mockResolvedValue([localHost(true), { host_id: "box-a1b2c3", label: "box", local: false, onboarded: true, remote: remoteHost }]);
       render(<App />);
-      await screen.findByTestId("setup-screen");
+      await expandOpenProject();
       fireEvent.click(screen.getByRole("tab", { name: /SSH/ }));
       fireEvent.change(screen.getByLabelText("SSH host"), { target: { value: "box-a1b2c3" } });
       fireEvent.click(await screen.findByTitle("box-a1b2c3:/srv/app"));
@@ -1220,6 +1237,22 @@ describe("onboarding gate", () => {
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
   });
 
+  it("starts fresh: makes the folder, opens it and goes on to onboarding there", async () => {
+    notOnboarded();
+    ipcMocks.listHosts.mockResolvedValue([localHost(false)]);
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", known_repos: [], local_onboarded: false });
+    ipcMocks.createProjectFolder.mockResolvedValue({ kind: "initialized", root: "/repo" });
+    render(<App />);
+    await screen.findByTestId("setup-screen");
+    fireEvent.click(screen.getByRole("button", { name: /^Start fresh/ }));
+    fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Invoices" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await screen.findByTestId("onboarding-step-provider");
+    expect(ipcMocks.createProjectFolder).toHaveBeenCalledWith("", "Invoices");
+    expect(ipcMocks.setActiveRepo).toHaveBeenCalledWith("/repo");
+    expect(screen.queryByTestId("setup-screen")).toBeNull();
+  });
+
   it("asks about usage sharing only after onboarding finishes, and offers provider setup only after the answer", async () => {
     telemetryScenario.ask = true;
     try {
@@ -1259,7 +1292,7 @@ describe("onboarding gate", () => {
       ipcMocks.setActiveRepo.mockResolvedValue(config);
       render(<App />);
       fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
-      const setup = await screen.findByRole("dialog", { name: "Set up work" });
+      const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
       fireEvent.click(within(setup).getByTitle(task.repo_path));
 
       const dialog = await screen.findByRole("alertdialog", { name: "Share anonymous usage?" }, { timeout: 3000 });
@@ -2500,11 +2533,11 @@ describe("setup screen: this computer", () => {
   async function chooseFolder(path: string | null) {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", known_repos: [] });
     render(<App />);
-    await screen.findByTestId("setup-screen");
+    await expandOpenProject();
     ipcMocks.pickRepoDialog.mockResolvedValue(path);
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await waitFor(() => expect(ipcMocks.pickRepoDialog).toHaveBeenCalled());
-    return screen.getByRole("button", { name: "Open repository" });
+    return screen.getByRole("button", { name: "Open project" });
   }
 
   beforeEach(() => {
