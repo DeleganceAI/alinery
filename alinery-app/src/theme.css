@@ -10245,6 +10245,12 @@ button.chat-prompt-image:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* A comment on no part of the artifact: nothing to quote or go to. */
+.comment-thread-whole {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.45;
+}
 .comment-thread-quote-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
