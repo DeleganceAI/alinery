@@ -556,7 +556,7 @@ export default function App() {
         setAppConfig({ ...cfg, appearance: normalized });
         // With no repo the setup screen is shown instead; onboarding follows it once a repo is open.
         const wizardOpens = Boolean(cfg.active_repo) && !isHostOnboarded(cfg, cfg.active_repo);
-        // Also during onboarding and before a repository is picked: a new user lands on the startup view, Chat by default.
+        // Also during onboarding and before a repository is picked: a new user lands on the startup view, Home on a new install.
         // Onboarding does not draw over Playbooks and the setup screen must not mount it, so there that startup view opens on Tasks.
         const startup = resolveStartupView(normalized.startup_view, cfg.global);
         setView((wizardOpens || !cfg.active_repo) && startup.kind === "playbooks" ? { kind: "list" } : startup);

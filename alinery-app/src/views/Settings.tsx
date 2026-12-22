@@ -2189,7 +2189,13 @@ export function Settings({
           })}
         </div>
       </div>
-      <button type="button" className="btn ghost small" style={{ marginTop: 12 }} disabled={!isGlobal} onClick={() => saveAppearance(DEFAULT_APPEARANCE)}>
+      <button
+        type="button"
+        className="btn ghost small"
+        style={{ marginTop: 12 }}
+        disabled={!isGlobal}
+        onClick={() => saveAppearance({ ...DEFAULT_APPEARANCE, startup_view: "home" })}
+      >
         Reset appearance
       </button>
     </>

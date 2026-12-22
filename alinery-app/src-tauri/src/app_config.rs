@@ -418,11 +418,20 @@ pub(crate) fn read_existing_app_config(path: &Path) -> Result<Option<AppConfig>,
         })
 }
 
+/// What a computer with no `app.toml` starts from: Home. The field's own default stays Chat, because a file without a startup
+/// view belongs to someone who already uses the app.
+pub(crate) fn new_install_config() -> AppConfig {
+    let mut cfg = AppConfig::default();
+    cfg.appearance.startup_view = "home".into();
+    cfg
+}
+
 pub(crate) fn load_app_config<R: tauri::Runtime>(app: &AppHandle<R>) -> AppConfig {
     let Ok(p) = app_config_path(app) else {
         return AppConfig::default();
     };
-    read_existing_app_config(&p).ok().flatten().unwrap_or_default()
+    // An unreadable file is not a new install.
+    read_existing_app_config(&p).map_or_else(|_| AppConfig::default(), |cfg| cfg.unwrap_or_else(new_install_config))
 }
 
 pub(crate) fn write_app_config_at(path: &Path, cfg: &AppConfig) -> Result<(), String> {
@@ -533,7 +542,7 @@ pub(crate) fn list_hosts(app: AppHandle, state: State<'_, AppState>) -> Vec<Host
 #[tauri::command]
 pub(crate) async fn set_host_onboarded(app: AppHandle, host_id: String, onboarded: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut cfg = read_existing_app_config(&app_config_path(&app)?)?.unwrap_or_default();
+        let mut cfg = read_existing_app_config(&app_config_path(&app)?)?.unwrap_or_else(new_install_config);
         set_onboarded_in(&mut cfg, &host_id, onboarded)?;
         write_app_config(&app, &cfg)
     })
@@ -544,7 +553,7 @@ pub(crate) async fn set_host_onboarded(app: AppHandle, host_id: String, onboarde
 #[tauri::command]
 pub(crate) async fn read_app_config(app: AppHandle) -> Result<AppConfig, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let cfg = read_existing_app_config(&app_config_path(&app)?)?.unwrap_or_default();
+        let cfg = read_existing_app_config(&app_config_path(&app)?)?.unwrap_or_else(new_install_config);
         let active = (!cfg.active_repo.is_empty()).then(|| PathBuf::from(&cfg.active_repo));
         let _ = set_active_repo_global(active.clone());
         if let Some(state) = app.try_state::<AppState>() {
