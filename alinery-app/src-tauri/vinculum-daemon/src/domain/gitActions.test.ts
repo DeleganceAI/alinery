@@ -427,6 +427,14 @@ test("readiness leaves existing history, detached HEAD and intentional orphan br
   expect(sh(repo, "rev-parse", "main")).toBe(initial);
 });
 
+test("readiness does not check every branch of a repository that has history", async () => {
+  const { repo } = makeRepo();
+  // Checking each branch would refuse this one.
+  writeFileSync(join(repo, ".git/refs/heads/unrelated"), "broken\n");
+  await ensureInitialCommit(repo);
+  expect(sh(repo, "rev-list", "--count", "main")).toBe("1");
+});
+
 test("readiness refuses a broken HEAD instead of masking it with a starter commit", async () => {
   const { repo } = makeRepo();
   writeFileSync(join(repo, ".git/refs/heads/main"), "broken\n");

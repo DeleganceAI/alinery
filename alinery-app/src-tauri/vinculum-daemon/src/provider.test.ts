@@ -45,6 +45,8 @@ test("a blank model only uses connected providers, including after credentials c
     await credentials.delete("anthropic");
     process.env.XAI_API_KEY = "grok-connected";
     expect((await resolveModel(runtime.models, ""))?.provider).toBe("xai");
+    await credentials.modify("anthropic", async () => ({ type: "api_key", key: "claude-too" }));
+    expect((await resolveModel(runtime.models, ""))?.provider).toBe("xai");
   } finally {
     if (previous === undefined) delete process.env.XAI_API_KEY;
     else process.env.XAI_API_KEY = previous;

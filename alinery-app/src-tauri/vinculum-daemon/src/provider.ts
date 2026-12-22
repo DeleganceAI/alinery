@@ -86,6 +86,8 @@ export async function resolveModel(models: Pick<MutableModels, "getAvailable">, 
   const available = await models.getAvailable();
   const preferred = available.find((model) => model.provider === "alinery" && model.id === "DeepSeek-V4.1-Flash")
     ?? available.find((model) => model.provider === "alinery")
+    // Grok was the default before; connecting a second provider must not move its users.
+    ?? available.find((model) => model.provider === "xai")
     ?? available[0];
   return preferred ? { provider: preferred.provider, modelId: preferred.id } : null;
 }

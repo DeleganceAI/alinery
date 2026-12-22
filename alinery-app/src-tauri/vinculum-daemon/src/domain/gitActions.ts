@@ -140,9 +140,10 @@ async function gitIdentityArgs(repo: string): Promise<string[]> {
  * files or consume their index, and never alter an existing history (including an orphan HEAD).
  * The compare-and-swap ref creation also makes concurrent readiness requests harmless. */
 export async function ensureInitialCommit(repo: string): Promise<void> {
+  // Every project open comes through here, and taskSourceBranches runs one Git process per branch.
+  if (await gitText(repo, ["for-each-ref", "--count=1", "--format=%(refname)"])) return;
   const source = await taskSourceBranches(repo);
-  if (source.head.kind !== "unborn" || source.branches.length > 0) return;
-  if (await gitText(repo, ["for-each-ref", "--format=%(refname)"])) return;
+  if (source.head.kind !== "unborn") return;
   const tree = await gitText(repo, ["mktree"], { input: "" });
   const commit = await gitText(repo, [...(await gitIdentityArgs(repo)), "commit-tree", tree, "-m", "Initialize repository for Alinery"]);
   const updated = await git(repo, ["update-ref", source.head.fullRef, commit, ""]);
