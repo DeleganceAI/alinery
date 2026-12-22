@@ -591,17 +591,19 @@ async function openHarness(row: Live, path: string, exists: boolean, model: stri
   row.harness = harness;
   providers.refreshCustom(); // a custom provider another daemon saved is launchable now
   const resolved = await resolveModel(models, launchModel(model));
-  if (!resolved) throw new Error("no model is configured");
-  const root = await harness.root(context, exists ? undefined : { agent: { model: resolved } });
+  // With no provider connected a chat still opens, so a model can be picked from it. Work that starts on its own cannot wait for that.
+  // A resume passes no prompt, so the one it was created with counts too.
+  if (!resolved && (prompt || readMeta(taskSlug, id).prompt)) throw new Error("no model is configured");
+  const root = await harness.root(context, exists || !resolved ? undefined : { agent: { model: resolved } });
   row.conversationId = root.id;
-  await ensureModel(root, resolved, context);
+  if (resolved) await ensureModel(root, resolved, context);
   const agentDoc = await harness.documentState(AgentDoc, root.id, context);
   const storedThinking = agentDoc?.value?.thinkingLevel;
   agentDoc?.dispose();
-  const registered = models.getModel(resolved.provider, resolved.modelId);
+  const registered = resolved ? models.getModel(resolved.provider, resolved.modelId) : undefined;
   await seedUnsetThinking(storedThinking, root, seedLevel(readLaunchThinking(repo, appConfig), registered), context);
   const recorded = String(readMeta(taskSlug, id).model ?? "").trim();
-  if (!recorded || recorded.startsWith("role:")) writeMeta(taskSlug, id, { model: `${resolved.provider}/${resolved.modelId}` });
+  if (!recorded || recorded.startsWith("role:")) writeMeta(taskSlug, id, { model: resolved ? `${resolved.provider}/${resolved.modelId}` : "" });
   // Resumed conversations were created before this hook existed. tx.doc loads an existing doc and creates a missing one.
   await root.commit(async (tx) => {
     await tx.doc(Attention, root.id);
@@ -615,6 +617,14 @@ async function openHarness(row: Live, path: string, exists: boolean, model: stri
   row.process = "alive";
   commitSession(taskSlug, id);
   return row;
+}
+
+/** The model a session's next turn runs on. One that opened with no provider connected gets, and records, its model here. */
+async function turnModel(row: Live) {
+  const recorded = () => String(readMeta(row.taskSlug, row.id).model ?? "").trim();
+  const resolved = await resolveModel(models, recorded());
+  if (resolved && !recorded()) writeMeta(row.taskSlug, row.id, { model: `${resolved.provider}/${resolved.modelId}` });
+  return resolved;
 }
 
 /** The registry's tools a session does not get: a chat thread names itself another way and has no question card, only a thread whose canvas the user enabled has the canvas tools, and only a chat thread proposes a task. */
@@ -1006,7 +1016,7 @@ const rawTurns: TurnControl = {
     const { row, conversation } = await harnessSession(id);
     if (!text.trim()) throw new DomainError("invalid_argument", "empty-prompt");
     providers.refreshCustom(); // a model another daemon saved runs on this turn, no picker call needed
-    const resolved = await resolveModel(models, String(readMeta(row.taskSlug, row.id).model ?? ""));
+    const resolved = await turnModel(row);
     if (!resolved) throw new DomainError("failed_precondition", "no model is configured");
     // A team model is registered from the pot token, which the shell writes just before this call. Reconfigure so a
     // switch that happened before the token existed picks the team's key up.
@@ -1405,7 +1415,7 @@ void resumeInterrupted().then(() => startGraphs(repo, {
     const conversation = row ? await conversationFor(row) : null;
     if (!row || !conversation) throw new Error(`unknown session ${id}`);
     providers.refreshCustom(); // a model another daemon saved runs on this turn, no picker call needed
-    const resolved = await resolveModel(models, String(readMeta(row.taskSlug, row.id).model ?? ""));
+    const resolved = await turnModel(row);
     if (!resolved) throw new Error("no model is configured");
     await ensureModel(conversation, resolved, context);
     if (onlyIfIdle) {
