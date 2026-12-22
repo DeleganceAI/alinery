@@ -1,27 +1,27 @@
 import "../onboarding.css";
-import { ArrowUp, Check, ChevronDown, Folder, FolderOpen, GitBranch, Server, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUp, Check, ChevronDown, Folder, FolderOpen, FolderPlus, GitBranch, Server, X } from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AddSshHostDialog, RefusalNotice } from "../AddSshHostDialog";
 import { openFolderAsRepo } from "../folderSetup";
 import { connectHost } from "../hostConnect";
 import * as ipc from "../ipc";
 import { RemoteCredentialsForm } from "../RemoteCredentials";
-import { joinPath, machineOf, needsAccess, parentPath, repoDisplayPath, SETUP_PHASES } from "../remoteRepo";
+import { isRemoteRepo, joinPath, machineOf, needsAccess, parentPath, repoDisplayPath, SETUP_PHASES } from "../remoteRepo";
 import { Dialog, InlineStatus, LoadingState, repoName } from "../shared";
 import type { AppConfig, RemoteDirEntry, RemoteHostView } from "../types";
 
 export type SetupTab = "local" | "ssh";
 
 /** What the screen says while the daemon comes up. The shell does both in one call, so they finish together. */
-const DAEMON_STEPS = ["Starting the daemon", "Preparing the repository"];
+const OPENING_STEPS = ["Opening the project", "Getting ready to work"];
 const ADD_HOST = "__add__";
 
-type Stage = "choose" | "connecting" | "access" | "starting";
+type Way = "open" | "fresh" | null;
+type Stage = "choose" | "connecting" | "access" | "creating" | "starting";
 
 /**
- * Where work starts: pick a host (this computer, a saved ssh host, or a new one), then a repository on it to add, open or
- * create. Opening a repository starts its daemon; the caller decides whether onboarding runs there. Nothing here stops
- * anything running on a host.
+ * Open a project on this computer or over SSH, or start fresh in a new local folder.
+ * The caller decides whether onboarding runs. Nothing here stops anything running on a host.
  */
 export function SetupScreen({
   appConfig,
@@ -44,6 +44,13 @@ export function SetupScreen({
   /** Given when the screen is a dialog over the board; the full screen has no way out. */
   onClose?: () => void;
 }) {
+  const [way, setWay] = useState<Way>(initialTab === "ssh" && !repoError ? "open" : null);
+  const [name, setName] = useState("");
+  const [parent, setParent] = useState("");
+  const [projectError, setProjectError] = useState("");
+  /** The row whose project last failed to open, so its reason shows there and not in the other one. Null is the list, or before this screen. */
+  const [tried, setTried] = useState<Way>(null);
+  const [created, setCreated] = useState<{ parent: string; name: string; root: string } | null>(null);
   const [tab, setTab] = useState<SetupTab>(initialTab);
   const [hostId, setHostId] = useState("");
   const [adding, setAdding] = useState(false);
@@ -61,6 +68,9 @@ export function SetupScreen({
   const addedHere = useRef(new Set<string>());
   const focusAdded = useRef(false);
   const connectRow = useRef<HTMLDivElement | null>(null);
+  const projectName = useRef<HTMLInputElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const openPressed = useRef(false);
 
   useEffect(() => {
     alive.current = true;
@@ -68,6 +78,18 @@ export function SetupScreen({
       alive.current = false;
     };
   }, []);
+
+  const fresh = way === "fresh";
+  useEffect(() => {
+    if (fresh && stage === "choose") projectName.current?.focus();
+  }, [fresh, stage]);
+
+  // Open project was gone while it opened, and focus with it.
+  useEffect(() => {
+    if (stage !== "choose") return;
+    if (openPressed.current && document.activeElement === document.body) openButton.current?.focus();
+    openPressed.current = false;
+  }, [stage]);
 
   const host = tab === "ssh" ? hosts.find((candidate) => candidate.host_id === hostId) : undefined;
 
@@ -78,8 +100,9 @@ export function SetupScreen({
     if (document.activeElement === document.body) connectRow.current?.querySelector("button")?.focus();
   }, [host]);
   const ready = host !== undefined && host.state === "connected" && !needsAccess(host);
-  const machine = tab === "local" ? "" : hostId;
-  const known = appConfig.known_repos.filter((repo) => machineOf(repo) === machine && (tab === "local" || hostId !== ""));
+  // Only an open "Open a project" shows a host.
+  const remote = way === "open" && tab === "ssh";
+  const known = appConfig.known_repos.filter((repo) => machineOf(repo) === (remote ? hostId : "") && (!remote || hostId !== ""));
 
   const load = useCallback(async (id: string, path: string, hidden: boolean) => {
     setBusy(true);
@@ -105,12 +128,16 @@ export function SetupScreen({
   }, [ready, hostId, home, load]);
 
   const pickLocal = async () => {
-    setError("");
+    const report = fresh ? setProjectError : setError;
+    report("");
     try {
       const path = await ipc.pickRepoDialog();
-      if (path && alive.current) setLocalFolder(path);
+      if (path && alive.current) {
+        if (fresh) setParent(path);
+        else setLocalFolder(path);
+      }
     } catch (e) {
-      setError(String(e));
+      report(String(e));
     }
   };
 
@@ -137,13 +164,34 @@ export function SetupScreen({
   };
 
   /** Daemon step: make the repository active. Returns to the choice with the reason when it does not open. */
-  const start = async (repoKey: string) => {
+  const start = async (repoKey: string, from: Way) => {
+    setTried(from);
     setStage("starting");
-    const opened = await onOpen(repoKey, tab === "ssh");
+    const opened = await onOpen(repoKey, isRemoteRepo(repoKey));
     if (alive.current && !opened) setStage("choose");
   };
 
+  const retryRoot = fresh && created?.parent === parent && created.name === name.trim() ? created.root : "";
+  const createProject = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!name.trim() || stage !== "choose") return;
+    setProjectError("");
+    try {
+      if (retryRoot) return await start(retryRoot, "fresh");
+      setStage("creating");
+      const { root } = await ipc.createProjectFolder(parent, name);
+      // Opened even if this screen has gone meanwhile: nobody else knows about the folder.
+      setCreated({ parent, name: name.trim(), root });
+      await start(root, "fresh");
+    } catch (e) {
+      if (!alive.current) return;
+      setProjectError(e instanceof Error ? e.message : String(e));
+      setStage("choose");
+    }
+  };
+
   const openRepository = async () => {
+    openPressed.current = true;
     setError("");
     setStage("starting");
     setChecking(true);
@@ -160,7 +208,7 @@ export function SetupScreen({
         setStage("choose");
         return;
       }
-      await start(tab === "ssh" ? await ipc.remoteAddRepo(hostId, outcome.root) : outcome.root);
+      await start(tab === "ssh" ? await ipc.remoteAddRepo(hostId, outcome.root) : outcome.root, "open");
     } catch (e) {
       if (alive.current) {
         setChecking(false);
@@ -180,16 +228,24 @@ export function SetupScreen({
   };
 
   const canOpen = tab === "local" ? localFolder !== "" : ready && dir !== "";
-  const title = "Set up work";
-
-  const body = (
-    <div className="onboarding-body onboarding-body-focus" data-testid="setup-screen">
-      <div className="onboarding-focus setup-focus">
-        <h2>{title}</h2>
-        <p className="onboarding-lede">
-          Pick the computer your work runs on, then a repository on it. Alinery keeps tasks, artifacts, and playbook state in .alinery/ inside that repository.
-        </p>
-
+  const title = "Where should Alinery work?";
+  const making = stage === "creating";
+  const failed =
+    stage !== "choose" ? null : tried === "fresh" ? (
+      retryRoot ? (
+        <InlineStatus tone={repoError ? "error" : "info"} detail={repoError}>
+          Alinery made the folder{repoError ? " but couldn't open it" : ""}. Choose Create project to {repoError ? "try opening it again" : "open it"}.
+        </InlineStatus>
+      ) : null
+    ) : repoError ? (
+      <InlineStatus tone="error" detail={repoError}>
+        Couldn't open the project.
+      </InlineStatus>
+    ) : null;
+  let form = null;
+  if (way === "open") {
+    form = (
+      <div className="setup-way-body">
         <div className="setup-tabs chat-hatch" role="tablist" aria-label="Where the repository lives">
           {(
             [
@@ -364,13 +420,103 @@ export function SetupScreen({
           />
         ) : null}
 
+        {error ? <RefusalNotice message={error} /> : null}
+        {tried === "open" && !error ? failed : null}
+        {stage === "choose" ? (
+          <>
+            <p className="dsc">Alinery keeps tasks, artifacts, and playbook state in .alinery/ inside that folder.</p>
+            <button type="button" className="btn onboarding-add-repo" ref={openButton} disabled={!canOpen} onClick={() => void openRepository()}>
+              <FolderOpen size={16} strokeWidth={1.6} aria-hidden="true" />
+              Open project
+            </button>
+          </>
+        ) : null}
+      </div>
+    );
+  } else if (fresh && stage !== "starting") {
+    form = (
+      <form className="setup-way-body" onSubmit={createProject}>
+        <div className="remote-field">
+          <label className="remote-field-label" htmlFor="setup-name">
+            Project name
+          </label>
+          <input
+            id="setup-name"
+            className="remote-input remote-name-input"
+            ref={projectName}
+            value={name}
+            disabled={making}
+            placeholder="Invoice reminders"
+            aria-invalid={projectError ? true : undefined}
+            aria-describedby="setup-where"
+            onChange={(event) => {
+              setName(event.target.value);
+              setProjectError("");
+            }}
+          />
+          <div className="remote-path">
+            <span key={projectError ? "error" : "path"} id="setup-where" className="dsc" role={projectError ? "alert" : undefined}>
+              {projectError || (
+                <>
+                  Goes in <code>{joinPath(parent || "~/Alinery", name.trim() || "Invoice reminders")}</code>
+                </>
+              )}
+            </span>
+            <button type="button" className="btn ghost" disabled={making} onClick={() => void pickLocal()}>
+              Change…
+            </button>
+          </div>
+        </div>
+        {tried === "fresh" ? failed : null}
+        <button type="submit" className="btn" disabled={making || !name.trim()}>
+          {making ? "Making the folder" : "Create project"}
+        </button>
+      </form>
+    );
+  }
+
+  const body = (
+    <div className="onboarding-body onboarding-body-focus" data-testid="setup-screen">
+      <div className="onboarding-focus setup-focus">
+        <h1 className="view-title">{title}</h1>
+        <p className="onboarding-lede">Everything Alinery does happens inside one project folder. You can add more later.</p>
+        <ul className="setup-ways">
+          {(
+            [
+              ["open", FolderOpen, "Open a project", "You already have a folder with work in it."],
+              ["fresh", FolderPlus, "Start fresh", "Alinery makes the folder and sets it up for you."],
+            ] as const
+          ).map(([id, Icon, label, description]) => (
+            <li key={id}>
+              <button
+                type="button"
+                className="setup-way"
+                aria-expanded={way === id}
+                data-autofocus={id === "open" && !way ? true : undefined}
+                disabled={stage !== "choose"}
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  setWay(way === id ? null : id);
+                }}
+              >
+                <Icon size={20} strokeWidth={1.5} aria-hidden="true" />
+                <span>
+                  <b>{label}</b>
+                  <span>{description}</span>
+                </span>
+              </button>
+              {way === id ? form : null}
+            </li>
+          ))}
+        </ul>
         {stage === "starting" ? (
-          <ol className="remote-progress" aria-label="Opening the repository">
+          <ol className="remote-progress" aria-label="Opening the project">
             <li className={checking ? "on" : "done"}>
               {checking ? <span aria-hidden="true">·</span> : <Check size={12} strokeWidth={2} aria-hidden="true" />}
-              Checking the folder{checking ? "…" : ""}
+              {fresh ? "Making the folder" : "Checking the folder"}
+              {checking ? "…" : ""}
             </li>
-            {DAEMON_STEPS.map((name, index) => (
+            {OPENING_STEPS.map((name, index) => (
               <li key={name} className={checking ? "" : index === 0 ? "on" : ""}>
                 <span aria-hidden="true">·</span>
                 {name}
@@ -380,22 +526,20 @@ export function SetupScreen({
           </ol>
         ) : null}
 
-        {error ? <RefusalNotice message={error} /> : null}
-        {repoError && stage === "choose" ? (
-          <InlineStatus tone="error" detail={repoError}>
-            Couldn't open the repository. Choose another folder or initialize Git when prompted.
-          </InlineStatus>
-        ) : null}
+        {tried ? null : failed}
 
         {stage === "choose" && known.length > 0 ? (
-          <ul className="onboarding-repo-list" aria-label="Your repositories">
+          <ul className="onboarding-repo-list" aria-label="Your projects">
             {known.map((repo) => (
               <li key={repo} className="onboarding-repo-row">
                 <button
                   type="button"
                   className={`onboarding-repo${repo === appConfig.active_repo ? " active" : ""}`}
                   title={repoDisplayPath(repo)}
-                  onClick={() => void start(repo)}
+                  onClick={() => {
+                    if (fresh) setWay(null);
+                    void start(repo, null);
+                  }}
                 >
                   <strong>{repoName(repo)}</strong>
                   <span className="onboarding-repo-path">{repoDisplayPath(repo)}</span>
@@ -403,9 +547,13 @@ export function SetupScreen({
                 <button
                   type="button"
                   className="onboarding-repo-remove"
-                  title={`Remove ${repoName(repo)} from Alinery (repo files are untouched)`}
+                  title={`Remove ${repoName(repo)} from Alinery (its files are untouched)`}
                   aria-label={`Remove ${repoName(repo)}`}
-                  onClick={() => onRemoveRepo(repo)}
+                  onClick={() => {
+                    // Why it could not be removed belongs to neither row.
+                    setTried(null);
+                    onRemoveRepo(repo);
+                  }}
                 >
                   <X size={16} strokeWidth={1.5} aria-hidden="true" />
                 </button>
@@ -414,17 +562,13 @@ export function SetupScreen({
           </ul>
         ) : null}
 
-        <div className="onboarding-focus-actions">
-          {onClose ? (
-            <button type="button" className="btn ghost onboarding-add-repo" onClick={onClose} disabled={stage === "starting"}>
+        {onClose ? (
+          <div className="onboarding-focus-actions">
+            <button type="button" className="btn ghost onboarding-add-repo" onClick={onClose} disabled={making || stage === "starting"}>
               Cancel
             </button>
-          ) : null}
-          <button type="button" className="btn onboarding-add-repo" disabled={stage !== "choose" || !canOpen} onClick={() => void openRepository()}>
-            <FolderOpen size={16} strokeWidth={1.6} aria-hidden="true" />
-            Open repository
-          </button>
-        </div>
+          </div>
+        ) : null}
       </div>
       {adding ? (
         <AddSshHostDialog
@@ -444,7 +588,7 @@ export function SetupScreen({
 
   if (onClose) {
     return (
-      <Dialog className="onboarding-overlay" ariaLabel={title} onClose={onClose}>
+      <Dialog className="onboarding-overlay" ariaLabel={title} onClose={onClose} dismissOnBackdrop={!making} dismissOnEscape={!making}>
         <div className="view scroll onboarding-view">
           <div className="onboarding-shell">{body}</div>
         </div>
@@ -452,7 +596,7 @@ export function SetupScreen({
     );
   }
   return (
-    <div className="view scroll onboarding-view" data-testid="setup-screen-root">
+    <div className="view scroll nopad onboarding-view" data-testid="setup-screen-root">
       {body}
     </div>
   );

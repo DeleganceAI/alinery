@@ -529,7 +529,11 @@
   background: var(--surface-subtle);
 }
 .onboarding-repo strong {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-strong);
   font-size: calc(13px * var(--ui-scale));
   font-weight: 500;
@@ -604,40 +608,111 @@
 
 .onboarding-body.onboarding-body-focus {
   display: flex;
-  align-items: safe center;
+  align-items: flex-start;
   justify-content: center;
+  padding: 88px 24px 48px;
 }
 
-/* The full-window setup screen sits on the window, anchored rather than centred, so the heading and tabs stay put as the
-   form below them grows; a tall window starts it lower, about where a short form centred would start. */
-.onboarding-view > .onboarding-body-focus {
-  padding-top: max(28px, calc(50vh - 300px));
+@media (max-height: 700px) {
+  .onboarding-body.onboarding-body-focus {
+    padding-top: 56px;
+  }
 }
 
 .onboarding-focus {
   width: min(100%, 560px);
   min-width: 0;
-  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .onboarding-focus .onboarding-lede {
-  margin: 16px auto 28px;
+  margin: 8px 0 28px;
+  max-width: none;
 }
 
 .onboarding-focus .onboarding-repo-list {
   margin: 0 0 24px;
-  text-align: left;
 }
 
 .onboarding-focus-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
 }
 
-/* The setup screen: a tab per kind of place, then the host and the folder, left-aligned under the centred heading. */
+.setup-ways {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.setup-ways > li {
+  border-bottom: 1px solid var(--border);
+}
+.setup-way {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  padding: 16px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+}
+.setup-way:enabled {
+  cursor: pointer;
+}
+.setup-way:enabled:hover {
+  background: color-mix(in srgb, var(--surface-subtle) 55%, transparent);
+}
+.setup-way > span {
+  display: grid;
+  gap: 2px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.setup-way b {
+  color: var(--text-strong);
+  font-size: calc(14px * var(--ui-scale));
+  font-weight: 600;
+}
+.setup-way-body {
+  padding: 12px 8px 20px 44px;
+}
+.setup-way-body .dsc {
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.setup-way-body > .dsc {
+  margin: 6px 0 20px;
+}
+.setup-way-body > .inline-status {
+  margin-bottom: 16px;
+}
+.setup-way-body .chat-dialog-field > span:first-child,
+.setup-way-body .remote-field-label {
+  color: var(--text);
+  font-size: calc(13px * var(--ui-scale));
+}
+.setup-way-body .remote-name-input {
+  font-size: calc(14px * var(--ui-scale));
+}
+.setup-way-body .remote-input::placeholder {
+  color: var(--text-muted);
+}
+.setup-way-body .remote-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.setup-way-body .dsc[role="alert"] {
+  color: var(--danger);
+  white-space: pre-line;
+}
+.setup-way-body .dsc code {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
 .setup-focus .remote-field,
 .setup-focus .setup-connect,
 .setup-focus .remote-progress,
@@ -645,11 +720,10 @@
 .setup-focus .dialog-error,
 .setup-focus > .inline-status {
   margin: 0 0 20px;
-  text-align: left;
 }
 /* A host's state and the connect note describe the control above them: they take its gap, not a paragraph's margins. */
-.setup-focus > .remote-field > .dsc,
-.setup-focus > .setup-connect > .dsc {
+.setup-way-body > .remote-field > .dsc,
+.setup-way-body > .setup-connect > .dsc {
   margin: 0;
 }
 /* The track and segments are the app's one segmented control (.chat-hatch); this adds only the spacing and the icons. */
@@ -676,9 +750,6 @@
   min-width: 0;
   text-overflow: ellipsis;
 }
-.setup-folder-row .remote-input::placeholder {
-  color: var(--text-muted);
-}
 .setup-folder-row .btn {
   height: auto;
 }
@@ -687,6 +758,12 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+}
+.setup-connect > .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-h);
+  white-space: normal;
 }
 .setup-fix-command {
   display: block;

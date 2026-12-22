@@ -1344,7 +1344,7 @@ export default function App() {
   };
 
   const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && !setupActive && view.kind !== "playbooks";
-  const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen;
+  const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen || setupTab !== null;
   // Avoid stuck overlayOpen after leaving task/session with zoom still flagged open.
   useEffect(() => {
     if (view.kind !== "task" && view.kind !== "session") setDiagramZoomOpen(false);
