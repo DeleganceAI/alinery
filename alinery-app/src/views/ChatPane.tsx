@@ -51,7 +51,7 @@ function ChatPaneImpl({
   agentState?: AgentState["state"];
   wrapUpPrompt?: WrapUpPrompt;
   deliveryNotice?: ReactNode;
-  /** Drawn after the last row, inside the scroll: the session tab's question card, which the reader can scroll away from. */
+  /** The conversation's last row: the session tab's question card, which the reader can scroll away from. */
   tail?: ReactNode;
   /** Live compaction rows from the session observation. Not part of the transcript, so a frame cannot wipe them. */
   compactionState?: { compactions: SessionCompactionLive[]; failure: { reason: string; error: string } | null };
@@ -232,8 +232,12 @@ function ChatPaneImpl({
                 <p className="chat-work-meta">{`Compaction failed: ${compactionState.failure.error}. The conversation is unchanged.`}</p>
               </li>
             ) : null}
+            {tail ? (
+              <li className="chat-journal-item" data-node="ask">
+                {tail}
+              </li>
+            ) : null}
           </ol>
-          {tail ? <div className="chat-tail">{tail}</div> : null}
         </div>
         {activity ? (
           <div className="chat-activity" data-waiting={waiting} role="status" data-testid="chat-activity" aria-live="polite">
