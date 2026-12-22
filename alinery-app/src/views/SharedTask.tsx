@@ -148,7 +148,12 @@ export function SharedTaskList({
                         {task.archived && <span className="pill task-archived">Archived</span>}
                         {task.draft && <span className="pill">Draft</span>}
                       </span>
-                      <span className="task-subline">{task.branch || task.slug}</span>
+                      <span className="task-subline">
+                        <span>{task.branch || task.slug}</span>
+                        <span className="task-compact-meta">
+                          {`Playbook: ${task.playbook} · Artifacts: ${task.artifacts.length} · Comments: ${task.commentCount} · Created: ${task.created ? formatAge(task.created, now) : "—"} · Updated: ${updated ? formatAge(updated, now) : "—"}`}
+                        </span>
+                      </span>
                     </td>
                     <td className="task-col-playbook">
                       <span className="task-playbook" title={task.playbook}>
