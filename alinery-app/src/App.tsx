@@ -1589,7 +1589,12 @@ export default function App() {
                 )}
                 {(teamVisited || view.kind === "team") && (
                   <div className="view" hidden={view.kind !== "team" || daemon.repo_busy || settingUp}>
-                    <TeamView active={view.kind === "team" && !daemon.repo_busy && !settingUp} appearance={appearance} onAppearanceChange={onAppearanceChange} />
+                    <TeamView
+                      active={view.kind === "team" && !daemon.repo_busy && !settingUp}
+                      appearance={appearance}
+                      onAppearanceChange={onAppearanceChange}
+                      onNoTeams={() => setShowTeam(false)}
+                    />
                   </div>
                 )}
                 {/* Kept mounted once visited, like Playbooks: the open thread, per-thread drafts and the

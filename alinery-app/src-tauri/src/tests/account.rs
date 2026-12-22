@@ -1,5 +1,6 @@
 //! Tests for account.rs — pairing callback parsing, nonce matching, and the display label rule.
 use super::*;
+use crate::{accounts_value, teams_answer};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
@@ -1190,4 +1191,18 @@ fn desktop_credits_401_after_refresh_signs_out() {
     server.join().unwrap();
     assert!(view.signed_out);
     assert!(!path.exists());
+}
+
+#[test]
+fn teams_answer_is_none_when_signed_out_and_an_error_when_the_request_failed() {
+    let path = unique_attachment_temp("teams-answer").join("auth.json");
+    // No credential: `accounts_value` returns before any request.
+    let signed_out = teams_answer(&path, accounts_value(&path, "GET", "/api/desktop/teams", None)).unwrap();
+    assert!(signed_out.pots.is_empty() && signed_out.pending_invites.is_empty());
+
+    write_tokens(&path, "access", "refresh", 4_000_000_000);
+    assert_eq!(teams_answer(&path, Err("accounts answered 503".into())).unwrap_err(), "accounts answered 503");
+    // Another request rotated the token first: still signed in, so this is a failure and not an account without teams.
+    assert!(teams_answer(&path, Err("Sign in to continue.".into())).is_err());
+    assert!(teams_answer(&path, Ok(serde_json::json!({ "ok": true, "pots": [] }))).unwrap().pots.is_empty());
 }

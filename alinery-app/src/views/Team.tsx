@@ -19,7 +19,18 @@ const EMPTY_DETAIL: TeamShareDetail = { tasks: [], artifacts: [], comments: [] }
 
 /** Shared daemons for the teams this account belongs to. The page reads through the accounts API.
  *  Comments can arrive over the Supabase Realtime socket; a poll covers a socket that is not up yet. */
-export function TeamView({ active, appearance, onAppearanceChange }: { active: boolean; appearance: AppearancePrefs; onAppearanceChange: (next: AppearancePrefs) => void }) {
+export function TeamView({
+  active,
+  appearance,
+  onAppearanceChange,
+  onNoTeams,
+}: {
+  active: boolean;
+  appearance: AppearancePrefs;
+  onAppearanceChange: (next: AppearancePrefs) => void;
+  /** Closes this page. It never reopens it: a slow answer can arrive after signing out. */
+  onNoTeams: () => void;
+}) {
   const [teams, setTeams] = useState<DesktopTeams | null>(null);
   const [repos, setRepos] = useState<string[] | null>(null);
   const [shares, setShares] = useState<TeamShare[] | null>(null);
@@ -38,9 +49,8 @@ export function TeamView({ active, appearance, onAppearanceChange }: { active: b
     ipc
       .accountTeams()
       .then((next) => {
-        // The backend answers a failed request with no teams, and only team members see this page.
-        if (!belongsToTeam(next)) throw "The accounts service returned no teams.";
         setTeams(next);
+        if (!belongsToTeam(next)) onNoTeams();
         setTeamsError("");
         const first = next.pots.find((pot) => pot.teamId);
         if (first?.teamId) setTeamId((current) => current || first.teamId || "");

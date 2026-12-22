@@ -285,7 +285,7 @@ vi.mock("./sync/settings", async (actual) => ({
   readEffectiveConfig,
 }));
 vi.mock("./tabMotion", () => {
-  const isPrimaryTab = (kind: string) => ["list", "grid", "sessions", "chat", "notifications", "playbooks", "settings"].includes(kind);
+  const isPrimaryTab = (kind: string) => ["list", "grid", "sessions", "chat", "team", "notifications", "playbooks", "settings"].includes(kind);
   return {
     isPrimaryTab,
     primaryTabOf: (view: { kind: string; from?: unknown }) => {
@@ -734,6 +734,67 @@ it("shows the setup screen alone: Chat and Team, which the window frame draws, d
   render(<App />);
   await screen.findByTestId("setup-screen");
   expect([...document.querySelectorAll<HTMLElement>("main > .view")].filter((view) => !view.hidden)).toEqual([]);
+});
+
+describe("Team tab", () => {
+  const openTeam = async () => {
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [{ teamId: "team-1", name: "SuperTech1", role: "member", balanceCents: 0 }], pendingInvites: [] });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Team" }));
+    await screen.findByRole("heading", { name: "Team" });
+  };
+
+  it("stays, with its open view, when the teams request fails on return to the window", async () => {
+    await openTeam();
+    vi.mocked(ipc.accountTeams).mockClear().mockRejectedValue("accounts answered 503");
+    await act(async () => {
+      fireEvent.focus(window);
+    });
+    expect(ipc.accountTeams).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Team" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Team" })).toBeTruthy();
+  });
+
+  it("goes, and its open view moves to Chat, when the account has no teams", async () => {
+    await openTeam();
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [], pendingInvites: [] });
+    await act(async () => {
+      fireEvent.focus(window);
+    });
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Team" })).toBeNull();
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+  });
+
+  it("goes when the page itself learns the account has no teams", async () => {
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [{ teamId: "team-1", name: "SuperTech1", role: "member", balanceCents: 0 }], pendingInvites: [] });
+    render(<App />);
+    const tab = await screen.findByRole("button", { name: "Team" });
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [], pendingInvites: [] });
+    fireEvent.click(tab);
+    await waitFor(() => expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true"));
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+  });
+
+  it("does not come back when the page's own slow answer arrives after it has gone", async () => {
+    const member = { pots: [{ teamId: "team-1", name: "SuperTech1", role: "member", balanceCents: 0 }], pendingInvites: [] };
+    vi.mocked(ipc.accountTeams).mockResolvedValue(member);
+    render(<App />);
+    const tab = await screen.findByRole("button", { name: "Team" });
+    const waiting: ((teams: typeof member) => void)[] = [];
+    vi.mocked(ipc.accountTeams).mockImplementation(() => new Promise((resolve) => waiting.push(resolve)));
+    fireEvent.click(tab);
+    await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [], pendingInvites: [] });
+    await act(async () => {
+      fireEvent.focus(window);
+    });
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+    await act(async () => {
+      for (const answer of waiting) answer(member);
+    });
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+  });
 });
 
 it("opens Playbooks from the top tab after selecting a repository, without an intro shortcut", async () => {
