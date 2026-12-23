@@ -57,10 +57,15 @@ describe("HotkeyBar runtime status", () => {
 
 describe("HotkeyBar view hints", () => {
   it("shows Home navigation and work shortcuts without task actions", () => {
-    const html = renderToStaticMarkup(<HotkeyBar view="home" daemon={daemon} />);
-    for (const hint of ["⌘K</b>Search", "⌘N</b>Create", "j / k</b>Down/up", "tab</b>Work", "↵</b>Open"]) expect(html).toContain(hint);
-    expect(html).not.toContain("Archive");
-    expect(html).not.toContain("Duplicate");
+    const restore = withUserAgent(MAC_USER_AGENT);
+    try {
+      const html = renderToStaticMarkup(<HotkeyBar view="home" daemon={daemon} />);
+      for (const hint of ["⌘K</b>Search", "⌘N</b>Create", "j / k</b>Down/up", "tab</b>Work", "↵</b>Open"]) expect(html).toContain(hint);
+      expect(html).not.toContain("Archive");
+      expect(html).not.toContain("Duplicate");
+    } finally {
+      restore();
+    }
   });
 
   it("shows the active Grid view's assigned shortcut", () => {

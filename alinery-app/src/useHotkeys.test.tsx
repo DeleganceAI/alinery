@@ -126,6 +126,8 @@ describe("useHotkeys", () => {
     fireEvent.keyDown(document.body, { key: "e", ctrlKey: true });
     expect(active.archiveSelected).toHaveBeenCalledOnce();
     fireEvent.keyDown(document.body, { key: "1", ctrlKey: true });
+    expect(active.goHome).toHaveBeenCalledOnce();
+    fireEvent.keyDown(document.body, { key: "2", ctrlKey: true });
     expect(active.goChat).toHaveBeenCalledOnce();
   });
 

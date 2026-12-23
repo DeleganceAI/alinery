@@ -94,7 +94,7 @@ describe("Grid view definitions", () => {
     const restore = withUserAgent(WINDOWS_USER_AGENT);
     try {
       expect(commandKeyLabel()).toBe("Ctrl");
-      expect(gridViewShortcut(0)).toBe("Ctrl2");
+      expect(gridViewShortcut(0)).toBe("Ctrl3");
     } finally {
       restore();
     }
