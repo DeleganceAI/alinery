@@ -30,7 +30,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       {
         id: "agents.defaults",
         label: "Session defaults",
-        keywords: "model default model thinking level reasoning effort compaction auto-compaction context tokens harness preferences",
+        keywords: "model default model thinking level reasoning effort compaction auto-compaction context tokens harness preferences editor hashline read edit anchors exact replacement",
       },
       {
         id: "agents.providers",

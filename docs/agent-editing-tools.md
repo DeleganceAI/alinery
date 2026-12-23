@@ -1,6 +1,6 @@
 # Agent editing tools
 
-Vinculum's `read` and `edit` tool names do not change. The ticket's `agent.editor` is the key `defaults.editor` in `<repo>/.alinery/config.toml` `[defaults]`, overriding `app.toml` `[global.defaults]`. `codingExtension()` reads it once at install, through `readLaunchEditor` next to `readLaunchThinking`. The values are `"hashline"` and `"replace"`. Absent, blank, and any other string are `"replace"`. The default is `"replace"`, which is today's behaviour and the schemas for `read`, `edit`, `write`, and `bash`. This change does not flip the default. There is no Settings control.
+Vinculum's `read` and `edit` tool names do not change. The ticket's `agent.editor` is the key `defaults.editor` in `<repo>/.alinery/config.toml` `[defaults]`, overriding `app.toml` `[global.defaults]`. `codingExtension()` reads it once at install, through `readLaunchEditor` next to `readLaunchThinking`. The values are `"hashline"` and `"replace"`. Absent, blank, and any other string are `"replace"`. The default is `"replace"`, which is today's behaviour and the schemas for `read`, `edit`, `write`, and `bash`. This change does not flip the default. Settings → Agents → Session defaults writes the same key, for this repository or every repository. A session keeps the tools it was installed with.
 
 ## Anchors
 

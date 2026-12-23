@@ -1471,6 +1471,31 @@ export function Settings({
             </span>
             <div className="hint">New sessions start at this level; resumed sessions keep theirs.</div>
           </div>
+          <div className="field settings-select-field">
+            <label htmlFor={`${key}-editor`}>
+              {title} read and edit
+              {!isGlobal && sourceBadge(provenance.editor ?? "global", `${key}.editor`)}
+            </label>
+            <span className="field-select">
+              <select
+                id={`${key}-editor`}
+                value={value.editor === "hashline" ? "hashline" : "replace"}
+                onChange={(event) => {
+                  const editor = event.target.value === "hashline" ? "hashline" : "replace";
+                  if (isGlobal) updateGlobalChoice(key, { editor });
+                  else {
+                    setRepoChoice(key, { editor });
+                    saveRepoOverrides({ ...overrides, [key]: { ...overrides[key], editor } });
+                  }
+                }}
+              >
+                <option value="replace">Exact replacement</option>
+                <option value="hashline">Hashline</option>
+              </select>
+              <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+            </span>
+            <div className="hint">Hashline addresses lines by anchors from read. Exact replacement matches the text you replace. A session keeps the tools it was installed with.</div>
+          </div>
           <Checkbox
             checked={value.draft_autosave}
             onChange={(v) => {
