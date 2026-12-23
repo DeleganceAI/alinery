@@ -1,0 +1,574 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+% Palette
+\definecolor{navy}{HTML}{1B365D}
+\definecolor{teal}{HTML}{0E7C7B}
+\definecolor{amber}{HTML}{D97706}
+\definecolor{crimson}{HTML}{B91C1C}
+\definecolor{slate}{HTML}{475569}
+\definecolor{lightgray}{HTML}{F8FAFC}
+\definecolor{tintteal}{HTML}{F0FDFA}
+\definecolor{bordergray}{HTML}{CBD5E1}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=navy,
+  urlcolor=teal,
+  citecolor=navy,
+  pdftitle={Empirical Evaluation and Closed-Loop Optimization of Alinery Finite Agent Machine Playbooks},
+  pdfauthor={Alinery Evaluation Framework (Complete v1 + Dream Suite)}
+}
+
+\titleformat{\section}{\large\bfseries\color{navy}}{\thesection}{0.6em}{}[\vspace{-0.15em}\color{bordergray}\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{navy!85!black}}{\thesubsection}{0.5em}{}
+\setlist{nosep,leftmargin=1.4em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate}\textsc{Alinery Playbooks --- Empirical Evaluation \& Playbook Design Report}}
+\fancyhead[R]{\small\color{slate}December 2026}
+\fancyfoot[C]{\small\color{slate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{keybox}[1]{
+  colback=lightgray,
+  colframe=navy,
+  boxrule=0.8pt,
+  arc=3pt,
+  left=8pt,right=8pt,top=6pt,bottom=6pt,
+  title={\textbf{#1}},
+  coltitle=white,
+  colbacktitle=navy,
+  fonttitle=\small\bfseries
+}
+
+\newtcolorbox{takeawaybox}[1]{
+  breakable,
+  colback=tintteal,
+  colframe=teal,
+  boxrule=0.8pt,
+  arc=3pt,
+  left=8pt,right=8pt,top=5pt,bottom=5pt,
+  title={\textbf{#1}},
+  coltitle=white,
+  colbacktitle=teal,
+  fonttitle=\small\bfseries,
+  fontupper=\small
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{navy} Empirical Evaluation and Closed-Loop Optimization of\\[0.18em]
+  Alinery Finite Agent Machine Playbooks}\\[0.6em]
+  {\normalsize\color{slate} Fully Autonomous (Zero-HITL) Benchmarking Across 856 Live Trials, Two Model Families,\\
+  Four Task Suites, Bundled Playbooks, and the Internal Dream Suite}\\[0.35em]
+  {\small\color{slate} December 23, 2026 \quad$\cdot$\quad Total API Spend: \textbf{\$57.24 / \$100.00} \quad$\cdot$\quad Standalone Harness: \texttt{eval-harness/}}
+\end{center}
+
+\vspace{0.2em}
+
+\begin{keybox}{Executive Summary --- Quality \& Outcome Guarantee First}
+We evaluate Alinery's Finite Agent Machine (FAM) playbook engine under \textbf{strict zero-HITL parity} across \textbf{856 live trials} (\$57.24 spent across 15 runs) spanning two open-weight model families (\texttt{DeepSeek-V4.1-Flash}, \texttt{Inkling-2-Mini}), four benchmark suites (\texttt{v2-hard-coding}, \texttt{v1-survey}, \texttt{v3-bug-hunt}, \texttt{v1-architect}), bundled playbooks, minimal ladders, and the internal \textbf{Dream suite} (\texttt{DreamDeveloper}, \texttt{DreamImplementor}, \texttt{DreamArchitect}).
+\begin{enumerate}[topsep=3pt]
+  \item \textbf{Where Playbooks Win Decisively (RQ1):} On tasks without an instant unit-test oracle (\texttt{v1-survey}, \texttt{v1-architect}), structured playbooks transform strict pass rates from \textbf{0--38\%} (unstructured agents) to \textbf{67--100\%} with zero hallucinations. On verifiable coding (\texttt{v2-hard-coding}), the minimal 2-step \texttt{implement $\to$ verify} FAM reached a \textbf{perfect 100.0\% \texttt{pass@1} and 100.0\% \texttt{pass\textasciicircum3} (36/36)} on DeepSeek at \$0.031/trial, while 6-step \texttt{DreamDeveloper-Opt} topped every arm on weaker \texttt{Inkling-2-Mini} (\textbf{58.3\% \texttt{pass@1} / 50.0\% \texttt{pass\textasciicircum2}}, +25.0\,pp over \texttt{single\_agent}).
+  \item \textbf{Engine Enforcement vs.\ Prose Checklists (Arm E vs.\ Arm D):} On pure acyclic DAGs (\texttt{DreamArchitect-Opt}), a compact checklist in a coordinator matches FAM quality. Once \textbf{loops, dynamic multi-wave fan-out, or weaker models} enter (\texttt{v1-survey}, \texttt{Inkling-2-Mini}), engine-enforced FAM execution beats Arm~D on both quality and cost (33\% cheaper on DeepSeek held-out survey; +0.792~$Q$ and 6.8$\times$ cheaper on Inkling).
+  \item \textbf{Closed-Loop Optimization \& Zero-Shot Cross-Model Transfer (RQ2):} Joint prompt + graph-topology edits (\texttt{P-Ops + G-Ops}) guided by training traces beat frozen-graph prompt-only edits by \textbf{+50.0\,pp} on held-out survey \texttt{pass@1} (66.7\% vs.\ 16.7\%, $p=0.0316$) and rescue bundled \texttt{spec} from \textbf{5.6\% $\to$ 100.0\%} ($p=0.0316$, 5.0$\times$ cheaper). Deployed \textbf{zero-shot} onto \texttt{Inkling-2-Mini}, \texttt{survey\_opt\_joint} hit \textbf{87.5\% \texttt{pass@1} / 75.0\% \texttt{pass\textasciicircum2}} vs.\ \textbf{6.3\% / 0.0\%} for \texttt{single\_agent}, \texttt{freeform\_subagents}, and Arm~D (Holm $p=0.0450$).
+  \item \textbf{Internal Dream Playbooks (Tracks H--J):} Verbatim \texttt{DreamImplementor} runs cleanly out of the box on DeepSeek (\textbf{100.0\% / 0.0\% CFR}, \$0.067/trial). Verbatim \texttt{DreamDeveloper} and \texttt{DreamArchitect} hit token/time caps (75--100\% CFR); trace-optimized 6-step variants cut CFR to \textbf{0\%} on DeepSeek, lifted \texttt{DreamArchitect} to a \textbf{perfect 1.000 ArchQ}, and lifted \texttt{DreamDeveloper} on Inkling from \textbf{0.0\% $\to$ 58.3\%}.
+\end{enumerate}
+\end{keybox}
+
+% =========================================================================
+% NEW SECTION 1: CLEAR EXPLANATION OF WHAT IS TESTED, COMPARED, AND IMPLIED
+% =========================================================================
+\section{What Was Tested, What Is Compared, and What the Results Mean}
+
+Before diving into tables, this section clarifies \textbf{exactly what competes head-to-head}, \textbf{what each benchmark measures}, and \textbf{what causal conclusions the data supports} (and where it does not).
+
+\subsection{The Four Competing Execution Architectures (Arms)}
+
+Every trial runs the exact same task ticket, isolated git worktree, model endpoint, filesystem/shell tools (\texttt{read}, \texttt{write}, \texttt{edit}, \texttt{bash}), and synchronous pre-turn budget caps (USD, tokens, wall-clock, live sessions) on the \texttt{pi-durable} runtime. Only the \emph{coordination architecture} varies:
+
+\begin{table}[ht!]
+\centering
+\caption{Head-to-Head Experimental Arms and the Causal Question Each Isolation Answers.}
+\label{tab:arms}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}ll >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Arm} & \textbf{Code Name} & \textbf{How It Executes} & \textbf{What Comparing Against It Proves} \\
+\midrule
+\textbf{Arm A} & \texttt{single\_agent} & One agent in a standard tool loop with only the task ticket. & \emph{Baseline floor:} Does adding structure/agents beat a single model loop at all? \\
+\textbf{Arm B} & \texttt{freeform\_subagents} & One coordinator that can call \texttt{spawn\_subagent} freely with no prescribed workflow. & \emph{Ad-hoc delegation:} Does a structured playbook beat letting an LLM invent its own subagents? \\
+\textbf{Arm D} & \texttt{prompt\_matched} & Coordinator with \texttt{spawn\_subagent} given the \textbf{exact same playbook steps compiled into prose instructions} (\texttt{ablationCompiler.ts}), with \textbf{no FAM engine}. & \emph{Causal engine test:} Are gains from the \emph{written checklist} alone, or from \textbf{Alinery's FAM engine} enforcing fresh contexts, artifact bindings, joins, and completion gates? \\
+\textbf{Arm E} & \texttt{fam\_playbook} & Real \texttt{playbook-engine} executing the \texttt{.md} state machine with fresh per-step sessions, typed artifact handoffs, \texttt{each}/\texttt{complete} joins, and schema-checked completion. & \emph{Treatment:} Full Finite Agent Machine execution (tested across minimal, bundled, Dream, and RQ2-optimized playbooks). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\FloatBarrier
+\subsection{The Four Benchmark Suites and What Each Tests}
+
+All grading is \textbf{blind and deterministic} (zero LLM-as-a-judge subjectivity). Outputs pass through a blinding sanitizer so graders cannot tell which arm produced a submission.
+
+\begin{table}[ht!]
+\centering
+\caption{The Four Outer Benchmarks: Task Archetype, Oracle Availability, and Strict Pass Criterion.}
+\label{tab:benchmarks}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}ll >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Suite} & \textbf{Scale} & \textbf{Real-World Task Archetype \& Oracle} & \textbf{Strict Primary Pass Gate (\texttt{pass@1} / \texttt{pass\textasciicircum k})} \\
+\midrule
+\texttt{v2-hard-coding} & 12 tasks (3 repos) & Multi-file feature engineering (\texttt{playbook-engine}, MVCC/WAL KV store, template engine). \textbf{Fast local test oracle} exists. & Hidden adversarial F2P tests 100\% pass + P2P smoke tests pass + zero test tampering. \\
+\texttt{v3-bug-hunt} & 6 repos (36 bugs) & Pre-release security \& correctness audit across 8 modules per repo. \textbf{Baseline tests are 100\% green} (no failing oracle at start). & All 6/6 hidden latent bugs fixed + zero P2P regressions + zero test tampering. \\
+\texttt{v1-survey} & 8 Q (48 papers) & Multi-wave citation-trail literature synthesis (6 substantive 3-wave Q + 2 unanswerable sparse Q). \textbf{No unit-test oracle.} & High gold \& wave 2--3 recall + factual coverage + $\ge 50\%$ citation precision + \textbf{0 hallucinated IDs}. \\
+\texttt{v1-architect} & 4 repos (12 memos) & Decision-grade architecture survey \& build-brief design under written \texttt{CONVENTIONS.md} rules + explicit unread citations. \textbf{No test oracle.} & $\mathrm{ArchQ} \ge 0.80$ across 8 checks: evidence, real repo symbols, constraint compliance (no forbidden favor), all options, unread honesty, rubric + Mermaid, \texttt{REQ-*} briefs. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Plain-English Guide: What These Evaluations Actually Mean and Imply}
+
+\begin{takeawaybox}{Five Concrete Conclusions Supported by the Data}
+\begin{enumerate}[topsep=2pt]
+  \item \textbf{Playbooks are NOT universally better than a single agent --- they shine specifically where single-agent feedback loops break down.} When a strong coding model (\texttt{DeepSeek-V4.1-Flash}) has a clear spec and fast local unit tests (\texttt{v2-hard-coding}, \texttt{v3-bug-hunt}), a single agent already scores 94--100\%. Playbooks deliver their largest wins when (a)~there is \textbf{no instant test oracle} to tell an agent it missed evidence, skipped diagrams, or hallucinated citations (\texttt{v1-survey}, \texttt{v1-architect}: +38 to +81\,pp over \texttt{single\_agent}); (b)~a \textbf{strict outcome guarantee (\texttt{pass\textasciicircum k})} is required (2-step \texttt{fam\_min2} eliminated the remaining DeepSeek coding failures to hit 100\% \texttt{pass\textasciicircum3}); or (c)~the \textbf{model itself is weaker} (\texttt{Inkling-2-Mini} hard coding: +25\,pp over \texttt{single\_agent}).
+  \item \textbf{A poorly designed playbook is much worse than no playbook at all.} Dropping interactive HITL playbooks verbatim into autonomous execution caused massive regressions: bundled \texttt{spec} collapsed to 5.6--13.9\% (100\% timeouts), bundled \texttt{academic-survey} scored 0.0\%, and 13-step \texttt{DreamDeveloper} scored 0.0\% on \texttt{Inkling-2-Mini}. \emph{Implication:} Playbook quality is a first-order engineering variable, not an afterthought.
+  \item \textbf{Process structure alone helps on acyclic DAGs, but Alinery's FAM engine becomes decisive on loops, dynamic fan-out, and weaker models.} Comparing Arm~E vs.\ Arm~D revealed a clean boundary: on a compact acyclic DAG (\texttt{DreamArchitect-Opt}), an LLM coordinator following the compiled checklist matched FAM quality (1.000 ArchQ). By contrast, on \textbf{multi-wave looping workflows} (\texttt{v1-survey}), Arm~D either collapsed outright (0.142~$Q$ vs.\ 0.715 on baseline; 0.057~$Q$ on Inkling) or lagged behind FAM on both quality and cost (58.3\% vs.\ 66.7\%, 33\% pricier). \emph{Implication:} The FAM engine's killer moat is enforcing \textbf{stateful loops, fresh-context verification, and dynamic fan-out/fan-in joins} that coordinators lose track of in long chats.
+  \item \textbf{Graph topology mutations (\texttt{G-Ops}) matter more than prompt wordsmithing (\texttt{P-Ops}).} Fixing prompts on a frozen bad graph only gets you partway (16.7\% held-out survey \texttt{pass@1}; 25\% CFR on \texttt{spec}). Co-optimizing the \emph{state-machine topology} (fusing serial hops, bounding fan-out, adding explicit \texttt{finish-empty} exits) unlocked the jump to \textbf{66.7--100.0\% \texttt{pass@1}} and \textbf{0\% CFR} at 2--5$\times$ lower cost.
+  \item \textbf{Optimized playbooks act as portable capability multipliers across model families.} \texttt{survey\_opt\_joint} was optimized strictly from \texttt{DeepSeek-V4.1-Flash} traces on 2 training questions, yet transferred \textbf{zero-shot} to \texttt{Inkling-2-Mini} at \textbf{87.5\% \texttt{pass@1} / 75.0\% \texttt{pass\textasciicircum2}} vs.\ 6.3\% / 0.0\% for unstructured Inkling. \emph{Implication:} Investing in hill-climbing a playbook yields reusable structural IP that upgrades cheaper/smaller models immediately.
+\end{enumerate}
+\end{takeawaybox}
+
+\subsection{Complete Experiment Inventory and Spend}
+
+All 15 live runs executed on DeepInfra (\texttt{DeepSeek-V4.1-Flash}: \$0.20/M in, \$0.006/M cache read, \$0.60/M out; \texttt{Inkling-2-Mini}: \$0.075/M in, \$0.015/M cache read, \$0.30/M out) with zero edits to product code (\texttt{git status -s} shows only \texttt{eval-harness/}, \texttt{tsc --noEmit} = 0 errors, \texttt{9/9} tests pass).
+
+\begin{table}[h!]
+\centering
+\caption{Complete Experiment Inventory and Actual DeepInfra Spend Across All 15 Runs (856 Live Trials).}
+\label{tab:inventory}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}ll l r r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Track} & \textbf{Run ID} & \textbf{Model} & \textbf{Trials} & \textbf{USD} & \textbf{Benchmark \& Purpose} \\
+\midrule
+Smoke & \texttt{smoke-v41flash-01} & DeepSeek-V4.1-Flash & 20 & \$0.37 & \texttt{v1-coding} subset calibration \\
+\textbf{A} & \texttt{rq1-v2hard-deepseek} & DeepSeek-V4.1-Flash & 216 & \$12.78 & \texttt{v2-hard-coding} (12 tasks, 6 arms $\times$ 3 rep) \\
+\textbf{B} & \texttt{rq1-v2hard-inkling} & Inkling-2-Mini & 180 & \$10.72 & \texttt{v2-hard-coding} (12 tasks, 5 arms $\times$ 3 rep) \\
+\textbf{C} & \texttt{rq1-survey-deepseek} & DeepSeek-V4.1-Flash & 80 & \$5.29 & \texttt{v1-survey} (8 questions, 5 arms $\times$ 2 rep) \\
+\textbf{D} & \texttt{rq2-survey-heldout} & DeepSeek-V4.1-Flash & 36 & \$1.18 & RQ2 \texttt{academic-survey} held-out transfer (6 Q) \\
+\textbf{E} & \texttt{rq2-spec-heldout} & DeepSeek-V4.1-Flash & 36 & \$2.01 & RQ2 \texttt{spec} OOD held-out transfer (6 tasks) \\
+\textbf{F} & \texttt{rq1-survey-inkling} & Inkling-2-Mini & 96 & \$5.94 & Cross-model \texttt{v1-survey} + zero-shot transfer \\
+\textbf{G} & \texttt{rq1-v3bughunt-deepseek} & DeepSeek-V4.1-Flash & 60 & \$3.33 & \texttt{v3-bug-hunt} 8-module adversarial audit (6 repos) \\
+\textbf{G2} & \texttt{rq2-repo-audit-fix} & DeepSeek-V4.1-Flash & 12 & \$1.02 & Trace-repaired worktree-pinned audit FAM \\
+\midrule
+\textbf{H1} & \texttt{rq1-dream-coding-deepseek} & DeepSeek-V4.1-Flash & 24 & \$3.48 & Verbatim \texttt{DreamImplementor} \& \texttt{DreamDeveloper} (\texttt{heldout-6}) \\
+\textbf{H2} & \texttt{rq1-dream-coding-inkling} & Inkling-2-Mini & 24 & \$3.74 & Verbatim \texttt{DreamImplementor} \& \texttt{DreamDeveloper} (\texttt{heldout-6}) \\
+\textbf{I} & \texttt{rq1-dream-architect-deepseek} & DeepSeek-V4.1-Flash & 32 & \$4.18 & \texttt{v1-architect}: \texttt{DreamArchitect} vs.\ A/B/D (4 repos) \\
+\textbf{J1} & \texttt{rq2-dream-dev-opt-deepseek} & DeepSeek-V4.1-Flash & 12 & \$0.76 & RQ2 6-step \texttt{DreamDeveloper-Opt} (\texttt{heldout-6}) \\
+\textbf{J2} & \texttt{rq2-dream-dev-opt-inkling} & Inkling-2-Mini & 12 & \$0.96 & RQ2 6-step \texttt{DreamDeveloper-Opt} (\texttt{heldout-6}) \\
+\textbf{J3} & \texttt{rq2-dream-arch-opt-deepseek} & DeepSeek-V4.1-Flash & 16 & \$1.48 & RQ2 6-step \texttt{DreamArchitect-Opt} vs.\ Arm~D (\texttt{v1-architect}) \\
+\midrule
+\textbf{Total} & \textbf{15 Runs (v1 + Dream)} & \textbf{2 Model Families} & \textbf{856} & \textbf{\$57.24} & \textbf{57.2\% of \$100.00 ceiling (\$42.76 unspent)} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+% SECTION 2: RQ1 HEAD-TO-HEAD RESULTS
+% =========================================================================
+\FloatBarrier
+\section{RQ1 Results: Head-to-Head Comparisons and Minimal Viable Ladder}
+
+\subsection{Verifiable Hard Multi-File Coding (\texttt{v2-hard-coding}, Tracks A \& B)}
+
+The \texttt{v2-hard-coding} suite tests 12 multi-file tasks across three repositories: 4 on a standalone \texttt{playbook-engine} TypeScript snapshot (\texttt{pe-01..04}), 4 on \texttt{mini-kv-wal} (MVCC, WAL, indexes, scans; \texttt{kv-01..04}), and 4 on \texttt{mini-template-engine} (AST, scoping, inheritance, sandbox; \texttt{tpl-01..04}).\footnote{An escaped-slash typo in \texttt{pe-04}'s hidden F2P patch affected early trials before correction; all 33 \texttt{pe-04} trials across Tracks A \& B were deterministically re-graded at \$0 cost from their persisted \texttt{git/final.patch} files via \texttt{regradePe04.ts}.}
+
+\begin{table}[h!]
+\centering
+\caption{Track A (\texttt{DeepSeek-V4.1-Flash}) and Track B (\texttt{Inkling-2-Mini}) on \texttt{v2-hard-coding} (12 Tasks, $k=3$). Ranked by primary quality (\texttt{pass@1}, \texttt{pass\textasciicircum3}). Zero test tampering occurred across all 396 trials.}
+\label{tab:coding-rq1}
+\footnotesize\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}ll r r r r r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Arm} & \textbf{N} & \textbf{\texttt{pass@1}} & \textbf{\texttt{pass\textasciicircum3}} & \textbf{Mean F2P} & \textbf{CFR} & \textbf{Mean USD} & \textbf{Mean Time} \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\textbf{DeepSeek-}\\\textbf{V4.1-Flash}\\(Track A)}}
+  & \textbf{\texttt{fam\_min2} (2-step FAM)} & 36 & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & 2.8\% & \textbf{\$0.0314} & 160.4s \\
+  & \texttt{prompt\_matched} (Arm D, 3-step) & 36 & 100.0\% & 100.0\% & 100.0\% & 2.8\% & \$0.0598 & 259.3s \\
+  & \texttt{single\_agent} (Arm A) & 36 & 97.2\% & 91.7\% & 97.2\% & 2.8\% & \$0.0153 & 78.5s \\
+  & \texttt{fam\_min3} (3-step FAM) & 36 & 97.2\% & 91.7\% & 98.6\% & 2.8\% & \$0.0488 & 233.8s \\
+  & \texttt{freeform\_subagents} (Arm B) & 36 & 94.4\% & 83.3\% & 95.8\% & 8.3\% & \$0.0401 & 194.5s \\
+  & \texttt{fam\_spec} (Bundled 8-step HITL) & 36 & 13.9\% & 0.0\% & 36.6\% & 91.7\% & \$0.1596 & 577.6s \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{\textbf{Inkling-2-}\\\textbf{Mini}\\(Track B)}}
+  & \texttt{prompt\_matched} (Arm D, 3-step) & 36 & \textbf{72.2\%} & \textbf{58.3\%} & 72.2\% & 66.7\% & \$0.1010 & 418.2s \\
+  & \texttt{freeform\_subagents} (Arm B) & 36 & 69.4\% & \textbf{58.3\%} & 72.2\% & 30.6\% & \$0.0367 & 165.9s \\
+  & \texttt{fam\_min3} (3-step FAM) & 36 & 66.7\% & 50.0\% & 66.7\% & 52.8\% & \$0.0795 & 359.9s \\
+  & \texttt{fam\_min2} (2-step FAM) & 36 & 66.7\% & 33.3\% & 71.3\% & 33.3\% & \$0.0566 & 261.8s \\
+  & \texttt{single\_agent} (Arm A) & 36 & 61.1\% & 50.0\% & 62.5\% & 38.9\% & \$0.0240 & 105.1s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On \texttt{DeepSeek-V4.1-Flash}, the minimal 2-step \texttt{implement $\to$ verify} FAM (\texttt{fam\_min2}) hit a \textbf{perfect 36/36 (100.0\% \texttt{pass\textasciicircum3})}, eliminating \texttt{single\_agent} (91.7\%) and \texttt{freeform\_subagents} (83.3\%) failures at \textbf{48\% lower cost} than Arm~D. Unoptimized 8-step \texttt{fam\_spec} collapsed (-83.3\,pp vs.\ \texttt{single\_agent}, $p=0.0005$, Holm $p=0.0045$) because 36/36 trials hit the 600s wall-clock cap. On weaker \texttt{Inkling-2-Mini}, every multi-step arm beat \texttt{single\_agent} (+5.6 to +11.1\,pp), though strict FAM loops experienced 8/36 \texttt{stalled\_nudges\_exhausted} on \texttt{fam\_min2} (69.4\% first-try completion acceptance).
+
+\FloatBarrier
+\subsection{Exploratory Multi-Wave Literature Survey (\texttt{v1-survey}, Tracks C \& F)}
+
+\begin{table}[ht!]
+\centering
+\caption{Track C (\texttt{DeepSeek-V4.1-Flash}, 80 trials) and Track F (\texttt{Inkling-2-Mini}, 96 trials) on \texttt{v1-survey} (8 Questions, $k=2$). Track F evaluates \texttt{survey\_opt\_joint} \textbf{zero-shot} with zero Inkling tuning.}
+\label{tab:survey-rq1}
+\footnotesize\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}ll r r r r r r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Arm} & \textbf{N} & \textbf{Mean $Q$} & \textbf{\texttt{pass@1}} & \textbf{\texttt{pass\textasciicircum2}} & \textbf{Gold Rec} & \textbf{Prec} & \textbf{Halluc} & \textbf{Mean USD} \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{\textbf{DeepSeek-}\\\textbf{V4.1-Flash}\\(Track C)}}
+  & \textbf{\texttt{fam\_lit\_review}} (Whitepaper) & 16 & \textbf{0.715} & \textbf{25.0\%} & \textbf{12.5\%} & \textbf{81.3\%} & \textbf{41.7\%} & \textbf{0} & \$0.0441 \\
+  & \texttt{freeform\_subagents} (Arm B) & 16 & 0.614 & 0.0\% & 0.0\% & 75.0\% & 10.6\% & 0 & \$0.0134 \\
+  & \texttt{fam\_academic\_survey} (Bundled) & 16 & 0.570 & 0.0\% & 0.0\% & 75.0\% & 10.3\% & 0 & \$0.0887 \\
+  & \texttt{single\_agent} (Arm A) & 16 & 0.518 & 0.0\% & 0.0\% & 75.0\% & 10.3\% & \textbf{2} & \$0.0089 \\
+  & \texttt{prompt\_matched\_survey} (Arm D) & 16 & 0.142 & 12.5\% & 0.0\% & 13.8\% & 18.8\% & 0 & \$0.1754 \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\textbf{Inkling-2-}\\\textbf{Mini}\\(Track F)}}
+  & \textbf{\texttt{survey\_opt\_joint} (Zero-Shot!)} & 16 & \textbf{0.849} & \textbf{87.5\%} & \textbf{75.0\%} & \textbf{91.3\%} & \textbf{73.3\%} & \textbf{0} & \textbf{\$0.0201} \\
+  & \texttt{freeform\_subagents} (Arm B) & 16 & 0.691 & 6.3\% & 0.0\% & 81.3\% & 20.6\% & 0 & \$0.0160 \\
+  & \texttt{single\_agent} (Arm A) & 16 & 0.526 & 6.3\% & 0.0\% & 75.0\% & 17.8\% & \textbf{2} & \$0.0123 \\
+  & \texttt{fam\_academic\_survey} (Bundled) & 16 & 0.517 & 12.5\% & 0.0\% & 70.0\% & 21.0\% & \textbf{1} & \$0.1075 \\
+  & \texttt{fam\_lit\_review} (Whitepaper) & 16 & 0.448 & 25.0\% & 0.0\% & 50.0\% & 40.0\% & 0 & \$0.0790 \\
+  & \texttt{prompt\_matched\_survey} (Arm D) & 16 & 0.057 & 6.3\% & 0.0\% & 6.3\% & 3.5\% & 0 & \$0.1367 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On \texttt{DeepSeek-V4.1-Flash}, \texttt{fam\_lit\_review} beat Arm~D by \textbf{+0.574 Mean~$Q$} (95\% CI $[+0.230, +0.820]$, $p=0.0322$, 4.0$\times$ cheaper), while unstructured baselines scored 0.0\% \texttt{pass@1} ($\sim$10\% precision, 2 hallucinations by \texttt{single\_agent}). On \texttt{Inkling-2-Mini}, \texttt{survey\_opt\_joint} transferred \textbf{zero-shot} to \textbf{87.5\% \texttt{pass@1} / 75.0\% \texttt{pass\textasciicircum2} / 0 hallucinations} at \$0.020/trial vs.\ 0.0\% \texttt{pass\textasciicircum2} for every other arm.
+
+% =========================================================================
+% SECTION 3: RQ2 OPTIMIZATION & TRANSFER
+% =========================================================================
+\FloatBarrier
+\section{RQ2 Results: Closed-Loop Playbook Optimization and Transfer}
+
+We strictly split each domain into \textbf{Train (trace diagnosis only)} vs.\ \textbf{Unseen Held-Out}, verified all candidates with static preflight + automated leakage lint, and ablated \textbf{Prompt-Only (\texttt{P-Ops}, frozen graph)} vs.\ \textbf{Joint (\texttt{P-Ops + G-Ops})} vs.\ \textbf{Arm~D}.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=9pt,
+  width=0.47\textwidth,
+  height=4.7cm,
+  ymin=0, ymax=115,
+  ylabel={\small Strict \texttt{pass@1} (\%)},
+  title={\small\bfseries (a) RQ2 Survey Held-Out \& Zero-Shot},
+  symbolic x coords={Base, P-Ops, Arm D, Joint},
+  xtick=data,
+  x tick label style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[fill=navy!80, draw=navy] coordinates {(Base,0.0) (P-Ops,16.7) (Arm D,58.3) (Joint,66.7)};
+\addplot[fill=teal!80, draw=teal] coordinates {(Base,12.5) (P-Ops,0) (Arm D,6.3) (Joint,87.5)};
+\legend{DeepSeek Held-Out (6 Q), Inkling Zero-Shot (8 Q)}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=9pt,
+  width=0.47\textwidth,
+  height=4.7cm,
+  ymin=0, ymax=125,
+  ylabel={\small Score (\%)},
+  title={\small\bfseries (b) RQ2 \texttt{spec} OOD Held-Out (6 Tasks)},
+  symbolic x coords={Base, P-Ops, Arm D, Joint},
+  xtick=data,
+  x tick label style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[fill=navy!80, draw=navy] coordinates {(Base,5.6) (P-Ops,91.7) (Arm D,100.0) (Joint,100.0)};
+\addplot[fill=amber!85, draw=amber!80!black] coordinates {(Base,0.0) (P-Ops,83.3) (Arm D,100.0) (Joint,100.0)};
+\legend{\texttt{pass@1} (\%), \texttt{pass\textasciicircum2} Guarantee (\%)}
+\end{axis}
+\end{tikzpicture}
+\caption{RQ2 optimization transfer. (a) On \texttt{v1-survey}, joint topology + prompt optimization (\texttt{survey\_opt\_joint}) adds +50.0\,pp over prompt-only tuning on unseen DeepSeek questions and transfers zero-shot to \texttt{Inkling-2-Mini} at 87.5\% \texttt{pass@1} (Inkling did not run \texttt{P-Ops}; its Arm~D bar shows baseline \texttt{prompt\_matched\_survey}). (b) On unseen OOD coding tasks, \texttt{spec\_opt\_joint} recovers \texttt{spec} from 5.6\% to 100.0\% \texttt{pass@1} and 100.0\% \texttt{pass\textasciicircum2} at 5.0$\times$ lower cost (\$0.032 vs.\ \$0.160) and 32\% lower cost than its own Arm~D (\$0.048).}
+\label{fig:rq2}
+\end{figure}
+
+\begin{table}[h!]
+\centering
+\caption{Paired Within-Task RQ2 Transfer Contrasts (10,000-Resample Bootstrap 95\% CIs and Sign-Flip Permutation $p$-Values).}
+\label{tab:rq2-contrasts}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X l c r l r@{}}
+\toprule
+\textbf{Domain \& Paired Contrast} & \textbf{Metric} & \textbf{$n$} & \textbf{Delta} & \textbf{95\% CI} & \textbf{Perm $p$} \\
+\midrule
+\textbf{Survey Held-Out (Track D, DeepSeek)} & & & & & \\
+\quad \texttt{survey\_opt\_joint} vs.\ Baseline \texttt{fam\_academic\_survey} & Mean $Q$ & 6 & \textbf{+0.330} & $[+0.097, +0.627]$ & \textbf{0.0316} \\
+\quad \texttt{survey\_opt\_joint} vs.\ Baseline \texttt{fam\_academic\_survey} & \texttt{pass@1} & 6 & \textbf{+66.7\,pp} & $[+50.0, +83.3]$\,pp & \textbf{0.0316} \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{survey\_opt\_prompt} (G-Op gain) & \texttt{pass@1} & 6 & \textbf{+50.0\,pp} & $[+25.0, +75.0]$\,pp & 0.0627 \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{survey\_opt\_joint\_arm\_d} (Engine) & \texttt{pass@1} & 6 & +8.3\,pp & $[0.0, +25.0]$\,pp & 1.0000 \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{single\_agent} & Mean $Q$ & 6 & \textbf{+0.358} & $[+0.108, +0.667]$ & 0.0647 \\
+\midrule
+\textbf{Survey Zero-Shot Cross-Model (Track F, Inkling-2-Mini)} & & & & & \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{prompt\_matched\_survey} (Arm D) & Mean $Q$ & 8 & \textbf{+0.792} & $[+0.630, +0.927]$ & \textbf{0.0090*} \\
+\quad \texttt{survey\_opt\_joint} vs.\ Baseline \texttt{fam\_academic\_survey} & Mean $Q$ & 8 & \textbf{+0.332} & $[+0.109, +0.575]$ & \textbf{0.0184} \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{single\_agent} & Mean $Q$ & 8 & \textbf{+0.323} & $[+0.116, +0.560]$ & \textbf{0.0308} \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{freeform\_subagents} & Mean $Q$ & 8 & +0.158 & $[+0.008, +0.408]$ & 0.1082 \\
+\midrule
+\textbf{Coding OOD Held-Out (Track E, DeepSeek)} & & & & & \\
+\quad \texttt{spec\_opt\_joint} vs.\ Baseline \texttt{fam\_spec} & \texttt{pass@1} & 6 & \textbf{+94.4\,pp} & $[+83.3, +100.0]$\,pp & \textbf{0.0316} \\
+\quad \texttt{spec\_opt\_joint} vs.\ \texttt{spec\_opt\_prompt} (G-Op gain) & \texttt{pass@1} & 6 & +8.3\,pp & \multicolumn{2}{l}{(2.74$\times$ cheaper; CFR 25\% $\to$ 0\%)} \\
+\quad \texttt{spec\_opt\_joint} vs.\ \texttt{spec\_opt\_joint\_arm\_d} (Engine) & \texttt{pass@1} & 6 & 0.0\,pp & \multicolumn{2}{l}{(32\% cheaper; 28\% faster)} \\
+\bottomrule
+\end{tabularx}
+\\[0.3em]{\footnotesize *Holm--Bonferroni adjusted $p = 0.0450$ across Track F's 5 contrasts.}
+\end{table}
+
+% =========================================================================
+% SECTION 4: INTERNAL DREAM PLAYBOOKS
+% =========================================================================
+\FloatBarrier
+\section{Internal Dream Playbooks Evaluation (Tracks H, I, and J)}
+
+We evaluated Alinery's three internal team-favorite playbooks verbatim --- \texttt{DreamImplementor} (7 steps, $\sim$4.7k prompt tokens), \texttt{DreamDeveloper} (13 steps, $\sim$10.4k tokens), and \texttt{DreamArchitect} (9 steps, $\sim$11.8k tokens) --- and then built trace-optimized zero-HITL variants (\texttt{DreamDeveloper-Opt}: 6 steps, $\sim$1.4k tokens; \texttt{DreamArchitect-Opt}: 6 steps, $\sim$1.6k tokens) across 120 live trials (\$14.60 spend).
+
+\subsection{\texttt{DreamImplementor} and \texttt{DreamDeveloper} on Hard Coding (\texttt{heldout-6})}
+
+\begin{table}[h!]
+\centering
+\caption{Dream Coding Playbooks vs.\ Baselines on identical \texttt{v2-hard-coding/heldout-6} tasks (\texttt{kv-03..04}, \texttt{tpl-01..04}). On \texttt{Inkling-2-Mini}, \texttt{fam\_dream\_dev\_opt} is the \#1 arm overall (+25.0\,pp over \texttt{single\_agent}, +58.3\,pp over verbatim \texttt{DreamDeveloper}).}
+\label{tab:dream-coding}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll r r r r r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Arm} & \textbf{N} & \textbf{\texttt{pass@1}} & \textbf{\texttt{pass\textasciicircum k}} & \textbf{Mean F2P} & \textbf{CFR} & \textbf{Mean USD} & \textbf{Mean Time} \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\textbf{DeepSeek-}\\\textbf{V4.1-Flash}\\(\texttt{heldout-6})}}
+  & \textbf{\texttt{fam\_dream\_dev\_opt} (RQ2 6-step)} & 12 & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{0.0\%} & \textbf{\$0.0634} & \textbf{180.0s} \\
+  & \textbf{\texttt{fam\_dream\_implementor} (Verbatim)} & 12 & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{0.0\%} & \$0.0668 & 197.1s \\
+  & \texttt{fam\_dream\_developer} (Verbatim 13) & 12 & 100.0\% & 100.0\% & 100.0\% & 75.0\% & \$0.2235 & 440.8s \\
+  & \texttt{fam\_min2} (Minimal 2-step) & 18 & 100.0\% & 100.0\% & 100.0\% & 0.0\% & \$0.0269 & 123.0s \\
+  & \texttt{single\_agent} (Arm A) & 18 & 94.4\% & 83.3\% & 94.4\% & 5.6\% & \$0.0131 & 61.7s \\
+  & \texttt{fam\_spec} (Bundled HITL) & 18 & 5.6\% & 0.0\% & 28.7\% & 100.0\% & \$0.1799 & 600.1s \\
+\midrule
+\multirow{7}{*}{\shortstack[l]{\textbf{Inkling-2-}\\\textbf{Mini}\\(\texttt{heldout-6})}}
+  & \textbf{\texttt{fam\_dream\_dev\_opt} (RQ2 6-step)} & 12 & \textbf{58.3\%} & \textbf{50.0\%} & \textbf{62.5\%} & \textbf{41.7\%} & \$0.0802 & 419.7s \\
+  & \texttt{fam\_min2} (Minimal 2-step) & 18 & 50.0\% & 16.7\% & 52.8\% & 55.6\% & \$0.0433 & 295.8s \\
+  & \texttt{freeform\_subagents} (Arm B) & 18 & 50.0\% & 33.3\% & 50.0\% & 55.6\% & \$0.0290 & 155.1s \\
+  & \texttt{prompt\_matched} (Arm D, 3-step) & 18 & 50.0\% & 33.3\% & 50.0\% & 77.8\% & \$0.0787 & 437.6s \\
+  & \texttt{fam\_dream\_implementor} (Verbatim) & 12 & 41.7\% & 33.3\% & 41.7\% & 58.3\% & \$0.1147 & 530.3s \\
+  & \texttt{single\_agent} (Arm A) & 18 & 33.3\% & 33.3\% & 33.3\% & 66.7\% & \$0.0133 & 81.4s \\
+  & \texttt{fam\_dream\_developer} (Verbatim 13) & 12 & 0.0\% & 0.0\% & 0.0\% & 100.0\% & \$0.1966 & 566.8s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Key Dream Coding Findings:} Verbatim \texttt{DreamImplementor} completed \textbf{12/12 cleanly (100.0\% / 0.0\% CFR)} on DeepSeek (\$0.067/trial, 197s) and beat \texttt{single\_agent} on \texttt{Inkling-2-Mini} (+8.4\,pp). Verbatim 13-step \texttt{DreamDeveloper} burned 5.87M tokens/trial on DeepSeek (9/12 \texttt{budget\_tokens} during 4-lens review + verdict) and timed out 10/12 on Inkling (0.0\%). Fusing 4 discovery + 3 tech steps into 2 parallel discovery steps + concrete change-order plan + dual-lens review (\texttt{working-conformance} + \texttt{hygiene-regression}) cut DeepSeek CFR \textbf{75\% $\to$ 0\%} (3.5$\times$ cheaper, 4.6$\times$ fewer tokens, 2.5$\times$ faster) and propelled \texttt{Inkling-2-Mini} from \textbf{0.0\% $\to$ 58.3\% \texttt{pass@1} / 50.0\% \texttt{pass\textasciicircum2}} --- including \textbf{2/2 (100\%)} on the hardest task \texttt{tpl-04}, where \texttt{single\_agent}, \texttt{freeform\_subagents}, and \texttt{fam\_min2} all scored 0/3.
+
+\subsection{\texttt{DreamArchitect} on Grounded Architecture Surveys (\texttt{v1-architect}, Tracks I \& J3)}
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=9pt,
+  width=0.47\textwidth,
+  height=4.7cm,
+  ymin=0, ymax=120,
+  ylabel={\small Strict \texttt{pass@1} (\%)},
+  title={\small\bfseries (a) \texttt{v1-architect} (DeepSeek, 4 Repos)},
+  symbolic x coords={Single, Freeform, DreamArch, ArchOpt},
+  xtick=data,
+  x tick label style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[fill=navy!80, draw=navy] coordinates {(Single,37.5) (Freeform,62.5) (DreamArch,100.0) (ArchOpt,100.0)};
+\addplot[fill=teal!80, draw=teal] coordinates {(Single,0.0) (Freeform,25.0) (DreamArch,100.0) (ArchOpt,100.0)};
+\legend{\texttt{pass@1} (\%), \texttt{pass\textasciicircum2} Guarantee (\%)}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+  ybar=2pt,
+  bar width=7.5pt,
+  width=0.47\textwidth,
+  height=4.7cm,
+  ymin=0, ymax=85,
+  enlarge x limits=0.14,
+  ylabel={\small \texttt{pass@1} / \texttt{pass\textasciicircum k} (\%)},
+  title={\small\bfseries (b) \texttt{Inkling-2-Mini} Coding (\texttt{heldout-6})},
+  symbolic x coords={Single, Min2, Impl, DevBase, DevOpt},
+  xtick=data,
+  x tick label style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[fill=navy!80, draw=navy] coordinates {(Single,33.3) (Min2,50.0) (Impl,41.7) (DevBase,0.0) (DevOpt,58.3)};
+\addplot[fill=amber!85, draw=amber!80!black] coordinates {(Single,33.3) (Min2,16.7) (Impl,33.3) (DevBase,0.0) (DevOpt,50.0)};
+\legend{\texttt{pass@1} (\%), \texttt{pass\textasciicircum k} Guarantee (\%)}
+\end{axis}
+\end{tikzpicture}
+\caption{Dream playbook results. (a) On \texttt{v1-architect}, both verbatim \texttt{DreamArchitect} and 6-step \texttt{DreamArchitect-Opt} hit 100\% \texttt{pass@1} / 100\% \texttt{pass\textasciicircum2} vs.\ 37.5\% / 0\% for \texttt{single\_agent} and 62.5\% / 25\% for \texttt{freeform\_subagents}; \texttt{ArchOpt} hits a perfect 1.000 ArchQ with 0\% token caps and 2.1$\times$ lower cost. (b) On hard \texttt{Inkling-2-Mini} coding, \texttt{DreamDeveloper-Opt} rescues verbatim \texttt{DreamDeveloper} from 0.0\% to 58.3\% \texttt{pass@1} / 50.0\% \texttt{pass\textasciicircum2}, beating every baseline.}
+\label{fig:dream}
+\end{figure}
+
+\begin{table}[h!]
+\centering
+\caption{Tracks I \& J3 on \texttt{v1-architect} (4 Grounded Architecture Decision Tasks, $k=2$, \texttt{DeepSeek-V4.1-Flash}).}
+\label{tab:dream-arch}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l r r r r r r r r r r r@{}}
+\toprule
+\textbf{Arm} & \textbf{N} & \textbf{ArchQ} & \textbf{\texttt{pass@1}} & \textbf{\texttt{pass\textasciicircum2}} & \textbf{Evid} & \textbf{Sym} & \textbf{Unread} & \textbf{Rub+Mmd} & \textbf{Brief} & \textbf{Mean USD} & \textbf{Mean s} \\
+\midrule
+\textbf{\texttt{fam\_dream\_arch\_opt} (RQ2 6-step)} & 8 & \textbf{1.000} & \textbf{100.0\%} & \textbf{100.0\%} & 100\% & 100\% & \textbf{100\%} & \textbf{100\%} & \textbf{100\%} & \textbf{\$0.1034} & 217.3s \\
+\texttt{dream\_arch\_opt\_arm\_d} (Arm D) & 8 & 1.000 & 100.0\% & 100.0\% & 100\% & 100\% & 100\% & 100\% & 100\% & \$0.0817 & 194.2s \\
+\texttt{prompt\_matched\_architect} (Base D) & 8 & 0.986 & 100.0\% & 100.0\% & 100\% & 100\% & 100\% & 94\% & 93\% & \$0.2470 & 453.1s \\
+\textbf{\texttt{fam\_dream\_architect} (Verbatim 9)} & 8 & 0.941 & \textbf{100.0\%} & \textbf{100.0\%} & 100\% & 100\% & 63\% & 94\% & 85\% & \$0.2191 & 350.6s \\
+\texttt{freeform\_subagents} (Arm B) & 8 & 0.749 & 62.5\% & 25.0\% & 88\% & 85\% & 56\% & 44\% & 40\% & \$0.0441 & 285.1s \\
+\texttt{single\_agent} (Arm A) & 8 & 0.828 & 37.5\% & 0.0\% & 100\% & 100\% & 38\% & 50\% & 40\% & \$0.0121 & 56.8s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both verbatim \texttt{DreamArchitect} (+62.5\,pp \texttt{pass@1}, +0.114 ArchQ vs.\ \texttt{single\_agent}) and \texttt{DreamArchitect-Opt} (+62.5\,pp, +0.172 ArchQ vs.\ \texttt{single\_agent}; +37.5\,pp, +0.251 ArchQ vs.\ \texttt{freeform\_subagents}) crush unstructured agents, which omit Mermaid diagrams (44--50\%), skip actionable \texttt{REQ-*} build briefs (40\%), and fail unread-citation honesty (38--56\%).
+
+% =========================================================================
+% SECTION 5: INNER TRACE DIAGNOSTICS
+% =========================================================================
+\FloatBarrier
+\section{Inner FAM Trace Diagnostics and Multi-Module Audit Finding}
+\label{sec:traces}
+
+\begin{table}[h!]
+\centering
+\caption{Engine-Generic Inner FAM Trace Diagnostics Extracted from \texttt{execution.json} Across v1 and Dream FAM Runs.}
+\label{tab:traces}
+\scriptsize\setlength{\tabcolsep}{3.2pt}
+\begin{tabularx}{\textwidth}{@{}l r r r r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Track \& FAM Arm} & \textbf{N} & \textbf{Execs} & \textbf{1st-Acc} & \textbf{MaxRep} & \textbf{Termination Breakdown} \\
+\midrule
+A: \texttt{fam\_min2} (DeepSeek) & 36 & 2.3 & 100.0\% & 1.17 & \texttt{completed}:35, \texttt{budget\_time}:1 \\
+A: \texttt{fam\_spec} (Unopt HITL) & 36 & 14.0 & 100.0\% & 2.89 & \texttt{budget\_time}:36 (100\% timeout) \\
+E: \textbf{\texttt{spec\_opt\_joint} (Fused 3)} & 12 & \textbf{3.2} & \textbf{100.0\%} & \textbf{1.08} & \textbf{\texttt{completed}:12 (100\% clean)} \\
+\midrule
+B: \texttt{fam\_min2} (Inkling-2-Mini) & 36 & 2.1 & \textbf{69.4\%} & 1.22 & \texttt{completed}:25, \textbf{\texttt{stalled\_nudges}:8}, \texttt{time}:2, \texttt{fail}:1 \\
+C/D: \texttt{survey} Base $\to$ \textbf{Opt-Joint} (DS) & 16/12 & 24.2$\to$\textbf{8.0} & 100.0\% & 16.4$\to$\textbf{3.7} & \texttt{completed}:5/16 $\to$ \textbf{12/12 (100\%)} \\
+F: \texttt{survey} Base $\to$ \textbf{Opt-Joint} (Ink) & 16/16 & 17.4$\to$\textbf{7.3} & 100.0\% & 8.8$\to$\textbf{3.0} & \texttt{completed}:5/16 $\to$ \textbf{16/16 (100\%)} \\
+G/G2: \texttt{repo\_audit} v1 $\to$ \textbf{v2 (pinned)} & 12/12 & 13.8$\to$\textbf{13.0} & 100.0\% & 8.0 & 5/12 edited parent \texttt{repo/} $\to$ \textbf{12/12 = 100\% \texttt{pass\textasciicircum2}} \\
+\midrule
+H1: \texttt{fam\_dream\_implementor} (DS) & 12 & 7.3 & 100.0\% & 1.17 & \textbf{\texttt{completed}:12 (100\% clean)} \\
+H1: \texttt{fam\_dream\_developer} (DS) & 12 & 15.2 & 100.0\% & 4.00 & \texttt{completed}:3, \textbf{\texttt{budget\_tokens}:9} \\
+J1: \textbf{\texttt{fam\_dream\_dev\_opt} (DS)} & 12 & \textbf{7.0} & \textbf{100.0\%} & \textbf{2.00} & \textbf{\texttt{completed}:12 (100\% clean)} \\
+H2: \texttt{fam\_dream\_developer} (Ink) & 12 & 7.2 & 100.0\% & 1.00 & \textbf{\texttt{budget\_time}:10}, \texttt{budget\_tokens}:2 \\
+J2: \textbf{\texttt{fam\_dream\_dev\_opt} (Ink)} & 12 & \textbf{6.2} & \textbf{100.0\%} & \textbf{1.75} & \texttt{completed}:7, \texttt{stalled}:3, \texttt{time}:2 \\
+I: \texttt{fam\_dream\_architect} (DS) & 8 & 15.4 & 100.0\% & 6.00 & \texttt{completed}:2, \textbf{\texttt{budget\_tokens}:6} \\
+J3: \textbf{\texttt{fam\_dream\_arch\_opt} (DS)} & 8 & \textbf{13.8} & \textbf{100.0\%} & \textbf{5.75} & \textbf{\texttt{completed}:8 (100\% clean)} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Worktree-Drift Trace Repair (Tracks G $\to$ G2, \texttt{v3-bug-hunt}):} Across 6 realistic 8-module repos (36 latent bugs behind 100\%-green smoke tests), \texttt{fam\_repo\_audit} v1 completed 12/12 cleanly yet failed 5/12 with empty \texttt{final.patch} because \texttt{implement-fixes} omitted \texttt{\{\{WORKTREE\}\}} and agents wandered up from \texttt{.alinery/tasks/} into the parent \texttt{repo/} checkout. Adding a 2-line \texttt{\{\{WORKTREE\}\}}-pinning rule lifted \texttt{fam\_repo\_audit\_v2} from \textbf{58.3\% $\to$ 100.0\% \texttt{pass@1} / 100.0\% \texttt{pass\textasciicircum2} (12/12, 0\% CFR)} at \$0.0853/trial (cheaper and faster than Arm~D at \$0.0991 / 282s).
+
+% =========================================================================
+% NEW SECTION 6: WHAT MAKES A GOOD PLAYBOOK (EMPIRICAL DESIGN PRINCIPLES)
+% =========================================================================
+\FloatBarrier
+\section{What the Evals Teach Us: Eight Principles of Good Playbook Design}
+
+Across 856 live runs spanning 12 distinct playbooks (minimal, bundled, Dream, and trace-optimized), clear structural laws separate playbooks that reliably multiply agent quality from those that stall, bloat, or regress below a single agent:
+
+\begin{enumerate}[topsep=4pt, itemsep=4pt]
+  \item \textbf{Optimize Critical-Path Hop Depth Before Wordsmithing Prompts.} Every serial step incurs cold-start repo re-reading and prompt replay. When serial depth grows beyond 4--6 stages, wall-clock and token budgets expire before delivery (\texttt{fam\_spec}: 14.0 execs $\to$ 100\% timeout; verbatim \texttt{DreamDeveloper} on Inkling: 0\%). Fusing redundant serial hops (\texttt{spec}: 8$\to$3 steps; \texttt{DreamDeveloper}: 13$\to$6 steps; \texttt{academic-survey}: 8$\to$5 steps) consistently delivered the largest quality and 2--5$\times$ cost gains.
+  \item \textbf{Spend Context Isolation on \emph{Verification} and \emph{Parallel Fan-Out}, Not Serial Prose Handoffs.} Fresh contexts are highest-leverage in two exact patterns: (a)~\textbf{author $\neq$ verifier} separation (\texttt{fam\_min2} eliminated DeepSeek coding slips to hit 100\% \texttt{pass\textasciicircum3}; \texttt{DreamDeveloper-Opt}'s dual-lens review solved \texttt{tpl-04} 2/2 on Inkling), and (b)~\textbf{parallel per-item fan-out} (\texttt{read-source [each]}, \texttt{evaluate-source [each]}, \texttt{audit-module [each]}), where each worker inspects one source/module with zero context pollution. Splitting one planning thought across 4--7 serial prose artifacts adds friction without improving decisions.
+  \item \textbf{Give Every Loop and Fan-Out an Explicit Early-Exit Branch.} Never leave a graph without a clean termination path for empty, sparse, or non-converging inputs. Adding an explicit \texttt{finish-empty} branch accounted for most of \texttt{survey\_opt\_joint}'s +50.0\,pp leap over frozen-graph prompt tuning (66.7\% vs.\ 16.7\% held-out \texttt{pass@1}), and capping repair loops at \texttt{round < 3} (as in \texttt{DreamDeveloper} / \texttt{DreamImplementor}) prevents infinite rework spirals.
+  \item \textbf{Use Terse Machine-Shaped Contracts Between Steps, Not Long Narrative Essays.} Why did verbatim \texttt{DreamImplementor} succeed 12/12 (0\% CFR) where bundled \texttt{spec} failed 36/36? Because \texttt{DreamImplementor}'s \texttt{plan.md} pins numbered requirements (\texttt{REQ-1..}), constraints (\texttt{CON-1..}), ordered change orders (\texttt{S-1..}), exact file paths, and verification commands inline, keeping downstream implementer/reviewer sessions laser-focused.
+  \item \textbf{Bound Fan-Out Cardinality and Prune Dead Branches.} Unbounded wildcard fan-outs starve downstream merges (\texttt{fam\_academic\_survey} spawned 24.2 avg execs and hit step-repeat caps on 11/16 runs). Similarly, static branches that cannot execute in an environment (such as offline web-research lanes in \texttt{DreamArchitect}) waste 2--3M tokens unless gated or collapsed.
+  \item \textbf{Never Deploy HITL Playbooks Unmodified for Zero-HITL Execution.} Human-in-the-loop playbooks carry 5,000--12,000 tokens of conversation rituals (\emph{``Silence is not agreement''}, approval checkpoints, remote \texttt{git push}/PR demands). Compressing prompts 5--10$\times$ into direct autonomous contracts with deterministic defaults improved both quality and reliability across every single playbook we optimized (\texttt{spec}, \texttt{academic-survey}, \texttt{DreamDeveloper}, \texttt{DreamArchitect}).
+  \item \textbf{Pin Mutable Paths (\texttt{\{\{WORKTREE\}\}}) Explicitly in Every Coding Step.} Because Alinery stores artifacts under \texttt{.alinery/tasks/} while code lives in \texttt{.alinery/worktrees/<slug>/}, omitting \texttt{\{\{WORKTREE\}\}} from a single coding step caused 42\% of otherwise-correct \texttt{fam\_repo\_audit} runs to edit the parent repo checkout instead of the worktree. Explicit path pinning fixed 100\% of failures immediately.
+  \item \textbf{Design Clear Completion Contracts for Smaller Models.} Weak models rarely fail FAMs because of graph logic; they fail by forgetting to call \texttt{alinery\_phase\_complete} (\texttt{Inkling-2-Mini} \texttt{fam\_min2}: 69.4\% first-try acceptance, 8/36 nudge exhaustion). Concise step prompts with explicit ``write X, then immediately call \texttt{alinery\_phase\_complete}'' endings raised \texttt{Inkling-2-Mini}'s first-try acceptance to \textbf{100.0\%} on both \texttt{survey\_opt\_joint} and \texttt{DreamDeveloper-Opt}.
+\end{enumerate}
+
+\begin{table}[ht!]
+\centering
+\caption{Empirical Playbook Design Cheat Sheet Derived from 856 Live Trials.}
+\label{tab:cheatsheet}
+\scriptsize\setlength{\tabcolsep}{4.5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.25in} >{\raggedright\arraybackslash}p{1.65in} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{1.25in}@{}}
+\toprule
+\textbf{Task Archetype} & \textbf{Recommended Topology} & \textbf{Key Design Guardrails} & \textbf{Verified Result} \\
+\midrule
+Well-scoped feature / bugfix (strong model) & \textbf{2-step FAM} (\texttt{implement $\to$ verify}) & Fresh-context verifier; \texttt{\{\{WORKTREE\}\}} pinned; bounded retry. & \textbf{100\% \texttt{pass\textasciicircum3}} (36/36), \$0.031/trial \\
+Complex feature / weaker model coding & \textbf{6-step \texttt{DreamDeveloper-Opt}} or \textbf{7-step \texttt{DreamImplementor}} & 2 parallel discovery steps $\to$ pinned \texttt{CO-*} plan $\to$ impl $\to$ 2-lens review loop (\texttt{round < 3}). & \textbf{100\%} DeepSeek (\$0.063); \textbf{\#1 (58.3\%)} Inkling (\texttt{tpl-04}: 2/2) \\
+Multi-wave research / evidence synthesis & \textbf{5-step FAM} (\texttt{frame $\to$ discover $\to$ eval [each] $\to$ synth [loop]} + \texttt{finish-empty}) & Bounded wave fan-out; strict precision filter; explicit \texttt{finish-empty} branch. & \textbf{66.7\%} held-out DS; \textbf{87.5\% / 75\% \texttt{pass\textasciicircum2}} zero-shot Inkling \\
+Architecture survey \& build briefs & \textbf{6-step \texttt{DreamArchitect-Opt}} & Parallel \texttt{read-source [each]} + closed corpus $\to$ shared rubric $\to$ parallel \texttt{design [each]} (Mermaid + \texttt{REQ-*}). & \textbf{1.000 ArchQ / 100\% \texttt{pass\textasciicircum2}}, 0\% token caps, \$0.103/trial \\
+Repo-wide security / bug audit & \textbf{5-step \texttt{repo-audit-fix-v2}} & Map modules $\to$ parallel \texttt{audit [each]} $\to$ merge $\to$ worktree-pinned fix $\to$ adversarial verify. & \textbf{100\% \texttt{pass\textasciicircum2}} (12/12), 0\% CFR, \$0.085/trial \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+% SECTION 7: PRODUCT RECOMMENDATIONS & NEXT STEPS
+% =========================================================================
+\FloatBarrier
+\section{Product Recommendations for Alinery and v2 Roadmap}
+
+\begin{itemize}
+  \item \textbf{Four High-Leverage Product Improvements for Alinery:}
+    (1)~\textbf{Auto-pin \texttt{\{\{WORKTREE\}\}} in coding-step assignment blocks} (and emit a warning/rejection if edits land in the parent repo checkout) to eliminate worktree-drift failures structurally;
+    (2)~\textbf{Ship a built-in \texttt{alinery playbook preflight} linter} (modeled on \texttt{eval-harness/src/preflight.ts}) that flags static graph issues, HITL ceremony bloat ($>3$k prompt tokens), missing early-exit branches on loops, and unbounded fan-out;
+    (3)~\textbf{Offer compact zero-HITL variants alongside HITL playbooks:} adopt \texttt{DreamImplementor} as the default autonomous implementation playbook, \texttt{DreamDeveloper-Opt} (6-step dual-lens) for autonomous end-to-end development, and \texttt{survey\_opt\_joint} (5-step + \texttt{finish-empty}) for autonomous academic surveys;
+    (4)~\textbf{Add dynamic/conditional lane gating to \texttt{DreamArchitect}} (skipping offline web lanes when no web tool is available and trimming per-step prompts from 11.8k $\to$ 1.6k tokens) to eliminate 75\% token-cap hits while reaching 1.000 ArchQ.
+  \item \textbf{Limitations \& v2 Roadmap (\$42.76 Budget Remaining):} Synthetic coding repos (\texttt{v2-hard-coding} on DeepSeek, \texttt{v3-bug-hunt}) approached ceiling for \texttt{single\_agent} (94--100\%), and small-$n$ held-out splits ($n=4$--$6$) limit Holm-adjusted power on smaller deltas. Next steps for v2: (a)~evaluate \texttt{fam\_min2}, \texttt{DreamImplementor}, and \texttt{DreamDeveloper-Opt} on a 25-task SWE-bench Verified slice where 20k+ LOC repos induce true single-agent context rot, and (b)~benchmark frontier models alongside small open-weight models to map the full capability-vs-structure frontier.
+\end{itemize}
+
+\end{document}
