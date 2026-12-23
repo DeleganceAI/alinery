@@ -943,6 +943,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(home);
     }
 
+    // The length comes from canonicalizing through a symlink, which Windows cannot make without Developer Mode.
+    #[cfg(unix)]
     #[test]
     fn create_project_limits_the_canonical_lane_socket_to_103_bytes() {
         let home = unique_project_parent();
