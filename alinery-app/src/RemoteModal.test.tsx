@@ -35,7 +35,6 @@ const sharing = (over: Partial<RemoteSharingView> = {}): RemoteSharingView => ({
   keys: ["anthropic"],
   sign_ins: [],
   custom_providers: false,
-  grok: false,
   hosted: false,
   hosted_expires_at: null,
   erased_sign_ins: [],

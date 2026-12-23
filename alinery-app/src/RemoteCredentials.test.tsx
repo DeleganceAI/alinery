@@ -16,7 +16,6 @@ const view = (over: Partial<RemoteSharingView> = {}): RemoteSharingView => ({
   keys: ["anthropic", "openai"],
   sign_ins: ["openai-codex"],
   custom_providers: true,
-  grok: true,
   hosted: true,
   hosted_expires_at: Math.floor(Date.now() / 1000) + 90 * 86_400,
   erased_sign_ins: [],
@@ -60,12 +59,12 @@ describe("RemoteCredentialsForm", () => {
   it("saves exactly what was ticked, then continues", async () => {
     const onDone = mount();
     fireEvent.click(await screen.findByLabelText("Anthropic"));
-    fireEvent.click(screen.getByLabelText("Grok API key"));
+    fireEvent.click(screen.getByLabelText("Custom endpoints and their keys"));
     fireEvent.click(screen.getByLabelText("Let this host use Alinery hosted models"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(vi.mocked(ipc.remoteSetSharing).mock.calls[0][0]).toBe("box");
-    expect([...vi.mocked(ipc.remoteSetSharing).mock.calls[0][1]].sort()).toEqual(["grok", "key:anthropic"]);
+    expect([...vi.mocked(ipc.remoteSetSharing).mock.calls[0][1]].sort()).toEqual(["custom-providers", "key:anthropic"]);
   });
 
   it("selects and clears every API key at once", async () => {
@@ -78,7 +77,7 @@ describe("RemoteCredentialsForm", () => {
   });
 
   it("explains how to get hosted models when this Mac has no token, and offers no key list when it has no keys", async () => {
-    vi.mocked(ipc.remoteSharing).mockResolvedValue(view({ hosted: false, hosted_expires_at: null, shared: [], keys: [], grok: false, custom_providers: false }));
+    vi.mocked(ipc.remoteSharing).mockResolvedValue(view({ hosted: false, hosted_expires_at: null, shared: [], keys: [], custom_providers: false }));
     mount();
     expect(await screen.findByText(/Sign in to Alinery on this Mac with a paid plan/)).toBeTruthy();
     expect(screen.getByText(/No API keys are saved on this Mac/)).toBeTruthy();

@@ -7,7 +7,6 @@ import type { RemoteSharingView } from "./types";
 
 const HOSTED = "hosted-models";
 const CUSTOM = "custom-providers";
-const GROK = "grok";
 const keyItem = (provider: string) => `key:${provider}`;
 
 /**
@@ -136,18 +135,11 @@ export function RemoteCredentialsForm({
           ) : (
             <p className="dsc">No API keys are saved on this Mac. Add one under Settings, Providers and accounts, or sign in on the host.</p>
           )}
-          {view.custom_providers || view.grok ? (
+          {view.custom_providers ? (
             <ul className="remote-share-list">
-              {view.grok ? (
-                <li>
-                  <Checkbox checked={shared.has(GROK)} onChange={(on) => toggle(GROK, on)} label="Grok API key" />
-                </li>
-              ) : null}
-              {view.custom_providers ? (
-                <li>
-                  <Checkbox checked={shared.has(CUSTOM)} onChange={(on) => toggle(CUSTOM, on)} label="Custom endpoints and their keys" />
-                </li>
-              ) : null}
+              <li>
+                <Checkbox checked={shared.has(CUSTOM)} onChange={(on) => toggle(CUSTOM, on)} label="Custom endpoints and their keys" />
+              </li>
             </ul>
           ) : null}
         </fieldset>

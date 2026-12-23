@@ -174,7 +174,7 @@ fn live_host_installs_browses_runs_a_daemon_and_survives_a_disconnect() {
     };
     call(HostOp::WriteFile {
         path: format!("{}/app.toml", session.config_dir).into(),
-        contents: render_remote_app_toml(&local, std::slice::from_ref(&repo), false).unwrap(),
+        contents: render_remote_app_toml(&local, std::slice::from_ref(&repo)).unwrap(),
     });
     let identity = alinery_core::app_config_identity(Path::new(&format!("{}/app.toml", session.config_dir)));
     let (hello, compat) = ensure_remote_daemon(&session, &repo, &identity).unwrap();
@@ -299,7 +299,6 @@ fn live_commands_connect_activate_disconnect_reconnect_and_remove() {
     );
     config.global.github.token = "ghp_live_mac_only".into();
     config.global.telemetry.install_id = "live-install-id".into();
-    config.global.experiments.grok_api_key = "xai-live-shared".into();
     crate::write_app_config(&handle, &config).unwrap();
 
     connect_and_attach(&handle, &id, true).unwrap();
@@ -320,7 +319,6 @@ fn live_commands_connect_activate_disconnect_reconnect_and_remove() {
             host_toml.contains("live-install-id"),
             "the telemetry preferences travel whole, so the host's events carry this install"
         );
-        assert!(host_toml.contains("xai-live-shared"), "the shared provider key reaches the daemon");
         assert_eq!(host_toml.trim().lines().last(), Some("600"), "owner-only");
     }
     let hosts = host_views(&handle, &state);
@@ -1365,7 +1363,7 @@ fn remote_app_toml_drops_hosts_and_other_machines_repos() {
         ..Default::default()
     };
     local.remote_hosts.insert("box-a1b2c3".into(), crate::RemoteHost::default());
-    let rendered = render_remote_app_toml(&local, &["/srv/r".to_string()], false).unwrap();
+    let rendered = render_remote_app_toml(&local, &["/srv/r".to_string()]).unwrap();
     let parsed: crate::AppConfig = toml::from_str(&rendered).unwrap();
     assert!(parsed.remote_hosts.is_empty());
     assert_eq!(parsed.known_repos, ["/srv/r"]);
@@ -1428,7 +1426,6 @@ fn remote_app_toml_carries_only_what_the_host_reads() {
     local.global.defaults.model = "alinery/some-model".into();
     local.global.defaults.thinking = "high".into();
     local.global.custom_system_prompt = "  host prompt\nkeep these spaces  \n  and this line  ".into();
-    local.global.experiments.grok_api_key = "xai-shared-key".into();
     local.global.github.token = "ghp_mac_only_token".into();
     local.global.telemetry = alinery_core::TelemetryPrefs {
         enabled: true,
@@ -1446,11 +1443,7 @@ fn remote_app_toml_carries_only_what_the_host_reads() {
     local.global.power.keep_awake = true;
     local.global.model_favorites.insert("vinculum".into(), vec!["alinery/favorite".into()]);
 
-    let rendered = render_remote_app_toml(&local, &["/srv/r".to_string()], true).unwrap();
-    assert!(
-        !render_remote_app_toml(&local, &["/srv/r".to_string()], false).unwrap().contains("xai-shared-key"),
-        "the Grok key goes only when the user chose to share it"
-    );
+    let rendered = render_remote_app_toml(&local, &["/srv/r".to_string()]).unwrap();
     for private in ["ghp_mac_only_token", "/Users/me", "harness-secret", "CUSTOM_API_KEY", "alinery/favorite"] {
         assert!(!rendered.contains(private), "{private} reached the host's app.toml:\n{rendered}");
     }
@@ -1464,7 +1457,6 @@ fn remote_app_toml_carries_only_what_the_host_reads() {
     assert_eq!(host.defaults.model, "alinery/some-model");
     assert_eq!(host.defaults.thinking, "high");
     assert_eq!(host.custom_system_prompt, local.global.custom_system_prompt);
-    assert_eq!(host.experiments.grok_api_key, "xai-shared-key");
     assert!(host.github.token.is_empty());
     assert_eq!(host.telemetry, local.global.telemetry, "the host's daemon sends under this install and this consent");
     assert!(!host.power.keep_awake);
@@ -1484,7 +1476,7 @@ fn remote_app_toml_carries_a_refusal_of_telemetry_as_a_refusal() {
             install_id: "install-id-mac".into(),
             endpoint: "https://telemetry.example/ingest".into(),
         };
-        let rendered = render_remote_app_toml(&local, &[], false).unwrap();
+        let rendered = render_remote_app_toml(&local, &[]).unwrap();
         let host = toml::from_str::<crate::AppConfig>(&rendered).unwrap().global.telemetry;
         assert_eq!((host.enabled, host.prompted), (enabled, prompted), "{rendered}");
         assert!(!(host.enabled && host.prompted), "{rendered}");
@@ -1504,7 +1496,7 @@ fn sync_remote_app_config_writes_only_the_allowlisted_app_toml() {
     };
     local.global.custom_system_prompt = " host-only prompt\nwith spacing  ".into();
     local.global.github.token = "ghp-never-copy".into();
-    sync_remote_app_config(&session.channel, &local, "box-a1b2c3", &session.config_dir, false).unwrap();
+    sync_remote_app_config(&session.channel, &local, "box-a1b2c3", &session.config_dir).unwrap();
     let app = std::fs::read_to_string(dir.join("app.toml")).unwrap();
     let global = alinery_core::load_global_settings(&dir.join("app.toml"));
     assert_eq!(global.custom_system_prompt, local.global.custom_system_prompt);
@@ -1556,7 +1548,6 @@ fn credential_fixture(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
 
 fn host_with(sharing: Option<crate::RemoteSharing>) -> crate::AppConfig {
     let mut config = crate::AppConfig::default();
-    config.global.experiments.grok_api_key = "xai-mac".into();
     config.remote_hosts.insert("box-a1b2c3".into(), crate::RemoteHost { sharing, ..Default::default() });
     config
 }
@@ -1569,7 +1560,7 @@ fn a_new_host_proposes_hosted_models_only_and_lists_what_the_mac_could_give() {
     assert_eq!(view.shared, ["hosted-models"], "no API key is ticked for the user");
     assert_eq!(view.keys, ["anthropic", "openai"]);
     assert_eq!(view.sign_ins, ["codex"], "sign-ins are listed so the step can say they are not copied");
-    assert!(view.custom_providers && view.grok && view.hosted);
+    assert!(view.custom_providers && view.hosted);
     assert_eq!(view.hosted_expires_at, Some(4_000_000_000));
 
     std::fs::remove_file(dir.join("inference.json")).unwrap();
@@ -1583,7 +1574,7 @@ fn a_host_from_before_the_choice_keeps_its_keys_and_loses_only_sign_ins() {
     let (dir, app_config) = credential_fixture("inherit");
     let inherited = inherited_sharing(&dir.join("provider-credentials.json")).unwrap();
     assert!(inherited.reviewed);
-    for item in ["hosted-models", "custom-providers", "grok", "key:anthropic", "key:openai"] {
+    for item in ["hosted-models", "custom-providers", "key:anthropic", "key:openai"] {
         assert!(inherited.shared.iter().any(|shared| shared == item), "{item} was already on such a host");
     }
     assert!(!inherited.shared.iter().any(|shared| shared.contains("codex")), "a sign-in is never inherited");
@@ -1594,10 +1585,10 @@ fn a_host_from_before_the_choice_keeps_its_keys_and_loses_only_sign_ins() {
 
 #[test]
 fn only_known_items_can_be_shared() {
-    for ok in ["hosted-models", "custom-providers", "grok", "key:anthropic"] {
+    for ok in ["hosted-models", "custom-providers", "key:anthropic"] {
         assert!(valid_share_item(ok), "{ok}");
     }
-    for bad in ["", "key:", "key:a\nb", "oauth:codex", "everything"] {
+    for bad in ["", "key:", "key:a\nb", "oauth:codex", "grok", "everything"] {
         assert!(!valid_share_item(bad), "{bad:?}");
     }
 }
@@ -1654,10 +1645,9 @@ fn live_credentials_follow_the_choice_and_a_host_sign_in_survives() {
     assert_eq!(on_host["openai"]["key"], "sk-oai-mac");
     assert_eq!(on_host["host-key"]["key"], "host", "something the host made for itself stays");
     assert!(host_file("inference.json").contains("inf_mac") && host_file("custom-providers.json").contains("endpoints"));
-    assert!(host_file("app.toml").contains("xai-mac"));
 
-    // The host signs in for itself. Then the user takes Anthropic, hosted models, custom providers
-    // and the Grok key off the list, keeping OpenAI.
+    // The host signs in for itself. Then the user takes Anthropic, hosted models and custom providers
+    // off the list, keeping OpenAI.
     let mut on_host = host_store();
     on_host["host-signin"] = serde_json::json!({"type": "oauth", "refresh": "host-refresh"});
     write_host_store(on_host);
@@ -1672,7 +1662,6 @@ fn live_credentials_follow_the_choice_and_a_host_sign_in_survives() {
     assert_eq!(on_host["host-key"]["key"], "host");
     assert_eq!(host_file("inference.json").trim(), "MISSING");
     assert_eq!(host_file("custom-providers.json").trim(), "MISSING");
-    assert!(!host_file("app.toml").contains("xai-mac"), "the Grok key left with the choice");
 
     // A key the Mac rotates is copied again; a provider the Mac logs out of leaves the host too.
     std::fs::write(

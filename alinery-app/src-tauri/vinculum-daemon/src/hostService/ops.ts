@@ -1,7 +1,7 @@
 // What a host needs while no daemon runs, ported from alinery-core `repo_service.rs`, `git.rs` (the folder
 // classifier) and `daemon_client.rs` (`wait_for_daemon_gone`, `daemon_command`). Each function takes plain values and either
 // returns or throws an Error whose message is the sentence the shell shows; `serve.ts` is the wire around them.
-import { closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync } from "node:fs";
+import { closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { applyCredentialChanges } from "../credentials.ts";
 import { restoreBackup, verifyBackup } from "../domain/backup.ts";
@@ -300,18 +300,7 @@ export async function loginShellPath(env: Record<string, string | undefined> = p
   return env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin";
 }
 
-/** The Grok key from the host's own `app.toml`; the daemon takes it from XAI_API_KEY. */
-export function grokKey(appConfigPath: string): string {
-  try {
-    const config = Bun.TOML.parse(readFileSync(appConfigPath, "utf8")) as { global?: { experiments?: { grok_api_key?: unknown } } };
-    const key = config.global?.experiments?.grok_api_key;
-    return typeof key === "string" ? key.trim() : "";
-  } catch {
-    return "";
-  }
-}
-
-/** The one recipe for launching the daemon on a host (`daemon_command`): its arguments, login-shell PATH, the Grok key, null stdio. */
+/** The one recipe for launching the daemon on a host (`daemon_command`): its arguments, login-shell PATH, null stdio. */
 export function daemonArguments(p: SpawnDaemonParams): string[] {
   const args = ["--repo", p.repo, "--app-config", p.appConfig, "--build-id", p.buildId, "--app-version", p.appVersion];
   if (p.namespace !== "") args.push("--socket-namespace", p.namespace);
@@ -343,8 +332,6 @@ export async function spawnDaemon(p: SpawnDaemonParams, env: Record<string, stri
     delete childEnv.ALINERY_HOST_EXECUTABLE;
     // A daemon started here has no app executable to screen peers against by design (they are `ssh`), so it must not warn about that.
     childEnv.ALINERY_REMOTE_LAUNCH = "1";
-    const grok = grokKey(p.appConfig);
-    if (grok !== "") childEnv.XAI_API_KEY = grok;
     const args = daemonArguments(p);
     if (p.launch === "direct") {
       let child: Bun.Subprocess;
@@ -359,7 +346,7 @@ export async function spawnDaemon(p: SpawnDaemonParams, env: Record<string, stri
     }
     if (p.unit === "") throw new Error("systemd_run needs a unit name");
     // Only what the recipe sets travels to the unit; the unit's own environment is the user manager's, not this ssh session's.
-    const setenv = Object.entries({ PATH: childEnv.PATH, ALINERY_REMOTE_LAUNCH: "1", ...(grok !== "" ? { XAI_API_KEY: grok } : {}) }).map(([key, value]) => `--setenv=${key}=${value}`);
+    const setenv = Object.entries({ PATH: childEnv.PATH, ALINERY_REMOTE_LAUNCH: "1" }).map(([key, value]) => `--setenv=${key}=${value}`);
     const run = Bun.spawn(["systemd-run", "--user", "--collect", "--quiet", `--unit=${p.unit}`, `--working-directory=${p.repo}`, ...setenv, "--", p.binary, ...args], {
       stdin: "ignore",
       stdout: "pipe",

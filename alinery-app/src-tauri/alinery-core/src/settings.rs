@@ -291,26 +291,6 @@ fn push_changed_u8(fields: &mut Vec<String>, key: &str, prev: u8, next: u8) {
     }
 }
 
-fn secret_if_set(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
-}
-
-fn push_opt_secret(fields: &mut Vec<String>, key: &str, prev: &Option<String>, next: &Option<String>) {
-    if prev == next {
-        return;
-    }
-    if prev.is_some() && next.is_none() {
-        fields.push(format!("{key}=cleared"));
-    } else {
-        fields.push(format!("{key}=changed"));
-    }
-}
-
 fn log_global_unreadable(app_config: &Path, reason: SettingsLogReason) {
     let mut message = format!("settings.global unreadable path={}", quote_log_value(&app_config.display().to_string()));
     message.push(' ');
@@ -383,12 +363,6 @@ fn log_global_diff(app_config: &Path, prev: &GlobalSettings, next: &GlobalSettin
     push_changed_bool(&mut fields, "experiments.show_canvas", prev.experiments.show_canvas, next.experiments.show_canvas);
     push_changed_bool(&mut fields, "experiments.chat_canvas", prev.experiments.chat_canvas, next.experiments.chat_canvas);
     push_changed_bool(&mut fields, "experiments.vinculum", prev.experiments.vinculum, next.experiments.vinculum);
-    push_opt_secret(
-        &mut fields,
-        "experiments.grok_api_key",
-        &secret_if_set(&prev.experiments.grok_api_key),
-        &secret_if_set(&next.experiments.grok_api_key),
-    );
     if prev.grid_views != next.grid_views {
         fields.push("grid_views=changed".into());
     }
@@ -710,26 +684,6 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    #[test]
-    fn grok_key_logs_redacted_change_and_never_the_material() {
-        let (dir, app_config) = temp_app("alinery_log_grok_key");
-        write_global_settings(&app_config, &default_global_settings()).unwrap();
-        let mut next = default_global_settings();
-        next.experiments.grok_api_key = "xai-secret-material".into();
-        next.experiments.show_chat = true;
-        write_global_settings(&app_config, &next).unwrap();
-        let text = log_text(&app_config);
-        assert!(text.contains("experiments.grok_api_key=changed"), "{text}");
-        assert!(text.contains("experiments.show_chat=true"), "{text}");
-        assert!(!text.contains("xai-secret-material"), "{text}");
-        let mut cleared = next.clone();
-        cleared.experiments.grok_api_key.clear();
-        write_global_settings(&app_config, &cleared).unwrap();
-        let cleared_text = log_text(&app_config);
-        assert!(cleared_text.contains("experiments.grok_api_key=cleared"), "{cleared_text}");
-        assert!(!cleared_text.contains("xai-secret-material"), "{cleared_text}");
-        let _ = fs::remove_dir_all(dir);
-    }
     #[test]
     fn grid_settings_log_non_sensitive_changes() {
         let (dir, app_config) = temp_app("alinery_log_grid_settings");

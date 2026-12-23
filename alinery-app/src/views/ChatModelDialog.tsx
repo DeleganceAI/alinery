@@ -9,7 +9,6 @@ import {
   type HostedPot,
   hostedPrice,
   type LoginProvider,
-  mergeGrokModels,
   mergeHostedModels,
   partitionProviders,
 } from "../chat/providers";
@@ -29,8 +28,6 @@ export type ChatProvidersDialogProps = {
   livePromotedIds?: string[];
   modelRoles: ModelRolesMap;
   hosted?: HostedCatalogView | null;
-  /** Settings has a Grok key, so the xAI chat models are selectable. */
-  grok?: boolean;
   error?: string | null;
   loginBusy?: string | null;
   children?: ReactNode;
@@ -148,7 +145,6 @@ export function ChatModelDialog({
   livePromotedIds = [],
   modelRoles,
   hosted,
-  grok = false,
   error,
   loginBusy,
   children,
@@ -219,9 +215,9 @@ export function ChatModelDialog({
   }, [advancedOpen]);
 
   const listed = useMemo(() => {
-    const merged = mergeGrokModels(mergeHostedModels(models, hosted, pots), grok);
+    const merged = mergeHostedModels(models, hosted, pots);
     return showPersonal ? merged : merged.filter((model) => model.provider !== HOSTED_PROVIDER);
-  }, [models, hosted, grok, pots, showPersonal]);
+  }, [models, hosted, pots, showPersonal]);
   const { chatLogin, advanced } = useMemo(
     () => partitionProviders({ loginProviders, models: listed, livePromotedIds, configuredIds }),
     [loginProviders, listed, livePromotedIds, configuredIds],

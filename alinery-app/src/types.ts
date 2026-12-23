@@ -265,8 +265,6 @@ export type ExperimentalFeatures = {
   chat_canvas?: boolean;
   /** Retained Vinculum opt-in. Absent = off. This branch starts Vinculum either way; a saved `pi_durable` key still loads. */
   vinculum?: boolean;
-  /** Grok key for the experimental daemon. Empty or absent is unset. */
-  grok_api_key?: string;
 };
 export type GridViewDefinition = { id: string; name: string; slot: number };
 export type UpdateRelease = { version: string; url: string; sha256: string; size: number; protocol_version: number; published_at: string };
@@ -529,13 +527,12 @@ export type SshTarget = { hostname: string; user: string | null; port: number; j
 /** What this Mac could give a host, and what the host is set to receive. */
 export type RemoteSharingView = {
   reviewed: boolean;
-  /** Items to show ticked: `hosted-models`, `custom-providers`, `grok`, `key:<provider>`. */
+  /** Items to show ticked: `hosted-models`, `custom-providers`, `key:<provider>`. */
   shared: string[];
   keys: string[];
   /** Browser sign-ins on this Mac. Never copied. */
   sign_ins: string[];
   custom_providers: boolean;
-  grok: boolean;
   hosted: boolean;
   /** Unix seconds. */
   hosted_expires_at: number | null;

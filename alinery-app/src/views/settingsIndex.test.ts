@@ -30,8 +30,8 @@ describe("matchSettings", () => {
   });
 
   it("needs every word, in any order and case, across a part and its group", () => {
-    expect(shown("GROK key")).toEqual(["system", "system.experimental"]);
-    expect(shown("grok github")).toEqual([]);
+    expect(shown("thread canvas")).toEqual(["system", "system.experimental"]);
+    expect(shown("thread github")).toEqual([]);
   });
 
   it("always offers the Chat view part, and the Grid views part only while Canvas is on", () => {

@@ -384,7 +384,6 @@ export function SessionView({
   const [modelRoles, setModelRoles] = useState<ModelRolesMap>({});
   const [hosted, setHosted] = useState<HostedCatalogView | null>(null);
   const [hostedLoaded, setHostedLoaded] = useState(false);
-  const [grokReady, setGrokReady] = useState(false);
   const vinculumStartRef = useRef<string | null>(null);
   const setupOpenedRef = useRef(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
@@ -1233,12 +1232,6 @@ export function SessionView({
       .finally(() => {
         if (!cancelled) setHostedLoaded(true);
       });
-    void ipc.grokKeyReady().then(
-      (ready) => {
-        if (!cancelled) setGrokReady(ready);
-      },
-      () => undefined,
-    );
     return () => {
       cancelled = true;
     };
@@ -2189,7 +2182,6 @@ export function SessionView({
                     configuredIds={providerAccess.custom.map((row) => row.id)}
                     modelRoles={modelRoles}
                     hosted={hosted}
-                    grok={grokReady}
                     error={modelError || providerAccess.error}
                     loginBusy={providerAccess.busy}
                     onTabChange={(tab) => setModelDialog((current) => (current ? { ...current, tab, setup: false } : current))}

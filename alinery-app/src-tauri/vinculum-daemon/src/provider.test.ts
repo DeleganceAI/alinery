@@ -52,7 +52,9 @@ test("a blank model only uses connected providers, including after credentials c
       expect(runtime.models.getModel(provider, only?.modelId ?? "")?.contextWindow).toBeGreaterThanOrEqual(200_000);
       await credentials.delete(provider);
     }
-    process.env.XAI_API_KEY = "grok-connected";
+    process.env.XAI_API_KEY = "from-the-shell";
+    expect(await resolveModel(runtime.models, "")).toBeNull();
+    await credentials.modify("xai", async () => ({ type: "api_key", key: "grok-connected" }));
     expect((await resolveModel(runtime.models, ""))?.provider).toBe("xai");
     await credentials.modify("anthropic", async () => ({ type: "api_key", key: "claude-too" }));
     expect((await resolveModel(runtime.models, ""))?.provider).toBe("xai");
@@ -135,7 +137,7 @@ test("provider auth cannot see a shell key", async () => {
   try {
     const auth = vinculumAuthContext();
     expect(await auth.env("ANTHROPIC_API_KEY")).toBeUndefined();
-    expect(await auth.env("XAI_API_KEY")).toBe("injected");
+    expect(await auth.env("XAI_API_KEY")).toBeUndefined();
   } finally {
     if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = previous;

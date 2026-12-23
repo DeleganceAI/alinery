@@ -206,7 +206,7 @@ pub(crate) struct RemoteHost {
 }
 
 /// What the user chose to put on a host, and what this app has put there. Nothing that is a
-/// credential is copied until `reviewed`. Items are `hosted-models`, `custom-providers`, `grok`
+/// credential is copied until `reviewed`. Items are `hosted-models`, `custom-providers`,
 /// and `key:<provider>` (an API key).
 #[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
 pub(crate) struct RemoteSharing {

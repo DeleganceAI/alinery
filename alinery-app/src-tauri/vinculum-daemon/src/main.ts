@@ -160,10 +160,6 @@ if (!repo || !appConfig) {
 
 const sources = modelSources(appConfig);
 console.error(`hosted catalog ready=${sources.hosted}`);
-console.error(`XAI_API_KEY set=${sources.grok}`);
-if (!sources.hosted && !sources.grok) {
-  console.error("neither hosted inference nor XAI_API_KEY is usable; terminals and task records still run");
-}
 
 const lane = namespace;
 const identity = appConfigIdentity(appConfig);

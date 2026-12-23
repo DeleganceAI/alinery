@@ -16,7 +16,7 @@ test("with no provider connected a chat opens without a model, takes one, and ru
   const provider = heldProvider();
   provider.release();
   const grok = process.env.XAI_API_KEY;
-  delete process.env.XAI_API_KEY; // the daemon inherits it, and it is a connected provider
+  process.env.XAI_API_KEY = "from-the-shell"; // a shell key is not a connected provider
   let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined;
   try {
     daemon = await startDaemon(fx);

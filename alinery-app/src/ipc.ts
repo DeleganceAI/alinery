@@ -209,7 +209,6 @@ export const prepareHostedInference = (model: string, harness?: string) => invok
 export type { SessionControls, VinculumTranscript };
 
 // ── settings.rs ───────────────────────────────────────────────────────
-export const grokKeyReady = () => invoke<boolean>("grok_key_ready");
 export const readGlobalSettings = () => invoke<GlobalSettings>("read_global_settings");
 export const readModelFavorites = (harness: string) => invoke<string[]>("read_model_favorites", { harness });
 export const setModelFavorite = (harness: string, model: string, favorite: boolean) => invoke<string[]>("set_model_favorite", { harness, model, favorite });
