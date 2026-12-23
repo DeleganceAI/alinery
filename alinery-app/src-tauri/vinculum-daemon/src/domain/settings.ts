@@ -26,7 +26,7 @@ import { type Obj, Refuse, bool, obj, present, refuse, req, str, strings, tomlPa
 // ---- the global tier (`app.toml`, table `[global]`) --------------------------------------------------
 
 export type PlaybookRef = { scope: "bundled" | "global" | "repo"; key: string };
-export type Choice = { harness: string; model: string; thinking: string; playbook: PlaybookRef; draftAutosave: boolean };
+export type Choice = { harness: string; model: string; thinking: string; editor: string; playbook: PlaybookRef; draftAutosave: boolean };
 export type Backup = { destination: string; enabled: boolean; retention: number; triggerPreArchive: boolean; triggerPostArtifactChange: boolean; triggerPostPushCommit: boolean };
 export type Telemetry = { enabled: boolean; prompted: boolean; installId: string; endpoint: string };
 export type Notifications = {
@@ -153,6 +153,7 @@ function choiceOf(o: Obj): Choice {
     harness: str(o, "harness"),
     model: str(o, "model"),
     thinking: str(o, "thinking"),
+    editor: str(o, "editor"),
     playbook: present(o, "playbook") ? playbookRef(o.playbook) : DEFAULT_PLAYBOOK,
     draftAutosave: bool(o, "draft_autosave", true),
   };
@@ -225,6 +226,7 @@ export function parseOverrides(text: string): RepoOverrides | undefined {
         harness: optStr(defaults, "harness"),
         model: optStr(defaults, "model"),
         thinking: optStr(defaults, "thinking"),
+        editor: optStr(defaults, "editor"),
         playbook: present(defaults, "playbook") ? playbookRef(defaults.playbook) : undefined,
         draftAutosave: optBool(defaults, "draft_autosave"),
       },
@@ -255,7 +257,7 @@ export function overridesToml(o: RepoOverrides): string {
   const b = o.backup;
   return Bun.TOML.stringify({
     github: defined({ token: o.github?.token }),
-    defaults: defined({ harness: d?.harness, model: d?.model, thinking: d?.thinking, playbook: d?.playbook && { scope: d.playbook.scope, key: d.playbook.key }, draft_autosave: d?.draftAutosave }),
+    defaults: defined({ harness: d?.harness, model: d?.model, thinking: d?.thinking, editor: d?.editor, playbook: d?.playbook && { scope: d.playbook.scope, key: d.playbook.key }, draft_autosave: d?.draftAutosave }),
     backup: defined({
       destination: b?.destination,
       enabled: b?.enabled,
@@ -274,7 +276,7 @@ export function clearOverride(o: RepoOverrides, field: string): RepoOverrides {
   const [section, key] = field.split(".");
   const known: Record<string, string[]> = {
     github: ["token"],
-    defaults: ["harness", "model", "thinking", "playbook", "draft_autosave"],
+    defaults: ["harness", "model", "thinking", "editor", "playbook", "draft_autosave"],
     backup: ["destination", "enabled", "retention", "trigger_pre_archive", "trigger_post_artifact_change", "trigger_post_push_commit"],
   };
   if (!known[section]?.includes(key)) throw new DomainError("invalid_argument", `unknown repository override field: ${field}`);
@@ -300,6 +302,7 @@ export function effectiveSettings(global: Global, o: RepoOverrides): EffectiveSe
   const harness = pick(d?.harness, global.defaults.harness);
   const model = pick(d?.model, global.defaults.model);
   const thinking = pick(d?.thinking, global.defaults.thinking);
+  const editor = pick(d?.editor, global.defaults.editor);
   const playbook = pick(d?.playbook && { scope: d.playbook.scope as PlaybookRef["scope"], key: d.playbook.key }, global.defaults.playbook);
   const autosave = pick(d?.draftAutosave, global.defaults.draftAutosave);
   const token = pick(o.github?.token, global.githubToken);
@@ -308,8 +311,8 @@ export function effectiveSettings(global: Global, o: RepoOverrides): EffectiveSe
     notifications: global.notifications,
     githubToken: token.value,
     githubTokenSource: token.source,
-    defaults: { harness: harness.value, model: model.value, thinking: thinking.value, playbook: playbook.value, draftAutosave: autosave.value },
-    defaultsSource: { harness: harness.source, model: model.source, thinking: thinking.source, playbook: playbook.source, draftAutosave: autosave.source },
+    defaults: { harness: harness.value, model: model.value, thinking: thinking.value, editor: editor.value, playbook: playbook.value, draftAutosave: autosave.value },
+    defaultsSource: { harness: harness.source, model: model.source, thinking: thinking.source, editor: editor.source, playbook: playbook.source, draftAutosave: autosave.source },
     // shared.rs `resolve_backup`: retention is clamped to the slider's 1..100, since 0 would delete every backup on the next create.
     backup: {
       destination: b?.destination ?? g.destination,
@@ -426,6 +429,7 @@ export function repoSettingsLogLine(repo: string, prev: RepoOverrides, next: Rep
     ...quotedChange("defaults.harness", prev.defaults?.harness, next.defaults?.harness),
     ...quotedChange("defaults.model", prev.defaults?.model, next.defaults?.model),
     ...quotedChange("defaults.thinking", prev.defaults?.thinking, next.defaults?.thinking),
+    ...quotedChange("defaults.editor", prev.defaults?.editor, next.defaults?.editor),
     ...(equals(RepoOverridesSchema, create(RepoOverridesSchema, { defaults: { playbook: prev.defaults?.playbook } }), create(RepoOverridesSchema, { defaults: { playbook: next.defaults?.playbook } })) ? [] : ["defaults.playbook=changed"]),
     ...plainChange("defaults.draft_autosave", prev.defaults?.draftAutosave, next.defaults?.draftAutosave),
     ...quotedChange("backup.destination", prev.backup?.destination, next.backup?.destination),

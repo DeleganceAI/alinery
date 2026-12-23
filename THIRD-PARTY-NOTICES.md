@@ -2,7 +2,7 @@
 
 Third-party components retain their respective licenses. The notices below cover
 the daemon's Bun runtime and pi, the bundled Git fallback, the bundled Python, the bundled fonts, the bundled SuperDevelop
-adaptations, and thinking-orbs; other dependencies retain their own license and notice requirements.
+adaptations, thinking-orbs, and the bundled tree-sitter runtime and grammars; other dependencies retain their own license and notice requirements.
 
 ## Git
 
@@ -220,6 +220,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Tree-sitter
+
+The daemon embeds [web-tree-sitter](https://github.com/tree-sitter/tree-sitter) 0.24.7, MIT, Copyright (c) 2018-2024 Max Brunsfeld, and [tree-sitter-wasms](https://github.com/gregorias/tree-sitter-wasms) 0.1.13, Unlicense, a public-domain dedication. tree-sitter-wasms supplies `tree-sitter-typescript.wasm`, `tree-sitter-tsx.wasm`, `tree-sitter-javascript.wasm`, `tree-sitter-rust.wasm`, `tree-sitter-python.wasm`, and `tree-sitter-go.wasm`. Those copyright and license facts are copied from the installed package `LICENSE` files. The MIT license text is the same as the other MIT notices in this file. The tree-sitter-wasms `LICENSE` dedicates any and all copyright interest to the public domain and points at <https://unlicense.org>.
 
 ## thinking-orbs
 

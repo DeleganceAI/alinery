@@ -400,6 +400,7 @@ message HarnessChoice {
   string thinking = 3;
   PlaybookRef playbook = 4;
   bool draft_autosave = 5;
+  string editor = 6;
 }
 message ChoiceProvenance {
   SettingSource harness = 1;
@@ -407,6 +408,7 @@ message ChoiceProvenance {
   SettingSource thinking = 3;
   SettingSource playbook = 4;
   SettingSource draft_autosave = 5;
+  SettingSource editor = 6;
 }
 // `EffectiveConfig` (alinery-core types.rs): the global tier with the repository's overrides over it, and
 // where each value came from. Notifications and telemetry are global-only.
@@ -430,6 +432,7 @@ message RepoDefaultsOverrides {
   optional string thinking = 3;
   optional PlaybookRef playbook = 4;
   optional bool draft_autosave = 5;
+  optional string editor = 6;
 }
 message RepoBackupOverrides {
   optional string destination = 1;

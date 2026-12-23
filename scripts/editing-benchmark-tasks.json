@@ -1,0 +1,35 @@
+{
+  "formula": "line ${i}",
+  "sizes": [300, 2000, 8000],
+  "operations": [
+    {
+      "name": "replace",
+      "line": 10,
+      "oldText": "line 10\n",
+      "newText": "line 10 replaced\n",
+      "hashline": { "op": "replace", "text": "line 10 replaced\n" }
+    },
+    {
+      "name": "insert_after",
+      "line": 1,
+      "oldText": "line 1\n",
+      "newText": "line 1\ninserted\n",
+      "hashline": { "op": "insert_after", "text": "inserted\n" }
+    },
+    {
+      "name": "delete",
+      "line": 2,
+      "oldText": "line 2\n",
+      "newText": "",
+      "hashline": { "op": "delete" }
+    },
+    {
+      "name": "stale",
+      "line": 5,
+      "tag": "000",
+      "oldText": "NOT_IN_FILE\n",
+      "newText": "stale\n",
+      "hashline": { "op": "replace", "text": "stale\n" }
+    }
+  ]
+}
