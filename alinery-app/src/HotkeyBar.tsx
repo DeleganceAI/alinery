@@ -6,6 +6,14 @@ type Hint = [string, string];
 
 // Context-sensitive hint sets, declarative and kept in sync with the real hotkey map (§6.2).
 const HINTS: Record<string, Hint[]> = {
+  home: [
+    ["⌘K", "Search"],
+    ["⌘N", "Create"],
+    ["j / k", "Down/up"],
+    ["tab", "Work"],
+    ["space", "Quick look"],
+    ["↵", "Open"],
+  ],
   grid: [
     ["⌘K", "Search"],
     ["⌘N", "Create"],

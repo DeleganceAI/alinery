@@ -2,16 +2,19 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import { inputForHosted, installAlineryProvider, refreshHostedProviders, resolveModel, thinkingForHosted } from "./provider.ts";
-import { vinculumAuthContext } from "./runtime.ts";
+import { credentialPath, openCredentialStore } from "./credentials.ts";
+import { openProviderRuntime, vinculumAuthContext } from "./runtime.ts";
 
-test("an old alinery grok id is xAI and a real provider prefix is kept", () => {
-  expect(resolveModel("/missing.toml", "alinery/grok-4.7")).toEqual({ provider: "xai", modelId: "grok-4.7" });
-  expect(resolveModel("/missing.toml", "anthropic/claude-sonnet")).toEqual({ provider: "anthropic", modelId: "claude-sonnet" });
-  expect(resolveModel("/missing.toml", "openrouter/anthropic/claude")).toEqual({ provider: "openrouter", modelId: "anthropic/claude" });
+test("an old alinery grok id is xAI and a real provider prefix is kept", async () => {
+  const models = { getAvailable: async () => { throw new Error("explicit choices must not be replaced"); } };
+  expect(await resolveModel(models, "alinery/grok-4.7")).toEqual({ provider: "xai", modelId: "grok-4.7" });
+  expect(await resolveModel(models, "anthropic/claude-sonnet")).toEqual({ provider: "anthropic", modelId: "claude-sonnet" });
+  expect(await resolveModel(models, "openrouter/anthropic/claude")).toEqual({ provider: "openrouter", modelId: "anthropic/claude" });
 });
 
-test("a blank model prefers the hosted catalog", () => {
+test("a blank model prefers authenticated hosted models", async () => {
   const dir = join(tmpdir(), `alinery-resolve-${crypto.randomUUID()}`);
   mkdirSync(join(dir, "instances", "one"), { recursive: true });
   writeFileSync(
@@ -19,7 +22,93 @@ test("a blank model prefers the hosted catalog", () => {
     JSON.stringify({ token: "t", expires_at: 1, catalog: { base_url: "https://inference.example/v1", models: [{ id: "DeepSeek-V4.1-Flash", name: "DeepSeek", context_window: 1, max_tokens: 1 }] } }),
   );
   const appConfig = join(dir, "instances", "one", "config.toml");
-  expect(resolveModel(appConfig, "")).toEqual({ provider: "alinery", modelId: "DeepSeek-V4.1-Flash" });
+  expect(await resolveModel(openProviderRuntime(appConfig).models, "")).toEqual({ provider: "alinery", modelId: "DeepSeek-V4.1-Flash" });
+});
+
+test("a blank model only uses connected providers, including after credentials change", async () => {
+  const dir = join(tmpdir(), `alinery-default-${crypto.randomUUID()}`);
+  mkdirSync(dir, { recursive: true });
+  const appConfig = join(dir, "app.toml");
+  const credentials = openCredentialStore(credentialPath(appConfig));
+  const runtime = openProviderRuntime(appConfig);
+  const previous = process.env.XAI_API_KEY;
+  delete process.env.XAI_API_KEY;
+  try {
+    expect(await resolveModel(runtime.models, "")).toBeNull();
+    await credentials.modify("anthropic", async () => ({ type: "api_key", key: "claude-only" }));
+    const resolved = await resolveModel(runtime.models, "  ");
+    expect(resolved?.provider).toBe("anthropic");
+    expect((await runtime.catalog()).models).toContainEqual({ provider: resolved?.provider, id: resolved?.modelId });
+    await credentials.delete("anthropic");
+    expect(await resolveModel(runtime.models, "")).toBeNull();
+    await credentials.modify("anthropic", async () => ({ type: "oauth", access: "claude-access", refresh: "claude-refresh", expires: Date.now() + 60_000 }));
+    expect((await resolveModel(runtime.models, ""))?.provider).toBe("anthropic");
+    await credentials.delete("anthropic");
+    for (const [provider, family] of [["openai", /^gpt-/], ["google", /^gemini-/], ["anthropic", /^claude-/]] as const) {
+      await credentials.modify(provider, async () => ({ type: "api_key", key: "only-this-one" }));
+      const only = await resolveModel(runtime.models, "");
+      expect(only?.provider).toBe(provider);
+      expect(only?.modelId).toMatch(family);
+      expect(runtime.models.getModel(provider, only?.modelId ?? "")?.contextWindow).toBeGreaterThanOrEqual(200_000);
+      await credentials.delete(provider);
+    }
+    process.env.XAI_API_KEY = "grok-connected";
+    expect((await resolveModel(runtime.models, ""))?.provider).toBe("xai");
+    await credentials.modify("anthropic", async () => ({ type: "api_key", key: "claude-too" }));
+    expect((await resolveModel(runtime.models, ""))?.provider).toBe("xai");
+    const catalog = { base_url: "https://inference.example/v1", models: [{ id: "Small", name: "Small 1", context_window: 1, max_tokens: 1 }] };
+    writeFileSync(join(dir, "inference.json"), JSON.stringify({ token: "t", expires_at: 1, catalog }));
+    expect(await resolveModel(runtime.models, "")).toEqual({ provider: "alinery", modelId: "Small" });
+  } finally {
+    if (previous === undefined) delete process.env.XAI_API_KEY;
+    else process.env.XAI_API_KEY = previous;
+  }
+});
+
+// Reads Pi's real lists, so an upgrade that breaks the rule for any provider fails here.
+test("every built-in provider's default thinks, has room, and is not a premium, preview or batch model", async () => {
+  const { models } = openProviderRuntime(join(tmpdir(), `alinery-builtin-${crypto.randomUUID()}`, "app.toml"));
+  const poor: string[] = [];
+  for (const { id } of models.getProviders()) {
+    const listed = models.getModels(id);
+    if (listed.length === 0) continue;
+    const resolved = await resolveModel({ getAvailable: async () => listed }, "");
+    const model = models.getModel(id, resolved?.modelId ?? "");
+    if (!model?.reasoning || model.contextWindow < 100_000 || model.cost.output > 25 || /preview|batch/i.test(model.id)) poor.push(`${id}/${model?.id}`);
+  }
+  expect(poor).toEqual([]);
+});
+
+test("the default is the newest generation, then its strongest, and a list somebody ordered keeps its first", async () => {
+  const model = (provider: string, name: string, output: number, more: Partial<Model<Api>> = {}) =>
+    ({ id: name, name, provider, reasoning: true, contextWindow: 200_000, cost: { input: 0, output, cacheRead: 0, cacheWrite: 0 }, ...more }) as Model<Api>;
+  const list = (provider: string) => [
+    model(provider, "GPT-4", 60, { reasoning: false, contextWindow: 8_192 }),
+    model(provider, "GPT-5.9 Sol", 20),
+    model(provider, "GPT-5.10 Luna", 1),
+    model(provider, "GPT-5.10 Sol", 10),
+    model(provider, "GPT-5.10 Sol Fast", 20),
+    model(provider, "GPT-5.10 Pro", 180),
+    model(provider, "GPT-7 Preview", 10),
+    model(provider, "GPT-8 Realtime", 10, { contextWindow: 32_000 }),
+    model(provider, "GPT OSS 120B", 1),
+  ];
+  const pick = async (...available: Model<Api>[]) => (await resolveModel({ getAvailable: async () => available }, ""))?.modelId;
+  expect(await pick(...list("openai"))).toBe("GPT-5.10 Sol");
+  expect(await pick(model("google", "Gemini 4", 10), ...list("openai"))).toBe("Gemini 4"); // the first provider, not the highest number
+  expect(await pick(model("google", "Gemma 5", 0), model("google", "Gemini 4", 10))).toBe("Gemini 4"); // a free family has its own numbers
+  expect(await pick(model("openai", "GPT-4", 60, { reasoning: false }))).toBe("GPT-4"); // nothing better is still a model
+  expect(await pick(...list("my-endpoint"))).toBe("GPT-4");
+  expect(await pick(...list("alinery:team-1"))).toBe("GPT-4");
+});
+
+test("a hosted catalog without a token cannot become the default", async () => {
+  const dir = join(tmpdir(), `alinery-no-token-${crypto.randomUUID()}`);
+  mkdirSync(dir, { recursive: true });
+  const appConfig = join(dir, "app.toml");
+  writeFileSync(join(dir, "inference.json"), JSON.stringify({ token: "", catalog: { models: [{ id: "DeepSeek-V4.1-Flash" }] } }));
+  await openCredentialStore(credentialPath(appConfig)).modify("anthropic", async () => ({ type: "api_key", key: "claude-only" }));
+  expect((await resolveModel(openProviderRuntime(appConfig).models, ""))?.provider).not.toBe("alinery");
 });
 
 test("hosted thinking becomes the Pi map, and a model without it does not think", () => {

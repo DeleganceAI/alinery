@@ -10,6 +10,7 @@ import type { McpStatus } from "../useMcpStatus";
 // is located by its accessible name, which also pins the label association.
 
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,
@@ -73,6 +74,13 @@ afterEach(() => {
   vi.mocked(ipc.writeAppearance).mockClear();
 });
 
+it("resets to what a new install has, which opens on Home", async () => {
+  renderAppearanceSection(vi.fn(), { ...DEFAULT_APPEARANCE, mode: "dark", startup_view: "list" });
+  fireEvent.click(await screen.findByRole("button", { name: "Reset appearance" }));
+  await waitFor(() => expect(ipc.writeAppearance).toHaveBeenCalled());
+  expect(vi.mocked(ipc.writeAppearance).mock.calls[0][0]).toMatchObject({ mode: DEFAULT_APPEARANCE.mode, startup_view: "home" });
+});
+
 describe("appearance mode cards", () => {
   it("applies the chosen mode to the document and persists it", async () => {
     document.documentElement.setAttribute("data-theme", "dark");
@@ -99,6 +107,14 @@ describe("appearance mode cards", () => {
       expect((card as HTMLButtonElement).disabled).toBe(false);
     }
   });
+});
+
+it("turns the token rate on Home off", async () => {
+  const onAppearanceChange = renderAppearanceSection();
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Show token rate on Home/ }));
+  await waitFor(() => expect(ipc.writeAppearance).toHaveBeenCalled());
+  expect(vi.mocked(ipc.writeAppearance).mock.calls[0][0].home_token_rate).toBe(false);
+  expect((onAppearanceChange.mock.calls[0][0] as AppearancePrefs).home_token_rate).toBe(false);
 });
 
 describe("interface scale slider", () => {

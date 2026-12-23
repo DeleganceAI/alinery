@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { formatChatStamp, formatTinyTime } from "./format";
+import { formatChatStamp, formatCompactionReason, formatTinyTime } from "./format";
 
 const at = Date.parse("2026-09-05T12:11:00Z");
 
@@ -22,4 +22,8 @@ describe("formatChatStamp", () => {
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
+});
+
+it("says why the context was compacted, and shows a reason it does not know as it is", () => {
+  expect(["manual", "threshold", "overflow", "later"].map(formatCompactionReason)).toEqual(["on request", "automatic", "context was full", "later"]);
 });

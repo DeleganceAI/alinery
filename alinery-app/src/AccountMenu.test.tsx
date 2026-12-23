@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIpc } from "./test/mockIpc";
-import type { AccountSignOutResult, AccountStatus, DesktopCreditsView } from "./types";
+import type { AccountSignOutResult, AccountStatus, DesktopCreditsView, DesktopTeams } from "./types";
 
 const signedOut: AccountStatus = { signedIn: false, email: null, plan: null, paid: false, unavailable: false };
 const signedIn: AccountStatus = { signedIn: true, email: "a@example.com", plan: "Founders Edition", paid: true, unavailable: false };
@@ -16,7 +16,8 @@ const mocks = vi.hoisted(() => ({
   accountSignOut: vi.fn<() => Promise<AccountSignOutResult>>(),
   accountOpen: vi.fn<() => Promise<void>>(),
   accountOpenPlans: vi.fn<() => Promise<void>>(),
-  accountTeams: vi.fn<() => Promise<{ pots: { teamId: string | null; name: string; role: string; balanceCents: number }[]; pendingInvites: [] }>>(),
+  accountTeams: vi.fn<() => Promise<DesktopTeams>>(),
+  accountAcceptInvite: vi.fn<(inviteId: string) => Promise<void>>(),
   accountCredits: vi.fn<() => Promise<DesktopCreditsView>>(),
   toastError: vi.fn(),
   toastInfo: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("./ipc", () =>
     accountOpen: mocks.accountOpen,
     accountOpenPlans: mocks.accountOpenPlans,
     accountTeams: mocks.accountTeams,
+    accountAcceptInvite: mocks.accountAcceptInvite,
     accountCredits: mocks.accountCredits,
   }),
 );
@@ -472,5 +474,78 @@ describe("Team row", () => {
     await waitFor(() => expect(mocks.accountOpen).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog", { name: "Teams" })).toBeNull();
     expect(mocks.accountOpenPlans).not.toHaveBeenCalled();
+  });
+
+  it("says the teams did not load, and does not offer the Teams plan, when the request fails", async () => {
+    mocks.accountStatus.mockResolvedValue(signedIn);
+    mocks.accountRefresh.mockResolvedValue(signedIn);
+    mocks.accountTeams.mockRejectedValue("accounts answered 503");
+    renderMenu();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Team" }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Couldn't load your teams: accounts answered 503"));
+    expect(screen.queryByRole("dialog", { name: "Teams" })).toBeNull();
+    expect(mocks.accountOpen).not.toHaveBeenCalled();
+  });
+
+  it("does not call a join failed when only the teams request after it failed", async () => {
+    mocks.accountStatus.mockResolvedValue(signedIn);
+    mocks.accountRefresh.mockResolvedValue(signedIn);
+    mocks.accountAcceptInvite.mockResolvedValue(undefined);
+    mocks.accountTeams.mockResolvedValue({ pots: [], pendingInvites: [{ id: "invite-1", teamId: "team-1", teamName: "SuperTech1", role: "member" }] });
+    renderMenu();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    const join = await screen.findByRole("menuitem", { name: "Join SuperTech1" });
+    mocks.accountTeams.mockRejectedValue("accounts answered 503");
+    fireEvent.click(join);
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+    expect(mocks.accountAcceptInvite).toHaveBeenCalledWith("invite-1");
+    expect(mocks.toastError).toHaveBeenCalledWith("Joined, but couldn't load your teams: accounts answered 503");
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.queryByRole("menuitem", { name: "Join SuperTech1" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Team" }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Couldn't load your teams: accounts answered 503"));
+    expect(screen.queryByRole("dialog", { name: "Teams" })).toBeNull();
+  });
+
+  it("keeps the teams it knew, without the accepted invite, when the request after a join fails", async () => {
+    mocks.accountStatus.mockResolvedValue(signedIn);
+    mocks.accountRefresh.mockResolvedValue(signedIn);
+    mocks.accountAcceptInvite.mockResolvedValue(undefined);
+    mocks.accountTeams.mockResolvedValue({
+      pots: [{ teamId: "team-2", name: "Northwind", role: "member", balanceCents: 0 }],
+      pendingInvites: [{ id: "invite-1", teamId: "team-1", teamName: "SuperTech1", role: "member" }],
+    });
+    renderMenu();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    const join = await screen.findByRole("menuitem", { name: "Join SuperTech1" });
+    mocks.accountTeams.mockRejectedValue("accounts answered 503");
+    fireEvent.click(join);
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.queryByRole("menuitem", { name: "Join SuperTech1" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /^Northwind/ })).toBeTruthy();
+  });
+
+  it("does not reuse the signed-out answer after signing in", async () => {
+    mocks.accountStatus.mockResolvedValue(signedOut);
+    mocks.accountSignIn.mockResolvedValue(signedIn);
+    mocks.accountRefresh.mockResolvedValue(signedIn);
+    renderMenu();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Team" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    mocks.accountTeams.mockRejectedValue("accounts answered 503");
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign in" }));
+    await waitFor(() => expect(mocks.accountRefresh).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Team" }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Couldn't load your teams: accounts answered 503"));
+    expect(screen.queryByRole("dialog", { name: "Teams" })).toBeNull();
   });
 });

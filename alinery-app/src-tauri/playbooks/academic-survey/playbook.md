@@ -89,7 +89,7 @@ auto_advance_default = true
 key = "continue-review"
 title = "Continue Discovery or Review with the Human"
 short = "continue-review"
-inputs = [{ path = "review-brief.md", mode = "single" }, { path = "survey-evidence.md", mode = "single" }, { path = "survey-draft.md", mode = "single" }]
+inputs = [{ path = "review-brief.md", mode = "single" }, { path = "survey-draft.md", mode = "single" }]
 outputs = [{ path = "ticket.md" }, { path = "review-stopping-report.md" }]
 model = ""
 harness = ""
@@ -263,7 +263,7 @@ Additional user instructions: {{PROMPT_EXTRA}}
 
 ## Continue Discovery or Review with the Human
 
-Read the exact assigned brief, cumulative evidence and survey draft. This is the only step that can request another evidence wave.
+Read the exact assigned brief and survey draft. This is the only step that can request another evidence wave.
 
 If genuinely new, plausibly relevant citations or concrete search gaps remain within the agreed scope, write the newly assigned `ticket.md` and omit the stopping report. Include the actionable new-source list and its citation provenance, targeted searches needed, the full cumulative ledger with exact assessment and search-history references, the current draft reference, exclusions/aliases, unresolved access problems and human decisions. Preserve the fixed review brief. Request only useful new work: previously evaluated papers are not new merely because another source cited them.
 

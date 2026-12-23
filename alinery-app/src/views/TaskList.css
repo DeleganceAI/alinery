@@ -1,7 +1,9 @@
 /* Main Tasks only. Both tables use one colgroup budget and one normal scroll owner.
    Compact layouts fold values into labeled metadata, not out of the collection. */
 .task-list-view { container: task-list / inline-size; }
-.task-list-view .task-collection-scroll { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-x: clip; }
+/* A size container, so a nested session line (Show Sessions, below) can measure the table, which fills it. On the scroller
+   rather than the table's wrapper: an older WebKit's containment then still lets a row menu extend what scrolls. */
+.task-list-view .task-collection-scroll { min-height: 0; min-width: 0; flex: 1; overflow-y: auto; overflow-x: clip; container-type: inline-size; }
 .task-list-view .task-table-wrap { padding: 0; min-width: 0; overflow: visible; flex: none; }
 .task-list-view .task-list-starter { padding: 24px; }
 .task-list-view .task-list-starter > .grid-starter-gate { flex-shrink: 0; margin: auto; }
@@ -56,7 +58,7 @@
 .task-list-view .task-family-controls { display: inline-flex; flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; }
 .task-list-view .task-icon-control { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 3px; background: transparent; color: var(--text-muted); border: 0; border-radius: var(--radius-sm); cursor: pointer; }
 .task-list-view .task-icon-control:hover { background: var(--surface-subtle); color: var(--text-strong); }
-/* The grip is the row's whole left edge, just inside the selection bar; a pinned row is also draggable anywhere. */
+/* The grip is the row's whole left edge; a pinned row is also draggable anywhere. */
 .task-list-view .task-table .task-name-cell:has(> .task-name-line .task-reorder-handle) { position: relative; padding-left: 20px; }
 .task-list-view .task-reorder-handle { position: absolute; left: 4px; top: 4px; bottom: 4px; width: 8px; padding: 0; border: 0; border-radius: var(--radius-sm); background: radial-gradient(circle, currentColor 1px, transparent 1.3px) 0 0 / 4px 4px; color: var(--text-faint); touch-action: none; cursor: grab; }
 .task-list-view .task-reorder-handle:hover,
@@ -79,8 +81,7 @@
 .task-list-view .badge.res.active-session-action { display: inline-block; min-height: 24px; max-width: 100%; overflow: hidden; border: 1px solid var(--border); background: var(--surface-subtle); color: var(--text); text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
 .task-list-view .badge.res.active-session-action:hover { border-color: var(--border-strong); color: var(--text-strong); }
 .task-list-view .task-table tbody tr:hover { background: color-mix(in srgb, var(--surface-subtle) 55%, transparent); }
-.task-list-view .task-table tbody tr.sel { background: var(--surface-subtle); }
-.task-list-view .task-table tbody tr.sel > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.task-list-view .task-table tbody tr.sel { background: var(--accent-subtle); }
 .task-list-view .task-table tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .task-list-view .task-compact-meta,
 .task-list-view .task-compact-location,
@@ -112,9 +113,15 @@
   .task-list-view .task-compact-active { display: inline; }
 }
 /* Sessions are not child tasks: no inherited task-depth indent or Child of hint. */
-.task-list-view .task-table .task-session-cell { padding-block: 3px; padding-left: 20px; overflow: hidden; }
-.task-list-view .task-session-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
-.task-list-view .task-session-line > .statusdot { flex: 0 0 auto; }
+.task-list-view .task-table .task-session-cell { padding-block: 3px; padding-left: 20px; }
+/* As wide as the table less the cell's 20px and 8px padding, so the line runs on over the row's empty cells. */
+.task-list-view .task-session-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; width: calc(100cqi - 28px); }
+/* The status label takes its baseline from its word (a bare text node), so the word sits on the session name's baseline. */
+.task-list-view .task-session-line > .statusdot { flex: 0 0 auto; align-items: baseline; }
+/* A glyph centers in the label. A dot or chip icon is shorter than the word, so it centers on the word; the 20px Running
+   orb is taller, so it sets the label's height, the word sits at the label's top and the orb's middle is about 2px below
+   the word's (4px at 0.75 scale). */
+.task-list-view .task-session-line > .statusdot > * { align-self: center; }
 .task-list-view .task-session-title { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-strong); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .task-list-view .task-session-meta { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; color: var(--text-muted); font-size: calc(12px * var(--ui-scale)); }
 .task-list-view .task-session-meta > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

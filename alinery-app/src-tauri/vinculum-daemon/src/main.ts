@@ -11,6 +11,7 @@ import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createBashTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { readHarnessSettings } from "./compaction.ts";
+import { customPromptExtension, withoutCustomSystemPrompt } from "./customPrompt.ts";
 import { completeSession, engineAxis, enginePlaybook, sessionHarnessStatus, startGraphs, submitSessionWork } from "./graph.ts";
 import { CHAT_TITLE_PROMPT, SESSION_NAME_INSTRUCTION, chatTitleBucket, cleanChatTitle } from "./naming.ts";
 import { completeConfiguredText, modelSources, resolveModel } from "./provider.ts";
@@ -53,7 +54,7 @@ import { JobRunner } from "./jobs/runner.ts";
 import { Store } from "./sync/store.ts";
 import { Watcher } from "./sync/watcher.ts";
 import { completeSessionMeta, createExecutionSession, getTaskExecution, materializeSessions, overlayStart, startSession, taskWorktree } from "./tasks.ts";
-import { ChatPublisher, type ChatSessions, loadChat } from "./domain/chat.ts";
+import { ChatPublisher, type ChatSessions, chatPiSqlitePath, loadChat } from "./domain/chat.ts";
 import { setSessionName } from "./domain/sessionOps.ts";
 import { readTask, readTaskChecked } from "./domain/taskFiles.ts";
 import { DomainError } from "./platform/lock.ts";
@@ -81,7 +82,7 @@ import appPackage from "../../../package.json" with { type: "json" };
 
 // Vinculum is the Alinery daemon. Its agent runtime is pi-durable (@earendil-works/pi-durable).
 // The same number as PROTOCOL_VERSION in alinery-core/src/protocol.rs. The app refuses a daemon that reports another.
-const PROTOCOL = 65;
+const PROTOCOL = 67;
 const context = BACKGROUND_CONTEXT;
 // 1.4.0 requires checkpointWhen. False keeps these as deltas; they are not bases.
 const PhaseRequest = defineDoc<{ phase: string; executionId: string; nonce: string }>({
@@ -348,6 +349,8 @@ const releaseKeepAwake = () => keepAwake.release();
 
 // These consts are initialized above. Calling the extensions any earlier reads sessionNameTool and releaseKeepAwake in the temporal dead zone, and the bundled daemon exits before it listens.
 keepAwake.start();
+// The custom-prompt extension must remain first: installation order is system-prompt order, and its section is intentionally untagged.
+registry.install(customPromptExtension(appConfig));
 registry.install(codingExtension());
 registry.install(phaseExtension());
 registry.install(namingExtension());
@@ -418,7 +421,8 @@ const machineLink = new MachineLink({
 void mcpHub.refresh();
 
 function sqlitePath(taskSlug: string, id: string): string {
-  return taskSlug ? join(repo, ".alinery", "tasks", taskSlug, "sessions", `${id}.pi.sqlite`) : join(repo, ".alinery", "sessions", `${id}.pi.sqlite`);
+  // Empty task slug is a chat thread: chatPiSqlitePath (domain/chat.ts). The task-slug branch is not that path.
+  return taskSlug ? join(repo, ".alinery", "tasks", taskSlug, "sessions", `${id}.pi.sqlite`) : chatPiSqlitePath(repo, id);
 }
 
 function metaPath(taskSlug: string, id: string): string {
@@ -594,18 +598,20 @@ async function openHarness(row: Live, path: string, exists: boolean, model: stri
   );
   row.harness = harness;
   providers.refreshCustom(); // a custom provider another daemon saved is launchable now
-  const resolved = resolveModel(appConfig, launchModel(model));
-  if (!resolved) throw new Error("no model is configured");
-  const root = await harness.root(context, exists ? undefined : { agent: { model: resolved } });
+  const resolved = await resolveModel(models, launchModel(model));
+  // With no provider connected a chat still opens, so a model can be picked from it. Work that starts on its own cannot wait for that.
+  // A resume passes no prompt, so the one it was created with counts too.
+  if (!resolved && (prompt || readMeta(taskSlug, id).prompt)) throw new Error("no model is configured");
+  const root = await harness.root(context, exists || !resolved ? undefined : { agent: { model: resolved } });
   row.conversationId = root.id;
-  await ensureModel(root, resolved, context);
+  if (resolved) await ensureModel(root, resolved, context);
   const agentDoc = await harness.documentState(AgentDoc, root.id, context);
   const storedThinking = agentDoc?.value?.thinkingLevel;
   agentDoc?.dispose();
-  const registered = models.getModel(resolved.provider, resolved.modelId);
+  const registered = resolved ? models.getModel(resolved.provider, resolved.modelId) : undefined;
   await seedUnsetThinking(storedThinking, root, seedLevel(readLaunchThinking(repo, appConfig), registered), context);
   const recorded = String(readMeta(taskSlug, id).model ?? "").trim();
-  if (!recorded || recorded.startsWith("role:")) writeMeta(taskSlug, id, { model: `${resolved.provider}/${resolved.modelId}` });
+  if (!recorded || recorded.startsWith("role:")) writeMeta(taskSlug, id, { model: resolved ? `${resolved.provider}/${resolved.modelId}` : "" });
   // Resumed conversations were created before this hook existed. tx.doc loads an existing doc and creates a missing one.
   await root.commit(async (tx) => {
     await tx.doc(Attention, root.id);
@@ -619,6 +625,14 @@ async function openHarness(row: Live, path: string, exists: boolean, model: stri
   row.process = "alive";
   commitSession(taskSlug, id);
   return row;
+}
+
+/** The model a session's next turn runs on. One that opened with no provider connected gets, and records, its model here. */
+async function turnModel(row: Live) {
+  const recorded = () => String(readMeta(row.taskSlug, row.id).model ?? "").trim();
+  const resolved = await resolveModel(models, recorded());
+  if (resolved && !recorded()) writeMeta(row.taskSlug, row.id, { model: `${resolved.provider}/${resolved.modelId}` });
+  return resolved;
 }
 
 /** The registry's tools a session does not get: a chat thread names itself another way and has no question card, only a thread whose canvas the user enabled has the canvas tools, and only a chat thread proposes a task. */
@@ -673,8 +687,11 @@ async function maybeTitleChat(row: Live) {
   }
   row.titleInFlight = true;
   try {
-    const reply = await completeConfiguredText(models, appConfig, String(readMeta(row.taskSlug, row.id).model ?? ""), [
-      ...(await modelMessages(conversation)),
+    // Titling reuses stored model messages directly rather than opening the registry. Each
+    // entry's own metadata removes its custom contribution, even after the setting changes.
+    const titleMessages = (await modelMessages(conversation)).map(withoutCustomSystemPrompt);
+    const reply = await completeConfiguredText(models, String(readMeta(row.taskSlug, row.id).model ?? ""), [
+      ...titleMessages,
       { role: "user", content: CHAT_TITLE_PROMPT, timestamp: Date.now() },
     ]);
     const name = cleanChatTitle(reply);
@@ -1007,7 +1024,7 @@ const rawTurns: TurnControl = {
     const { row, conversation } = await harnessSession(id);
     if (!text.trim()) throw new DomainError("invalid_argument", "empty-prompt");
     providers.refreshCustom(); // a model another daemon saved runs on this turn, no picker call needed
-    const resolved = resolveModel(appConfig, String(readMeta(row.taskSlug, row.id).model ?? ""));
+    const resolved = await turnModel(row);
     if (!resolved) throw new DomainError("failed_precondition", "no model is configured");
     // A team model is registered from the pot token, which the shell writes just before this call. Reconfigure so a
     // switch that happened before the token existed picks the team's key up.
@@ -1070,7 +1087,7 @@ const rawTurns: TurnControl = {
     if (refusal) throw new DomainError(refusal === "unknown-session" ? "not_found" : "invalid_argument", refusal);
     const { row, conversation } = await harnessSession(id);
     providers.refreshCustom();
-    const resolved = resolveModel(appConfig, launchModel(requested));
+    const resolved = await resolveModel(models, launchModel(requested));
     if (!resolved) throw new DomainError("failed_precondition", "no model is configured");
     await changeSessionModel(conversation, resolved, context, (patch) => writeMeta(row.taskSlug, row.id, patch));
     return sessionControls(conversation);
@@ -1406,7 +1423,7 @@ void resumeInterrupted().then(() => startGraphs(repo, {
     const conversation = row ? await conversationFor(row) : null;
     if (!row || !conversation) throw new Error(`unknown session ${id}`);
     providers.refreshCustom(); // a model another daemon saved runs on this turn, no picker call needed
-    const resolved = resolveModel(appConfig, String(readMeta(row.taskSlug, row.id).model ?? ""));
+    const resolved = await turnModel(row);
     if (!resolved) throw new Error("no model is configured");
     await ensureModel(conversation, resolved, context);
     if (onlyIfIdle) {

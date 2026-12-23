@@ -84,14 +84,6 @@ describe("ChatComposer", () => {
     expect(onBodyChange).toHaveBeenCalledWith("/model");
   });
 
-  it("disables send while waiting on approval", () => {
-    const html = renderToStaticMarkup(
-      <ChatComposer body="ok" status="waiting_approval" catalog={[]} onBodyChange={() => undefined} onSend={() => undefined} onAbort={() => undefined} />,
-    );
-    expect(html).toContain("Waiting on approval");
-    expect(html).toContain("disabled");
-  });
-
   it("aborts on Escape while running", () => {
     const onAbort = vi.fn();
     render(<ChatComposer body="" status="running" catalog={[]} onBodyChange={vi.fn()} onSend={vi.fn()} onAbort={onAbort} />);

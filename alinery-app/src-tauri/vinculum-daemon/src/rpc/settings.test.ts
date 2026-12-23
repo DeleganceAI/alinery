@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { RepoService, SettingsService } from "alinery-proto/alinery/v1/settings_pb";
+import { gitText } from "../platform/git.ts";
+import { taskSourceBranches } from "../domain/gitActions.ts";
 import { JobRunner } from "../jobs/runner.ts";
 import type { TelemetryEvent } from "../platform/telemetry.ts";
 import { Feed } from "../sync/feed.ts";
@@ -27,6 +29,7 @@ async function start(hostExecutable: string | undefined = process.execPath) {
   const repo = join(dir, "repo");
   const alinery = join(repo, ".alinery");
   mkdirSync(alinery, { recursive: true });
+  await gitText(repo, ["init", "-q", "-b", "main"]);
   const appConfig = join(dir, "app.toml");
   const store = new Store({ coalesceMs: 1 });
   const parser = settingsParser(alinery, appConfig);
@@ -146,6 +149,7 @@ test("a repeated mutation id writes once and answers the same; a missing one is 
 test("EnsureReady creates what is missing, and a second call changes nothing", async () => {
   const { repoSvc, repo, alinery, store } = await start();
   const res = await repoSvc().ensureReady({ meta: meta("e1") });
+  expect((await taskSourceBranches(repo)).head).toEqual({ kind: "branch", fullRef: "refs/heads/main", name: "main" });
   for (const f of ["config.toml", "harnesses.toml"]) expect(existsSync(join(alinery, f))).toBe(true);
   expect(readFileSync(join(repo, ".gitignore"), "utf8")).toContain("/.alinery/");
   expect(res.applied?.cursor?.seq).toBe(store.cursor().seq);

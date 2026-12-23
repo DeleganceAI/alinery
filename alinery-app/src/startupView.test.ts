@@ -35,7 +35,7 @@ describe("startup view", () => {
     expect(resolveStartupView("kanban", { experiments: { show_original_kanban: false } })).toEqual({ kind: "chat" });
   });
 
-  it.each(["list", "sessions", "notifications", "playbooks", "settings"])("opens the selected %s view", (kind) => {
+  it.each(["home", "list", "sessions", "notifications", "playbooks", "settings"])("opens the selected %s view", (kind) => {
     expect(resolveStartupView(kind)).toEqual({ kind });
   });
 });

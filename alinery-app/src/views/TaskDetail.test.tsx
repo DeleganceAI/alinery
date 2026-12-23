@@ -421,7 +421,7 @@ function sessionTabSpy() {
 }
 const lastAcknowledged = () => mocks.markSessionNotificationRead.mock.lastCall?.[2];
 
-async function renderDetail(slug = "parent", sessionView: "controls" | "graph" = "controls") {
+async function renderDetail(slug = "parent", sessionView: "controls" | "graph" = "controls", artifact?: string) {
   syncBoard();
   const { onOpenSession, renderSession } = sessionTabSpy();
   const onOpenRelatedTask = vi.fn();
@@ -430,6 +430,7 @@ async function renderDetail(slug = "parent", sessionView: "controls" | "graph" =
     <TaskDetail
       slug={slug}
       repoPath="/repo"
+      artifact={artifact}
       onBack={() => {}}
       renderSession={renderSession}
       onOpenRelatedTask={onOpenRelatedTask}
@@ -1092,7 +1093,7 @@ describe("task session row Stop", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(ipcSpies.sessionAbort).toHaveBeenCalledTimes(2));
     await waitFor(() => expect((screen.getByRole("button", { name: "Stop" }) as HTMLButtonElement).disabled).toBe(true));
-    expect(screen.getByRole("button", { name: "Kill" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kill session" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Archive" })).toBeDefined();
   });
 
@@ -2536,6 +2537,28 @@ describe("main pane file tabs", () => {
     expect(screen.getByRole("heading", { name: "Sessions" })).toBeDefined();
     fireEvent.click(tabs.getByRole("button", { name: "Close b.md" }));
     expect(tabs.queryByRole("button", { name: "b.md" })).toBeNull();
+  });
+  it("lands on the file it was opened for, once, and stays on Sessions when that file is gone", async () => {
+    const file = (name: string) => ({ name, modified_at_ms: 1, playbook_step: "research", session_id: "s1", handoffs: [], attachment: false });
+    const rows = {
+      items: [file("a.md"), file("b.md")] as never,
+      tree: ["a.md", "b.md"].map((label) => ({ id: `node-${label}`, kind: "owned", label, owner_task_slug: "parent", source: "owned", children: [] })) as never,
+    };
+    fakeArtifacts.set("parent", rows);
+    fakeArtifacts.readArtifact.mockImplementation(async (_repo: string, _slug: string, name: string) => `# Heading ${name}`);
+    await renderDetail("parent", "graph", "b.md");
+    expect(await screen.findByRole("heading", { name: "Heading b.md" })).toBeDefined();
+    const tabs = within(screen.getByRole("group", { name: "Open files" }));
+    fireEvent.click(tabs.getByRole("button", { name: "Close b.md" }));
+    act(() => fakeArtifacts.set("parent", { ...rows, items: [file("a.md"), { ...file("b.md"), modified_at_ms: 2 }] as never }));
+    expect(tabs.queryByRole("button", { name: "b.md" })).toBeNull();
+    cleanup();
+    await renderDetail("parent", "graph", "gone.md");
+    expect(
+      within(screen.getByRole("group", { name: "Open files" }))
+        .getByRole("button", { name: "Sessions" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
   });
   it("opens a first file beside Sessions when the reader has not chosen one pane", async () => {
     vi.mocked(localStorage.getItem).mockImplementation(() => null);

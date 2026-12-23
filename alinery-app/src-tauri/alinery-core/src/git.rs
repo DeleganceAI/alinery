@@ -526,6 +526,68 @@ pub fn init_absent_folder(path: &Path) -> Result<InitFolder, String> {
     }
 }
 
+pub fn create_project_folder(parent: &Path, is_default: bool, name: &str, namespace: Option<&str>) -> Result<InitFolder, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Enter a project name.".into());
+    }
+    if name.contains(['/', ':']) || name.chars().any(char::is_control) {
+        return Err("Choose a project name without /, : or control characters.".into());
+    }
+    if name.starts_with('.') {
+        return Err("Choose a project name that doesn't start with a dot.".into());
+    }
+
+    let unavailable = "Alinery couldn't access this location. Choose an existing folder you can save files in.";
+    let ancestor = parent.ancestors().find(|p| p.exists()).ok_or(unavailable)?;
+    let canonical = ancestor.canonicalize().map_err(|_| unavailable)?;
+    let destination = canonical.join(parent.strip_prefix(ancestor).unwrap());
+    let project = destination.join(name);
+    // The longer of the two sockets `wait_for_daemon_gone` connects to. macOS needs room for the trailing NUL in its 104 bytes.
+    if crate::alineryd_socket_path(&project, namespace).as_os_str().len() >= 104 {
+        return Err("The project path is too long. Choose a shorter name or a folder closer to your home folder.".into());
+    }
+    let unusable = "This folder contains project data Alinery can't open. Choose another folder.";
+    match classify_folder(&canonical).map_err(|detail| with_detail(unavailable, &detail))? {
+        // Git reads past a `.git` it cannot use, so a parent below one still classifies as absent.
+        FolderClass::Absent { .. } => {
+            if let Some(git) = canonical.ancestors().map(|dir| dir.join(".git")).find(|git| git.symlink_metadata().is_ok()) {
+                return Err(with_detail(unusable, &format!("Git can't use {}.", git.display())));
+            }
+        }
+        FolderClass::Checkout { .. } => return Err("This location is part of another project. Choose a folder outside it.".into()),
+        FolderClass::Refused { message } => return Err(with_detail(unusable, &message)),
+    }
+    if ancestor != parent {
+        if !is_default {
+            return Err("The selected folder doesn't exist. Choose an existing folder.".into());
+        }
+        match std::fs::create_dir(&destination) {
+            Err(error) if !destination.is_dir() => return Err(with_detail(unavailable, &error.to_string())),
+            _ => {}
+        }
+    }
+    std::fs::create_dir(&project).map_err(|error| match error.kind() {
+        std::io::ErrorKind::AlreadyExists if project.is_dir() => format!("A folder called {name} is already there. Pick another name, or open that one."),
+        std::io::ErrorKind::AlreadyExists => format!("The name {name} is already in use. Pick another name."),
+        _ => with_detail(&format!("Couldn't create {}.", project.display()), &error.to_string()),
+    })?;
+    init_created_folder(&project)
+}
+
+fn init_created_folder(path: &Path) -> Result<InitFolder, String> {
+    let detail = match init_absent_folder(path) {
+        Ok(created @ InitFolder::Initialized { .. }) => return Ok(created),
+        Ok(InitFolder::AlreadyCheckout { .. }) => "This folder is already part of another project.".into(),
+        Err(detail) => detail,
+    };
+    let mut message = format!("Couldn't set up a project in {}. Choose another folder.", path.display());
+    if std::fs::remove_dir(path).is_err() {
+        message.push_str(" The folder was left in place.");
+    }
+    Err(with_detail(&message, &detail))
+}
+
 fn init_canonical(canonical: &Path) -> Result<InitFolder, String> {
     let init = match git_cmd(canonical).args(["init"]).output() {
         Ok(out) => out,
@@ -803,6 +865,142 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("alinery-core-git-{name}-{nanos}"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    // macOS's per-user temp directory can exhaust the socket path budget on its own.
+    fn unique_project_parent() -> PathBuf {
+        let dir = Path::new("/tmp").join(format!("ap-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn create_project_makes_the_default_parent_and_returns_the_trimmed_checkout() {
+        let home = unique_project_parent();
+        let parent = home.join("Alinery");
+        let result = create_project_folder(&parent, true, "  My project\t", None).unwrap();
+        let root = parent.join("My project").canonicalize().unwrap();
+        assert_eq!(result, InitFolder::Initialized { root: root.clone() });
+        assert_eq!(git_top_level(&root).unwrap(), root);
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn create_project_leaves_collisions_untouched_and_only_offers_to_open_folders() {
+        let parent = unique_project_parent();
+        let folder = parent.join("Notes");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("note.txt"), b"keep").unwrap();
+        let err = create_project_folder(&parent, false, "Notes", None).unwrap_err();
+        assert!(err.contains("Notes") && err.contains("open that one"), "{err}");
+        assert_eq!(std::fs::read(folder.join("note.txt")).unwrap(), b"keep");
+        assert!(!folder.join(".git").exists());
+        let err = create_project_folder(&folder, false, "note.txt", None).unwrap_err();
+        assert!(err.contains("note.txt") && !err.contains("open that one"), "{err}");
+        assert_eq!(std::fs::read(folder.join("note.txt")).unwrap(), b"keep");
+        let _ = std::fs::remove_dir_all(parent);
+    }
+
+    #[test]
+    fn create_project_explains_a_refused_parent_without_writing() {
+        let parent = unique_project_parent();
+        std::fs::write(parent.join(".git"), b"invalid").unwrap();
+        let err = create_project_folder(&parent, false, "Notes", None).unwrap_err();
+        assert!(err.contains("Choose another folder") && err.contains(HAS_GIT_ENTRY), "{err}");
+        assert!(!parent.join("Notes").exists());
+        let below = parent.join("below");
+        std::fs::create_dir(&below).unwrap();
+        let err = create_project_folder(&below, false, "Notes", None).unwrap_err();
+        assert!(err.contains("Choose another folder"), "{err}");
+        assert!(
+            err.contains(&parent.canonicalize().unwrap().join(".git").display().to_string()),
+            "names the .git to look at: {err}"
+        );
+        assert!(!below.join("Notes").exists());
+        let _ = std::fs::remove_dir_all(parent);
+    }
+
+    #[test]
+    fn create_project_checks_the_nearest_existing_ancestor_before_making_the_parent() {
+        let repo = unique_project_parent();
+        assert!(git_cmd(&repo).arg("init").output().unwrap().status.success());
+        let child = repo.join("child");
+        std::fs::create_dir(&child).unwrap();
+        let parent = child.join("Alinery");
+        let err = create_project_folder(&parent, true, "Notes", None).unwrap_err();
+        assert!(err.contains("another project"), "{err}");
+        assert!(!parent.exists());
+        let _ = std::fs::remove_dir_all(repo);
+    }
+
+    #[test]
+    fn create_project_rejects_bad_names_before_writing() {
+        let home = unique_project_parent();
+        let parent = home.join("Alinery");
+        for name in ["", "   ", "a/b", "a:b", "a\nb", "a\u{7f}b", " .hidden", ".", ".."] {
+            let err = create_project_folder(&parent, true, name, None).unwrap_err();
+            assert!(err.contains("name"), "{name:?}: {err}");
+            assert!(!parent.exists(), "{name:?}");
+        }
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn create_project_limits_the_canonical_lane_socket_to_103_bytes() {
+        let home = unique_project_parent();
+        let real = home.join("longer-path");
+        std::fs::create_dir(&real).unwrap();
+        let link = home.join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let parent = link.join("Alinery");
+        let lane = Some("dev");
+        let base = crate::alineryd_socket_path(&real.canonicalize().unwrap().join("Alinery"), lane);
+        let name = "a".repeat(103 - base.as_os_str().len() - 1);
+        for too_long in [format!("{name}b"), format!("{}é", &name[1..])] {
+            let err = create_project_folder(&parent, true, &too_long, lane).unwrap_err();
+            assert!(err.contains("Choose a shorter name"), "{err}");
+            assert!(!parent.exists());
+        }
+        let InitFolder::Initialized { root } = create_project_folder(&parent, true, &name, lane).unwrap() else {
+            panic!("expected a new project");
+        };
+        assert_eq!(crate::alineryd_socket_path(&root, lane).as_os_str().len(), 103);
+        std::fs::create_dir(crate::alinery_dir(&root)).unwrap();
+        crate::wait_for_daemon_gone(&root, "dev").unwrap();
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn create_project_does_not_make_a_missing_custom_parent() {
+        let home = unique_project_parent();
+        let parent = home.join("Alinery");
+        let err = create_project_folder(&parent, false, "Notes", None).unwrap_err();
+        assert!(err.contains("existing folder"), "{err}");
+        assert!(!parent.exists());
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn failed_project_init_keeps_files_and_names_the_folder() {
+        let folder = unique_repo_dir_only("failed-init");
+        std::fs::write(folder.join("note.txt"), b"keep").unwrap();
+        std::fs::write(folder.join(".git"), b"invalid").unwrap();
+        let err = init_created_folder(&folder).unwrap_err();
+        assert!(err.contains(folder.to_str().unwrap()) && err.contains(HAS_GIT_ENTRY), "{err}");
+        assert_eq!(std::fs::read(folder.join("note.txt")).unwrap(), b"keep");
+        assert_eq!(std::fs::read(folder.join(".git")).unwrap(), b"invalid");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn project_init_rejects_a_new_checkout_and_removes_the_empty_folder() {
+        let repo = unique_repo("checkout-race");
+        let folder = repo.join("Notes");
+        std::fs::create_dir(&folder).unwrap();
+        assert!(init_created_folder(&folder).is_err());
+        assert!(!folder.exists());
+        assert!(repo.join(".git").is_dir());
+        let _ = std::fs::remove_dir_all(repo);
     }
 
     #[test]

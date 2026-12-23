@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE } from "../appearance";
 import { mockIpc } from "../test/mockIpc";
@@ -6,7 +6,30 @@ import { effectiveOf, fakeSettings } from "../test/settingsHooks";
 import type { GlobalSettings } from "../types";
 import type { McpStatus } from "../useMcpStatus";
 
+const agentMocks = vi.hoisted(() => ({
+  readCustomizations: vi.fn(),
+  readMcpStatus: vi.fn(),
+  customizationPrompt: vi.fn(),
+  agentHost: vi.fn(),
+  agentDirIsLocal: vi.fn(),
+  addMcpServer: vi.fn(),
+  removeMcpServer: vi.fn(),
+  testMcpConnection: vi.fn(),
+  installSkill: vi.fn(),
+  deleteSkill: vi.fn(),
+  setSkillEnabled: vi.fn(),
+  restoreIncludedSkills: vi.fn(),
+}));
+vi.mock("../sync/agent", () => agentMocks);
+const machineMcpStatus = vi.hoisted(() => vi.fn());
+vi.mock("../sync/mcp", async (actual) => {
+  const real = await actual<typeof import("../sync/mcp")>();
+  machineMcpStatus.mockImplementation(async () => ({ state: real.McpState.OK }));
+  return { ...real, machineMcpStatus };
+});
+
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,
@@ -43,6 +66,11 @@ import { Settings } from "./Settings";
 
 beforeEach(() => {
   fakeSettings.reset();
+  agentMocks.readCustomizations.mockResolvedValue({ items: [], errors: [] });
+  agentMocks.readMcpStatus.mockResolvedValue({ tools: ["read"], servers: [{ name: "alinery", builtin: true, state: "connected" }] });
+  agentMocks.customizationPrompt.mockResolvedValue("safe instructions");
+  agentMocks.agentHost.mockResolvedValue("/r");
+  agentMocks.agentDirIsLocal.mockReturnValue(true);
   for (const repo of ["/r", "/Users/dev/code/my-repo", "/Users/dev/code/other-repo"]) fakeSettings.serve(repo, (overrides) => effectiveOf(globalSettings, overrides));
 });
 
@@ -52,6 +80,8 @@ const READY: McpStatus = {
   binary_path: "/Applications/Alinery.app/Contents/MacOS/alinery-vinculum-daemon",
   host_args: ["--mcp", "--bridge", "--app-config", "/Users/dev/app.toml"],
 };
+
+const readout = () => document.querySelector('[data-group="mcp"] .settings-readout');
 
 const renderMcp = (mcp: McpStatus) =>
   render(
@@ -74,6 +104,10 @@ describe("MCP settings", () => {
     expect(config.textContent).toContain("/path/to/alinery-vinculum-daemon");
     expect((screen.getByRole("button", { name: "Copy config" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByText("Binary ready")).toBe(null);
+    // The missing binary has its warning row; the title adds no status of its own.
+    await waitFor(() => expect(machineMcpStatus).toHaveBeenCalled());
+    await act(async () => {});
+    expect(readout()).toBe(null);
     expect(screen.getAllByText(MISSING).filter((el) => !el.closest("details"))).toHaveLength(1);
     expect(document.querySelector("details")?.open).toBe(false);
   });
@@ -85,9 +119,29 @@ describe("MCP settings", () => {
     expect(config.textContent).toContain("--bridge");
     expect(config.textContent).not.toContain("/path/to/");
     expect((screen.getByRole("button", { name: "Copy config" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.getByText("Binary found")).toBeTruthy();
+    await waitFor(() => expect(readout()?.textContent).toBe("Running"));
     expect(screen.queryByText(MISSING)).toBe(null);
     expect(screen.getByText(/Updates → Runtime/)).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /App-managed server/ })).toBe(null);
   });
+});
+
+it("keeps the custom servers list in the MCP section and opens/closes external Add once without changing Host config", async () => {
+  renderMcp(READY);
+  const before = (await screen.findByText(/mcpServers/)).textContent;
+  // The servers list moved out of the Providers panel: it renders in this section beside the Host config.
+  const list = await screen.findByRole("list", { name: "MCP servers" });
+  expect(list.closest("#custom-mcp-servers-list")).not.toBeNull();
+  const opener = screen.getAllByRole("button", { name: "Add MCP", hidden: true }).find((button) => button.classList.contains("primary"));
+  if (!opener) throw new Error("external Add opener not found");
+  fireEvent.click(opener);
+  const dialog = await screen.findByRole("dialog", { name: "Add MCP server" });
+  expect(screen.getAllByRole("dialog", { name: "Add MCP server" })).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add MCP server" })).toBeNull());
+  expect(screen.getByText(/mcpServers/).textContent).toBe(before);
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+  expect(screen.getByRole("button", { name: "Copy config" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Manage custom servers" }));
+  await waitFor(() => expect(document.activeElement).toBe(document.getElementById("custom-mcp-servers-list")));
 });

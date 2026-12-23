@@ -133,21 +133,24 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 
 ### Primary navigation
 
+- Home: the first tab. A list on the left (Needs you, Running, Pinned, Recent documents, Recent chats) and the work of the picked row on the right, where it can be answered, reviewed, resumed, recovered, or read without leaving. It shows the task's own sessions and actions and never adds a second version of them. Rows, not cards. Each row says its state in words, and nothing on it counts down or keeps score. At the foot of the list one line says how many tokens a minute the tasks use; opened, a dial has one equal part per task, filled while it uses tokens, with the cost and the counts in words. It changes in steps, never moves by itself, says "at least" when a task cannot be read, and never calls a quiet task stuck. A switch in Appearance hides it and stops the reading.
 - Tasks: the default list projection of durable work. Grid views are user-configurable layouts of the same tasks, one tab each, preserving task, session, and playbook behavior.
 - Sessions: live and historical agent activity.
 - Chat: a supporting conversation with the repository's agent, with a canvas of up to four panels beside the thread. It does not replace the task loop.
 - Notifications: what needs attention across tasks and sessions.
 - Playbooks: the library of reusable playbooks, local and community.
-- Settings: one scrolling page of groups (Appearance, Views, Agents, Connections, Notifications, Data, MCP server, System) with a rail that follows the scroll and a search.
+- Settings: one scrolling page of groups (Appearance, Views, Agents, Connections, Notifications, Data, MCP server, System) with a rail that follows the scroll and a search. Each group is headed by its name in sentence case, with no number or eyebrow label, and carries a status beside it only where its own rows do not show one.
 
 ### Core screens
 
-- Repository setup screen: add, open, or create a repository on this computer or an SSH host.
-- Task list (default startup view).
+- Project setup shows two equal rows separated by hairlines. “Open a project” uses an existing folder on this computer or an SSH host. “Start fresh” creates a named folder on this computer. Each row expands in place and closes the other. The screen sits directly on the window, anchored from the top. Add repository opens the same content in a dialog.
+- Add your files opens over project setup when the project’s Git history holds no files, since a task could not see them. It lists what is there with sizes. Files named like passwords or keys, and very large ones, come first and start unticked, each with its reason. A folder opens to the names of the files in it. Not now changes nothing, and First task keeps a way back to the list.
+- Home (the startup view of a new install; everyone else keeps the one they have): opening it moves no focus. The list is one tab stop, moved with j, k, or the arrows, and Tab goes to the work. What is being read stays when something new arrives. After an answer the next item that needs the person comes up, but never while they are writing. Space opens a document in a quick look over the page: the arrows walk the listed documents, Space or Escape closes it, and focus returns to the row of the one read last. `c` puts a second document beside it, picked by name; the arrows then scroll the one with the keyboard. A document is pinned from there or from the right side.
+- Task list.
 - Grid views.
 - Task detail: compact header, artifacts and sessions as tabs, a Files panel over the worktree, and a read-only Git tab. In the compact header the task's name keeps its room: Branch and Worktree give up theirs first and drop out of the row whole when they no longer fit, Worktree before Branch, since Details holds both.
 - Plan and document review with inline comments.
-- First-run onboarding (Models, then Playbooks).
+- First-run onboarding (Provider, then First task).
 - Session conversation, terminal, and session action state.
 - Artifact viewer, diff review, comments, and review handoff.
 - Create task and create session flows.
@@ -155,7 +158,7 @@ The intended quality bar is the restraint of Apple, the tool clarity of Codex, t
 - Chat with its canvas.
 - Playbooks library and playbook detail (ring, graph, source).
 - Settings.
-- Command palette.
+- Command palette. It opens anchored near the top of the window, clear of the top bar, so its field stays put while results come and go.
 - Confirmation, archive, resume-token, repository, and other modal flows.
 
 ### Content hierarchy
@@ -223,6 +226,7 @@ Semantic roles, not raw palette names, are the component API. The values below a
 | Surface subtle | `#1B1D21` | `#F4F1EA` | Hover, secondary controls, inset regions |
 | Text strong | `#FFFEFA` | `#0A0A0A` | Primary content |
 | Text | `#F4F1EA` | `#0A0A0A` | Standard body and labels |
+| Text reading | `#D2CFC8` | `#2B2C29` | Agent reply prose; headings, bold, and inline code stay Text strong |
 | Text muted | `#9B9B97` | `#60625E` | Secondary metadata |
 | Border | `rgb(244 241 234 / 0.12)` | `rgb(10 10 10 / 0.12)` | Structural separation |
 | Border strong | `rgb(244 241 234 / 0.24)` | `rgb(10 10 10 / 0.22)` | Selected, focused, or elevated edges |
@@ -290,6 +294,7 @@ Rules:
 - Hover should not make cards jump or float.
 - Use a small layered shadow for menus and dialogs; do not shadow every card.
 - Selected state uses a subtle background plus a stronger border or indicator, not a glow.
+- Mark a selection, the current item or a state with a fill, a border all round, weight or a label, never with a colored stripe down one side; tabs keep their accent bar.
 
 ### Motion
 
@@ -304,7 +309,9 @@ Rules:
 - Respect `prefers-reduced-motion` and preserve the same information without movement.
 - Never use `transition: all`.
 
-Onboarding's playbook demo is a guided explanation: use a constant zoom and an interruptible `320ms` camera transition to center the next step, followed by a restrained `180ms` detail entrance. This is an explicit exception to routine transition timing. Dwell for `2600ms` on automatic steps, `3800ms` at checkpoints, and `2800ms` on completion. The current progress segment fills linearly over its dwell time; pausing preserves both the fill and remaining time. Completed segments stay filled, and reduced motion uses static progress. Highlight only the incoming connection. Graph nodes put the title above a quiet icon-and-status row, combining example numbers into that row when needed; avoid floating status pills and keep the incoming arrow clear. Pause for manual inspection, reveal keyboard-selected content immediately, and suppress movement for reduced motion. Hover feedback must ease in and out over `180ms`, without moving cards. Finish onboarding opens New Task with the chosen playbook for both new and existing repositories; it never starts execution automatically.
+First task uses the playbook ring at the person's pace. Keep the selected step in sync with Back, Next step and keyboard or pointer selection on the ring. A hand marks each stop, including any the person adds. Explain fixed stops in words. Announce step changes without moving focus.
+
+The playbook guide's demo is a guided explanation: use a constant zoom and an interruptible `320ms` camera transition to center the next step, followed by a restrained `180ms` detail entrance. This is an explicit exception to routine transition timing. Dwell for `2600ms` on automatic steps, `3800ms` at checkpoints, and `2800ms` on completion. The current progress segment fills linearly over its dwell time; pausing preserves both the fill and remaining time. Completed segments stay filled, and reduced motion uses static progress. Highlight only the incoming connection. Graph nodes put the title above a quiet icon-and-status row, combining example numbers into that row when needed; avoid floating status pills and keep the incoming arrow clear. Pause for manual inspection, reveal keyboard-selected content immediately, and suppress movement for reduced motion. Hover feedback must ease in and out over `180ms`, without moving cards. “Use this playbook” opens New Task with the chosen playbook; it never starts execution automatically.
 
 ### Iconography and imagery
 
@@ -340,6 +347,7 @@ Use the smallest variant set that covers real Alinery behavior:
 - Sizes: compact, default, and icon-only.
 - Every interactive component: default, hover, pressed, focus-visible, disabled, and loading where applicable.
 - Form controls: empty, populated, invalid, read-only, and disabled.
+- A field the person can change has the Surface fill and the strong border, whatever its type; Surface subtle means read-only or disabled.
 - Selection controls: unselected, selected, mixed where semantically valid, and unavailable.
 
 ### Alinery domain components
@@ -353,7 +361,7 @@ Shared Alinery components should own the final class names, tokens, semantics, a
 - Grid view columns and task placement.
 - Markdown plan/document reader with inline comments.
 - Parent-to-child task context and the human gate before descending into subtasks.
-- First-run onboarding.
+- First-run onboarding and the shared playbook ring.
 - Session row, session controls, lifecycle, and live status.
 - Status indicator and attention state.
 - Prompt composer, model selection, and attachments.
@@ -374,13 +382,14 @@ A complete unlisted `provider/model` identifier remains the selected custom mode
 - Use `ListToolbar` for local search, filters, result counts, and a single clear-filters action. Tasks keeps its heading/New task above the collection; its controls sit above the one table. Other collections may include their heading in the toolbar. Keep the header on one line when space permits, wrapping controls without shrinking text at narrower widths. The search field, the filters and the count wrap together as one row of controls; at a 900px window that makes the Tasks toolbar two rows. Search combines whitespace-separated terms; ordinary filters compose within repository and archive scope. Tasks has one exception: pinned families come from all repositories and ignore the sort and the filters, including task archives. The toolbar names that split only while a family is pinned: its count, search label, empty states and archive tooltip say “ordinary tasks” then and show the scope sentence; otherwise they say plain “tasks” and the sentence is not shown.
 - Archive visibility uses the shared `ArchiveFilter` button labeled “Include archived”, not a settings checkbox. Off shows an archive icon; on shows a checkmark and subtle accent treatment. Expose `aria-pressed`, support native keyboard activation, and include archived rows alongside active work rather than silently switching to archived-only results.
 - Tasks carry a “Show Sessions” button beside Include archived, in that same press-toggle treatment: `aria-pressed`, native keyboard activation, muted when off, accent treatment when on. It is visit-local state, off by default, and never persisted.
-- With Show Sessions on, each visible task's sessions nest under its row, before the next task, newest update first: one compact line under the name column, with no new table column, no child-task indent or Child of hint, and no placeholder for a task with no visible sessions. Include archived carries into the nested rows, so archived sessions show only while it is on.
-- Keep task names and session names primary. Use quiet secondary metadata, light row separators, neutral selection with an accent edge, and the existing semantic status components.
+- With Show Sessions on, each visible task's sessions nest under its row, before the next task, newest update first: one compact line that starts under the name column and runs across the row, with no new table column and no change to the task row's columns, no child-task indent or Child of hint, and no placeholder for a task with no visible sessions. Include archived carries into the nested rows, so archived sessions show only while it is on.
+- Keep task names and session names primary. Use quiet secondary metadata, light row separators, the accent-tinted selection the command palette and Notifications use, and the existing semantic status components.
 - Ordinary Tasks counts, search, status and playbook filters exclude pinned membership. Repository and Server are independent ascending-first sorts over displayed disambiguated location labels; they do not affect manual pinned order. Tasks default to Updated, most recent first, when there is no valid saved sort choice. Preserve explicit sort choices across visits and use Created when a task has no Updated timestamp. Preserve hierarchy among visible results; when a parent is filtered out, keep its context in the child's secondary line without crowding the name.
 - Tasks columns are the user's choice: Customize in the toolbar opens a dialog that shows or hides every column but Name, remembered in this webview profile. The Pull request column shows a task's pull request as a state-coloured icon that opens it; hidden, it makes no lookups.
 - Pinned families are the leading rows of the Tasks table, in the user's own order whatever the sort, closed off from the sorted rows by a heavier rule. A pinned root shows an accent pin before its name, which says why the row leads and unpins it when clicked. A row's secondary actions (Pin or Unpin, Archive) sit in a kebab menu at its right edge; a pinned family is reordered by the dotted strip on its left edge or by dragging anywhere on its row that is not a control. Only genuine top-level roots can be newly pinned; a display root whose actual parent is hidden is not eligible. Personal membership, manual root-family order and recognition labels persist in this webview profile, independently of task data; children stay creation-ordered, disclosure stays visit-local, and completion/archive never auto-unpins. Clearing browser storage loses pins; no cross-client synchronization is promised.
 - A saved pin is recognition, not task truth: absent snapshots/missing entities keep a recognizable removable unavailable shortcut; retained stale data says Last known and is read-only. Exact identities never retarget to a new host/path. Read failures preserve original bytes and make the visit session-only; failed saves warn truthfully and offer Retry save. Recovery remains explicit and uses existing daemon-authority/confirmation rules.
 - Sessions expose status filtering and the existing Priority, Started, and Updated sorts. Keep rename available by keyboard and on hover or selection, without a persistent text button. Do not repeat the session slug in every row.
+- Notifications: a row says when it began to need the person, from a stamp that says so (a completion's, an exited failure's). A wait or a live failure has none yet, so it shows no time rather than an older one. Its two clears say what they leave: “Clear finished” marks completions and failed exits read; “Clear all, including waiting” also hides waits and other failures until each asks or changes again. Both act on every repository, not only the rows in view.
 - Missing observations remain unknown, not inactive. Session filters share the display-state derivation used by `StatusDot`; filtering must not invent lifecycle state or change stop-session consent. Track attention transitions across the unfiltered collection so hiding a row cannot suppress notifications or cause duplicate delivery when it returns.
 - At `900 x 600`, task columns fit without horizontal scrolling and Sessions fits eight complete two-line rows at the default UI scale. In narrower panes, move secondary task fields into row metadata and retain every sort through the compact sort controls; provide complete labeled metadata and parent context with focus- and hover-accessible detail. When the list's scope and its pinned families name one repository on one server, the table drops the Repository and Server columns at any width rather than repeat one value down the list; the name takes their room, the row's detail still names both, and Customize says why two ticked columns are not showing. The rule follows what the list can show, not the rows on screen, so a search never makes columns come and go. A wide table spends part of that room on Status, which then says each state in words beside its glyph: the session-indicator chips for running, the waits and a failure, and an unread completion as its warning dot with the word “Completed”, the way Notifications shows it. A narrow table keeps the glyph alone. Keep all nine ordinary task sorts reachable at compact widths. Session timestamps stack vertically beside the primary content.
 - Keyboard navigation and row actions operate only on visible results. Nested session rows are part of that order while Show Sessions is on, and plain Enter or Space on a current row opens what is selected: a non-archived session with a task worktree opens the session, a task row opens the task. Nested controls own their activation. A dotted pinned-family handle owns pickup/drop (Space), movement (Up/Down), and cancellation (Escape), with focus and polite position announcements; all task open/duplicate/archive commands are blocked throughout pointer or keyboard reorder. Previews never save, cancellation restores committed order, and a changed read-repository set cancels. Filter controls own navigation and confirmation keys without blocking global command shortcuts such as Search or view switching. Preserve selection across refresh when it remains visible, and show a distinct no-matches state rather than the first-use empty state.
@@ -408,13 +417,13 @@ AI components are not chat bubbles by default. Choose the structure that best ex
 - Secondary actions recede visually; destructive actions are separated and plainly labeled.
 - Do not hide essential actions exclusively behind hover.
 - Hover-only actions must also appear on keyboard focus.
-- Menus and dialogs support Escape, correct focus trapping, and focus restoration.
-- The onboarding overlay uses the shared native dialog. Background workspace shortcuts stay inactive, and Escape dismisses only the topmost nested dialog.
-- On the final onboarding step, place secondary Build a new playbook beside primary Finish onboarding and omit Skip. Keep the mechanics explanation in the How work moves disclosure, expanded by default and available to collapse.
+- Dialogs trap focus and restore it on close. Escape closes menus and dismissible dialogs.
+- The native onboarding dialog blocks workspace shortcuts and stays open on Escape or a backdrop press. Escape still closes a nested provider dialog.
+- Keep Skip to Home visible on both steps. It saves a nonempty sentence when draft autosave is on. In First task, pin Start this task below the scrolling left column and center the ring on the right. A successful start opens Home.
 - Destructive confirmations default focus to the safe choice.
 - Lists and tables preserve selection during refresh when the selected object still exists.
 - Streaming content should not steal scroll position or cause avoidable layout shift.
-- Long paths and identifiers truncate in the middle or end as appropriate, with the full value available on demand.
+- Long paths and identifiers truncate at the start, middle or end as appropriate, with the full value available on demand.
 
 ## Accessibility
 
@@ -564,7 +573,7 @@ The Queued panel is accepted input waiting for delivery. It sits above the compo
 
 - Tone: calm, direct, exact, and respectful of technical users.
 - Use sentence case.
-- Lead buttons with verbs: “Create task”, “Start session”, “Open artifact”, “Stop session”.
+- Lead buttons with verbs: “Create task”, “Start session”, “Open artifact”, “Kill session”.
 - Name the object and consequence in destructive actions: “Archive task” rather than “Archive”; “Stop 3 sessions” rather than “Continue”.
 - Prefer concrete system language over vague reassurance.
 - Avoid “magic”, “smart”, “effortless”, “AI-powered”, “something went wrong”, and anthropomorphic filler.
@@ -639,7 +648,7 @@ Before approving app UI work, confirm:
 - [ ] The component uses shared Alinery tokens and shared component patterns.
 - [ ] The result is not stock shadcn and does not revive the TRON/cyberpunk treatment.
 - [ ] Chat was not treated as the primary loop; plan/doc comments remain the default collaboration surface.
-- [ ] Tasks remains the default startup view, and Grid views preserve existing task behavior.
+- [ ] A new install opens on Home, a saved startup view is never changed, and Grid views preserve existing task behavior.
 - [ ] Child or nested work still requires an explicit human accept of the parent plan.
 - [ ] Interface icons use Lucide or a product-specific SVG that follows Lucide's geometry; no competing icon family was introduced.
 - [ ] State is understandable without color or motion.

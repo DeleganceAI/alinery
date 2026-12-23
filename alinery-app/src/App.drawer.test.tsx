@@ -31,6 +31,7 @@ const appConfig: AppConfig = {
 const chatAppConfig: AppConfig = {
   ...appConfig,
   global: {
+    custom_system_prompt: "",
     notifications: {
       enabled: true,
       sound: false,
@@ -181,7 +182,7 @@ async function renderApp(config: AppConfig = appConfig) {
   const { default: App } = await import("./App");
   render(<App />);
   if (config.active_repo) await screen.findByRole("button", { name: "Repository" });
-  else await screen.findByRole("heading", { name: "Set up work" });
+  else await screen.findByRole("heading", { name: "Where should Alinery work?" });
 }
 
 // A cleared drawer is unmounted, so its last recorded props are stale; the shortcut only

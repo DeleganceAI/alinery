@@ -10,7 +10,7 @@ function stateLabel(state: LifecycleState, artifactReady: boolean, unsupported: 
       label: "Unsupported",
       hint:
         state.state === "live"
-          ? "This session can't be started or resumed. History, archive, and Kill remain available."
+          ? "This session can't be started or resumed. History, archive, and Kill session remain available."
           : "This session can't be started or resumed. History and archive remain available.",
     };
   }

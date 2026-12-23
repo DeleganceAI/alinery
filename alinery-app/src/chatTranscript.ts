@@ -11,19 +11,6 @@ import type { ChatMessage, ChatPart } from "./types";
 
 export type { ChatCommand } from "./chat/types";
 
-export type PendingUi = {
-  id: string;
-  method?: string;
-  widgetKey?: string;
-  url?: string;
-  launchUrl?: string;
-  title?: string;
-  placeholder?: string;
-  instructions?: string;
-  options?: string[];
-  optionDetails?: { description?: string }[];
-};
-
 export type DumpTool = { name: string; description?: string; parameters?: unknown; examples?: unknown };
 
 export type ChatModelOption = { provider: string; id: string; label?: string };
@@ -52,19 +39,14 @@ export type ChatTranscriptState = {
   ready: boolean;
   messages: ChatMessage[];
   commands: ChatCommand[];
-  pendingUi: PendingUi[];
   /** Latest harness/error line for callers that still read a single notice. */
   notice: string | null;
   entries: ChatEntry[];
   sessionMeta: SessionChatMeta;
   turn: number;
-  /** Vinculum said a turn is open: set by `turn_start`, cleared by `turn_end`. Never guessed. */
-  turnOpen: boolean;
   /**
-   * We sent something that should start a turn and Vinculum has not answered yet. Send routing needs
-   * this because `turn_start` trails the write, but it is deliberately NOT `turnOpen`: keeping
-   * them apart is what lets `turn_start` still emit its marker, and what lets a refusal clear
-   * the guess without inventing a `turn_end` Vinculum never sent.
+   * We sent something that should start a turn and the session's observation has not shown it yet. Send routing
+   * needs this guess because the observation trails the write; a refusal clears it.
    */
   pendingTurn: boolean;
   entrySeq: number;
@@ -96,12 +78,10 @@ export function emptyTranscript(): ChatTranscriptState {
     ready: false,
     messages: [],
     commands: [],
-    pendingUi: [],
     notice: null,
     entries: [],
     sessionMeta: {},
     turn: 0,
-    turnOpen: false,
     pendingTurn: false,
     entrySeq: 0,
     liveStart: 0,
@@ -603,8 +583,4 @@ export function appendOptimisticAbort(state: ChatTranscriptState, text = "Stoppe
 
 export function appendHarnessNotice(state: ChatTranscriptState, event: string, text: string): ChatTranscriptState {
   return appendEntry(state, { actor: ACTOR.vinculum, type: "harness", event, text, at: Date.now() });
-}
-
-export function needsUiReply(method?: string): boolean {
-  return method === "select" || method === "confirm" || method === "input" || method === "editor" || method === "open_url";
 }

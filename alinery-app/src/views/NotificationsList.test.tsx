@@ -98,6 +98,20 @@ describe("NotificationsList", () => {
     expect(screen.getByText("s-unnamed").title).toBe("");
   });
 
+  it("says when a completion or an exited failure began, and gives a wait no time", () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { container } = renderList({
+      rows: [
+        row("input"),
+        row("live-failure", "failure"),
+        row("completion", "unread_completion", { semantic: { phase_completed_at: now - 2 * 3600 } }),
+        row("exit", "failure", { exit_code: 1, ended_at: now - 3 * 60 }),
+      ],
+    });
+    const times = [...container.querySelectorAll(".notification-row")].map((node) => node.querySelector("time .session-time-value")?.textContent ?? null);
+    expect(times).toEqual([null, null, "2h", "3m"]);
+  });
+
   it("filters only presentation scope and keeps repository-qualified rows", () => {
     const rows = [row("same", "waiting_for_input", { repo_path: "/repos/a" }), row("same", "waiting_for_approval", { repo_path: "/repos/b" })];
     const { container, rerender } = renderList({ rows });
@@ -167,12 +181,14 @@ describe("NotificationsList", () => {
     const onClear = vi.fn();
     const onClearAll = vi.fn();
     const { rerender } = renderList({ rows: [row("a"), row("b", "failure", { repo_path: "/repos/b" })], onClear, onClearAll });
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear finished" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all, including waiting" }));
     expect(onClear).toHaveBeenCalledOnce();
     expect(onClearAll).toHaveBeenCalledOnce();
     expect(screen.getByText("1 notice")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Clear" }).closest(".notification-actions")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Clear finished" }).title).toContain("waiting for you and other failures stay listed");
+    expect(screen.getByRole("button", { name: "Clear all, including waiting" }).title).toContain("comes back when it asks or changes again");
+    expect(screen.getByRole("button", { name: "Clear finished" }).closest(".notification-actions")).not.toBeNull();
 
     rerender(
       <NotificationsList
@@ -188,8 +204,8 @@ describe("NotificationsList", () => {
         registerNav={() => {}}
       />,
     );
-    expect(screen.getByRole("button", { name: "Clear" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Clear all" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Clear finished" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Clear all, including waiting" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("renders the load-error contract", () => {

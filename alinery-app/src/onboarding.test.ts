@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as ipc from "./ipc";
-import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, ONBOARDING_GOALS, withHostOnboarded } from "./onboarding";
+import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, ONBOARDING_GOALS, readProjectStart, saveProjectStart, withHostOnboarded } from "./onboarding";
 import type { AppConfig } from "./types";
 
 const LEGACY = "alinery.onboardingCompleted.v1";
@@ -32,6 +32,20 @@ describe("the per-host onboarded mark", () => {
     const both = withHostOnboarded(cfg, REMOTE);
     expect(isHostOnboarded(both, REMOTE)).toBe(true);
     expect(isHostOnboarded(config(), "/repo")).toBe(false);
+  });
+
+  it("keeps only the current project start until cleared or onboarding ends", async () => {
+    saveProjectStart("/repo", "fresh");
+    expect(readProjectStart("/repo")).toBe("fresh");
+    expect(readProjectStart(REMOTE)).toBeNull();
+    saveProjectStart(REMOTE, "git");
+    expect(readProjectStart("/repo")).toBeNull();
+    expect(readProjectStart(REMOTE)).toBe("git");
+    saveProjectStart(REMOTE, undefined);
+    expect(readProjectStart(REMOTE)).toBeNull();
+    saveProjectStart("/repo", "fresh");
+    await markHostOnboarded("/repo");
+    expect(readProjectStart("/repo")).toBeNull();
   });
 
   it("marks the host of the repo and drops the saved step", async () => {
@@ -73,6 +87,12 @@ describe("the one-time move of the old localStorage flag", () => {
 });
 
 describe("the onboarding goals", () => {
+  it("keeps the PowerPoint preset for the shared goal picker", () => {
+    const deck = ONBOARDING_GOALS.find((goal) => goal.title === "Make a PowerPoint");
+    expect(deck?.preset.description).toContain(".pptx");
+    expect(deck?.reference).toEqual({ scope: "bundled", key: "generic-session" });
+  });
+
   it("recommends only playbooks that ship with the app", () => {
     for (const goal of ONBOARDING_GOALS) {
       expect(goal.reference.scope).toBe("bundled");

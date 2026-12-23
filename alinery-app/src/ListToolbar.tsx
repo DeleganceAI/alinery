@@ -65,7 +65,8 @@ export function ListToolbar({
   query: string;
   onQueryChange: (value: string) => void;
   shown: number;
-  total: number;
+  /** null until the collection has loaded: there is no count to give yet. */
+  total: number | null;
   filtered: boolean;
   onReset: () => void;
   children?: ReactNode;
@@ -97,7 +98,7 @@ export function ListToolbar({
           </button>
         )}
         <span className="collection-count" role="status" aria-live="polite" aria-atomic="true">
-          {filtered ? `${shown} of ${total}` : total} {countLabel ?? (total === 1 ? label.toLowerCase().replace(/s$/, "") : label.toLowerCase())}
+          {total !== null && `${filtered ? `${shown} of ${total}` : total} ${countLabel ?? (total === 1 ? label.toLowerCase().replace(/s$/, "") : label.toLowerCase())}`}
         </span>
       </div>
     </search>

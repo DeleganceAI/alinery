@@ -55,10 +55,8 @@ function callLine(entry: Extract<ChatEntry, { type: "tool_call" }>): string {
 }
 
 function stepKind(entry: ChatEntry): string {
-  if (entry.actor.kind === "subagent") return entry.actor.name;
   if (entry.type === "tool_call" || entry.type === "tool_result") return entry.tool;
   if (entry.type === "thinking" || entry.type === "redacted_thinking") return "think";
-  if (entry.type === "subagent_status") return entry.agent;
   return entry.type;
 }
 
@@ -72,8 +70,6 @@ function stepLine(entry: ChatEntry): string {
       return entry.text.trim().split("\n")[0] ?? "";
     case "redacted_thinking":
       return "redacted";
-    case "subagent_status":
-      return `${entry.status} · ${entry.summary}`;
     case "text":
     case "harness":
       return entry.text.split("\n")[0] ?? "";
@@ -87,7 +83,7 @@ export function workPreview(entries: ChatEntry[]): { text: string; ms?: number }
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
     if (entry.type === "thinking") return { text: "Thinking", ms: entry.durationMs };
-    if (entry.type === "tool_call" || entry.type === "text" || entry.type === "subagent_status") {
+    if (entry.type === "tool_call" || entry.type === "text") {
       const text = (entry.type === "tool_call" ? `${entry.tool} · ${stepLine(entry)}` : stepLine(entry)).trim();
       if (text) return { text, ms: entry.type === "tool_call" ? entry.durationMs : undefined };
     }
@@ -114,10 +110,7 @@ function stepBody(step: Step, live: boolean): ReactNode {
 }
 
 function stepFailed(entry: ChatEntry) {
-  return (
-    ((entry.type === "tool_call" || entry.type === "tool_result") && (entry.status === "error" || entry.status === "denied")) ||
-    (entry.type === "subagent_status" && entry.status === "failed")
-  );
+  return (entry.type === "tool_call" || entry.type === "tool_result") && (entry.status === "error" || entry.status === "denied");
 }
 
 function StepRow({ step, defaultOpen }: { step: Step; defaultOpen: boolean }) {
@@ -193,13 +186,7 @@ function ChatWorkStripImpl({
         ? "Tool active"
         : "Working";
   const confirmed = steps.every(({ entry }) =>
-    entry.type === "tool_call" || entry.type === "tool_result"
-      ? entry.status === "ok"
-      : entry.type === "thinking"
-        ? !entry.aborted
-        : entry.type === "subagent_status"
-          ? entry.status === "completed"
-          : true,
+    entry.type === "tool_call" || entry.type === "tool_result" ? entry.status === "ok" : entry.type === "thinking" ? !entry.aborted : true,
   );
   const counted = `${count} ${count === 1 ? "step" : "steps"}`;
   const toolLabels = [...tools].map(([tool, n]) => (n > 1 ? `${tool} ×${n}` : tool));

@@ -11,6 +11,7 @@ vi.mock("../ipc", async () => {
   const { mockIpc } = await vi.importActual<typeof IpcFixtures>("../test/mockIpc");
   return mockIpc({
     pickRepoDialog: vi.fn(),
+    createProjectFolder: vi.fn(),
     classifyPickedFolder: vi.fn(),
     initPickedFolder: vi.fn(),
     remoteHosts: vi.fn(),
@@ -97,27 +98,235 @@ afterEach(() => {
 });
 
 const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(name) });
+const openProject = () => screen.getByRole("button", { name: /^Open a project/ });
+const startFresh = () => screen.getByRole("button", { name: /^Start fresh/ });
+
+describe("project choices", () => {
+  it("opens just one row at a time and moves focus to the field and back to the row", () => {
+    mount({ onClose: vi.fn() });
+    const title = "Where should Alinery work?";
+    const dialog = screen.getByRole("dialog", { name: title });
+    expect(within(dialog).getByRole("heading", { name: title })).toBeTruthy();
+    expect(document.activeElement).toBe(openProject());
+    expect(openProject().getAttribute("aria-expanded")).toBe("false");
+    expect(startFresh().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(openProject());
+    expect(tab("This computer")).toBeTruthy();
+    fireEvent.click(startFresh());
+    expect(openProject().getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(startFresh().getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByLabelText("Project name"));
+    fireEvent.click(startFresh());
+    expect(screen.queryByLabelText("Project name")).toBeNull();
+    expect(document.activeElement).toBe(startFresh());
+  });
+
+  it("leaves both rows closed when an initial error needs attention, even on SSH", () => {
+    mount({ initialTab: "ssh", repoError: "project is closing" });
+    expect(screen.getByText("project is closing")).toBeTruthy();
+    expect(openProject().getAttribute("aria-expanded")).toBe("false");
+    expect(startFresh().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(startFresh());
+    expect(screen.getByRole("alert").textContent).toContain("project is closing");
+    expect(screen.getByRole("alert").textContent).not.toMatch(/git|repository|daemon/i);
+  });
+});
+
+describe("Start fresh", () => {
+  const create = () => screen.getByRole("button", { name: "Create project" });
+  function nameProject(name: string) {
+    fireEvent.click(startFresh());
+    const input = screen.getByLabelText("Project name") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: name } });
+    return input;
+  }
+
+  it("makes the folder before opening its returned root locally, without asking about Git", async () => {
+    vi.mocked(ipc.createProjectFolder).mockResolvedValue({ kind: "initialized", root: "/canonical" });
+    const { onOpen } = mount({ initialTab: "ssh" });
+    const input = nameProject("Invoices");
+    expect(screen.getByText("~/Alinery/Invoices")).toBeTruthy();
+    expect(screen.getByTestId("setup-screen").textContent).not.toMatch(/git|repository|daemon/i);
+    fireEvent.submit(input.form as HTMLFormElement);
+    expect(ipc.createProjectFolder).toHaveBeenCalledWith("", "Invoices");
+    expect(input.disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Making the folder" })).toBeTruthy();
+    expect(onOpen).not.toHaveBeenCalled();
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/canonical", false, "fresh"));
+    expect(ipc.classifyPickedFolder).not.toHaveBeenCalled();
+    expect(ipc.initPickedFolder).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    const progress = screen.getByRole("list", { name: "Opening the project" });
+    expect(within(progress).getAllByRole("listitem")[0].textContent).toContain("Making the folder");
+    expect(screen.getByTestId("setup-screen").textContent).not.toMatch(/git|repository|daemon/i);
+  });
+
+  it("sends nothing for an empty name", () => {
+    const { onOpen } = mount();
+    const input = nameProject("  ");
+    fireEvent.submit(input.form as HTMLFormElement);
+    expect(ipc.createProjectFolder).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("announces the command's refusal on the field and keeps the name editable", async () => {
+    const message = "Choose a project name that doesn't start with a dot.";
+    vi.mocked(ipc.createProjectFolder).mockRejectedValue(message);
+    const { onOpen } = mount();
+    const input = nameProject(".notes");
+    create().focus();
+    fireEvent.click(create());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(message);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(input.value).toBe(".notes");
+    expect(input.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "Notes" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("~/Alinery/Notes")).toBeTruthy();
+  });
+
+  it("previews and uses the chosen parent", async () => {
+    vi.mocked(ipc.pickRepoDialog).mockResolvedValue("/work");
+    vi.mocked(ipc.createProjectFolder).mockResolvedValue({ kind: "initialized", root: "/work/Notes" });
+    const { onOpen } = mount();
+    nameProject("Notes");
+    fireEvent.click(screen.getByRole("button", { name: "Change…" }));
+    await screen.findByText("/work/Notes");
+    fireEvent.click(create());
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/work/Notes", false, "fresh"));
+    expect(ipc.createProjectFolder).toHaveBeenCalledWith("/work", "Notes");
+  });
+
+  it("retries opening the created folder without creating it twice when opening returns false", async () => {
+    vi.mocked(ipc.createProjectFolder).mockResolvedValue({ kind: "initialized", root: "/canonical" });
+    const { onOpen } = mount({ onOpen: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true), repoError: "busy" });
+    nameProject("Notes");
+    fireEvent.click(create());
+    expect((await screen.findByRole("alert")).textContent).toMatch(/folder.*try opening/i);
+    fireEvent.click(create());
+    await waitFor(() =>
+      expect(onOpen.mock.calls).toEqual([
+        ["/canonical", false, "fresh"],
+        ["/canonical", false, "fresh"],
+      ]),
+    );
+    expect(ipc.createProjectFolder).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes another folder once the name changes, and says nothing about the first", async () => {
+    vi.mocked(ipc.createProjectFolder).mockImplementation(async (_parent, name) => ({ kind: "initialized", root: `/${name}` }));
+    const { onOpen } = mount({ onOpen: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true), repoError: "open in another window" });
+    const input = nameProject("Notes");
+    fireEvent.click(create());
+    await screen.findByText(/made the folder but couldn't open it/);
+    fireEvent.change(input, { target: { value: "Letters" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(create());
+    await waitFor(() => expect(onOpen).toHaveBeenLastCalledWith("/Letters", false, "fresh"));
+  });
+
+  it("does not call it a failure when the person kept what they had open", async () => {
+    vi.mocked(ipc.createProjectFolder).mockResolvedValue({ kind: "initialized", root: "/canonical" });
+    mount({ onOpen: vi.fn(async () => false) });
+    nameProject("Notes");
+    fireEvent.click(create());
+    expect(await screen.findByText("Alinery made the folder. Choose Create project to open it.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("opens the folder it made even when the screen has gone meanwhile", async () => {
+    let made = (_: { kind: "initialized"; root: string }) => {};
+    vi.mocked(ipc.createProjectFolder).mockReturnValue(new Promise((resolve) => (made = resolve)));
+    const { onOpen } = mount();
+    nameProject("Notes");
+    fireEvent.click(create());
+    cleanup();
+    made({ kind: "initialized", root: "/canonical" });
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/canonical", false, "fresh"));
+  });
+
+  it("cannot be closed while the folder is being made", () => {
+    vi.mocked(ipc.createProjectFolder).mockReturnValue(new Promise(() => {}));
+    const onClose = vi.fn();
+    mount({ onClose });
+    nameProject("Notes");
+    fireEvent.click(create());
+    expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps to plain words with projects listed, and opens a listed one from here", async () => {
+    const known = { known_repos: ["/Users/dev/project", "alinery+ssh://box-a1b2c3/srv/app"] };
+    const { onOpen } = mount({ initialTab: "ssh", appConfig: config(known) });
+    nameProject("Notes");
+    // The SSH tab of the other row does not choose what is listed here.
+    expect(within(screen.getByRole("list", { name: "Your projects" })).getAllByRole("listitem")).toHaveLength(1);
+    const words = [...screen.getByTestId("setup-screen").querySelectorAll("*")].flatMap((node) => [node.getAttribute("title"), node.getAttribute("aria-label")]).join(" ");
+    expect(`${words} ${screen.getByTestId("setup-screen").textContent}`).not.toMatch(/git|repo|daemon/i);
+    fireEvent.click(screen.getByTitle("/Users/dev/project"));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/Users/dev/project", false));
+    expect(ipc.createProjectFolder).not.toHaveBeenCalled();
+  });
+});
 
 describe("the host choice", () => {
   it("lists This computer first and selected, with its folder choice and nothing about a host", () => {
     mount();
+    fireEvent.click(openProject());
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((item) => item.textContent)).toEqual(["This computer", "SSH"]);
     expect(tab("This computer").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("button", { name: "Choose folder…" })).toBeTruthy();
     expect(screen.queryByLabelText("SSH host")).toBeNull();
-    expect((screen.getByRole("button", { name: "Open repository" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Alinery keeps tasks, artifacts, and playbook state in .alinery/ inside that folder.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Open project" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("opens on the SSH tab when asked, and says there are no hosts yet", async () => {
     vi.mocked(ipc.remoteHosts).mockResolvedValue([]);
     mount({ initialTab: "ssh" });
+    expect(openProject().getAttribute("aria-expanded")).toBe("true");
+    expect(startFresh().getAttribute("aria-expanded")).toBe("false");
+    expect(tab("SSH").getAttribute("aria-selected")).toBe("true");
     const select = screen.getByLabelText("SSH host") as HTMLSelectElement;
     expect(
       within(select)
         .getAllByRole("option")
         .map((option) => option.textContent),
     ).toEqual(["No SSH hosts yet", "Add SSH connection…"]);
+  });
+
+  it("offers Add SSH connection as a button while there are no hosts, not only inside the select", async () => {
+    vi.mocked(ipc.remoteHosts).mockResolvedValue([]);
+    mount({ initialTab: "ssh" });
+    await screen.findByRole("option", { name: "No SSH hosts yet" });
+    fireEvent.click(screen.getByRole("button", { name: "Add SSH connection…" }));
+    expect(await screen.findByRole("dialog", { name: "Add SSH connection" })).toBeTruthy();
+  });
+
+  it("moves focus to the added host's Connect button once the Add button goes", async () => {
+    vi.mocked(ipc.remoteHosts).mockResolvedValue([]);
+    vi.mocked(ipc.remoteAddHost).mockResolvedValue(idle);
+    mount({ initialTab: "ssh" });
+    await screen.findByRole("option", { name: "No SSH hosts yet" });
+    const add = screen.getByRole("button", { name: "Add SSH connection…" });
+    add.focus();
+    fireEvent.click(add);
+    const dialog = await screen.findByRole("dialog", { name: "Add SSH connection" });
+    fireEvent.change(within(dialog).getByLabelText("SSH host"), { target: { value: "me@box" } });
+    vi.mocked(ipc.remoteHosts).mockResolvedValue([idle]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add SSH connection" }));
+    const connect = await screen.findByRole("button", { name: "Connect to box" });
+    await waitFor(() => expect(document.activeElement).toBe(connect));
   });
 
   it("lists the saved hosts above the Add row", async () => {
@@ -127,28 +336,29 @@ describe("the host choice", () => {
     const options = within(screen.getByLabelText("SSH host")).getAllByRole("option");
     expect(options[options.length - 1].textContent).toBe("Add SSH connection…");
     expect(options.slice(1, -1).map((option) => option.textContent)).toEqual(["box (-p 2222 me@box)", "gpu (me@gpu)"]);
+    expect(screen.queryByRole("button", { name: "Add SSH connection…" })).toBeNull();
   });
 });
 
 describe("this computer", () => {
   async function choose(path: string) {
+    fireEvent.click(openProject());
     vi.mocked(ipc.pickRepoDialog).mockResolvedValue(path);
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
-    await screen.findByText(path);
+    await screen.findByDisplayValue(path);
   }
 
   it("picks a folder, classifies it, then starts the daemon, in that order", async () => {
     vi.mocked(ipc.classifyPickedFolder).mockResolvedValue({ kind: "checkout", root: "/canonical" });
     const { onOpen } = mount();
     await choose("/raw");
-    fireEvent.click(screen.getByRole("button", { name: "Open repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/canonical", false));
     expect(vi.mocked(ipc.pickRepoDialog).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(ipc.classifyPickedFolder).mock.invocationCallOrder[0]);
     expect(vi.mocked(ipc.classifyPickedFolder).mock.invocationCallOrder[0]).toBeLessThan(onOpen.mock.invocationCallOrder[0]);
     expect(ipc.remoteClassify).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Opening the repository")).toBeTruthy();
-    expect(screen.getByText(/Starting the daemon/)).toBeTruthy();
-    expect(screen.getByText("Preparing the repository")).toBeTruthy();
+    expect(screen.getByLabelText("Opening the project")).toBeTruthy();
+    expect(screen.getByText("Getting ready to work")).toBeTruthy();
   });
 
   it("initializes Git only after confirming", async () => {
@@ -156,11 +366,25 @@ describe("this computer", () => {
     vi.mocked(ipc.initPickedFolder).mockResolvedValue({ kind: "initialized", root: "/inited" });
     const { onOpen } = mount();
     await choose("/raw");
-    fireEvent.click(screen.getByRole("button", { name: "Open repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Initialize Git?" });
+    expect(within(dialog).getByText(/empty starter commit/).textContent).toContain("You choose next which of its files to add.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Initialize Git" }));
-    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/inited", false));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/inited", false, "git"));
     expect(ipc.initPickedFolder).toHaveBeenCalledWith("/canon");
+  });
+
+  it("remembers Git initialization when retrying the same folder after opening failed", async () => {
+    vi.mocked(ipc.classifyPickedFolder).mockResolvedValueOnce({ kind: "absent", path: "/canon" }).mockResolvedValue({ kind: "checkout", root: "/canon" });
+    vi.mocked(ipc.initPickedFolder).mockResolvedValue({ kind: "initialized", root: "/canon" });
+    const { onOpen } = mount({ onOpen: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true) });
+    await choose("/raw");
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Initialize Git" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open project" }));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(2));
+    expect(onOpen).toHaveBeenLastCalledWith("/canon", false, "git");
+    expect(ipc.initPickedFolder).toHaveBeenCalledOnce();
   });
 
   it("goes back to the choice when initialize is cancelled, and when the folder is refused", async () => {
@@ -169,20 +393,20 @@ describe("this computer", () => {
       .mockResolvedValue({ kind: "refused", message: "That folder is inside a larger repository" });
     const { onOpen } = mount();
     await choose("/raw");
-    fireEvent.click(screen.getByRole("button", { name: "Open repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(dialog.querySelector<HTMLElement>("[data-autofocus]") as HTMLElement);
-    await waitFor(() => expect((screen.getByRole("button", { name: "Open repository" }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Open project" }) as HTMLButtonElement).disabled).toBe(false));
     expect(ipc.initPickedFolder).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     expect((await screen.findByText(/larger repository/)).textContent).toBeTruthy();
     expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("opens a known repository straight away, without a folder", async () => {
     const { onOpen } = mount({ appConfig: config({ known_repos: ["/Users/dev/project", "alinery+ssh://box-a1b2c3/srv/app"] }) });
-    const list = screen.getByRole("list", { name: "Your repositories" });
+    const list = screen.getByRole("list", { name: "Your projects" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     fireEvent.click(screen.getByTitle("/Users/dev/project"));
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith("/Users/dev/project", false));
@@ -193,10 +417,53 @@ describe("this computer", () => {
     vi.mocked(ipc.classifyPickedFolder).mockResolvedValue({ kind: "checkout", root: "/canonical" });
     const { onOpen } = mount({ onOpen: vi.fn(async () => false), repoError: "project is closing" });
     await choose("/raw");
-    fireEvent.click(screen.getByRole("button", { name: "Open repository" }));
+    screen.getByRole("button", { name: "Open project" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     await waitFor(() => expect(onOpen).toHaveBeenCalled());
-    expect(await screen.findByText(/Couldn't open the repository/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Open repository" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(await screen.findByText(/Couldn't open the project/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Open project" }) as HTMLButtonElement).disabled).toBe(false);
+    // The reason is in the row, by the button that failed, and focus is back on it. The other row has nothing to do with it.
+    expect(openProject().closest("li")?.contains(screen.getByText("project is closing"))).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open project" }));
+    fireEvent.click(startFresh());
+    expect(screen.queryByText("project is closing")).toBeNull();
+  });
+
+  it("says why a listed project could not be removed, whatever was tried before", async () => {
+    vi.mocked(ipc.classifyPickedFolder).mockResolvedValue({ kind: "checkout", root: "/canonical" });
+    const { onOpen } = mount({ onOpen: vi.fn(async () => false), repoError: "still running", appConfig: config({ known_repos: ["/Users/dev/project"] }) });
+    await choose("/raw");
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
+    await waitFor(() => expect(onOpen).toHaveBeenCalled());
+    await screen.findByText("still running");
+    fireEvent.click(openProject());
+    expect(screen.queryByText("still running")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove project" }));
+    expect(screen.getByText("still running")).toBeTruthy();
+  });
+
+  it("keeps focus off Open project when a listed project was the one that failed", async () => {
+    const { onOpen } = mount({ onOpen: vi.fn(async () => false), repoError: "busy", appConfig: config({ known_repos: ["/Users/dev/project"] }) });
+    await choose("/raw");
+    const listed = screen.getByTitle("/Users/dev/project");
+    listed.focus();
+    fireEvent.click(listed);
+    await waitFor(() => expect(onOpen).toHaveBeenCalled());
+    const open = await screen.findByRole("button", { name: "Open project" });
+    expect(document.activeElement).not.toBe(open);
+  });
+
+  it("shows one reason at a time when another folder is refused after one that did not open", async () => {
+    vi.mocked(ipc.classifyPickedFolder)
+      .mockResolvedValueOnce({ kind: "checkout", root: "/canonical" })
+      .mockResolvedValue({ kind: "refused", message: "That folder is inside a larger repository." });
+    mount({ onOpen: vi.fn(async () => false), repoError: "busy" });
+    await choose("/raw");
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
+    await screen.findByText("busy");
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
+    await screen.findByText(/larger repository/);
+    expect(screen.queryByText("busy")).toBeNull();
   });
 
   it("can be cancelled when it is a dialog over the board", () => {
@@ -226,7 +493,7 @@ describe("an ssh host", () => {
     expect(await within(folders).findByText("proj")).toBeTruthy();
     expect(within(folders).getByText("git")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Open repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open project" }));
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith("alinery+ssh://box-a1b2c3/home/me", true));
     const order = [ipc.remoteConnect, ipc.remoteListDir, ipc.remoteClassify, ipc.remoteAddRepo, onOpen].map((fn) => vi.mocked(fn).mock.invocationCallOrder[0]);
     expect(order).toEqual([...order].sort((a, b) => a - b));

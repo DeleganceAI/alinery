@@ -3,6 +3,8 @@ import "../TaskRollout.css";
 import { useEffect, useRef, useState } from "react";
 import { confirmDanger } from "../confirm";
 import { stepHasDestination } from "../PlaybookGraph";
+import { isLive, isStopped, isWaiting, isWorking, type Observations } from "../rolloutModel";
+import { addReading, ratePerMinute, readingsOf, type Sample, tokensOf } from "../runRate";
 import { isTurnActive } from "../sessionMessage";
 import { executionControlsAvailable, ModelInput, vinculumDefaultModel } from "../shared";
 import { setStepContinuation } from "../sync/execution";
@@ -18,23 +20,10 @@ import {
   setStepModelForRepo,
 } from "../sync/tasks";
 import { toast } from "../toast";
-import type { ExecutionRecord, NormalizedStep, SessionDisplayMeta, SessionObservation, Task, TaskExecutionReply } from "../types";
+import type { ExecutionRecord, NormalizedStep, SessionDisplayMeta, Task, TaskExecutionReply } from "../types";
 import { stepModelDisplay } from "./CreateTaskPage";
 import { ProviderSetupDialog } from "./ProviderSetupDialog";
 import { AUTO_APPROVE_ALL_WAIT_TITLE, StepContinuationToggle } from "./StepContinuationMode";
-
-const LIVE: ExecutionRecord["lifecycle"][] = ["starting", "running", "finishing"];
-const isLive = (execution: ExecutionRecord) => LIVE.includes(execution.lifecycle);
-/** Outputs are ready and the session waits for the person to review them. */
-const isWaiting = (execution: ExecutionRecord) => execution.lifecycle === "running" && !!execution.ready && !execution.receipt_id;
-type Observations = Record<string, SessionObservation | undefined>;
-/** Its session is open with no turn in progress: interrupted, or it ended a turn without publishing its outputs. */
-const isStopped = (execution: ExecutionRecord, observations: Observations) => {
-  const observation = observations[execution.owner_session_id];
-  return isLive(execution) && !isWaiting(execution) && observation?.lifecycle.state === "live" && !isTurnActive({ observation });
-};
-/** Live and not known to be stopped or waiting; a session not observed yet counts as working. */
-const isWorking = (execution: ExecutionRecord, observations: Observations) => isLive(execution) && !isWaiting(execution) && !isStopped(execution, observations);
 
 /** Why the run cannot be steered from here, or `undefined` when it can. One line, shown once and as each control's title. */
 export function runControlsUnavailable(task: Pick<Task, "archived" | "draft"> | null | undefined, view: TaskExecutionReply | null | undefined, error = ""): string | undefined {
@@ -98,7 +87,7 @@ export function WaitAtNextStepButton({ repo, slug, view, unavailable }: { repo: 
 }
 
 /** What the status line says in place of "Paused" when a check-in paused the run. */
-const HIT_TEXT: Record<string, string> = { tokens: "Token check-in reached", time: "Time check-in reached" };
+export const HIT_TEXT: Record<string, string> = { tokens: "Token check-in reached", time: "Time check-in reached" };
 
 function runState(view: TaskExecutionReply | null | undefined, observations: Observations): { tone: "waiting" | "running" | "idle"; text: string } {
   const executions = Object.values(view?.state.executions ?? {});
@@ -123,7 +112,7 @@ const RESUME_PROMPT = "Continue where you left off.";
  * the sessions stay open and nothing is killed. Resume all, shown while the run is paused or a session is stopped,
  * lets the engine launch again and sends each stopped session a short prompt to carry on.
  */
-function StopResumeButtons({
+export function StopResumeButtons({
   repo,
   slug,
   view,
@@ -195,55 +184,14 @@ function StopResumeButtons({
   );
 }
 
-const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-/** Everything sent plus everything received. A call sends the whole conversation again; the part the provider served from its cache still counts as sent. */
-const sentOf = (usage: SessionUsage) => usage.input + usage.cacheWrite + usage.cacheRead;
-const tokensOf = (usage: SessionUsage) => sentOf(usage) + usage.output;
-
-/** A reading of the run's token total: when, in ms, and how many. */
-type Sample = [at: number, total: number];
-const RATE_WINDOW_MS = 60_000;
-/** The total at a moment between readings, on the straight line joining them. */
-function totalAt(samples: Sample[], at: number): number {
-  const after = samples.findIndex(([when]) => when >= at);
-  if (after <= 0) return samples[Math.max(0, after)][1];
-  const [t0, v0] = samples[after - 1];
-  const [t1, v1] = samples[after];
-  return v0 + ((v1 - v0) * (at - t0)) / (t1 - t0);
-}
-
-/**
- * Tokens a minute over the minute up to `now`: what the newest reading holds less the total a minute before it. As
- * `now` moves on with no new tokens, the minute slides past them and the rate falls away smoothly to 0, rather than
- * dropping to 0 the moment no session is mid-turn. 0 until there are two readings.
- */
-export function ratePerMinute(samples: Sample[], now = samples[samples.length - 1]?.[0] ?? 0): number {
-  if (samples.length < 2) return 0;
-  const start = Math.max(samples[0][0], now - RATE_WINDOW_MS);
-  const span = now - start;
-  // A total can drop when a session's history cannot be read for a moment.
-  return span > 0 ? Math.max(0, ((samples[samples.length - 1][1] - totalAt(samples, start)) / span) * 60_000) : 0;
-}
-
-/**
- * Each task's readings, kept while the app runs. A panel that kept its own started every visit with one reading, so the
- * rate read 0 until the next one ten seconds later and then jumped. With the earlier readings still here, the first
- * reading on coming back gives the rate at once: the tokens since the last visit over the time away, or over the last
- * minute when the visit was that recent.
- */
-// ponytail: never pruned, sixty readings a task for the app's lifetime; store them in the daemon if the history
-// should outlive the app or the map's size ever matters.
-const runSamples = new Map<string, Sample[]>();
-/** For tests: readings from one test must not set the next one's rate. */
-export const forgetRunSamples = () => runSamples.clear();
-
+export const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 /** The minute-long rate at each reading, as a line. Flat until three readings exist. */
 function Trace({ samples }: { samples: Sample[] }) {
   const rates = samples.slice(1).map(([at], index) => ratePerMinute(samples.slice(0, index + 2), at));
   const top = Math.max(...rates, 0) || 1;
   const points = rates.length > 1 ? rates.map((rate, index) => `${(index / (rates.length - 1)) * 100},${22 - (rate / top) * 20}`).join(" ") : "0,22 100,22";
   return (
-    <svg className="task-run-trace" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Token rate since this tab opened">
+    <svg className="task-run-trace" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Recent token rate">
       <polyline points={points} />
     </svg>
   );
@@ -327,6 +275,12 @@ function useNow(ticking: boolean): number {
 
 /** A session's start and end in epoch seconds; no end while it works. */
 type Span = [start: number, end: number | null];
+// ponytail: a session's span runs from its start to its last turn's end, so a wait in the middle of one session
+// still counts; per-turn times would need the session history.
+export const spanOf = (session: Pick<SessionDisplayMeta, "created" | "started_at" | "ended_at" | "status_changed_at" | "activity_at">, working: boolean): Span => {
+  const start = session.started_at ?? session.created;
+  return [start, working ? null : (session.ended_at ?? session.status_changed_at ?? session.activity_at ?? start)];
+};
 /** Seconds covered by any span: sessions side by side count once, and the gaps between them not at all. */
 export function worked(spans: Span[], now: number): number {
   let total = 0;
@@ -617,9 +571,8 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
   // Read again when the run's state moves or a session's turn ends, and every ten seconds while sessions work: a
   // long turn makes many model calls and none of them moves the run's state.
   const [usage, setUsage] = useState<SessionUsage[]>([]);
-  const samplesKey = `${repo}\n${slug}`;
   const [, redraw] = useState(0);
-  const samples = runSamples.get(samplesKey) ?? [];
+  const samples = readingsOf(repo, slug)?.samples ?? [];
   const [usageRead, setUsageRead] = useState(false);
   const workingCount = executions.filter((execution) => isWorking(execution, observations)).length;
   const usageKey = `${view?.revision ?? ""}:${workingCount}`;
@@ -632,9 +585,7 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
           if (!current) return;
           setUsage(rows);
           setUsageRead(true);
-          const total = rows.reduce((used, row) => used + tokensOf(row), 0);
-          // Ten minutes of ten-second readings.
-          runSamples.set(samplesKey, [...(runSamples.get(samplesKey) ?? []), [Date.now(), total] as Sample].slice(-60));
+          addReading(repo, slug, rows);
           redraw((count) => count + 1);
         })
         .catch(() => {});
@@ -654,13 +605,9 @@ export function TaskRunPanel({ repo, slug, task, view, observations = {}, sessio
   // after the last reading if the panel's re-render ever shows up in a profile.
   const rate = ratePerMinute(samples, useNow(samples.length > 1));
   const waitingIds = new Set(executions.filter(isWaiting).map((execution) => execution.owner_session_id));
-  // ponytail: a session's span runs from its start to its last turn's end, so a wait in the middle of one session
-  // still counts; per-turn times would need the session history.
-  const spans = sessions.map((session): Span => {
-    const start = session.started_at ?? session.created;
+  const spans = sessions.map((session) => {
     const observation = observations[session.id];
-    const working = observation?.lifecycle.state === "live" && isTurnActive({ observation }) && !waitingIds.has(session.id);
-    return [start, working ? null : (session.ended_at ?? session.status_changed_at ?? session.activity_at ?? start)];
+    return spanOf(session, observation?.lifecycle.state === "live" && isTurnActive({ observation }) && !waitingIds.has(session.id));
   });
   const used = usage.reduce((total, row) => total + tokensOf(row), 0);
   const failed = executions.filter((execution) => execution.lifecycle === "failed" || execution.lifecycle === "launch_failed").length;

@@ -124,6 +124,35 @@ export async function recordDiscoveredPullRequest(repo: string, slug: string, br
   });
 }
 
+/** Missing identity must not block local work. Supply only absent fields, for this invocation,
+ * preserving repository/global settings and Git's author/committer environment overrides. */
+export async function gitIdentityArgs(repo: string): Promise<string[]> {
+  const args: string[] = [];
+  for (const [key, fallback] of [["user.name", "Alinery"], ["user.email", "alinery@users.noreply.local"]]) {
+    const value = await git(repo, ["config", "--get", key]);
+    if (value.code !== 0 && value.code !== 1) throw failed(`git config: ${value.stderr.trim()}`);
+    if (!value.stdout.trim()) args.push("-c", `${key}=${fallback}`);
+  }
+  return args;
+}
+
+/** Give a genuinely new repository a committed base for task worktrees. Never stage the user's
+ * files or consume their index, and never alter an existing history (including an orphan HEAD).
+ * The compare-and-swap ref creation also makes concurrent readiness requests harmless. */
+export async function ensureInitialCommit(repo: string): Promise<void> {
+  // Every project open comes through here, and taskSourceBranches runs one Git process per branch.
+  if (await gitText(repo, ["for-each-ref", "--count=1", "--format=%(refname)"])) return;
+  const source = await taskSourceBranches(repo);
+  if (source.head.kind !== "unborn") return;
+  const tree = await gitText(repo, ["mktree"], { input: "" });
+  const commit = await gitText(repo, [...(await gitIdentityArgs(repo)), "commit-tree", tree, "-m", "Initialize repository for Alinery"]);
+  const updated = await git(repo, ["update-ref", source.head.fullRef, commit, ""]);
+  if (updated.code !== 0) {
+    // Another caller (or the user) may have made the first commit while we were preparing ours.
+    await gitText(repo, ["rev-parse", "--verify", `${source.head.fullRef}^{commit}`]);
+  }
+}
+
 // ---- commit, push, remove ------------------------------------------------------------------------------------
 
 /** `commit_worktree_in`: stage everything and commit in the task's worktree. Local commit only. */
@@ -135,7 +164,7 @@ export async function commitWorktree(repo: string, slug: string, message: string
   if (text === "") throw new DomainError("invalid_argument", "commit message is empty");
   const add = await git(worktree, ["add", "-A"]);
   if (add.code !== 0) throw failed(`git add failed: ${add.stderr.trim()}`);
-  const commit = await git(worktree, ["commit", "-m", text]);
+  const commit = await git(worktree, [...(await gitIdentityArgs(worktree)), "commit", "-m", text]);
   if (commit.code !== 0) throw failed(`git commit failed: ${commit.stderr.trim() || commit.stdout.trim()}`);
 }
 

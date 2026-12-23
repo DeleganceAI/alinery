@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { DEFAULT_APPEARANCE } from "./appearance";
 import * as ipc from "./ipc";
-import { CURATED_PLAYBOOK_ARCHETYPES } from "./onboarding";
+import { CURATED_PLAYBOOK_ARCHETYPES, readProjectStart } from "./onboarding";
 import type { SessionNoticeRow } from "./sessionAttention";
 import { fakeArtifacts } from "./test/artifactHooks";
 import { fakeBoard } from "./test/boardHooks";
+import { bundledPlaybook } from "./test/bundledPlaybook";
 import { fakeExecution } from "./test/executionFeed";
+import { effectiveOf, fakeSettings } from "./test/settingsHooks";
 import { taskAction } from "./test/taskMenu";
 import type {
   AppConfig,
@@ -16,6 +18,7 @@ import type {
   BoardTask,
   Config,
   CreateTaskResult,
+  GlobalSettings,
   HostEntry,
   NotificationPrefs,
   PlaybookCatalog,
@@ -30,6 +33,8 @@ import type {
 } from "./types";
 import type * as CreateTaskModule from "./views/CreateTaskPage";
 import { executionReply } from "./views/executionTestFixture";
+import type { HomeSession } from "./views/HomeDesk";
+import type { HomeViewProps } from "./views/HomeView";
 import type * as ProviderSetupModule from "./views/ProviderSetupDialog";
 import type { SessionsList as SessionsListComponent } from "./views/SessionsList";
 import type { TaskDetail as TaskDetailComponent } from "./views/TaskDetail";
@@ -142,13 +147,14 @@ const notificationPrefs: NotificationPrefs = {
   dock_badge_completions: true,
 };
 
-const appConfig: AppConfig = {
+const appConfig: AppConfig & { global: GlobalSettings } = {
   active_repo: task.repo_path,
   known_repos: [task.repo_path],
   local_onboarded: true,
   // These cases start on the Task List and drive the Canvas tab; Chat as the default is covered under "startup view".
   appearance: { ...DEFAULT_APPEARANCE, startup_view: "list" },
   global: {
+    custom_system_prompt: "",
     experiments: { show_canvas: true },
     notifications: notificationPrefs,
 
@@ -170,6 +176,7 @@ const appConfig: AppConfig = {
 };
 
 const actualCreation = vi.hoisted(() => ({ enabled: false }));
+const createTaskEffects = vi.hoisted(() => ({ mounts: 0 }));
 const actualProviders = vi.hoisted(() => ({
   enabled: false,
   /** Props of the last manual-mode stub, so a test can assert the tab and picker without the real dialog. */
@@ -194,11 +201,13 @@ vi.mock("./sync/tasks", async (actual) => ({ ...(await actual<typeof import("./s
 const sessionWrites = vi.hoisted(() => ({
   createSession: vi.fn(),
   startSession: vi.fn(),
+  killSession: vi.fn(async () => {}),
   markSessionNotificationRead: vi.fn(async () => {}),
   renameSession: vi.fn(),
   clearSessionNotifications: vi.fn(),
 }));
 vi.mock("./sync/sessions", async (actual) => ({ ...(await actual<typeof import("./sync/sessions")>()), ...sessionWrites }));
+vi.mock("./sync/hooks", async (actual) => ({ ...(await actual<typeof import("./sync/hooks")>()), liveSessionsNow: vi.fn(async () => 0) }));
 
 // The sub-task controls are the daemon's SubtaskService (sync/subtasks), not ipc.
 const subtaskMocks = vi.hoisted(() => ({
@@ -215,6 +224,8 @@ const gitMocks = vi.hoisted(() => ({
   removeWorktreeForRepo: vi.fn(async () => {}),
   pushAndCompareUrlForRepo: vi.fn(async () => ""),
   listWorktreeFilesForRepo: vi.fn(async () => ({ paths: [], truncated: false })),
+  listFirstFilesForRepo: vi.fn(),
+  addFirstFilesForRepo: vi.fn(async () => {}),
 }));
 vi.mock("./sync/git", () => gitMocks);
 
@@ -224,6 +235,10 @@ const playbookMocks = vi.hoisted(() => ({
   readPlaybook: vi.fn<(reference: PlaybookRef) => Promise<ScopedPlaybook>>(() => Promise.reject(new Error("Unstubbed readPlaybook call"))),
 }));
 vi.mock("./sync/playbooks", async (actual) => ({ ...(await actual<typeof import("./sync/playbooks")>()), ...playbookMocks }));
+vi.mock("./sync/providers", async (actual) => ({
+  ...(await actual<typeof import("./sync/providers")>()),
+  providerCatalog: vi.fn(async () => ({ providers: [], custom: [], models: [{ provider: "test", id: "model" }] })),
+}));
 
 const { ipcMocks, ipcModule, readEffectiveConfig } = vi.hoisted(() => {
   const ipcMocks = {
@@ -236,10 +251,14 @@ const { ipcMocks, ipcModule, readEffectiveConfig } = vi.hoisted(() => {
     getTaskExecution: vi.fn(),
     setDockBadgeCount: vi.fn(),
     readAppConfig: vi.fn(),
+    readGlobalSettings: vi.fn(),
+    writeGlobalSettings: vi.fn(),
+    onGlobalSettingsRemoteSync: vi.fn(() => () => {}),
     remoteHosts: vi.fn<() => Promise<RemoteHostView[]>>(async () => []),
     setHostOnboarded: vi.fn(),
     listHosts: vi.fn(),
     setActiveRepo: vi.fn(),
+    createProjectFolder: vi.fn(),
     pickRepoDialog: vi.fn(),
     classifyPickedFolder: vi.fn(),
     initPickedFolder: vi.fn(),
@@ -271,9 +290,12 @@ vi.mock("./sync/board", async (actual) => (await import("./test/boardHooks")).bo
 vi.mock("./sync/execution", async (actual) => (await import("./test/executionFeed")).executionHooks(await actual()));
 fakeExecution.source = (slug, repo) => ipcMocks.getTaskExecution(slug, repo);
 vi.mock("./ipc", () => ipcModule);
-vi.mock("./sync/settings", async (actual) => ({ ...(await actual<typeof import("./sync/settings")>()), readEffectiveConfig }));
+vi.mock("./sync/settings", async (actual) => ({
+  ...(await import("./test/settingsHooks")).settingsHooks(await actual()),
+  readEffectiveConfig,
+}));
 vi.mock("./tabMotion", () => {
-  const isPrimaryTab = (kind: string) => ["list", "grid", "sessions", "chat", "notifications", "playbooks", "settings"].includes(kind);
+  const isPrimaryTab = (kind: string) => ["home", "list", "grid", "sessions", "chat", "team", "notifications", "playbooks", "settings"].includes(kind);
   return {
     isPrimaryTab,
     primaryTabOf: (view: { kind: string; from?: unknown }) => {
@@ -361,6 +383,13 @@ vi.mock("./views/Grid", () => ({
       </div>
     );
   },
+}));
+vi.mock("./views/HomeView", () => ({
+  HomeView: ({ renderSession }: HomeViewProps) => (
+    <div data-testid="home-view-mock">
+      {renderSession("/repo", { id: "on-home", taskSlug: "task" } as HomeSession, { composerSlot: null, preview: true, onExpand: () => {} }, () => {})}
+    </div>
+  ),
 }));
 vi.mock("./views/ChatView", () => ({
   ChatView: ({ active }: { active?: boolean }) => {
@@ -517,6 +546,9 @@ vi.mock("./views/CreateTaskPage", async (importOriginal) => {
     onOpened?: () => void;
   }) => {
     useEffect(() => onOpened(), [onOpened]);
+    useEffect(() => {
+      createTaskEffects.mounts += 1;
+    }, []);
     const result: CreateTaskResult & { repoPath: string } = {
       repoPath: task.repo_path,
       task,
@@ -547,37 +579,72 @@ vi.mock("./views/CreateTaskPage", async (importOriginal) => {
     CreateTaskPage: (props: Parameters<typeof actual.CreateTaskPage>[0]) => (actualCreation.enabled ? <actual.CreateTaskPage {...props} /> : <MockCreateTaskPage {...props} />),
   };
 });
-vi.mock("./views/Settings", () => ({
-  SECTIONS: [],
-  Settings: ({
+const settingsSectionStub = vi.hoisted(() => ({ sections: [] as { key: "agents.systemPrompt"; label: string }[], real: false }));
+vi.mock("./views/Settings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./views/Settings")>();
+  const MockSettings = ({
     appearance,
     onAppearanceChange,
     onNotificationsChange,
+    onCustomSystemPromptDirtyChange,
   }: {
     appearance: AppearancePrefs;
     onAppearanceChange: (next: AppearancePrefs) => void;
     onNotificationsChange: (next: NotificationPrefs) => void;
-  }) => (
-    <div>
-      <button type="button" onClick={() => onNotificationsChange({ ...notificationPrefs, dock_badge_failures: false })}>
-        save notification settings
-      </button>
-      <button type="button" onClick={() => onAppearanceChange({ ...appearance, startup_view: "list" })}>
-        save task list startup
-      </button>
-    </div>
-  ),
-}));
+    onCustomSystemPromptDirtyChange?: (dirty: boolean) => void;
+  }) => {
+    const [draft, setDraft] = useState("");
+    useEffect(() => onCustomSystemPromptDirtyChange?.(false), [onCustomSystemPromptDirtyChange]);
+    return (
+      <div>
+        <textarea
+          aria-label="custom system prompt draft"
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            onCustomSystemPromptDirtyChange?.(true);
+          }}
+        />
+        <button type="button" onClick={() => onNotificationsChange({ ...notificationPrefs, dock_badge_failures: false })}>
+          save notification settings
+        </button>
+        <button type="button" onClick={() => onAppearanceChange({ ...appearance, startup_view: "list" })}>
+          save task list startup
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setDraft("exact dirty New Task draft");
+            onCustomSystemPromptDirtyChange?.(true);
+          }}
+        >
+          draft custom system prompt
+        </button>
+        <button type="button" onClick={() => onCustomSystemPromptDirtyChange?.(false)}>
+          save custom system prompt
+        </button>
+      </div>
+    );
+  };
+  return {
+    SECTIONS: settingsSectionStub.sections,
+    Settings: (props: Parameters<typeof actual.Settings>[0]) => (settingsSectionStub.real ? <actual.Settings {...props} /> : <MockSettings {...props} />),
+  };
+});
 vi.mock("./views/SessionView", () => ({
   SessionView: ({
     id,
     intent,
+    active,
+    follow,
     onBack,
     onStartFresh,
     onStartReviewHandoff,
   }: {
     id: string;
     intent?: string;
+    active?: boolean;
+    follow?: object;
     onBack: () => void;
     onStartFresh: () => void;
     onStartReviewHandoff: (source: { task: string; session: string; artifact: string }) => void;
@@ -586,6 +653,8 @@ vi.mock("./views/SessionView", () => ({
       <div>
         <span>session:{id}</span>
         <span>session intent:{intent}</span>
+        <span>session active:{String(active)}</span>
+        <span>session follow:{String(!!follow)}</span>
         <button type="button" onClick={onBack}>
           back from session
         </button>
@@ -644,7 +713,15 @@ vi.mock("./views/ReviewHandoffPage", () => ({
 const localHost = (onboarded: boolean): HostEntry => ({ host_id: "local", label: "This computer", local: true, onboarded, remote: null });
 
 beforeEach(() => {
+  settingsSectionStub.sections.length = 0;
+  settingsSectionStub.real = false;
+  fakeSettings.reset();
+  for (const repo of ["/repo", "/other", "/foreign"]) fakeSettings.serve(repo, (overrides) => effectiveOf(appConfig.global, overrides));
+  ipcMocks.readGlobalSettings.mockResolvedValue(appConfig.global);
+  ipcMocks.writeGlobalSettings.mockImplementation(async (next) => next);
+  ipcMocks.onGlobalSettingsRemoteSync.mockImplementation(() => () => {});
   actualCreation.enabled = false;
+  createTaskEffects.mounts = 0;
   actualProviders.enabled = false;
   actualProviders.manualProps = null;
   namingScenario.realSessions = false;
@@ -680,6 +757,110 @@ it("shows the setup screen alone: Chat and Team, which the window frame draws, d
   render(<App />);
   await screen.findByTestId("setup-screen");
   expect([...document.querySelectorAll<HTMLElement>("main > .view")].filter((view) => !view.hidden)).toEqual([]);
+});
+
+describe("Team tab", () => {
+  const openTeam = async () => {
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [{ teamId: "team-1", name: "SuperTech1", role: "member", balanceCents: 0 }], pendingInvites: [] });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Team" }));
+    await screen.findByRole("heading", { name: "Team" });
+  };
+
+  it("stays, with its open view, when the teams request fails on return to the window", async () => {
+    await openTeam();
+    vi.mocked(ipc.accountTeams).mockClear().mockRejectedValue("accounts answered 503");
+    await act(async () => {
+      fireEvent.focus(window);
+    });
+    expect(ipc.accountTeams).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Team" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Team" })).toBeTruthy();
+  });
+
+  it("goes, and its open view moves to Chat, when the account has no teams", async () => {
+    await openTeam();
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [], pendingInvites: [] });
+    await act(async () => {
+      fireEvent.focus(window);
+    });
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Team" })).toBeNull();
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+  });
+
+  it("goes when the page itself learns the account has no teams", async () => {
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [{ teamId: "team-1", name: "SuperTech1", role: "member", balanceCents: 0 }], pendingInvites: [] });
+    render(<App />);
+    const tab = await screen.findByRole("button", { name: "Team" });
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [], pendingInvites: [] });
+    fireEvent.click(tab);
+    await waitFor(() => expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true"));
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+  });
+
+  it("does not come back when the page's own slow answer arrives after it has gone", async () => {
+    const member = { pots: [{ teamId: "team-1", name: "SuperTech1", role: "member", balanceCents: 0 }], pendingInvites: [] };
+    vi.mocked(ipc.accountTeams).mockResolvedValue(member);
+    render(<App />);
+    const tab = await screen.findByRole("button", { name: "Team" });
+    const waiting: ((teams: typeof member) => void)[] = [];
+    vi.mocked(ipc.accountTeams).mockImplementation(() => new Promise((resolve) => waiting.push(resolve)));
+    fireEvent.click(tab);
+    await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [], pendingInvites: [] });
+    await act(async () => {
+      fireEvent.focus(window);
+    });
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+    await act(async () => {
+      for (const answer of waiting) answer(member);
+    });
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+  });
+
+  it("shows the next account nothing of the last one's, even when its own requests fail", async () => {
+    const signedIn = { signedIn: true, email: "a@example.com", plan: null, paid: false, unavailable: false };
+    vi.mocked(ipc.accountStatus).mockResolvedValue(signedIn);
+    vi.mocked(ipc.accountRefresh).mockResolvedValue(signedIn);
+    vi.mocked(ipc.accountSignIn).mockResolvedValue({ ...signedIn, email: "b@example.com" });
+    vi.mocked(ipc.accountSignOut).mockResolvedValue({ ...signedIn, signedIn: false, email: null, remoteRevoked: true });
+    vi.mocked(ipc.accountTeamShares).mockResolvedValue({ shares: [{ id: "s1", team_id: "team-1", name: "billing-service", mine: false }] });
+    vi.mocked(ipc.accountTeamShare).mockResolvedValue({ tasks: [{ task_slug: "retry-invoices" }], artifacts: [], comments: [] });
+    await openTeam();
+    fireEvent.click(await screen.findByText("billing-service"));
+    await screen.findAllByText("retry-invoices");
+
+    const account = async (item: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+    };
+    await account("Sign out");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Team" })).toBeNull());
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [{ teamId: "team-2", name: "Northwind", role: "member", balanceCents: 0 }], pendingInvites: [] });
+    await account("Sign in");
+    const tab = await screen.findByRole("button", { name: "Team" });
+    vi.mocked(ipc.accountTeams).mockRejectedValue("accounts answered 503");
+    vi.mocked(ipc.accountTeamShares).mockRejectedValue("accounts answered 503");
+    vi.mocked(ipc.accountTeamShare).mockRejectedValue("accounts answered 503");
+    fireEvent.click(tab);
+    expect(screen.queryAllByText("retry-invoices")).toEqual([]);
+    expect(await screen.findByText("Couldn't load your teams or shared daemons")).toBeTruthy();
+    expect(screen.queryByText("billing-service")).toBeNull();
+  });
+
+  it("sends Back to Chat when the tab went away behind the view opened from it", async () => {
+    await openTeam();
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true });
+    await screen.findByText(/^create task:/);
+    vi.mocked(ipc.accountTeams).mockResolvedValue({ pots: [], pendingInvites: [] });
+    await act(async () => {
+      fireEvent.focus(window);
+    });
+    expect(screen.queryByRole("button", { name: "Team" })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true"));
+  });
 });
 
 it("opens Playbooks from the top tab after selecting a repository, without an intro shortcut", async () => {
@@ -738,47 +919,253 @@ describe("task list starter actions", () => {
 /** The state of an install whose first host has not run onboarding. */
 const notOnboarded = () => ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, local_onboarded: false });
 
+async function expandOpenProject() {
+  await screen.findByTestId("setup-screen");
+  fireEvent.click(screen.getByRole("button", { name: /^Open a project/ }));
+}
+
 describe("onboarding gate", () => {
+  function resumeFirstTask(saved: string) {
+    notOnboarded();
+    window.localStorage.setItem("alinery.onboardingStep.v1", saved);
+    readEffectiveConfig.mockResolvedValue(appConfig.global);
+    playbookMocks.readPlaybook.mockImplementation(bundledPlaybook);
+    render(<App />);
+  }
+
   it.each([
     { repository: "with existing tasks", tasks: [task] },
     { repository: "without tasks", tasks: [] },
-  ])("opens the new-task form after finishing resumed onboarding $repository without executing a task", async ({ tasks }) => {
+  ])("previews a first task $repository and only marks the host and opens Home after Start", async ({ tasks }) => {
     fakeBoard.set({ tasks: tasks as never });
-    notOnboarded();
-    window.localStorage.setItem("alinery.onboardingStep.v1", "launch");
-    render(<App />);
-    // A run saved on a retired playbook page resumes at the goals.
-    await screen.findByTestId("onboarding-step-goal");
-    fireEvent.click(screen.getByRole("button", { name: /^Build a software feature/ }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    await screen.findByText("create playbook:superdevelop");
-    expect(screen.getByText("create preset:Build a new feature")).toBeTruthy();
+    taskWrites.createTaskForRepo.mockResolvedValue({ task, creation: "ready", start: "started", errors: [] });
+    resumeFirstTask("launch");
+    await screen.findByTestId("onboarding-step-kickoff");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Say it in a sentence" }), { target: { value: "Build a new feature" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByRole("heading", { name: "Build a new feature" })).toBeTruthy();
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+    expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start this task" }));
+    await screen.findByTestId("home-view-mock");
+    expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull();
+    expect(taskWrites.createTaskForRepo).toHaveBeenCalledWith({
+      repoPath: task.repo_path,
+      request: expect.objectContaining({ name: "Build a new feature", start: true, playbook: expect.objectContaining({ reference: { scope: "bundled", key: "superdevelop" } }) }),
+    });
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
     expect(window.localStorage.getItem("alinery.onboardingStep.v1")).toBeNull();
-    expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
+    expect(taskWrites.writeDraftForRepo).not.toHaveBeenCalled();
   });
 
-  it("carries the chosen goal's playbook into the new-task form after onboarding", async () => {
-    notOnboarded();
-    window.localStorage.setItem("alinery.onboardingStep.v1", "goal");
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Fix a bug/ }));
-    await screen.findByText("create playbook:bug-hunting");
-    expect(screen.getByText("create preset:Fix a bug")).toBeTruthy();
+  it("saves the chosen playbook and sentence on Skip without starting a task", async () => {
+    taskWrites.writeDraftForRepo.mockResolvedValue(task);
+    resumeFirstTask("goal");
+    fireEvent.click(await screen.findByRole("radio", { name: /^Fix something/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Say it in a sentence" }), { target: { value: "Fix a bug. Login fails." } });
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
+    await screen.findByTestId("home-view-mock");
+    expect(taskWrites.writeDraftForRepo).toHaveBeenCalledWith(
+      expect.objectContaining({ playbook: { scope: "bundled", key: "bug-hunting" }, name: "Fix a bug", description: "Fix a bug. Login fails." }),
+    );
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
     expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
   });
 
-  it("opens the task form with a goal's starting text without executing it", async () => {
-    notOnboarded();
-    window.localStorage.setItem("alinery.onboardingStep.v1", "goal");
+  it.each(["provider", "kickoff"])("ignores Escape and backdrop clicks during %s", async (saved) => {
+    resumeFirstTask(saved);
+    const dialog = await screen.findByRole("dialog", { name: "Alinery onboarding" });
+    await screen.findByTestId(`onboarding-step-${saved}`);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
+    fireEvent.click(dialog, { clientX: -1 });
+    expect(screen.getByRole("dialog", { name: "Alinery onboarding" })).toBe(dialog);
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+    expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
+  });
+
+  it("waits for the host lookup and onboarding before offering provider setup", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", local_onboarded: false });
+    let resolveHosts!: (hosts: HostEntry[]) => void;
+    const hosts = new Promise<HostEntry[]>((resolve) => {
+      resolveHosts = resolve;
+    });
+    ipcMocks.listHosts.mockReturnValue(hosts);
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Make a PowerPoint/ }));
-    await screen.findByText("create playbook:generic-session");
-    expect(screen.getByText("create preset:Make a PowerPoint")).toBeTruthy();
+    const repo = await screen.findByTitle(task.repo_path);
+    await act(async () => {
+      fireEvent.click(repo);
+    });
+    expect(ipcMocks.listHosts).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
+
+    await act(async () => resolveHosts([localHost(false)]));
+    const onboarding = await screen.findByRole("dialog", { name: "Alinery onboarding" });
+    expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
+    fireEvent.click(within(onboarding).getByRole("button", { name: "Skip to Home" }));
+    await screen.findByTestId("provider-setup:auto");
+  });
+
+  it("suspends the provider offer while adding a repository and restores it on cancel", async () => {
+    render(<App />);
+    await screen.findByTestId("provider-setup:auto");
+    fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
+    fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+    await screen.findByTestId("provider-setup:auto");
+  });
+
+  it("keeps the app's shortcuts off the page behind Add repository", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByRole("button", { name: "open list task" })).toBeTruthy();
+  });
+
+  it("returns to the provider step after cancelling Change repository without marking the host", async () => {
+    notOnboarded();
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+    fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+    await screen.findByTestId("onboarding-step-provider");
+    expect(screen.queryByTestId("setup-screen")).toBeNull();
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+  });
+
+  it("keeps the first task's sentence while Change repository is open and cancelled", async () => {
+    resumeFirstTask("kickoff");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Say it in a sentence" }), { target: { value: "Build a tracker" } });
+    fireEvent.click(screen.getByRole("tab", { name: /Provider/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("tab", { name: /First task/ }));
+    expect(await screen.findByRole("textbox", { name: "Say it in a sentence" })).toHaveProperty("value", "Build a tracker");
+  });
+
+  it("stays under the setup dialog, sentence and all, when the picked project does not open", async () => {
+    ipcMocks.setActiveRepo.mockRejectedValueOnce(new Error("no answer"));
+    resumeFirstTask("kickoff");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Say it in a sentence" }), { target: { value: "Build a tracker" } });
+    fireEvent.click(screen.getByRole("tab", { name: /Provider/ }));
+    const onboarding = screen.getByRole("dialog", { name: "Alinery onboarding" });
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.click(within(setup).getByTitle(task.repo_path));
+    expect(await within(setup).findByText(/no answer/)).toBeTruthy();
+    // The same element: a new one would be shown above the setup dialog.
+    expect(screen.getByRole("dialog", { name: "Alinery onboarding" })).toBe(onboarding);
+    fireEvent.click(within(setup).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("tab", { name: /First task/ }));
+    expect(await screen.findByRole("textbox", { name: "Say it in a sentence" })).toHaveProperty("value", "Build a tracker");
+  });
+
+  it("still knows Alinery set up Git in a project that is picked again from the list", async () => {
+    window.localStorage.setItem("alinery.projectStart.v1", JSON.stringify({ repo: task.repo_path, start: "git" }));
+    ipcMocks.listHosts.mockResolvedValue([localHost(false)]);
+    resumeFirstTask("provider");
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.click(within(setup).getByTitle(task.repo_path));
+    await waitFor(() => expect(screen.queryByTestId("setup-screen")).toBeNull());
+    fireEvent.click(await screen.findByRole("tab", { name: /First task/ }));
+    expect(await screen.findByText(/files that were already in this folder/)).toBeTruthy();
+  });
+
+  describe("files a project's history does not have yet", () => {
+    const rows = [
+      { path: "src/", files: 3, bytes: 3000, reason: null, inside: ["a", "b", "c"] },
+      { path: ".env", files: 1, bytes: 20, reason: "private", inside: [] },
+    ];
+    const pickAgain = async () => {
+      ipcMocks.listHosts.mockResolvedValue([localHost(false)]);
+      resumeFirstTask("provider");
+      fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Where should Alinery work?" })).getByTitle(task.repo_path));
+    };
+    const reopen = async () => {
+      gitMocks.listFirstFilesForRepo.mockResolvedValue({ rows, packages: [], unlisted: false, unreadable: false });
+      await pickAgain();
+      return screen.findByRole("dialog", { name: /^Add your files to/ });
+    };
+    const firstTask = async () => {
+      await waitFor(() => expect(screen.queryByTestId("setup-screen")).toBeNull());
+      fireEvent.click(await screen.findByRole("tab", { name: /First task/ }));
+      await screen.findByRole("textbox", { name: "Say it in a sentence" });
+    };
+
+    it("offers them before setup closes, and is done with it once they are added", async () => {
+      window.localStorage.setItem("alinery.projectStart.v1", JSON.stringify({ repo: task.repo_path, start: "git" }));
+      const offer = await reopen();
+      expect(screen.getByTestId("setup-screen")).toBeTruthy();
+      fireEvent.click(within(offer).getByRole("button", { name: /^Add 3 files/ }));
+      await firstTask();
+      expect(gitMocks.addFirstFilesForRepo).toHaveBeenCalledWith(task.repo_path, ["src/"]);
+      expect(screen.queryByText(/files that were already in this folder/)).toBeNull();
+      expect(window.localStorage.getItem("alinery.projectStart.v1")).toBeNull();
+    });
+
+    it.each([
+      ["drops the note once there is nothing left to add", async () => ({ rows: [], packages: [], unlisted: false, unreadable: false }), 0],
+      ["keeps the note when it could not ask", () => Promise.reject(new Error("no answer")), 1],
+    ])("%s", async (_, answer, notes) => {
+      window.localStorage.setItem("alinery.projectStart.v1", JSON.stringify({ repo: task.repo_path, start: "git" }));
+      gitMocks.listFirstFilesForRepo.mockImplementation(answer);
+      await pickAgain();
+      await firstTask();
+      expect(screen.queryAllByText(/files that were already in this folder/)).toHaveLength(notes);
+    });
+
+    it("goes on without them after Not now, and offers them again from the first task", async () => {
+      fireEvent.click(within(await reopen()).getByRole("button", { name: "Not now" }));
+      await firstTask();
+      expect(gitMocks.addFirstFilesForRepo).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Choose files to add…" }));
+      fireEvent.click(within(await screen.findByRole("dialog", { name: /^Add your files to/ })).getByRole("button", { name: /^Add 3 files/ }));
+      await waitFor(() => expect(screen.queryByText(/files that were already in this folder/)).toBeNull());
+      expect(window.localStorage.getItem("alinery.projectStart.v1")).toBeNull();
+    });
+  });
+
+  it("leaves a replay for an already onboarded repository without marking the host again", async () => {
+    await renderApp();
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "onboarding" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Replay onboarding/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.click(within(setup).getByTitle(task.repo_path));
+    await screen.findByTestId("provider-setup:auto");
     expect(screen.queryByTestId("onboarding-flow")).toBeNull();
-    expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
-    expect(taskWrites.createTaskForRepo).not.toHaveBeenCalled();
+    expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+  });
+
+  it("leaves Playbooks to show onboarding when setup opens a repository on a new host", async () => {
+    const remote = "alinery+ssh://builder/srv/app";
+    const config = {
+      ...appConfig,
+      known_repos: [remote, task.repo_path],
+      remote_hosts: { builder: { label: "builder", ssh_args: ["me@builder"], onboarded: true } },
+      local_onboarded: false,
+    };
+    ipcMocks.readAppConfig.mockResolvedValue({ ...config, active_repo: remote, appearance: { ...appConfig.appearance, startup_view: "playbooks" } });
+    ipcMocks.setActiveRepo.mockResolvedValue(config);
+    ipcMocks.listHosts.mockResolvedValue([localHost(false)]);
+    render(<App />);
+    await screen.findByRole("list", { name: "Playbook library" });
+    fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+    fireEvent.click(within(setup).getByTitle(task.repo_path));
+    await screen.findByRole("dialog", { name: "Alinery onboarding" });
+    expect(screen.getByRole("button", { name: "open list task" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Playbook library" })).toBeNull();
   });
 
   it("opens a repository on a host that has run onboarding straight onto its board", async () => {
@@ -812,14 +1199,14 @@ describe("onboarding gate", () => {
     // This computer has run onboarding; the new host has not.
     ipcMocks.listHosts.mockResolvedValue([localHost(true), { host_id: "box-a1b2c3", label: "box", local: false, onboarded: false, remote: remoteHost }]);
     render(<App />);
-    await screen.findByTestId("setup-screen");
+    await expandOpenProject();
     fireEvent.click(screen.getByRole("tab", { name: /SSH/ }));
     fireEvent.change(screen.getByLabelText("SSH host"), { target: { value: "box-a1b2c3" } });
     fireEvent.click(await screen.findByTitle("box-a1b2c3:/srv/app"));
     await screen.findByTestId("onboarding-step-provider");
     expect(ipcMocks.setActiveRepo).toHaveBeenCalledWith(remoteKey);
 
-    fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("box-a1b2c3", true));
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalledWith("local", true);
 
@@ -828,7 +1215,7 @@ describe("onboarding gate", () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", known_repos: ["alinery+ssh://box-a1b2c3/srv/second"] });
     cleanup();
     render(<App />);
-    await screen.findByTestId("setup-screen");
+    await expandOpenProject();
     fireEvent.click(screen.getByRole("tab", { name: /SSH/ }));
     fireEvent.change(screen.getByLabelText("SSH host"), { target: { value: "box-a1b2c3" } });
     fireEvent.click(await screen.findByTitle("box-a1b2c3:/srv/second"));
@@ -869,7 +1256,7 @@ describe("onboarding gate", () => {
       ipcMocks.setActiveRepo.mockImplementation(async (path: string) => ({ ...appConfig, active_repo: path, known_repos: [remoteKey] }));
       ipcMocks.listHosts.mockResolvedValue([localHost(true), { host_id: "box-a1b2c3", label: "box", local: false, onboarded: true, remote: remoteHost }]);
       render(<App />);
-      await screen.findByTestId("setup-screen");
+      await expandOpenProject();
       fireEvent.click(screen.getByRole("tab", { name: /SSH/ }));
       fireEvent.change(screen.getByLabelText("SSH host"), { target: { value: "box-a1b2c3" } });
       fireEvent.click(await screen.findByTitle("box-a1b2c3:/srv/app"));
@@ -882,16 +1269,16 @@ describe("onboarding gate", () => {
     }
   });
 
-  it("offers a configured install onboarding once at the provider, then lands on the task list after Skip", async () => {
+  it("offers a configured install onboarding once at the provider, then lands on Home after Skip", async () => {
     notOnboarded();
     render(<App />);
     await screen.findByTestId("onboarding-step-provider");
     // Content mounts before Dialog's opening effect: wait for the accessible modal over the board.
     expect(await screen.findByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    await screen.findByRole("button", { name: "open list task" });
+    await screen.findByTestId("home-view-mock");
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
 
     // The shell now answers with the mark set.
@@ -907,7 +1294,7 @@ describe("onboarding gate", () => {
     render(<App />);
     await screen.findByTestId("onboarding-step-provider");
     const guide = await screen.findByRole("dialog", { name: "Alinery onboarding" });
-    const skip = within(guide).getByRole("button", { name: "Skip Onboarding" });
+    const skip = within(guide).getByRole("button", { name: "Skip to Home" });
     vi.useFakeTimers();
     try {
       fireEvent.keyDown(skip, { key: "n", metaKey: true });
@@ -936,7 +1323,8 @@ describe("onboarding gate", () => {
     fireEvent(provider, new Event("cancel", { bubbles: true, cancelable: true }));
     const guide = await screen.findByRole("dialog", { name: "Alinery onboarding" });
     expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
-    fireEvent(guide, new Event("cancel", { bubbles: true, cancelable: true }));
+    expect(screen.queryByRole("dialog", { name: /providers/i })).toBeNull();
+    fireEvent.click(within(guide).getByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
   });
@@ -945,7 +1333,7 @@ describe("onboarding gate", () => {
     notOnboarded();
     window.localStorage.setItem("alinery.onboardingStep.v1", "goal");
     render(<App />);
-    await screen.findByTestId("onboarding-step-goal");
+    await screen.findByTestId("onboarding-step-kickoff");
   });
 
   it("opens the setup screen on first run, then onboarding on the repository it opens", async () => {
@@ -962,10 +1350,27 @@ describe("onboarding gate", () => {
     await screen.findByTestId("onboarding-step-provider");
     expect(await screen.findByRole("dialog", { name: "Alinery onboarding" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    await screen.findByRole("button", { name: "open list task" });
+    await screen.findByTestId("home-view-mock");
     expect(ipcMocks.setHostOnboarded).toHaveBeenCalledWith("local", true);
+  });
+
+  it("starts fresh: makes the folder, opens it and goes on to onboarding there", async () => {
+    notOnboarded();
+    ipcMocks.listHosts.mockResolvedValue([localHost(false)]);
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", known_repos: [], local_onboarded: false });
+    ipcMocks.createProjectFolder.mockResolvedValue({ kind: "initialized", root: "/repo" });
+    render(<App />);
+    await screen.findByTestId("setup-screen");
+    fireEvent.click(screen.getByRole("button", { name: /^Start fresh/ }));
+    fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Invoices" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await screen.findByTestId("onboarding-step-provider");
+    expect(readProjectStart("/repo")).toBe("fresh");
+    expect(ipcMocks.createProjectFolder).toHaveBeenCalledWith("", "Invoices");
+    expect(ipcMocks.setActiveRepo).toHaveBeenCalledWith("/repo");
+    expect(screen.queryByTestId("setup-screen")).toBeNull();
   });
 
   it("asks about usage sharing only after onboarding finishes, and offers provider setup only after the answer", async () => {
@@ -980,14 +1385,44 @@ describe("onboarding gate", () => {
       expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
       expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
 
-      fireEvent.click(within(onboarding).getByRole("button", { name: "Skip Onboarding" }));
-      await screen.findByRole("button", { name: "open list task" });
+      fireEvent.click(within(onboarding).getByRole("button", { name: "Skip to Home" }));
+      await screen.findByTestId("home-view-mock");
       expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
       const dialog = await screen.findByRole("alertdialog", { name: "Share anonymous usage?" }, { timeout: 3000 });
       expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
 
       fireEvent.click(within(dialog).getByRole("button", { name: "Don't share" }));
       await screen.findByTestId("provider-setup:auto");
+    } finally {
+      telemetryScenario.ask = false;
+    }
+  });
+
+  it("still asks about usage sharing when changing repository ends onboarding", async () => {
+    telemetryScenario.ask = true;
+    try {
+      const remote = "alinery+ssh://builder/srv/app";
+      const config = {
+        ...appConfig,
+        known_repos: [remote, task.repo_path],
+        remote_hosts: { builder: { label: "builder", ssh_args: ["me@builder"], onboarded: false } },
+        local_onboarded: true,
+      };
+      ipcMocks.readAppConfig.mockResolvedValue({ ...config, active_repo: remote });
+      ipcMocks.setActiveRepo.mockResolvedValue(config);
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Change repository" }));
+      const setup = await screen.findByRole("dialog", { name: "Where should Alinery work?" });
+      fireEvent.click(within(setup).getByTitle(task.repo_path));
+
+      const dialog = await screen.findByRole("alertdialog", { name: "Share anonymous usage?" }, { timeout: 3000 });
+      expect(screen.queryByTestId("setup-screen")).toBeNull();
+      expect(screen.queryByTestId("onboarding-flow")).toBeNull();
+      expect(screen.queryByTestId("provider-setup:auto")).toBeNull();
+      expect(ipcMocks.setHostOnboarded).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Don't share" }));
+      await screen.findByTestId("provider-setup:auto");
+      expect(screen.queryByRole("alertdialog", { name: "Share anonymous usage?" })).toBeNull();
     } finally {
       telemetryScenario.ask = false;
     }
@@ -1000,6 +1435,21 @@ async function renderApp() {
 }
 
 describe("startup view", () => {
+  it("opens the saved Home view at startup", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: "home" } });
+    await renderApp();
+    expect(screen.getByTestId("home-view-mock")).toBeTruthy();
+    // An active session offers "Follow next session", and one that knows about following can turn it off elsewhere.
+    expect(await screen.findByText("session active:false")).toBeTruthy();
+    expect(screen.getByText("session follow:false")).toBeTruthy();
+  });
+
+  it("opens the saved Chat view at startup", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: "chat" } });
+    await renderApp();
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+  });
+
   it("opens Chat with no startup preference despite a previously visited canvas", async () => {
     window.localStorage.setItem("alinery:navigation:active-grid-view", "default-kanban-plus");
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, appearance: { ...DEFAULT_APPEARANCE, startup_view: undefined } });
@@ -1060,12 +1510,13 @@ describe("startup view", () => {
     expect(chat === null || (chat.dataset.active === "false" && chat.closest("[hidden]") !== null)).toBe(true);
   });
 
-  it("lands a new user on Chat once onboarding is skipped", async () => {
+  it("lands a new user on Home once onboarding is skipped", async () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, local_onboarded: false, appearance: DEFAULT_APPEARANCE });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Skip Onboarding" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Skip to Home" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alinery onboarding" })).toBeNull());
-    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+    expect(screen.getByTestId("home-view-mock")).toBeTruthy();
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("false");
     expect(screen.queryByRole("button", { name: "open list task" })).toBeNull();
   });
 
@@ -1455,19 +1906,39 @@ describe("session navigation acknowledgment", () => {
     expect(sessionWrites.markSessionNotificationRead).toHaveBeenLastCalledWith("/repo", "review-task", "review-target");
   });
 
+  it("opens Home on ⌘1 and unmounts it when ⌘2 opens Chat", async () => {
+    await renderApp();
+    fireEvent.keyDown(document.body, { key: "1", metaKey: true });
+    expect(screen.getByTestId("home-view-mock")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "2", metaKey: true });
+    expect(screen.getByTestId("chat-view-mock").dataset.active).toBe("true");
+    expect(screen.queryByTestId("home-view-mock")).toBeNull();
+  });
+
+  it("opens Home from the brand even with a Grid view configured", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("img", { name: "Alinery" }));
+    expect(screen.getByTestId("home-view-mock")).toBeTruthy();
+  });
+
   it("lists the remapped top-level actions in the command palette, with Go to Sessions and no Sessions shortcut", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
-    // One Grid view by default, so the bar reads ⌘1 Chat, ⌘2 Canvas, ⌘3 Tasks; Sessions has no tab or shortcut.
-    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain("⌘1");
-    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain("⌘2");
-    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain("⌘3");
+    expect(screen.getByText("Go to Home").closest(".pitem")?.textContent).toContain("⌘1");
+    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain("⌘2");
+    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain("⌘3");
+    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain("⌘4");
     expect(screen.getByText("Go to Sessions").closest(".pitem")?.textContent).not.toContain("⌘");
     expect(screen.queryByText("Go to Kanban")).toBeNull();
     expect(screen.getByText("Go to Notifications").closest(".pitem")?.textContent).toContain("⌘8");
     expect(screen.queryByText("Go to Wiki")).toBeNull();
     expect(screen.getByText("Open Settings").closest(".pitem")?.textContent).toContain("⌘9");
+    // ⌘↵ opens the selected row; it starts no session.
+    expect(screen.getByText("Open selected").closest(".pitem")?.textContent).toContain("⌘↵");
+    // Its old label's words still find it.
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "run session" } });
+    expect(screen.getByText("Open selected")).toBeDefined();
   });
 
   it.each([undefined, false, true])("shows no Kanban tab or palette entry with legacy flag %s", async (show_original_kanban) => {
@@ -1482,13 +1953,13 @@ describe("session navigation acknowledgment", () => {
     expect(screen.queryByText("Go to Kanban")).toBeNull();
   });
 
-  it("always shows the Chat tab and palette entry on ⌘1, and Canvas only while its experiment is on", async () => {
+  it("always shows the Chat tab and palette entry on ⌘2, and Canvas only while its experiment is on", async () => {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, global: { ...appConfig.global, experiments: {} } });
     await renderApp();
     expect(screen.queryByRole("button", { name: /Canvas/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘1");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘2");
     expect(screen.queryByText("Go to Canvas")).toBeNull();
     cleanup();
 
@@ -1497,7 +1968,7 @@ describe("session navigation acknowledgment", () => {
     expect(screen.getByRole("button", { name: /Canvas/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘1");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘2");
   });
 
   it("keeps the Chat view mounted, and paused, while another tab is open", async () => {
@@ -1646,7 +2117,7 @@ describe("collection filter shortcuts", () => {
     const search = await screen.findByRole("combobox", { name: "Search actions, tasks, and sessions" });
     fireEvent.keyDown(search, { key: "Escape" });
     status.focus();
-    fireEvent.keyDown(status, { key: "3", metaKey: true });
+    fireEvent.keyDown(status, { key: "4", metaKey: true });
     expect(await screen.findByRole("button", { name: "open list task" })).toBeDefined();
   });
 });
@@ -1749,6 +2220,333 @@ describe("session work names", () => {
     expect(within(screen.getByRole("listbox")).getByText("Coordinate work")).toBeDefined();
     expect(taskWrites.renameTask).toHaveBeenCalledWith("/repo", "task", "Renamed child");
   });
+});
+
+describe("unsaved custom system prompt navigation", () => {
+  // The custom-prompt tests in this file each carry an explicit 60_000 ms timeout: a slow runner
+  // overruns vitest's 5 s default mid-test and fails an otherwise healthy run (scripts/check.sh
+  // gives the daemon suite 30 s for the same reason). A full-suite run under machine load stretched
+  // these tests up to ~20x, which overran a 20 s budget; 60 s covers that stretch.
+  async function openDirtySettings() {
+    await renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    await screen.findByRole("button", { name: "save notification settings" });
+    fireEvent.click(screen.getByRole("button", { name: "draft custom system prompt" }));
+  }
+
+  async function cancelDiscard() {
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard unsaved settings?" });
+    expect(screen.getByText("The custom system prompt has not been saved.")).toBeTruthy();
+    const focused = dialog.querySelector("[data-autofocus]");
+    expect(focused?.textContent).toBe("Cancel");
+    fireEvent.click(focused as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Discard unsaved settings?" })).toBeNull());
+    expect(screen.getByRole("button", { name: "save notification settings" })).toBeTruthy();
+  }
+
+  async function confirmDiscard() {
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard unsaved settings?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Discard unsaved settings?" })).toBeNull());
+  }
+
+  it("protects top-level navigation on cancel and proceeds on Discard", async () => {
+    await openDirtySettings();
+    fireEvent.click(screen.getByRole("button", { name: /Tasks/ }));
+    await cancelDiscard();
+    expect(screen.queryByRole("button", { name: "open list task" })).toBeNull();
+    expect(vi.mocked(ipc.writeGlobalSettings)).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Tasks/ }));
+    await confirmDiscard();
+    expect(await screen.findByRole("button", { name: "open list task" })).toBeTruthy();
+  }, 60_000);
+
+  it("restores New Task cancellation and proceeds into Create Task after Discard", async () => {
+    await openDirtySettings();
+    const mountsBefore = createTaskEffects.mounts;
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true });
+    await cancelDiscard();
+    await waitFor(() => expect(screen.queryByText("Opening New Task…")).toBeNull());
+    expect(screen.getByRole("textbox", { name: "custom system prompt draft" })).toHaveProperty("value", "exact dirty New Task draft");
+    expect(screen.getByRole("button", { name: "save notification settings" })).toBeTruthy();
+    expect(screen.queryByText(/create task:/)).toBeNull();
+    expect(createTaskEffects.mounts).toBe(mountsBefore);
+
+    fireEvent.keyDown(document.body, { key: "n", metaKey: true });
+    await confirmDiscard();
+    expect(await screen.findByText(/create task:/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("Opening New Task…")).toBeNull());
+    expect(createTaskEffects.mounts).toBe(mountsBefore + 1);
+  }, 60_000);
+
+  it("protects task deep links from the command palette", async () => {
+    fakeBoard.set({ tasks: [task] as never, anyRepoTasks: [task] as never });
+    await openDirtySettings();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "Task" } });
+    const taskTitle = await within(screen.getByRole("listbox")).findByText("Task");
+    fireEvent.click(taskTitle.closest("[role='option']") as HTMLElement);
+    await cancelDiscard();
+    expect(screen.queryByText(/task detail:/)).toBeNull();
+  }, 60_000);
+
+  it("protects session deep links from the command palette", async () => {
+    fakeBoard.set({ sessions: [globalSession] as never });
+    await openDirtySettings();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "global-design" } });
+    const option = await screen.findByRole("option", { name: /global-design/ });
+    fireEvent.click(option);
+    await cancelDiscard();
+    expect(screen.queryByText("session:global-design")).toBeNull();
+  }, 60_000);
+
+  it("guards repository switches before changing repository state", async () => {
+    const repos = { ...appConfig, known_repos: ["/repo", "/other"] };
+    ipcMocks.readAppConfig.mockResolvedValue(repos);
+    ipcMocks.setActiveRepo.mockImplementation(async (path: string) => ({ ...repos, active_repo: path }));
+    await openDirtySettings();
+    fireEvent.click(screen.getByRole("button", { name: "Repository" }));
+    fireEvent.click(screen.getByTitle("/other"));
+    await cancelDiscard();
+    expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "/repo");
+
+    fireEvent.click(screen.getByRole("button", { name: "Repository" }));
+    fireEvent.click(screen.getByTitle("/other"));
+    await confirmDiscard();
+    await waitFor(() => expect(ipcMocks.setActiveRepo).toHaveBeenCalledWith("/other"));
+    expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "/other");
+  }, 60_000);
+
+  it("cancels a cross-repository task open before changing the repository", async () => {
+    const foreignTask = { ...task, repo_path: "/foreign", worktree: "/foreign/.alinery/worktrees/task" };
+    const repos = { ...appConfig, known_repos: ["/repo", "/foreign"] };
+    ipcMocks.readAppConfig.mockResolvedValue(repos);
+    fakeBoard.set({ tasks: [foreignTask] as never, anyRepoTasks: [foreignTask] as never });
+    await openDirtySettings();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "Task" } });
+    const option = await within(screen.getByRole("listbox")).findByText("Task");
+    fireEvent.click(option.closest("[role='option']") as HTMLElement);
+    await cancelDiscard();
+    expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "/repo");
+    expect(screen.queryByText(/task detail:/)).toBeNull();
+  }, 60_000);
+
+  it("cancels a cross-repository session open before repository and acknowledgement effects", async () => {
+    const repos = { ...appConfig, known_repos: ["/repo", "/foreign"] };
+    ipcMocks.readAppConfig.mockResolvedValue(repos);
+    fakeBoard.set({ sessions: [foreignSession] as never });
+    await openDirtySettings();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "foreign-design" } });
+    fireEvent.click(await screen.findByRole("option", { name: /foreign-design/ }));
+    await cancelDiscard();
+    expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+    expect(sessionWrites.markSessionNotificationRead).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "/repo");
+    expect(screen.queryByText("session:foreign-design")).toBeNull();
+  }, 60_000);
+
+  it("guards a different Settings deep link that would remount the editor", async () => {
+    settingsSectionStub.sections.push({ key: "agents.systemPrompt", label: "Custom system prompt" });
+    await openDirtySettings();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "Custom system prompt" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Open Custom system prompt settings/ }));
+    await cancelDiscard();
+  }, 60_000);
+
+  it("leaves Settings without a prompt after the draft is saved", async () => {
+    await openDirtySettings();
+    fireEvent.click(screen.getByRole("button", { name: "save custom system prompt" }));
+    fireEvent.click(screen.getByRole("button", { name: /Tasks/ }));
+    expect(await screen.findByRole("button", { name: "open list task" })).toBeTruthy();
+    expect(screen.queryByRole("alertdialog", { name: "Discard unsaved settings?" })).toBeNull();
+  }, 60_000);
+});
+
+describe("real Settings custom prompt lifecycle", () => {
+  // Same explicit 60_000 ms budget as the custom-prompt tests above: the slowest of these reached
+  // 28 s in a loaded full-suite run, well past vitest's 5 s default and a 20 s budget.
+  async function openRealDirtySettings(draft = "real keyed draft") {
+    settingsSectionStub.real = true;
+    settingsSectionStub.sections.push({ key: "agents.systemPrompt", label: "Custom system prompt" });
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "Custom system prompt" } });
+    fireEvent.click(await screen.findByRole("option", { name: /Open Custom system prompt settings/ }));
+    const input = (await screen.findByLabelText("Custom system prompt")) as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: draft } });
+    expect(input.value).toBe(draft);
+    return input;
+  }
+
+  async function cancelRealDiscard() {
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard unsaved settings?" });
+    fireEvent.click(dialog.querySelector("[data-autofocus]") as HTMLElement);
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Discard unsaved settings?" })).toBeNull());
+  }
+
+  async function discardRealDraft() {
+    const dialog = await screen.findByRole("alertdialog", { name: "Discard unsaved settings?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog", { name: "Discard unsaved settings?" })).toBeNull());
+  }
+
+  function realPrompt(): HTMLTextAreaElement {
+    return screen.getByLabelText("Custom system prompt") as HTMLTextAreaElement;
+  }
+
+  function chooseRealRepo(path: string) {
+    const switcher = screen.getByRole("button", { name: "Repository" }).closest(".repo-switcher") as HTMLElement;
+    fireEvent.click(within(switcher).getByTitle(path));
+  }
+
+  it("preserves the exact real draft on repository-switch cancel and remounts only after Discard", async () => {
+    const repos = { ...appConfig, known_repos: ["/repo", "/other"] };
+    ipcMocks.readAppConfig.mockResolvedValue(repos);
+    ipcMocks.setActiveRepo.mockImplementation(async (path: string) => ({ ...repos, active_repo: path }));
+    await openRealDirtySettings("exact text through cancel\nwith another line");
+    fireEvent.click(screen.getByRole("button", { name: "Repository" }));
+    chooseRealRepo("/other");
+    await cancelRealDiscard();
+    expect(realPrompt().value).toBe("exact text through cancel\nwith another line");
+    expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "/repo");
+
+    fireEvent.click(screen.getByRole("button", { name: "Repository" }));
+    chooseRealRepo("/other");
+    await discardRealDraft();
+    await waitFor(() => expect(ipcMocks.setActiveRepo).toHaveBeenCalledWith("/other"));
+    await waitFor(() => expect(realPrompt().value).toBe(""));
+    expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "/other");
+  }, 60_000);
+
+  it("preserves the real draft and All repositories scope when repository editing is cancelled", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, known_repos: ["/repo", "/other"] });
+    await openRealDirtySettings("scope stays exact");
+    fireEvent.change(screen.getByLabelText("Editing"), { target: { value: "/repo" } });
+    await cancelRealDiscard();
+    expect(realPrompt().value).toBe("scope stays exact");
+    expect((screen.getByLabelText("Editing") as HTMLSelectElement).value).toBe("");
+    expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "/repo");
+    expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("cancels a real cross-repository task open before repository effects", async () => {
+    const foreignTask = { ...task, repo_path: "/foreign", worktree: "/foreign/.alinery/worktrees/task" };
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, known_repos: ["/repo", "/foreign"] });
+    fakeBoard.set({ tasks: [foreignTask] as never, anyRepoTasks: [foreignTask] as never });
+    await openRealDirtySettings("cross task draft");
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "Task" } });
+    const option = await within(screen.getByRole("listbox")).findByText("Task");
+    fireEvent.click(option.closest("[role='option']") as HTMLElement);
+    await cancelRealDiscard();
+    expect(realPrompt().value).toBe("cross task draft");
+    expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+    expect(screen.queryByText(/task detail:/)).toBeNull();
+  }, 60_000);
+
+  it.each([{ remote: false }, { remote: true }])(
+    "asks the draft question before the removal confirmation and keeps both cancels side-effect free (remote=$remote)",
+    async ({ remote }) => {
+      const remotePath = "alinery+ssh://builder/srv/remote";
+      const active = remote ? remotePath : "/repo";
+      const repos = { ...appConfig, active_repo: active, known_repos: [active, "/other"] };
+      const remaining = { ...repos, active_repo: "/other", known_repos: ["/other"] };
+      ipcMocks.readAppConfig.mockResolvedValue(repos);
+      ipcMocks.setActiveRepo.mockResolvedValue(remaining);
+      const remove = remote ? vi.mocked(ipc.removeRemoteRepoKeepRunning) : vi.mocked(ipc.removeRepo);
+      remove.mockResolvedValue(remaining);
+      const draft = `exact ${remote ? "remote" : "local"} removal draft\nunchanged`;
+      const removalLabel = remote ? "Remove, leave sessions running" : "Remove repository";
+      await openRealDirtySettings(draft);
+
+      // The unsaved-draft question comes first: cancelling it stops before the removal confirmation.
+      fireEvent.click(screen.getByRole("button", { name: "Repository" }));
+      fireEvent.click(screen.getByRole("button", { name: `Close ${remote ? "remote" : "repo"}` }));
+      await cancelRealDiscard();
+      expect(screen.queryByRole("button", { name: removalLabel })).toBeNull();
+      expect(realPrompt().value).toBe(draft);
+      expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", active);
+      expect(remove).not.toHaveBeenCalled();
+      expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+      expect(sessionWrites.killSession).not.toHaveBeenCalled();
+      expect(sessionWrites.markSessionNotificationRead).not.toHaveBeenCalled();
+      expect(vi.mocked(ipc.notifySessionAttention)).not.toHaveBeenCalled();
+      expect(screen.queryByText(`Closed ${remote ? "remote" : "repo"}`)).toBeNull();
+      expect(screen.queryByText("Removed remote")).toBeNull();
+
+      // Discarding the draft reaches the removal confirmation, whose Cancel also changes nothing.
+      fireEvent.click(screen.getByRole("button", { name: "Repository" }));
+      fireEvent.click(screen.getByRole("button", { name: `Close ${remote ? "remote" : "repo"}` }));
+      await discardRealDraft();
+      const removalDialog = await screen.findByRole("alertdialog", { name: `Remove ${remote ? "remote" : "repo"}?` });
+      fireEvent.click(removalDialog.querySelector("[data-autofocus]") as HTMLElement);
+      await waitFor(() => expect(screen.queryByRole("alertdialog", { name: `Remove ${remote ? "remote" : "repo"}?` })).toBeNull());
+      expect(realPrompt().value).toBe(draft);
+      expect(remove).not.toHaveBeenCalled();
+      expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+      expect(screen.queryByText(`Closed ${remote ? "remote" : "repo"}`)).toBeNull();
+      expect(screen.queryByText("Removed remote")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Repository" }));
+      fireEvent.click(screen.getByRole("button", { name: `Close ${remote ? "remote" : "repo"}` }));
+      await discardRealDraft();
+      fireEvent.click(await screen.findByRole("button", { name: removalLabel }));
+      await waitFor(() => expect(remove).toHaveBeenCalledWith(active));
+      await waitFor(() => expect(ipcMocks.setActiveRepo).toHaveBeenCalledWith("/other"));
+      expect(screen.getByRole("button", { name: "Repository" })).toHaveProperty("title", "/other");
+      expect(screen.queryByRole("alertdialog", { name: "Discard unsaved settings?" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /Tasks/ }));
+      expect(screen.queryByRole("alertdialog", { name: "Discard unsaved settings?" })).toBeNull();
+    },
+    60_000,
+  );
+
+  it("cancels a real cross-repository session open before repository and acknowledgement effects", async () => {
+    ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, known_repos: ["/repo", "/foreign"] });
+    fakeBoard.set({ sessions: [foreignSession] as never });
+    await openRealDirtySettings("cross session draft");
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "foreign-design" } });
+    fireEvent.click(await screen.findByRole("option", { name: /foreign-design/ }));
+    await cancelRealDiscard();
+    expect(realPrompt().value).toBe("cross session draft");
+    expect(ipcMocks.setActiveRepo).not.toHaveBeenCalled();
+    expect(sessionWrites.markSessionNotificationRead).not.toHaveBeenCalled();
+    expect(screen.queryByText("session:foreign-design")).toBeNull();
+  }, 60_000);
+
+  it("keeps App navigation protected during a deferred Save and after its rejection", async () => {
+    let rejectSave: ((error: Error) => void) | undefined;
+    ipcMocks.writeGlobalSettings.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectSave = reject;
+        }),
+    );
+    await openRealDirtySettings("pending App draft");
+    fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+    await waitFor(() => expect(ipcMocks.writeGlobalSettings).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: /Tasks/ }));
+    await cancelRealDiscard();
+    expect(realPrompt().value).toBe("pending App draft");
+    expect(screen.queryByRole("button", { name: "open list task" })).toBeNull();
+
+    rejectSave?.(new Error("deferred App save failure"));
+    await screen.findByText(/deferred App save failure/);
+    expect(realPrompt().value).toBe("pending App draft");
+    fireEvent.click(screen.getByRole("button", { name: /Tasks/ }));
+    await cancelRealDiscard();
+    expect(realPrompt().value).toBe("pending App draft");
+  }, 60_000);
 });
 
 describe("repository switch keeps the current page", () => {
@@ -1856,11 +2654,11 @@ describe("setup screen: this computer", () => {
   async function chooseFolder(path: string | null) {
     ipcMocks.readAppConfig.mockResolvedValue({ ...appConfig, active_repo: "", known_repos: [] });
     render(<App />);
-    await screen.findByTestId("setup-screen");
+    await expandOpenProject();
     ipcMocks.pickRepoDialog.mockResolvedValue(path);
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await waitFor(() => expect(ipcMocks.pickRepoDialog).toHaveBeenCalled());
-    return screen.getByRole("button", { name: "Open repository" });
+    return screen.getByRole("button", { name: "Open project" });
   }
 
   beforeEach(() => {

@@ -1464,7 +1464,7 @@ fn accounts_error(body: &[u8], status: u16) -> String {
         .unwrap_or_else(|| format!("accounts answered {status}"))
 }
 
-fn accounts_value(auth_path: &Path, method: &str, path: &str, body: Option<String>) -> Result<Value, String> {
+pub(crate) fn accounts_value(auth_path: &Path, method: &str, path: &str, body: Option<String>) -> Result<Value, String> {
     let result = with_access_token_retry(
         auth_path,
         |token| {
@@ -1557,13 +1557,20 @@ fn revoke_sync_token(token: &str) {
     let _ = curl_http_method(&url, "POST", &headers, Some("{}"));
 }
 
+/// Signed out is a real "no teams" answer; any other failure stays an error, so the window can keep what it last knew.
+/// The credential file decides, not the error: a request that loses a token rotation to another one also asks for sign-in.
+pub(crate) fn teams_answer(auth_path: &Path, answer: Result<Value, String>) -> Result<DesktopTeamsView, String> {
+    match answer {
+        Err(_) if !access_token_present(auth_path) => Ok(empty_teams()),
+        answer => answer.map(parse_teams),
+    }
+}
+
 #[tauri::command]
-pub(crate) async fn account_teams(app: AppHandle) -> DesktopTeamsView {
+pub(crate) async fn account_teams(app: AppHandle) -> Result<DesktopTeamsView, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let Ok(path) = account_auth_path(&app) else {
-            return empty_teams();
-        };
-        let teams = accounts_value(&path, "GET", "/api/desktop/teams", None).map(parse_teams).unwrap_or_else(|_| empty_teams());
+        let path = account_auth_path(&app)?;
+        let teams = teams_answer(&path, accounts_value(&path, "GET", "/api/desktop/teams", None))?;
         // A team's models are listed only once its key is on this machine. Without it a member who has not run a team model
         // yet is offered none, and the personal `alinery/` models need a plan of their own. A cached key costs no request.
         if let Ok(app_config) = app_config_path(&app) {
@@ -1571,10 +1578,10 @@ pub(crate) async fn account_teams(app: AppHandle) -> DesktopTeamsView {
                 let _ = alinery_core::ensure_hosted_pot_for_spawn(&app_config, team_id);
             }
         }
-        teams
+        Ok(teams)
     })
     .await
-    .unwrap_or_else(|_| empty_teams())
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

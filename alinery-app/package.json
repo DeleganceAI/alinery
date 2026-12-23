@@ -1,7 +1,7 @@
 {
   "name": "alinery-app",
   "private": true,
-  "version": "0.653.1",
+  "version": "0.655.2",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
@@ -34,6 +34,7 @@
     "lucide-react": "^1.31.0",
     "mermaid": "^12.3.0",
     "pdfjs-dist": "6.4.299",
+    "playbook-engine": "file:../playbook-engine",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",

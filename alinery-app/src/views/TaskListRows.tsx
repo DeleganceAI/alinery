@@ -251,6 +251,25 @@ export function TaskListTaskRow({
     </tr>
   );
 }
+/**
+ * A row's cells after Name, one per column, so a rule that hides a column hides it in every row. A cell spanning the
+ * columns instead would add a column for each one the stylesheet hides, and Name would share the room with them.
+ */
+function TaskListRowCells({ section, content, actions }: { section: TaskListSection; content?: (field: string) => ReactNode; actions?: ReactNode }) {
+  return (
+    <>
+      {TASK_COLUMNS.slice(1).map((column) => (
+        <td key={column.field} headers={headerId(section, column.field)} className={column.className}>
+          {content?.(column.field)}
+        </td>
+      ))}
+      <td headers={headerId(section, "pr")} className="task-col-pr" />
+      <td headers={headerId(section, "actions")} className="task-col-actions">
+        {actions}
+      </td>
+    </>
+  );
+}
 export function TaskListUnavailableRow({
   visible,
   location,
@@ -300,19 +319,17 @@ export function TaskListUnavailableRow({
           {recovery}
         </span>
       </td>
-      {TASK_COLUMNS.slice(1).map((column) => (
-        <td key={column.field} headers={headerId("pinned", column.field)} className={column.className}>
-          {column.field === "repository"
+      <TaskListRowCells
+        section="pinned"
+        content={(field) =>
+          field === "repository"
             ? (location?.repositoryLabel ?? pin.recognition.repositoryName)
-            : column.field === "server"
+            : field === "server"
               ? (location?.serverLabel ?? pin.recognition.serverLabel)
-              : null}
-        </td>
-      ))}
-      <td headers={headerId("pinned", "pr")} className="task-col-pr" />
-      <td headers={headerId("pinned", "actions")} className="task-col-actions">
-        {actions}
-      </td>
+              : null
+        }
+        actions={actions}
+      />
     </tr>
   );
 }
@@ -352,7 +369,7 @@ export function TaskListSessionRow({
         open();
       }}
     >
-      <td headers={headerId(section, "name")} className="task-session-cell" colSpan={TASK_COLUMNS.length + 2}>
+      <td headers={headerId(section, "name")} className="task-session-cell">
         <span className="task-session-line">
           {item.archived ? (
             <span className="statusdot">Archived</span>
@@ -379,6 +396,7 @@ export function TaskListSessionRow({
           </span>
         </span>
       </td>
+      <TaskListRowCells section={section} />
     </tr>
   );
 }

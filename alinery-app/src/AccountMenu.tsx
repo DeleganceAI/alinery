@@ -155,6 +155,8 @@ export function AccountMenu({
       .then((s) => {
         if (gen !== generation.current) return;
         setStatus(s);
+        // An answer from before signing in is about no account.
+        setTeams(null);
         hydrate(gen);
       })
       .catch((e) => {
@@ -209,10 +211,19 @@ export function AccountMenu({
     setBusy(true);
     ipc
       .accountAcceptInvite(inviteId)
-      .then(() => ipc.accountTeams())
-      .then((next) => {
-        setTeams(next);
-        onTeams?.(next);
+      .then(() => {
+        setTeams((current) => current && { ...current, pendingInvites: current.pendingInvites.filter((invite) => invite.id !== inviteId) });
+        return ipc
+          .accountTeams()
+          .then((next) => {
+            setTeams(next);
+            onTeams?.(next);
+          })
+          .catch((e) => {
+            // A "no teams" answer from before the join is wrong now: Team asks again instead of offering the plan.
+            setTeams((current) => (belongsToTeam(current) ? current : null));
+            toast.error(`Joined, but couldn't load your teams: ${String(e)}`);
+          });
       })
       .catch((e) => toast.error(`Couldn't join: ${String(e)}`))
       .finally(() => setBusy(false));
@@ -223,7 +234,7 @@ export function AccountMenu({
   };
 
   const openTeam = () => {
-    const go = (next: DesktopTeams | null) => {
+    const go = (next: DesktopTeams) => {
       setOpen(false);
       if (belongsToTeam(next)) openAccount();
       else setSales(true);
@@ -239,7 +250,7 @@ export function AccountMenu({
         onTeams?.(next);
         go(next);
       })
-      .catch(() => go(null));
+      .catch((e) => toast.error(`Couldn't load your teams: ${String(e)}`));
   };
 
   const openAccounts = () => {
@@ -341,8 +352,10 @@ export function AccountMenu({
                   Join {invite.teamName}
                 </button>
               ))}
+              <hr />
               {teamItem}
               {navItems}
+              <hr />
               <button type="button" role="menuitem" className="account-chip-action" disabled={busy} onClick={run(signOut)}>
                 Sign out
               </button>
@@ -351,6 +364,7 @@ export function AccountMenu({
             <>
               {teamItem}
               {navItems}
+              <hr />
               <button type="button" role="menuitem" className="account-chip-action" disabled={busy} onClick={run(signIn)}>
                 Sign in
               </button>

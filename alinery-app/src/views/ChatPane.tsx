@@ -1,9 +1,8 @@
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { chatMaxWidthCss } from "../appearance";
-import { formatDuration } from "../chat/format";
+import { formatChatStamp, formatCompactionReason, formatDuration } from "../chat/format";
 import { type JournalItem, journalItems, nudgeInsertionIndex } from "../chat/journalRows";
 import { PromptImageReaderContext, type PromptImageSource } from "../chat/PromptImages";
-import { collectLiveSubagents } from "../chat/subagents";
 import { ACTOR, type ChatEntry, type SessionChatStatus, type WrapUpPrompt } from "../chat/types";
 import {
   type ChatPrefs,
@@ -15,22 +14,20 @@ import {
   visibleChatEntries,
   workRailDefaultExpanded,
 } from "../chat/visibility";
-import { IdleDot, RunningIndicator } from "../Indicators";
-import type { SessionCompactionLive } from "../types";
+import { IdleDot, RunningIndicator, StateIcon } from "../Indicators";
+import type { AgentState, SessionCompactionLive } from "../types";
 import type { TurnRetryControl } from "../useTurnRetry";
 import { ChatEntryRow } from "./ChatEntryRow";
 import { ChatTaskCard } from "./ChatTaskCard";
 import { ChatWorkStrip } from "./ChatWorkStrip";
-import { SubagentDrawer } from "./SubagentDrawer";
 
 function ChatPaneImpl({
   entries: transcript,
   status = "idle",
   stepActivity,
-  onApprove,
   turnRetry,
   onRetryStalled,
-  agentBusy = false,
+  agentState,
   wrapUpPrompt,
   deliveryNotice,
   tail,
@@ -44,18 +41,17 @@ function ChatPaneImpl({
   entries: ChatEntry[];
   status?: SessionChatStatus;
   stepActivity?: "Ready for review" | "Finishing step…";
-  onApprove?: (id: string, allow: boolean) => void;
   turnRetry?: TurnRetryControl;
   /** Stop a reply the model went quiet on and ask it to carry on; the quiet warning offers it. */
   onRetryStalled?: () => void;
   /**
-   * The agent is at work, as the session's observation says: not waiting for the person's answer or approval. `status` cannot
-   * tell, because a turn that waits for the person is still running. Only then is silence the model's, so only then is it warned about.
+   * What the agent is doing, as the session's observation says. `status` cannot tell, because a turn that waits for the
+   * person's answer or approval is still running. Only while it is busy is silence the model's, so only then is it warned about.
    */
-  agentBusy?: boolean;
+  agentState?: AgentState["state"];
   wrapUpPrompt?: WrapUpPrompt;
   deliveryNotice?: ReactNode;
-  /** Drawn after the last row, inside the scroll: the session tab's question card, which the reader can scroll away from. */
+  /** The conversation's last row: the session tab's question card, which the reader can scroll away from. */
   tail?: ReactNode;
   /** Live compaction rows from the session observation. Not part of the transcript, so a frame cannot wipe them. */
   compactionState?: { compactions: SessionCompactionLive[]; failure: { reason: string; error: string } | null };
@@ -96,7 +92,8 @@ function ChatPaneImpl({
     return rows;
   }, [transcript, wrapUpPrompt, failedEntryId, reason]);
   const shown = useMemo(() => visibleChatEntries(entries, visibility), [entries, visibility]);
-  const activity = chatActivityLabel(status, shown) ?? stepActivity;
+  const activity = chatActivityLabel(status, shown, agentState) ?? stepActivity;
+  const waiting = status !== "idle" && (agentState === "waiting_for_input" || agentState === "waiting_for_approval") ? agentState : undefined;
   const items = useMemo(() => journalItems(entries, status !== "idle", (entry) => isChatEntryVisible(entry, visibility)), [entries, status, visibility]);
   const stepOpen = useCallback((entry: ChatEntry) => workRailDefaultExpanded(entry, visibility), [visibility]);
 
@@ -163,8 +160,6 @@ function ChatPaneImpl({
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
   }
 
-  const liveSubs = useMemo(() => collectLiveSubagents(entries), [entries]);
-
   return (
     <PromptImageReaderContext.Provider value={readImage ?? null}>
       <div
@@ -179,7 +174,6 @@ function ChatPaneImpl({
           ["--chat-max-width" as string]: chatMaxWidthCss(visibility.maxWidth),
         }}
       >
-        {visibility.showSubagentDrawer ? <SubagentDrawer agents={liveSubs} /> : null}
         <div ref={scroller} onScroll={onScroll} className="chat-list">
           {shown.length === 0 ? <div className="chat-empty">No messages yet</div> : null}
           <ol className="chat-journal">
@@ -207,7 +201,6 @@ function ChatPaneImpl({
                   <ChatEntryRow
                     entry={item.entry}
                     turnRetry={item.entry.type === "error" && item.entry.failedEntryId === failedEntryId ? turnRetry : undefined}
-                    onApprove={onApprove}
                     narration={item.role === "narration"}
                     showDate={visibility.showDate}
                     showTime={visibility.showTime}
@@ -218,7 +211,7 @@ function ChatPaneImpl({
                 )}
               </li>
             ))}
-            <ModelQuietNotice beat={modelBeat(status === "running" && agentBusy, transcript)} onShow={scrollToEnd} onRetry={onRetryStalled} />
+            <ModelQuietNotice beat={modelBeat(status === "running" && agentState === "busy", transcript)} onShow={scrollToEnd} onRetry={onRetryStalled} />
             {deliveryNotice ? (
               <li className="chat-journal-item" data-node="error">
                 {deliveryNotice}
@@ -228,8 +221,8 @@ function ChatPaneImpl({
               // biome-ignore lint/suspicious/noArrayIndexKey: the wire has no task id and the row has no local state
               <li key={`compaction-${index}`} className="chat-journal-item" data-node="meta">
                 <p className="chat-work-meta">
-                  {`Compacting context · ${item.reason} · attempt ${item.attempt}`}
-                  {item.retryAt !== undefined ? ` · retrying at ${new Date(item.retryAt).toISOString()}` : ""}
+                  {`Compacting context · ${formatCompactionReason(item.reason)} · attempt ${item.attempt}`}
+                  {item.retryAt !== undefined ? ` · retrying at ${formatChatStamp(item.retryAt, { date: false })}` : ""}
                   {item.retryError ? ` · ${item.retryError}` : ""}
                 </p>
               </li>
@@ -239,12 +232,16 @@ function ChatPaneImpl({
                 <p className="chat-work-meta">{`Compaction failed: ${compactionState.failure.error}. The conversation is unchanged.`}</p>
               </li>
             ) : null}
+            {tail ? (
+              <li className="chat-journal-item" data-node="ask">
+                {tail}
+              </li>
+            ) : null}
           </ol>
-          {tail ? <div className="chat-tail">{tail}</div> : null}
         </div>
         {activity ? (
-          <div className="chat-activity" role="status" data-testid="chat-activity" aria-live="polite">
-            {status === "running" ? <RunningIndicator /> : <IdleDot />}
+          <div className="chat-activity" data-waiting={waiting} role="status" data-testid="chat-activity" aria-live="polite">
+            {waiting ? <StateIcon state={waiting} /> : status === "running" ? <RunningIndicator /> : <IdleDot />}
             <span>{activity}</span>
           </div>
         ) : null}

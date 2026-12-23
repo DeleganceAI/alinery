@@ -8,6 +8,7 @@ import type { AppearancePrefs, GlobalSettings, RepoOverrides, ScopedSettings } f
 import type { McpStatus } from "../useMcpStatus";
 
 const baseGlobal: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,

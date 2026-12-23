@@ -23,7 +23,6 @@ import {
   type ChatTranscriptState,
   consumeQueueCue,
   emptyTranscript,
-  needsUiReply,
   type QueueAbortCue,
   type SessionControls,
   settleRefusedSend,
@@ -54,6 +53,7 @@ import { STALLED_RETRY_PROMPT, type TurnRetryControl, useTurnRetry } from "../us
 import { getStateCommand, type ImageContent, promptCommand } from "../vinculumRpc";
 import { ChatMcpDialog } from "./ChatMcpDialog";
 import { ChatToolsDialog } from "./ChatToolsDialog";
+import { isRecoverable } from "./chatRail";
 import { applyPlainSend, chatTerminalIo, sendCommand, sendNowCommand } from "./chatSession";
 import { ProviderSetupDialog } from "./ProviderSetupDialog";
 
@@ -89,10 +89,8 @@ export function chatActivity(
   transcript: ChatTranscriptState,
 ): { status: SessionChatStatus; turnActive: boolean; kind: ObservationDisplayKind } {
   const raw = observation ? observationDisplayKind(observation) : null;
-  const turnActive = isTurnActive({ pendingTurn: transcript.pendingTurn, turnOpen: transcript.turnOpen, observation });
-  const answering = transcript.pendingUi.some((request) => needsUiReply(request.method));
-  // Approval with no card is a stuck harness, not a prompt the user can answer. Keep Stop available.
-  const status: SessionChatStatus = raw === "waiting_for_approval" && answering ? "waiting_approval" : turnActive ? "running" : "idle";
+  const turnActive = isTurnActive({ pendingTurn: transcript.pendingTurn, observation });
+  const status: SessionChatStatus = turnActive ? "running" : "idle";
   // Nothing observed yet is Loading, never Idle.
   if (raw === null) return { status, turnActive, kind: "loading" };
   if (raw === "errored" && turnActive) return { status, turnActive, kind: "busy" };
@@ -139,6 +137,7 @@ type ChatThreadApi = {
   setToolsOpen: (value: boolean) => void;
   setMcpDialog: (value: { rows: McpServerRow[]; empty: boolean } | null) => void;
   applyControls: (controls: Partial<SessionControls>) => void;
+  recover: () => void;
 };
 
 const IDLE_ACTIVITY = chatActivity(null, NO_TRANSCRIPT);
@@ -181,6 +180,7 @@ const NO_API: ChatThreadApi = {
   setToolsOpen: () => {},
   setMcpDialog: () => {},
   applyControls: () => {},
+  recover: () => {},
 };
 
 type Verdict = { text: string; attachments: DraftAttachment[]; entryId: string | null; refused: boolean };
@@ -210,6 +210,8 @@ type Entry = {
   snapshot: ChatThreadSnapshot;
   listeners: Set<() => void>;
   api: ChatThreadApi;
+  /** Set while an exited thread is being reopened on this id, so a stale exited observation cannot mark the link offline. */
+  recovering: boolean;
 };
 
 type Registry = {
@@ -248,6 +250,7 @@ function createEntry(key: string): Entry {
     snapshot: EMPTY_SNAPSHOT,
     listeners: new Set(),
     api: NO_API,
+    recovering: false,
   };
 }
 
@@ -307,7 +310,6 @@ function createRegistry(): Registry {
     const attachments = entry.attachments;
     const base = entry.snapshot;
     const agent = base.observation?.state?.agent?.state;
-    const pendingUiReply = base.transcript.pendingUi.some((request) => needsUiReply(request.method));
     entry.snapshot = {
       ...base,
       draft,
@@ -322,7 +324,6 @@ function createRegistry(): Registry {
         base.activity.status === "running" &&
         agent !== "waiting_for_input" &&
         agent !== "waiting_for_approval" &&
-        !pendingUiReply &&
         (draft.trim().length > 0 || attachments.length > 0),
     };
     for (const listener of entry.listeners) listener();
@@ -481,6 +482,8 @@ export type ChatThreadHandle = ChatThreadSnapshot & {
   setToolsOpen: (value: boolean) => void;
   setMcpDialog: (value: { rows: McpServerRow[]; empty: boolean } | null) => void;
   applyControls: (controls: Partial<SessionControls>) => void;
+  recover: () => void;
+  canRecover: boolean;
 };
 
 /**
@@ -579,6 +582,10 @@ export function useChatThread(thread: ChatThread | null, opts: ChatThreadOptions
     setToolsOpen: (value) => api.setToolsOpen(value),
     setMcpDialog: (value) => api.setMcpDialog(value),
     applyControls: (controls) => api.applyControls(controls),
+    recover: () => {
+      if (key) api.recover();
+    },
+    canRecover: thread != null && isRecoverable(thread, snap.observation) && !snap.inTerminal && registry.sendingKey !== key,
   };
 }
 
@@ -627,6 +634,24 @@ function whenThreadStarted(entry: Entry): Promise<void> {
     entry.onThread = (thread) => {
       previous?.(thread);
       if (thread.session.started_at == null) return;
+      entry.onThread = previous;
+      resolve();
+    };
+  });
+}
+
+function threadIsOpen(thread: ChatThread): boolean {
+  return thread.session.started_at != null && thread.session.ended_at == null && thread.session.archived !== true;
+}
+
+/** Resolves when the thread is open again: started, not ended, and not archived. */
+function whenThreadOpen(entry: Entry): Promise<void> {
+  if (entry.thread && threadIsOpen(entry.thread)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const previous = entry.onThread;
+    entry.onThread = (thread) => {
+      previous?.(thread);
+      if (!threadIsOpen(thread)) return;
       entry.onThread = previous;
       resolve();
     };
@@ -814,11 +839,17 @@ function ChatThreadController({ entry }: { entry: Entry }) {
   const stopped = observation?.lifecycle.state === "exited" || observation?.lifecycle.state === "live_exited";
   // biome-ignore lint/correctness/useExhaustiveDependencies: epoch is a new attach, which may need ending again
   useEffect(() => {
+    if (entry.recovering) return;
     // A failed open stamps ended_at before the person can click Reconnect. The ref still has to win, or
     // that stamp leaves the connection offline and the banner's Reconnect disappears.
     const recordEnded = (entry.thread ?? thread).session.ended_at != null;
     if (stopped && entryIsActive(entry) && (!recordEnded || compactExitFailed.current)) endedRef.current?.();
   }, [stopped, epoch]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: epoch is the reopen; clear the guard only after that observation can see it
+  useEffect(() => {
+    if (entry.recovering) entry.recovering = false;
+  }, [epoch]);
 
   /**
    * Send one message. The daemon answers whether the input waits (`queued`) or is already a message (`placed`); only a
@@ -863,6 +894,25 @@ function ChatThreadController({ entry }: { entry: Entry }) {
     registry.touch(entry);
   }
 
+  async function reopenExited(): Promise<boolean> {
+    if (registry.sendingKey === key || entry.recovering) return false;
+    entry.recovering = true;
+    registry.setSending(key);
+    registry.setError("");
+    try {
+      const reply = await startChatThread(repo, id, thread.session.model ?? "");
+      if (reply.start === "failed") throw new Error(reply.errors?.[0]?.message ?? "start failed");
+      await whenThreadOpen(entry);
+      setEpoch((value) => value + 1);
+      return true;
+    } catch (cause) {
+      entry.recovering = false;
+      registry.setSending(null);
+      registry.setError(errorMessage(cause));
+      return false;
+    }
+  }
+
   async function send(who: symbol, override?: string) {
     const currentThread = entry.thread;
     // pendingCompact is the stashed resume. A second send must not take the live compact branch while it is armed.
@@ -880,7 +930,7 @@ function ChatThreadController({ entry }: { entry: Entry }) {
     // the command would reach the model, which is the bug this intercept exists to stop.
     const compactPlan = planChatSend(text, transcript.commands, false);
     const compact = compactPlan.dispatch.kind === "compact" ? compactPlan : null;
-    if (currentThread.session.ended_at != null || currentThread.session.archived) {
+    if (currentThread.session.archived) {
       registry.setSending(key);
       let successorKey = key;
       let stashedCompact = false;
@@ -932,6 +982,43 @@ function ChatThreadController({ entry }: { entry: Entry }) {
         if (stashedCompact && !rebound) registry.moveDraft(successorKey, key, text);
         registry.setSending(null);
         registry.setError(errorMessage(cause));
+      }
+      return;
+    }
+    if (currentThread.session.ended_at != null) {
+      const reopened = await reopenExited();
+      if (!reopened) return;
+      if (compact?.dispatch.kind === "compact") {
+        let paintedId = "";
+        try {
+          // Commit the row before the call so a same-tick refusal has its id. The updater does not run until React renders.
+          flushSync(() => {
+            updateTranscript((current) => {
+              const added = applySendPlan(current, text, compact);
+              paintedId = added.entryId;
+              return added.state;
+            });
+          });
+          try {
+            await compactChatThread(repo, id, compact.dispatch.customInstructions);
+          } catch (cause) {
+            // A refusal must not leave a slash row for a command that did not run.
+            const refusedId = paintedId;
+            updateTranscript((current) => settleRefusedSend(current, refusedId, text, true));
+            throw cause;
+          }
+          if (entry.draft === text) {
+            entry.draft = "";
+            registry.touch(entry);
+          }
+        } catch (cause) {
+          registry.setSending(null);
+          registry.setError(errorMessage(cause));
+        } finally {
+          if (registry.sendingKey === key) registry.setSending(null);
+        }
+      } else {
+        registry.pendingPrompt = { key, text, attachments };
       }
       return;
     }
@@ -1167,6 +1254,12 @@ function ChatThreadController({ entry }: { entry: Entry }) {
     void abortTurn();
   }
 
+  async function recover() {
+    const reopened = await reopenExited();
+    if (!reopened) return;
+    if (registry.sendingKey === key && registry.pendingPrompt?.key !== key) registry.setSending(null);
+  }
+
   async function retryStalled() {
     if (!(await abortTurn())) return;
     try {
@@ -1181,13 +1274,7 @@ function ChatThreadController({ entry }: { entry: Entry }) {
   const inTerminal = processLive && observation?.transport === "pty";
   const terminalIo = useMemo(() => chatTerminalIo(repo, id), [repo, id]);
   const agentState = observation?.state?.agent?.state;
-  const pendingUiReply = transcript.pendingUi.some((request) => needsUiReply(request.method));
-  const turnRetry = useTurnRetry(
-    repo,
-    id,
-    observation,
-    connection.state === "ready" && !thread.session.archived && thread.session.ended_at == null && !activity.turnActive && !pendingUiReply,
-  );
+  const turnRetry = useTurnRetry(repo, id, observation, connection.state === "ready" && !thread.session.archived && thread.session.ended_at == null && !activity.turnActive);
   useEffect(() => {
     registry.observeTurn(thread, observation);
   }, [registry, thread, observation]);
@@ -1196,7 +1283,6 @@ function ChatThreadController({ entry }: { entry: Entry }) {
     activity.status === "running" &&
     agentState !== "waiting_for_input" &&
     agentState !== "waiting_for_approval" &&
-    !pendingUiReply &&
     (entry.draft.trim().length > 0 || entry.attachments.length > 0);
 
   useEffect(() => {
@@ -1289,6 +1375,9 @@ function ChatThreadController({ entry }: { entry: Entry }) {
         () => removeQueuedMessage(repo, id, submissionId),
         (line) => updateTranscript((current) => restoreQueuedLine(current, line)),
       );
+    },
+    recover: () => {
+      void recover();
     },
     reconnect: () => setEpoch((value) => value + 1),
     setDraft: (value) => {

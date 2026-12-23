@@ -49,7 +49,9 @@ const mocks = vi.hoisted(() => ({
   pushAndCompareUrlForRepo: vi.fn(),
   killSessionForRepo: vi.fn(),
   renameSession: vi.fn(),
+  confirmDanger: vi.fn(),
 }));
+vi.mock("../confirm", async (actual) => ({ ...(await actual<typeof import("../confirm")>()), confirmDanger: mocks.confirmDanger }));
 
 vi.mock("../sync/artifacts", async (actual) => (await import("../test/artifactHooks")).artifactHooks(await actual()));
 vi.mock("../sync/board", async (actual) => (await import("../test/boardHooks")).boardHooks(await actual()));
@@ -154,7 +156,7 @@ describe("task identity includes the repository", () => {
 // resolved against `active_repo()` it could terminate a harness in a repository the user is
 // no longer looking at.
 describe("a session kill issued from task detail", () => {
-  it("targets the repository the row was rendered for", async () => {
+  it("asks before killing, then targets the repository the row was rendered for", async () => {
     const repoB = "/repos/b";
     const fixture = task();
     fakeBoard.set({ anyRepoTasks: [fixture] as never });
@@ -195,9 +197,14 @@ describe("a session kill issued from task detail", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Show list view" }));
 
-    const kill = await waitFor(() => screen.getByText("Kill"));
+    const kill = await waitFor(() => screen.getByText("Kill session"));
+    mocks.confirmDanger.mockResolvedValueOnce(false);
     fireEvent.click(kill);
+    await waitFor(() => expect(mocks.confirmDanger).toHaveBeenCalledWith("Kill this session?", expect.anything(), "Kill session"));
+    expect(mocks.killSessionForRepo).not.toHaveBeenCalled();
 
+    mocks.confirmDanger.mockResolvedValueOnce(true);
+    fireEvent.click(kill);
     await waitFor(() => expect(mocks.killSessionForRepo).toHaveBeenCalledWith(repoB, "s1", "task-x"));
   });
 });

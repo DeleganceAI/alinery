@@ -36,6 +36,13 @@ describe("QuestionCard", () => {
     expect(screen.getByText("Ship today?")).toBeDefined();
   });
 
+  it("leaves the keyboard where it is beside a list, and Tab still reaches it", () => {
+    const { container } = render(<QuestionCard id="ask-quiet" questions={questions} busy={false} autoFocus={false} onSend={vi.fn()} />);
+    act(() => vi.runAllTimers());
+    expect(document.activeElement).toBe(document.body);
+    expect(container.querySelector<HTMLElement>(".question-card")?.tabIndex).toBe(0);
+  });
+
   it("collapses to one line and opens again with the answer kept", () => {
     render(<QuestionCard id="ask-collapse" questions={questions.slice(2)} busy={false} onSend={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Yes/ }));

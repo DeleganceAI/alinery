@@ -44,7 +44,6 @@ import {
   emptyTranscript,
   NEXT_TURN_MODEL_TITLE,
   NEXT_TURN_THINKING_TITLE,
-  needsUiReply,
   type QueueAbortCue,
   type QueuedPanelLine,
   withoutQueued,
@@ -175,6 +174,10 @@ export type SessionBare = {
   /** Collapsed and not working: why it stopped. `text` falls back to the last thing the agent said or did. */
   verdict?: { label: string; text?: string; needsUser?: boolean; failed?: boolean };
   onExpand: () => void;
+  /** Leave the keyboard where it is when the question card appears: the list beside it is in use. */
+  keepFocus?: boolean;
+  /** Offer "Finish step" for a last step too: nothing around this session does. */
+  finish?: boolean;
 };
 
 export function SessionView({
@@ -481,7 +484,10 @@ export function SessionView({
     stageIncoming(accepted);
   };
 
+  // A session shown as one line has no box to drop on, and several can be on one page: the file would go to each of them.
+  const takesFiles = !bare || !!bare.composerSlot;
   useEffect(() => {
+    if (!takesFiles) return;
     const un = ipc.getCurrentWebview().onDragDropEvent((event) => {
       if (event.payload.type === "enter" || event.payload.type === "over") {
         setDropping(true);
@@ -499,7 +505,7 @@ export function SessionView({
     return () => {
       un.then((f) => f());
     };
-  }, [taskSlug]);
+  }, [taskSlug, takesFiles]);
 
   // ---- session durability & resume gate (issue #24) ----
   // An explicit navigation intent (Start fresh -> spawn, Resume -> resume) skips the gate and
@@ -1245,7 +1251,6 @@ export function SessionView({
       suppressed: setupOpenedRef.current || modelDialog !== null,
       busy: isTurnActive({
         pendingTurn: chat.pendingTurn,
-        turnOpen: chat.turnOpen,
         observation,
       }),
       providers: providerAccess.loginProviders,
@@ -1257,18 +1262,7 @@ export function SessionView({
     setupOpenedRef.current = true;
     setModelError(null);
     setModelDialog({ tab: "accounts", preselect: "", setup: true });
-  }, [
-    rpcProcessLive,
-    chat.sessionMeta.model,
-    chat.pendingTurn,
-    chat.turnOpen,
-    observation,
-    modelDialog,
-    hosted,
-    hostedLoaded,
-    providerAccess.loginProviders,
-    providerAccess.models,
-  ]);
+  }, [rpcProcessLive, chat.sessionMeta.model, chat.pendingTurn, observation, modelDialog, hosted, hostedLoaded, providerAccess.loginProviders, providerAccess.models]);
   const observedState = observation?.state;
   const messageReadiness = {
     connection: terminalConnection,
@@ -1330,7 +1324,6 @@ export function SessionView({
   );
   const turnActive = isTurnActive({
     pendingTurn: chat.pendingTurn,
-    turnOpen: chat.turnOpen,
     observation,
   });
   const chatStatus: SessionChatStatus = turnActive ? "running" : "idle";
@@ -1350,9 +1343,7 @@ export function SessionView({
   const retryableExecution = execution ? ownsRunningExecution : !hasTask || (live.session != null && !live.session.execution_id);
   const turnRetry = useTurnRetry(repoPath, id, observation, sessionActionAvailable && retryableExecution && !turnActive);
   const runId = observedState?.agent.state === "busy" ? observedState.agent.correlation_id : undefined;
-  const showNudge = Boolean(
-    runId && ownsRunningExecution && !execution?.ready && rpcProcessLive && !observation?.stale && !chat.pendingUi.some((request) => needsUiReply(request.method)),
-  );
+  const showNudge = Boolean(runId && ownsRunningExecution && !execution?.ready && rpcProcessLive && !observation?.stale);
   const nudge = useWrapUpNudge(repoPath, taskSlug, execution?.id ?? "", id, observation, showNudge && sessionActionAvailable, chat.entries);
   const deliveryNotice = nudge.error && (
     <InlineStatus
@@ -1370,7 +1361,10 @@ export function SessionView({
     </InlineStatus>
   );
   const composerCanAbort = canAbortChatSession(messageReadiness);
-  const canInterrupt = turnActive && agentState !== "waiting_for_input" && agentState !== "waiting_for_approval";
+  const waitsForPerson = agentState === "waiting_for_input" || agentState === "waiting_for_approval";
+  const canInterrupt = turnActive && !waitsForPerson;
+  // A turn that waits on an answer is still a turn, but its one line must not say it is working.
+  const resting = !turnActive || waitsForPerson;
   const sendNowEnabled = canInterrupt && (messageDraft.body.trim().length > 0 || (messageDraft.attachments?.length ?? 0) > 0);
   // ponytail: a queued line keeps its images' names, not their bytes, so it cannot be sent again from here. Offered only
   // while every queued line is text; carry the bytes in the queue entity if image lines need it.
@@ -1384,7 +1378,6 @@ export function SessionView({
     retryPending: Boolean(turnRetry?.pending),
     compacting: Boolean(compactionState?.compactions.some((item) => item.blocking)),
     queuedCount: queuedMeta,
-    pendingUi: chat.pendingUi.some((request) => needsUiReply(request.method)),
   });
   const removeQueued = (submissionId: string) => {
     void removeQueuedAndRestore(
@@ -1530,6 +1523,7 @@ export function SessionView({
         mark={bare?.composerMark}
         asker={bare?.composerLabel}
         busy={messageSending || finishingStep}
+        autoFocus={!bare?.keepFocus}
         onSend={(text) => void sendAnswers(text)}
       />
     ) : null;
@@ -1586,8 +1580,12 @@ export function SessionView({
           {harnessDisplayName(harness) + (chatMetaHead ? ` · ${chatMetaHead}` : "")}
         </span>
         <StatusDot id={id} slug={taskSlug} repoPath={repoPath} observation={observation} terminalLabel={terminalLabel} />
-        <span className="session-path dim mono">
-          {id} · {cwd}
+        <span className="session-path dim mono" title={`${id} · ${cwd}`}>
+          <span className="session-path-id">{id}</span>
+          <span>&nbsp;·&nbsp;</span>
+          <span className="session-path-dir">
+            <bdi dir="ltr">{cwd}</bdi>
+          </span>
         </span>
         <CopyTextButton text={cwd} label="worktree path" />
       </div>
@@ -1664,12 +1662,12 @@ export function SessionView({
                     )}
                   </div>
                   {showInfo ? null : (
-                    <>
+                    <div className="artifacthead-actions">
                       <PullCommentsButton onPull={() => pullTeamComments(repoPath)} />
                       <span className="pill">
                         {displayedArtifactItems.length}/{artifactNames.length}
                       </span>
-                    </>
+                    </div>
                   )}
                 </div>
                 {artifactErr && (
@@ -1898,21 +1896,19 @@ export function SessionView({
               <div className="termhost" ref={termhostRef} hidden={Boolean(fileTabs.current)}>
                 {bare?.preview && (
                   <button type="button" className="rollout-preview" onClick={bare.onExpand}>
-                    {chatStatus === "idle" ? <IdleDot /> : <RunningIndicator />}
+                    {resting ? <IdleDot /> : <RunningIndicator />}
                     <span className="rollout-preview-text">
-                      {chatStatus === "idle" && bare.verdict ? (
+                      {resting && bare.verdict ? (
                         <>
                           <span className={`rollout-verdict${bare.verdict.needsUser ? " needs-user" : ""}${bare.verdict.failed ? " failed" : ""}`}>{bare.verdict.label}</span>
                           {" · "}
                           {bare.verdict.text ?? workPreview(chat.entries)?.text ?? "no message"}
                         </>
                       ) : (
-                        (workPreview(chat.entries)?.text ?? (chatStatus === "idle" ? "Idle" : "Working…"))
+                        (workPreview(chat.entries)?.text ?? (resting ? "Idle" : "Working…"))
                       )}
                     </span>
-                    {chatStatus !== "idle" && workPreview(chat.entries)?.ms != null && (
-                      <span className="rollout-preview-time">{formatDuration(workPreview(chat.entries)?.ms ?? 0)}</span>
-                    )}
+                    {!resting && workPreview(chat.entries)?.ms != null && <span className="rollout-preview-time">{formatDuration(workPreview(chat.entries)?.ms ?? 0)}</span>}
                     <ChevronRight size={14} aria-hidden="true" />
                   </button>
                 )}
@@ -1973,7 +1969,7 @@ export function SessionView({
                             compactionState={compactionState}
                             turnRetry={turnRetry}
                             onRetryStalled={() => void retryStalledTurn()}
-                            agentBusy={agentState === "busy"}
+                            agentState={agentState}
                             stepActivity={finishingStep ? "Finishing step…" : readyEndpoint && agentState !== "errored" ? "Ready for review" : undefined}
                             visibility={chatVisibility}
                             onLoadOlder={loadOlder}
@@ -2029,7 +2025,7 @@ export function SessionView({
                                         >
                                           {nudge.sent ? "Nudge sent" : nudge.pending ? "Sending nudge…" : "Nudge to wrap up"}
                                         </button>
-                                      ) : canShowReview && review && !review.endpoint && execution && executionView ? (
+                                      ) : canShowReview && review && (!review.endpoint || bare?.finish) && execution && executionView ? (
                                         <ReviewedCompletion
                                           repo={repoPath}
                                           slug={taskSlug}

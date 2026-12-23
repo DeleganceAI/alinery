@@ -29,6 +29,8 @@ describe("normalizeAppearance", () => {
   it("defaults older startup preferences to Chat and preserves valid choices", () => {
     expect(normalizeAppearance(prefs({ startup_view: undefined })).startup_view).toBe("chat");
     expect(normalizeAppearance(prefs({ startup_view: "sessions" })).startup_view).toBe("sessions");
+    expect(normalizeAppearance(prefs({ home_token_rate: undefined })).home_token_rate).toBe(true);
+    expect(normalizeAppearance(prefs({ home_token_rate: false })).home_token_rate).toBe(false);
     expect(normalizeAppearance(prefs({ startup_view: "grid:custom" })).startup_view).toBe("grid:custom");
     expect(normalizeAppearance({ ...prefs(), startup_view: "invalid" } as unknown as AppearancePrefs).startup_view).toBe("chat");
   });
@@ -407,6 +409,14 @@ describe("contrast (WCAG AA)", () => {
         expect(contrastRatio(accent, token(theme, surface)), `--accent (${theme}) vs --${surface}`).toBeGreaterThanOrEqual(4.5);
       }
       expect(contrastRatio(token(theme, "on-accent"), accent), `--on-accent (${theme})`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps agent reply prose AAA on every surface", () => {
+    for (const theme of themes) {
+      for (const surface of surfaces) {
+        expect(contrastRatio(token(theme, "text-reading"), token(theme, surface)), `--text-reading (${theme}) vs --${surface}`).toBeGreaterThanOrEqual(7);
+      }
     }
   });
 

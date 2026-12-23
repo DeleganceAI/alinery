@@ -1,7 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { ACTOR, type ChatEntry, subagent, type WrapUpPrompt } from "../chat/types";
+import { ACTOR, type ChatEntry, type WrapUpPrompt } from "../chat/types";
 import { chatVisibilityFromAppearance, DEFAULT_CHAT_VISIBILITY } from "../chat/visibility";
 import { applyVinculumTranscript } from "../chatTranscript";
 import { stubScrollSize } from "../test/scroll";
@@ -11,7 +11,7 @@ vi.mock("../WindowChrome", () => ({ WindowControls: () => null }));
 
 const at = Date.parse("2026-09-05T12:11:00Z");
 
-function pane(entries: ChatEntry[], visibility = DEFAULT_CHAT_VISIBILITY, status: "idle" | "running" | "waiting_approval" = "idle") {
+function pane(entries: ChatEntry[], visibility = DEFAULT_CHAT_VISIBILITY, status: "idle" | "running" = "idle") {
   return renderToStaticMarkup(<ChatPane entries={entries} visibility={visibility} status={status} />);
 }
 
@@ -31,9 +31,9 @@ describe("ChatPane compaction tail", () => {
       />,
     );
     expect(two.getAllByText(/Compacting context/)).toHaveLength(2);
-    expect(two.container.textContent).toContain("Compacting context · threshold · attempt 1");
-    expect(two.container.textContent).toContain("Compacting context · manual · attempt 2");
-    expect(two.container.textContent).toContain("retrying at 2026-09-05T12:11:00.000Z");
+    expect(two.container.textContent).toContain("Compacting context · automatic · attempt 1");
+    expect(two.container.textContent).toContain("Compacting context · on request · attempt 2");
+    expect(two.container.textContent).toMatch(/retrying at \d{2}:\d{2} · busy/);
     expect(two.container.textContent).toContain("busy");
     expect(two.container.textContent).toContain("Compaction failed: no room. The conversation is unchanged.");
     expect(two.container.textContent).not.toContain("waiting");
@@ -47,7 +47,7 @@ describe("ChatPane compaction tail", () => {
   it("renders two compactions that share a reason, attempt, blocking flag, and retry time", () => {
     const same = { reason: "manual", blocking: false, attempt: 1 };
     const view = render(<ChatPane entries={[]} compactionState={{ compactions: [same, { ...same }], failure: null }} />);
-    expect(view.getAllByText("Compacting context · manual · attempt 1")).toHaveLength(2);
+    expect(view.getAllByText("Compacting context · on request · attempt 1")).toHaveLength(2);
     view.unmount();
   });
 
@@ -215,29 +215,8 @@ describe("ChatPane", () => {
         { id: "h", at, actor: ACTOR.vinculum, type: "harness", event: "todo", text: "Composer grow + cap" },
         { id: "t", at, actor: ACTOR.vinculum, type: "turn_marker", turn: 3, phase: "end", stopReason: "complete" },
         { id: "r", at, actor: ACTOR.agent, type: "redacted_thinking" },
-        {
-          id: "a",
-          at,
-          actor: ACTOR.alinery,
-          type: "approval",
-          requestId: "u1",
-          action: "git push origin chat-pane",
-          detail: "Publishes the branch",
-          scope: "repo alinery",
-        },
-        {
-          id: "s",
-          at,
-          actor: subagent("plan"),
-          type: "subagent_status",
-          subagentId: "sa-plan",
-          agent: "plan",
-          role: "architect",
-          status: "running",
-          summary: "Drafting composer grow rules",
-        },
       ],
-      { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, showTurnMarkers: true, showSubagentRows: true },
+      { ...DEFAULT_CHAT_VISIBILITY, showThinking: true, showTurnMarkers: true },
     );
 
     expect(html).toContain("Map ChatPane");
@@ -246,49 +225,24 @@ describe("ChatPane", () => {
     expect(html).toContain("todo");
     expect(html).toContain("Turn 3 end");
     expect(html).toContain('aria-label="1 step · thinking"');
-    expect(html).toContain("git push origin chat-pane");
-    expect(html).toContain("Allow");
-    expect(html).toContain("subagents · 1");
-    // `toContain("subagents · 1")` is a substring of the old "subagents · 1 running", so the
-    // blanket claim needs its own negative assertion to be discriminating.
-    expect(html).not.toContain("subagents · 1 running");
-    expect(html).toContain("Drafting composer grow rules");
-    // The card no longer prints the subagent's origin (`agentSource`, stored as `role`) in the
-    // status position; the journal rail renders `plan running`, never the role.
-    expect(html).not.toContain("architect");
     expect(html).not.toContain("/compact");
   });
 
-  it("hides harness, turn markers, subagent rows, and the drawer by prefs", () => {
+  it("hides harness and turn markers by prefs", () => {
     const entries: ChatEntry[] = [
       { id: "h", at, actor: ACTOR.vinculum, type: "harness", event: "todo", text: "hidden harness" },
       { id: "t", at, actor: ACTOR.vinculum, type: "turn_marker", turn: 1, phase: "end" },
-      {
-        id: "s",
-        at,
-        actor: subagent("plan"),
-        type: "subagent_status",
-        subagentId: "sa-plan",
-        agent: "plan",
-        status: "running",
-        summary: "hidden sub",
-      },
-
       { id: "x", at, actor: ACTOR.agent, type: "text", text: "kept" },
     ];
     const html = pane(entries, {
       ...DEFAULT_CHAT_VISIBILITY,
       showHarness: false,
       showTurnMarkers: false,
-      showSubagentRows: false,
-      showSubagentDrawer: false,
       railDensity: "dense",
     });
     expect(html).toContain("kept");
     expect(html).not.toContain("hidden harness");
     expect(html).not.toContain("Turn 1");
-    expect(html).not.toContain("hidden sub");
-    expect(html).not.toContain("subagents ·");
     expect(html).toContain('data-density="dense"');
   });
 
@@ -381,7 +335,7 @@ describe("ChatPane", () => {
     vi.useFakeTimers();
     const reply: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "text", text: "A few hundred", streaming: true };
     const retry = vi.fn();
-    const view = render(<ChatPane entries={[reply]} status="running" agentBusy onRetryStalled={retry} />);
+    const view = render(<ChatPane entries={[reply]} status="running" agentState="busy" onRetryStalled={retry} />);
     try {
       const strip = view.getByTestId("chat-activity");
       act(() => void vi.advanceTimersByTime(14_000));
@@ -396,11 +350,11 @@ describe("ChatPane", () => {
       expect(retry).toHaveBeenCalledTimes(1);
       expect((view.getByRole("button", { name: "Trying again…" }) as HTMLButtonElement).disabled).toBe(true);
       // More of the reply is a sign of life: the warning goes.
-      view.rerender(<ChatPane entries={[{ ...reply, text: "A few hundred characters" }]} status="running" agentBusy onRetryStalled={retry} />);
+      view.rerender(<ChatPane entries={[{ ...reply, text: "A few hundred characters" }]} status="running" agentState="busy" onRetryStalled={retry} />);
       expect(view.queryByTestId("chat-model-quiet")).toBeNull();
       // A running tool is not the model's silence.
       view.rerender(
-        <ChatPane entries={[{ id: "2", at, actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }]} status="running" agentBusy onRetryStalled={retry} />,
+        <ChatPane entries={[{ id: "2", at, actor: ACTOR.agent, type: "tool_call", tool: "bash", status: "running" }]} status="running" agentState="busy" onRetryStalled={retry} />,
       );
       act(() => void vi.advanceTimersByTime(60_000));
       expect(view.queryByTestId("chat-model-quiet")).toBeNull();
@@ -414,12 +368,18 @@ describe("ChatPane", () => {
     vi.useFakeTimers();
     const asked: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "tool_call", tool: "alinery_ask_user", status: "ok" };
     // The turn is still running to the pane, and the tool call has returned; only the observation says the agent is not busy.
-    const view = render(<ChatPane entries={[asked]} status="running" agentBusy={false} onRetryStalled={() => {}} />);
+    const view = render(<ChatPane entries={[asked]} status="running" agentState="waiting_for_input" onRetryStalled={() => {}} />);
     try {
+      const strip = view.getByTestId("chat-activity");
+      expect(strip.textContent).toBe("Waiting for your answer");
+      expect(strip.querySelector(".ind-orb")).toBeNull();
+      expect(strip.dataset.waiting).toBe("waiting_for_input");
       act(() => void vi.advanceTimersByTime(120_000));
       expect(view.queryByTestId("chat-model-quiet")).toBeNull();
       // Answered: the model is awaited again, and its silence counts from now.
-      view.rerender(<ChatPane entries={[asked]} status="running" agentBusy onRetryStalled={() => {}} />);
+      view.rerender(<ChatPane entries={[asked]} status="running" agentState="busy" onRetryStalled={() => {}} />);
+      expect(strip.textContent).toBe("Working…");
+      expect(strip.querySelector(".ind-orb")).toBeTruthy();
       act(() => void vi.advanceTimersByTime(14_000));
       expect(view.queryByTestId("chat-model-quiet")).toBeNull();
       act(() => void vi.advanceTimersByTime(2_000));
@@ -428,6 +388,13 @@ describe("ChatPane", () => {
       view.unmount();
       vi.useRealTimers();
     }
+  });
+
+  it("puts the question card in the conversation as its last row", () => {
+    const reply: ChatEntry = { id: "1", at, actor: ACTOR.agent, type: "text", text: "Which one?" };
+    const view = render(<ChatPane entries={[reply]} tail={<p>The agent asks</p>} />);
+    expect(view.getByText("The agent asks").closest(".chat-journal > li")).toBe(view.container.querySelector(".chat-journal > li:last-child"));
+    view.unmount();
   });
 
   it("switches from a static review marker to the activity orb when the agent starts working again", () => {

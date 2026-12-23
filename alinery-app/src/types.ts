@@ -75,6 +75,8 @@ export type AppearancePrefs = {
   session_default_view?: SessionDefaultView;
   /** View to open on launch. Absent in older configs defaults to the task list. */
   startup_view?: StartupView;
+  /** How fast the tasks use tokens, at the foot of Home's list. Absent → true. */
+  home_token_rate?: boolean;
   /** Absent in pre-reskin configs; normalizers default it to "system". */
   mode?: AppearanceMode;
   /** The Chat view's own copy of the chat_* settings above (those drive the Sessions view). Absent → defaults. */
@@ -269,7 +271,23 @@ export type ExperimentalFeatures = {
 export type GridViewDefinition = { id: string; name: string; slot: number };
 export type UpdateRelease = { version: string; url: string; sha256: string; size: number; protocol_version: number; published_at: string };
 export type UpdateStatus = { current: string; available: UpdateRelease | null; checked_at: number };
-export type VinculumCustomization = { name: string; kind: string; source: string; path: string | null; offered?: boolean; included?: boolean; enabled?: boolean };
+export type VinculumMcpSource = "primary" | "dotfile" | "conflict" | "unknown";
+export type McpServerDefinition = { name: string; enabled: boolean } & (
+  | { transport: "stdio"; command: string; args: string[]; cwd?: string; env: Record<string, string> }
+  | { transport: "http"; url: string; headers: Record<string, string> }
+);
+export type McpProbeFailureKind = "launch" | "timeout" | "connection" | "protocol" | "unsupported_authentication";
+export type McpProbeResult = { kind: "connected"; tools: string[] } | { kind: "failed"; failure: McpProbeFailureKind; message: string };
+export type VinculumCustomization = {
+  name: string;
+  kind: string;
+  source: string;
+  path: string | null;
+  mcpSource?: VinculumMcpSource;
+  offered?: boolean;
+  included?: boolean;
+  enabled?: boolean;
+};
 /** `skills`: how many skills the model is offered against the limit, the length of that list, and the removed included ones. */
 export type SkillSummary = { on: number; limit: number; catalogChars: number; removed: string[] };
 export type VinculumCustomizations = { items: VinculumCustomization[]; errors: string[]; skills?: SkillSummary };
@@ -278,6 +296,7 @@ export type VinculumDaemonCustomizations = { tools: string[]; servers: VinculumM
 export type SkillInstall = { name: string; exists: boolean };
 export type StagedUpdate = { version: string; app_path: string; scratch_dir: string };
 export type GlobalSettings = {
+  custom_system_prompt: string;
   notifications: NotificationPrefs;
   github: { token: string };
   defaults: HarnessChoice;
@@ -1160,6 +1179,8 @@ export type ReviewHandoffDraft = ReviewHandoffSource & {
   prompt_extra: string;
 };
 
+export type RemoteSettingsSyncFailure = { host_id: string; error: string };
+
 // A Settings group or one of its parts; `views/settingsIndex.ts` lists them in page order.
 export type SettingsSectionKey =
   | "appearance"
@@ -1170,6 +1191,7 @@ export type SettingsSectionKey =
   | "agents"
   | "agents.defaults"
   | "agents.providers"
+  | "agents.systemPrompt"
   | "agents.playbooks"
   | "agents.requirements"
   | "connections"
@@ -1185,6 +1207,7 @@ export type SettingsSectionKey =
   | "system.experimental";
 
 export type View =
+  | { kind: "home" }
   | { kind: "list" }
   | { kind: "grid"; gridViewId: string }
   | { kind: "chat" }
@@ -1204,7 +1227,15 @@ export type View =
       initialBaseRef?: string | null;
     }
   | { kind: "createSession"; from: View; initialTask?: { repo_path: string; slug: string } }
-  | { kind: "task"; slug: string; from: View; repoPath?: string; initialTask?: Task /** Just created: the page opens on its Run tab. */; created?: boolean }
+  | {
+      kind: "task";
+      slug: string;
+      from: View;
+      repoPath?: string;
+      initialTask?: Task /** Just created: the page opens on its Run tab. */;
+      created?: boolean /** Opens on this file of the task. */;
+      artifact?: string;
+    }
   | {
       kind: "session";
       id: string;
@@ -1221,7 +1252,7 @@ export type View =
     }
   | { kind: "reviewHandoff"; from: View; source: ReviewHandoffSource };
 
-export type Tab = "list" | "grid" | "chat" | "sessions" | "notifications" | "playbooks" | "team" | "settings";
+export type Tab = "home" | "list" | "grid" | "chat" | "sessions" | "notifications" | "playbooks" | "team" | "settings";
 
 export type ChatBranch = { label: string; checkout: boolean };
 

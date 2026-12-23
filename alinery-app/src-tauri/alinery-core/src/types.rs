@@ -871,6 +871,8 @@ impl Default for HarnessChoice {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GlobalSettings {
     #[serde(default)]
+    pub custom_system_prompt: String,
+    #[serde(default)]
     pub notifications: NotificationPrefs,
     #[serde(default)]
     pub github: GitHubPrefs,
@@ -899,6 +901,7 @@ pub struct GlobalSettings {
 impl Default for GlobalSettings {
     fn default() -> Self {
         Self {
+            custom_system_prompt: String::new(),
             notifications: NotificationPrefs::default(),
             github: GitHubPrefs::default(),
             defaults: HarnessChoice::default(),

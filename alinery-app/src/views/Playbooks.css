@@ -239,7 +239,6 @@
   padding: 0;
 }
 .pb-rows li {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 28px;
   align-items: center;
@@ -251,16 +250,6 @@
 }
 .pb-rows li.on {
   background: var(--accent-subtle);
-}
-.pb-rows li.on::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 10px;
-  bottom: 10px;
-  width: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
 }
 .pb-row {
   width: 100%;
@@ -283,6 +272,11 @@
   display: block;
   font-weight: 500;
   color: var(--text-strong);
+}
+.pb-warn {
+  margin-left: 6px;
+  color: var(--danger);
+  vertical-align: -1px;
 }
 .pb-name small {
   display: block;

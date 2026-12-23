@@ -57,7 +57,7 @@ export function launchModelFromFiles(globalText: string | null, repoText: string
   return launchModelFromChoice(defaults?.harness ?? "", defaults?.model ?? "");
 }
 
-/** Every launch. A blank here is not the hosted fallback; that stays in `resolveModel`. */
+/** Every launch. A blank here is not the authenticated-model fallback; that stays in `resolveModel`. */
 export function readLaunchModel(repo: string, appConfig: string): string {
   const text = (path: string) => {
     try {

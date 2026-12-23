@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { copyTextToClipboard } from "../chat/CopyMessage";
 import { askConfirm, confirmDanger } from "../confirm";
@@ -5,7 +6,7 @@ import { backUpAndReset } from "../DaemonConflictBanner";
 import * as ipc from "../ipc";
 import { isRemoteRepo } from "../remoteRepo";
 import { updateDaemon } from "../SyncLinks";
-import { repoName } from "../shared";
+import { Checkbox, repoName } from "../shared";
 import { type OfficeTools, readOfficeTools } from "../sync/agent";
 import { useLiveSessionsByRepo } from "../sync/hooks";
 import { McpState, type McpStatus, machineMcpStatus, machineMcpToken, restartMachineMcp, setMachineMcpHttp } from "../sync/mcp";
@@ -20,10 +21,10 @@ const REPO_STATE: Record<RepoRuntime["state"], string> = {
   not_attached: "Not running",
 };
 
-/** The release and wire protocol a daemon reported, the protocol read against this app's: "v0.601.0 · protocol 50 (latest)". */
+/** The release and wire protocol a daemon reported, the protocol read against this app's: "v0.601.0 · protocol 50 (latest)". Empty when it reported neither. */
 export function daemonBuild(repo: RepoRuntime, appProtocol: number): string {
   const protocol = repo.protocol === null ? "" : `protocol ${repo.protocol}${repo.protocol === appProtocol ? " (latest)" : ` (app: ${appProtocol})`}`;
-  return [repo.version ? `v${repo.version}` : "", protocol].filter(Boolean).join(" · ") || "daemon";
+  return [repo.version ? `v${repo.version}` : "", protocol].filter(Boolean).join(" · ");
 }
 
 export const LIBREOFFICE_URL = "https://www.libreoffice.org/download/download-libreoffice/";
@@ -149,36 +150,49 @@ function McpHttpRow({ repo, status, token, hostLabel, onSaved }: { repo: string;
   const url = mcpHttpUrl(http, hostLabel);
   return (
     <tr>
-      <td />
-      <td className="dim">HTTP</td>
-      <td colSpan={2}>
-        <label>
-          <input type="checkbox" checked={draft.enabled} disabled={busy || (!token && !http.enabled)} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} /> On
-        </label>{" "}
-        <select aria-label="Bind address" value={draft.bind} disabled={busy} onChange={(e) => setDraft({ ...draft, bind: e.target.value })}>
-          <option value={LOOPBACK}>Loopback only</option>
-          <option value={ALL}>All interfaces</option>
-          {http.addresses.map((address) => (
-            <option key={address} value={address}>
-              {address}
-            </option>
-          ))}
-        </select>{" "}
-        <input type="number" aria-label="Port" min={1} max={65535} value={draft.port} disabled={busy} onChange={(e) => setDraft({ ...draft, port: Number(e.target.value) })} />
-        {!token && !http.enabled && <div className="dim">Require a token first: HTTP is never served without one.</div>}
-        {exposed && <div className="t-warn">Plain HTTP: the token is sent unencrypted unless you put TLS in front.</div>}
-        {http.enabled && http.error && <div className="t-warn">{http.error}</div>}
+      <td className="runtime-indent">HTTP</td>
+      <td>
+        <div className="settings-inline">
+          <Checkbox checked={draft.enabled} disabled={busy || (!token && !http.enabled)} onChange={(enabled) => setDraft({ ...draft, enabled })} label="On" />
+          <span className="field-select">
+            <select aria-label="Bind address" value={draft.bind} disabled={busy} onChange={(e) => setDraft({ ...draft, bind: e.target.value })}>
+              <option value={LOOPBACK}>Loopback only</option>
+              <option value={ALL}>All interfaces</option>
+              {http.addresses.map((address) => (
+                <option key={address} value={address}>
+                  {address}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+          </span>
+          <input
+            className="field-input"
+            type="number"
+            aria-label="Port"
+            min={1}
+            max={65535}
+            value={draft.port}
+            disabled={busy}
+            onChange={(e) => setDraft({ ...draft, port: Number(e.target.value) })}
+          />
+        </div>
+        {!token && !http.enabled && <div className="runtime-meta">Require a token first: HTTP is never served without one.</div>}
+        {exposed && <div className="runtime-meta t-warn">Plain HTTP: the token is sent unencrypted unless you put TLS in front.</div>}
+        {http.enabled && http.error && <div className="runtime-meta t-warn">{http.error}</div>}
         {http.enabled && http.listening && (
-          <div>
-            <span className="mono">{url}</span>{" "}
-            <button type="button" className="btn ghost small" onClick={() => void copyTextToClipboard(url).then(() => toast.success("Copied the URL"))}>
-              Copy URL
-            </button>
-            <div className="dim">
+          <>
+            <div className="settings-inline">
+              <span className="mono">{url}</span>
+              <button type="button" className="btn ghost small" onClick={() => void copyTextToClipboard(url).then(() => toast.success("Copied the URL"))}>
+                Copy URL
+              </button>
+            </div>
+            <div className="runtime-meta">
               TLS, a tunnel and the firewall are yours to set up. Claude's custom connectors need a public HTTPS URL and take the token as a Bearer header; Claude Desktop's local
               config can reach this URL through mcp-remote.
             </div>
-          </div>
+          </>
         )}
       </td>
       <td>
@@ -190,8 +204,12 @@ function McpHttpRow({ repo, status, token, hostLabel, onSaved }: { repo: string;
   );
 }
 
-function MachineMcpRows({ repo, label, local }: { repo: string | undefined; label: string; local: boolean }) {
-  const [status, setStatus] = useState<McpStatus | null>(null);
+function MachineMcpRows({ repo, label, local, onStatus }: { repo: string | undefined; label: string; local: boolean; onStatus?: (status: McpStatus | null) => void }) {
+  const [status, setStatusState] = useState<McpStatus | null>(null);
+  const setStatus = (next: McpStatus | null) => {
+    setStatusState(next);
+    onStatus?.(next);
+  };
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const load = () => {
@@ -202,10 +220,8 @@ function MachineMcpRows({ repo, label, local }: { repo: string | undefined; labe
   useEffect(load, [repo]);
   if (!repo)
     return (
-      <tr>
+      <tr className="runtime-host">
         <td>{label}</td>
-        <td />
-        <td />
         <td className="dim">No daemon running here to ask</td>
         <td />
       </tr>
@@ -254,13 +270,15 @@ function MachineMcpRows({ repo, label, local }: { repo: string | undefined; labe
     setToken(await machineMcpToken(repo, "clear"));
   });
   const state = status?.state ?? McpState.UNSPECIFIED;
+  const detail = status ? machineMcpDetail(status) : "";
   return (
     <>
-      <tr>
+      <tr className="runtime-host">
         <td>{label}</td>
-        <td />
-        <td className="dim">{status ? machineMcpDetail(status) : ""}</td>
-        <td title={status?.socketPath}>{status ? MCP_STATE[state] : "Could not ask"}</td>
+        <td>
+          <span title={status?.socketPath}>{status ? MCP_STATE[state] : "Could not ask"}</span>
+          {detail && <span className="dim"> · {detail}</span>}
+        </td>
         <td>
           {status && (
             <button type="button" className="btn ghost small" disabled={busy} onClick={() => void restart()}>
@@ -275,16 +293,15 @@ function MachineMcpRows({ repo, label, local }: { repo: string | undefined; labe
         </td>
       </tr>
       <tr>
-        <td />
-        <td className="dim">token</td>
-        <td colSpan={2}>
+        <td className="runtime-indent">Token</td>
+        <td>
           {token ? (
-            <>
-              <span className="mono">{token.slice(0, 8)}…</span>{" "}
+            <div className="settings-inline">
+              <span className="mono">{token.slice(0, 8)}…</span>
               <button type="button" className="btn ghost small" onClick={() => void copyTextToClipboard(token).then(() => toast.success("Copied the token"))}>
                 Copy
               </button>
-            </>
+            </div>
           ) : (
             <span className="dim">Not required</span>
           )}
@@ -306,7 +323,8 @@ function MachineMcpRows({ repo, label, local }: { repo: string | undefined; labe
 }
 
 /** What runs where, with a restart per daemon and an update per stale host. Loaded on open and on Refresh only: the shell answers from memory, never over ssh. */
-export function RuntimePanel() {
+/** `onLocalMachineMcp` hears every status this computer's machine MCP row loads, so a readout elsewhere stays in step after Start or Restart. */
+export function RuntimePanel({ onLocalMachineMcp }: { onLocalMachineMcp?: (status: McpStatus | null) => void } = {}) {
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const load = () =>
@@ -345,8 +363,10 @@ export function RuntimePanel() {
 
   return (
     <section className="settings-nested" aria-labelledby="runtime-title">
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <h3 id="runtime-title">Runtime</h3>
+      <div className="runtime-head">
+        <h3 id="runtime-title" className="settings-part-title">
+          Runtime
+        </h3>
         <button type="button" className="btn ghost small" onClick={() => void load()}>
           Refresh
         </button>
@@ -364,12 +384,23 @@ export function RuntimePanel() {
                   <Fragment key={`host:${host.host_id}`}>
                     <tr className="runtime-host">
                       <td>{host.label}</td>
-                      <td className="dim">{host.host_id === "local" ? "" : `host · ${host.state}`}</td>
-                      <td className="mono dim">
-                        {short(host.running)}
-                        {stale && ` → ${short(host.bundled)}`}
+                      <td>
+                        {stale ? "Stale: restarting a daemon on this host installs the new runtime" : host.running ? "Current" : ""}
+                        {host.host_id !== "local" && (
+                          <div className="runtime-meta">
+                            host · {host.state}
+                            {host.running && (
+                              <>
+                                {" · "}
+                                <span className="mono">
+                                  {short(host.running)}
+                                  {stale && ` → ${short(host.bundled)}`}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </td>
-                      <td>{stale ? "Stale: restarting a daemon on this host installs the new runtime" : host.running ? "Current" : ""}</td>
                       <td>
                         {stale && host.state === "connected" && (
                           <button type="button" className="btn ghost small" disabled={busy !== null} onClick={() => void act(`host:${host.host_id}`, () => updateHost(host))}>
@@ -380,56 +411,28 @@ export function RuntimePanel() {
                     </tr>
                     {repos.length === 0 && (
                       <tr>
-                        <td className="runtime-indent dim" colSpan={5}>
+                        <td className="runtime-indent dim" colSpan={3}>
                           No repository daemons
                         </td>
                       </tr>
                     )}
                     {repos.map((repo) => (
-                      <Fragment key={`repo:${repo.repo}`}>
-                        <tr>
-                          <td className="runtime-indent" title={repo.repo}>
-                            {repoName(repo.repo)}
-                          </td>
-                          <td className="dim">{daemonBuild(repo, status.protocol)}</td>
-                          <td className="dim">{repo.repo in live ? `${live[repo.repo]} live` : ""}</td>
-                          <td title={repo.issues.join("\n") || undefined}>{isHeld(repo) ? "Held: has sessions from an older Alinery" : REPO_STATE[repo.state]}</td>
-                          <td>
-                            {isHeld(repo) ? (
-                              <button
-                                type="button"
-                                className="btn ghost small"
-                                aria-label={`Back up and reset ${repoName(repo.repo)}`}
-                                disabled={busy !== null}
-                                onClick={() => void act(`repo:${repo.repo}`, () => backUpAndReset(repo.repo, true))}
-                              >
-                                Back up and reset…
-                              </button>
-                            ) : (
-                              canRestart(repo) && (
-                                <button
-                                  type="button"
-                                  className="btn ghost small"
-                                  aria-label={`Restart the daemon for ${repoName(repo.repo)}`}
-                                  disabled={busy !== null}
-                                  onClick={() => void act(`repo:${repo.repo}`, () => updateDaemon(repo, live[repo.repo]))}
-                                >
-                                  Restart…
-                                </button>
-                              )
-                            )}
-                          </td>
-                        </tr>
-                        {office[repo.repo] && (
-                          <tr>
-                            <td />
-                            <td className="dim">office tools</td>
-                            <td colSpan={3} title={office[repo.repo].tools.map((tool) => `${tool.name}: ${tool.path || "not found"}`).join("\n")}>
-                              {officeSummary(office[repo.repo])}
+                      <tr key={`repo:${repo.repo}`}>
+                        <td className="runtime-indent" title={repo.repo}>
+                          {repoName(repo.repo)}
+                        </td>
+                        <td>
+                          <span title={repo.issues.join("\n") || undefined}>{isHeld(repo) ? "Held: has sessions from an older Alinery" : REPO_STATE[repo.state]}</span>
+                          {repo.repo in live && <span className="dim"> · {live[repo.repo]} live</span>}
+                          <div className="runtime-meta">{daemonBuild(repo, status.protocol)}</div>
+                          {office[repo.repo] && (
+                            <div className="runtime-meta" title={office[repo.repo].tools.map((tool) => `${tool.name}: ${tool.path || "not found"}`).join("\n")}>
+                              Office tools: {officeSummary(office[repo.repo])}
                               {!office[repo.repo].tools.some((tool) => tool.name === "soffice" && tool.path) && (
                                 <>
                                   {" · "}
                                   <a
+                                    className="settings-link"
                                     href={LIBREOFFICE_URL}
                                     target="_blank"
                                     rel="noreferrer"
@@ -442,10 +445,35 @@ export function RuntimePanel() {
                                   </a>
                                 </>
                               )}
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {isHeld(repo) ? (
+                            <button
+                              type="button"
+                              className="btn ghost small"
+                              aria-label={`Back up and reset ${repoName(repo.repo)}`}
+                              disabled={busy !== null}
+                              onClick={() => void act(`repo:${repo.repo}`, () => backUpAndReset(repo.repo, true))}
+                            >
+                              Back up and reset…
+                            </button>
+                          ) : (
+                            canRestart(repo) && (
+                              <button
+                                type="button"
+                                className="btn ghost small"
+                                aria-label={`Restart the daemon for ${repoName(repo.repo)}`}
+                                disabled={busy !== null}
+                                onClick={() => void act(`repo:${repo.repo}`, () => updateDaemon(repo, live[repo.repo]))}
+                              >
+                                Restart…
+                              </button>
+                            )
+                          )}
+                        </td>
+                      </tr>
                     ))}
                   </Fragment>
                 );
@@ -460,6 +488,7 @@ export function RuntimePanel() {
                   key={`mcp:${host.host_id}`}
                   label={host.label}
                   local={host.host_id === "local"}
+                  onStatus={host.host_id === "local" ? onLocalMachineMcp : undefined}
                   repo={status.repos.find((repo) => repo.host === host.host_id && (repo.state === "current" || repo.state === "build_drift"))?.repo}
                 />
               ))}

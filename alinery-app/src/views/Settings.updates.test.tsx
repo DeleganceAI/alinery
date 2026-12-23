@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE } from "../appearance";
 import { mockIpc } from "../test/mockIpc";
@@ -6,6 +6,7 @@ import type { GlobalSettings, UpdateStatus } from "../types";
 import type { McpStatus } from "../useMcpStatus";
 
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,
@@ -111,6 +112,29 @@ describe("Settings updates wiring", () => {
     const button = await screen.findByRole("button", { name: "Upgrade to 0.11.0" });
     fireEvent.click(button);
     expect(onUpgrade).toHaveBeenCalledTimes(1);
+  });
+
+  // System's title no longer names a waiting update; the rail's Needs you list is where it shows.
+  it("lists a waiting update under Needs you in the rail", async () => {
+    render(
+      <Settings
+        mcp={mcp}
+        activeRepo="/r"
+        knownRepos={["/r"]}
+        appearance={DEFAULT_APPEARANCE}
+        onAppearanceChange={() => {}}
+        onNotificationsChange={() => {}}
+        initialSection="appearance"
+        update={available}
+        onCheckNow={async () => available}
+        onUpgrade={() => {}}
+        onClearUpdateOffer={() => {}}
+      />,
+    );
+
+    const rail = within(await screen.findByRole("navigation", { name: "Settings sections" }));
+    expect(rail.getByText("Needs you")).toBeTruthy();
+    expect(rail.getByRole("button", { name: "Update to 0.11.0" })).toBeTruthy();
   });
 
   it("opting out immediately clears the shared offer", async () => {

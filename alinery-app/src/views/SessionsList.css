@@ -29,16 +29,11 @@
   --sessions-status-w: calc(136px * var(--ui-scale));
   --sessions-time-w: calc(80px * var(--ui-scale));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--sessions-status-w) calc(var(--sessions-time-w) * 2 + 12px) calc(48px * var(--ui-scale)) 16px;
+  grid-template-columns: minmax(0, 1fr) var(--sessions-status-w) calc(var(--sessions-time-w) * 2 + 12px) calc(20px + 68px * var(--ui-scale)) 16px;
   align-items: center;
   column-gap: 12px;
   min-height: 46px;
   padding: 5px 12px 5px 16px;
-}
-
-.sessions-list > .session-list-row.sel {
-  background: var(--surface-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .sessions-list > .session-list-row:focus-visible {
@@ -117,14 +112,19 @@
   color: var(--text-faint);
 }
 
+/* The task keeps its room; it still ellipsizes if it alone overflows the line. */
 .session-row-meta > .session-row-task {
+  flex-shrink: 0;
+  max-width: 100%;
   color: var(--text);
 }
 
-/* Agent and repository give way before task and step context. */
+/* Agent and repository take only the room left after task and step, so they
+   give way first and the step only once they are gone. */
 .session-row-meta > .session-row-agent,
 .session-row-meta > .session-row-repo {
-  flex-shrink: 3;
+  flex: 1 1 0;
+  max-width: max-content;
 }
 
 .session-row-main .inline-status {
@@ -178,7 +178,7 @@
 @container (max-width: 760px) {
   .sessions-list > .session-list-row {
     --sessions-status-w: calc(120px * var(--ui-scale));
-    grid-template-columns: minmax(0, 1fr) var(--sessions-status-w) var(--sessions-time-w) calc(44px * var(--ui-scale)) 16px;
+    grid-template-columns: minmax(0, 1fr) var(--sessions-status-w) var(--sessions-time-w) calc(20px + 68px * var(--ui-scale)) 16px;
     column-gap: 10px;
     padding-left: 12px;
   }

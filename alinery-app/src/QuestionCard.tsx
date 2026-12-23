@@ -26,6 +26,7 @@ export function QuestionCard({
   mark,
   asker,
   busy,
+  autoFocus = true,
   onSend,
 }: {
   /** The ask's id: a new one starts over. */
@@ -36,6 +37,8 @@ export function QuestionCard({
   /** The asking session's step and name, in the rollout. */
   asker?: string;
   busy: boolean;
+  /** False where the card shows beside a list that owns the keyboard: Tab reaches it instead. */
+  autoFocus?: boolean;
   onSend: (text: string) => void;
 }) {
   /** The row a question opens on: its answer if it has one, else the recommendation, else the first. The row after the options is the typed answer. */
@@ -80,6 +83,7 @@ export function QuestionCard({
   // Keys reach the card only while it has focus. Take it when the card appears, unless the reader is mid-message.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the card appears
   useEffect(() => {
+    if (!autoFocus) return;
     const at = document.activeElement;
     if ((at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && at.value) return;
     (questions[0]?.options.length ? card.current : ownInput.current)?.focus();
@@ -164,7 +168,7 @@ export function QuestionCard({
   return (
     <section
       ref={card}
-      tabIndex={-1}
+      tabIndex={autoFocus ? -1 : 0}
       className="question-card"
       style={height ? { minHeight: height } : undefined}
       aria-label={title}

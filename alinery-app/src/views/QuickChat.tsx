@@ -1,14 +1,10 @@
 import { ArrowDownRight, ArrowUpRight, MessageSquare, X } from "lucide-react";
-import { type PointerEvent as ReactPointerEvent, type UIEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChatComposer } from "../ChatComposer";
-import { withLocalBuiltins } from "../chat/commands";
 import type { ChatPrefs } from "../chat/visibility";
-import * as ipc from "../ipc";
-import { readChatThreadImage, useChatThreads, useOpenChatRepos } from "../sync/chat";
-import { toast } from "../toast";
+import { useChatThreads, useOpenChatRepos } from "../sync/chat";
 import { usePointerDrag } from "../usePointerDrag";
-import { ChatPane } from "./ChatPane";
+import { ChatThreadBody } from "./ChatThreadBody";
 import { repoLabel } from "./ChatView";
 import { threadKey, threadLabel, useChatRegistry, useChatThread } from "./chatThreadSession";
 
@@ -215,8 +211,6 @@ export function QuickChat({
   const [size, setSize] = useState<Size | null>(readStoredSize);
   const [frame, setFrame] = useState(viewport);
   const [gesture, setGesture] = useState<Gesture | null>(null);
-  const rootRef = useRef<HTMLElement>(null);
-  const pinToEnd = useRef(true);
   const frameRef = useRef(frame);
   frameRef.current = frame;
   const { start: startDrag } = usePointerDrag();
@@ -237,37 +231,9 @@ export function QuickChat({
       writeStoredTab(key);
     },
   });
-  const compactionState = useMemo(
-    () => (chat.observation?.state ? { compactions: chat.observation.state.compactions, failure: chat.observation.state.compactionFailure } : undefined),
-    [chat.observation?.state],
-  );
-
-  // A prompt's images are the thread's own copies, read back by name. The scope names the thread, so a
-  // cached read from one thread is never served to another.
-  const resolvedRepo = resolved?.repo_path ?? "";
-  const resolvedThread = resolved?.session.id ?? "";
-  const readThreadImages = useMemo(
-    () => ({ scope: `thread:${resolvedRepo}/${resolvedThread}`, read: (name: string) => readChatThreadImage(resolvedRepo, resolvedThread, name) }),
-    [resolvedRepo, resolvedThread],
-  );
 
   const box = placedBox(point, size, frame);
   const atDefault = sameBox(box, defaultBox(frame));
-  // The journal usually arrives a frame after the pane. Stay armed until there is something to land on,
-  // then stop so a later message follows the auto-scroll setting instead of this reopen.
-  useLayoutEffect(() => {
-    if (!open) {
-      pinToEnd.current = true;
-      return;
-    }
-    // The list mounts with the selected tab, which can happen before the journal replaces the empty entries.
-    if (!pinToEnd.current || resolvedKey === null) return;
-    const list = rootRef.current?.querySelector<HTMLElement>(".chat-list");
-    if (!list) return;
-    list.scrollTop = list.scrollHeight;
-    if (!pinToEnd.current) return;
-    if (list.scrollHeight > list.clientHeight || chat.transcript.entries.length > 0) pinToEnd.current = false;
-  }, [open, resolvedKey, chat.transcript.entries]);
 
   useEffect(() => {
     const onResize = () => setFrame(viewport());
@@ -362,20 +328,11 @@ export function QuickChat({
     });
   };
 
-  const releasePinIfScrolledAway = (event: UIEvent<HTMLElement>) => {
-    if (!pinToEnd.current) return;
-    const list = event.target;
-    if (!(list instanceof HTMLElement) || !list.classList.contains("chat-list")) return;
-    if (list.scrollHeight - list.scrollTop - list.clientHeight >= 72) pinToEnd.current = false;
-  };
-
   return (
     <section
-      ref={rootRef}
       className={`quick-chat${gesture === "move" ? " is-moving" : gesture ? " is-resizing" : ""}`}
       data-testid="quick-chat"
       aria-label="Ava"
-      onScrollCapture={releasePinIfScrolledAway}
       style={{ width: box.width, height: box.height, left: box.x, top: box.y }}
     >
       <header className="quick-chat-bar" onPointerDown={onBarPointerDown}>
@@ -439,66 +396,7 @@ export function QuickChat({
               );
             })}
           </div>
-          <div className="quick-chat-body">
-            {chat.inTerminal ? (
-              <div className="quick-chat-empty">
-                <p>This thread is open in the terminal.</p>
-              </div>
-            ) : (
-              <ChatPane
-                entries={chat.transcript.entries}
-                status={chat.activity.status}
-                compactionState={compactionState}
-                visibility={paneVisibility}
-                atStart={chat.transcript.fileStart === 0}
-                turnRetry={chat.turnRetry}
-                onRetryStalled={chat.retryStalled}
-                agentBusy={chat.observation?.state?.agent.state === "busy"}
-                readImage={readThreadImages}
-              />
-            )}
-            {chat.disconnected !== null ? (
-              <div className="chat-banner" role="alert">
-                <span>Lost the connection to Ava in this thread.</span>
-                <button type="button" className="btn small" onClick={() => chat.reconnect()}>
-                  Reconnect
-                </button>
-              </div>
-            ) : null}
-            {chat.error ? (
-              <div className="chat-banner" role="alert">
-                <span>{chat.error}</span>
-              </div>
-            ) : null}
-            {chat.inTerminal || !resolved ? null : (
-              <ChatComposer
-                body={chat.draft}
-                status={chat.activity.status}
-                catalog={withLocalBuiltins(chat.transcript.commands)}
-                sending={chat.sending}
-                showHints={visibility.showComposerHints}
-                attachments={chat.attachments}
-                onAttach={() => {
-                  void ipc
-                    .pickAttachmentFilesDialog()
-                    .then((paths) => chat.stagePaths(paths))
-                    .catch((error: unknown) => toast.error(String(error)));
-                }}
-                onRemoveAttachment={(id) => chat.removeAttachment(id)}
-                onClear={() => chat.clearComposer()}
-                onPasteFiles={chat.stageBlobs}
-                onBodyChange={chat.setDraft}
-                onSend={() => {
-                  chat.send();
-                }}
-                onAbort={chat.abort}
-                onSendNow={chat.sendNowEnabled ? () => chat.sendNow() : undefined}
-                sendNowEnabled={chat.sendNowEnabled}
-                queued={chat.transcript.queued}
-                onRemoveQueued={chat.removeQueued}
-              />
-            )}
-          </div>
+          {resolved ? <ChatThreadBody chat={chat} thread={resolved} visibility={paneVisibility} /> : null}
         </>
       )}
     </section>

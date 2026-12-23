@@ -58,6 +58,7 @@ const openUrl = vi.hoisted(() => vi.fn(async (_url: string | URL, _openWith?: st
 const confirmDanger = vi.hoisted(() => vi.fn(async () => true));
 const archiveSession = vi.hoisted(() => vi.fn());
 const pickAttachmentFilesDialog = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
+const onDragDropEvent = vi.hoisted(() => vi.fn(async () => () => {}));
 const chatFileStat = vi.hoisted(() => vi.fn(async (path: string) => ({ name: path.split("/").pop() ?? path, bytes: 12 })));
 const copyChatAttachments = vi.hoisted(() => vi.fn(async () => ({ copied: [] as string[], failures: [] as string[] })));
 const writeChatAttachmentBytes = vi.hoisted(() => vi.fn(async (_slug: string, fileName: string) => fileName));
@@ -163,7 +164,7 @@ vi.mock("../ipc", () =>
     getTaskExecution,
     openUrl,
     pickAttachmentFilesDialog,
-    getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }),
+    getCurrentWebview: () => ({ onDragDropEvent }),
     ...({
       chatFileStat,
       copyChatAttachments,
@@ -328,6 +329,30 @@ describe("SessionView artifact pane", () => {
     );
 
     expect(screen.getByLabelText("1 unsent comment")).toBeDefined();
+  });
+
+  it("does not say it is working on its one line while it waits for an answer", async () => {
+    const composerSlot = document.body.appendChild(document.createElement("div"));
+    const waiting = liveObservation("rpc");
+    if (waiting.state) waiting.state.agent = { state: "waiting_for_input", correlation_id: "q" };
+    sessionStatus.mockResolvedValue(waiting);
+    renderSession({ embedded: true, onOpenPath: () => {}, bare: { composerSlot, preview: true, verdict: { label: "Last message", text: "Which one?" }, onExpand: () => {} } });
+    await flushPromises();
+    expect(document.querySelector(".rollout-preview")?.textContent).toBe("Last message · Which one?");
+    composerSlot.remove();
+  });
+
+  it("takes a dropped file only where its message box is on the page", async () => {
+    onDragDropEvent.mockClear();
+    renderSession({ embedded: true, onOpenPath: () => {}, bare: { composerSlot: null, preview: true, onExpand: () => {} } });
+    await flushPromises();
+    expect(onDragDropEvent).not.toHaveBeenCalled();
+    cleanup();
+    const composerSlot = document.body.appendChild(document.createElement("div"));
+    renderSession({ embedded: true, onOpenPath: () => {}, bare: { composerSlot, preview: true, onExpand: () => {} } });
+    await flushPromises();
+    expect(onDragDropEvent).toHaveBeenCalled();
+    composerSlot.remove();
   });
 
   it("sends the task's unsent comments from a button inside the rollout's composer, where the session has no file open", async () => {
@@ -946,16 +971,16 @@ describe("leftover harness refuse", () => {
     expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Set resume token" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Kill" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Kill session" })).toBeNull();
   });
 
-  it("renders Kill for a live leftover row and not Start fresh", async () => {
+  it("renders Kill session for a live leftover row and not Start fresh", async () => {
     sessionStatus.mockResolvedValue({ lifecycle: { state: "live" as const }, state: null, checkpoint: {} });
     renderSession({ harness: "claude", model: "sonnet", intent: "spawn" });
-    const panel = (await screen.findByText("This session can't be started or resumed. History, archive, and Kill remain available.")).closest(".session-action-panel");
+    const panel = (await screen.findByText("This session can't be started or resumed. History, archive, and Kill session remain available.")).closest(".session-action-panel");
     expect(panel).not.toBeNull();
     expect(panel?.querySelector(".sap-state")?.textContent).toBe("Unsupported");
-    expect(screen.getByRole("button", { name: "Kill" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Kill session" })).toBeDefined();
     expect(screen.queryByTestId("terminal")).toBeNull();
     expect(screen.queryByRole("button", { name: "Start fresh" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull();
@@ -1918,7 +1943,7 @@ describe("Vinculum session chat", () => {
       state: { ...observedState, compactions: [{ reason: "threshold", blocking: false, attempt: 1 }], compactionFailure: null },
     });
     renderSession({ intent: "attach" });
-    expect(await screen.findByText("Compacting context · threshold · attempt 1")).toBeTruthy();
+    expect(await screen.findByText("Compacting context · automatic · attempt 1")).toBeTruthy();
     expect(screen.queryByText(/waiting for approval/i)).toBeNull();
   });
 
@@ -2167,6 +2192,19 @@ describe("Vinculum session chat", () => {
     renderSession({ intent: "attach" });
     const controls = within(await screen.findByRole("group", { name: "Session continuation controls" }));
     expect(controls.getByRole("button", { name: selected, pressed: true })).toBeDefined();
+  });
+
+  it("offers Finish step for a last step only where nothing around the session does, and not over an unsent message", async () => {
+    const record = executionRecord({ owner_session_id: "session", ready: { revision: 4, endpoint: true, destinations: [], roles: ["result.md"] } });
+    getTaskExecution.mockResolvedValue(executionReply([record]));
+    const slot = document.body.appendChild(document.createElement("div"));
+    const bare = { composerSlot: slot, preview: true, onExpand: () => {}, finish: true };
+    renderSession({ intent: "attach", bare });
+    expect((await within(slot).findByRole<HTMLButtonElement>("button", { name: "Finish step" })).disabled).toBe(false);
+    cleanup();
+    renderSession({ intent: "attach", bare, messageDraft: { body: "One more thing", pendingActions: [], attachments: [] } });
+    expect((await within(slot).findByRole<HTMLButtonElement>("button", { name: "Finish step" })).disabled).toBe(true);
+    slot.remove();
   });
 
   it("keeps a ready endpoint open for ordinary conversation and waits for a fresh review after sending", async () => {

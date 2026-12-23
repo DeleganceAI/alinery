@@ -6,6 +6,7 @@ import { navReady, requireNav } from "../test/nav";
 import { sessionDaemon } from "../test/sessionDaemon";
 import { taskAction } from "../test/taskMenu";
 import type { BoardNav, BoardTask, SessionListItem, TaskActivitySummary } from "../types";
+import { useHotkeys } from "../useHotkeys";
 import { flattenTaskRows, TaskList } from "./TaskList";
 
 let daemon = sessionDaemon();
@@ -997,6 +998,10 @@ describe("Task List nested sessions", () => {
     // Each task's sessions sit right under its own row, newest update first.
     expect(sessionTitles()).toEqual(["Build the flow", "Design the flow", "Ship the flow"]);
     expect(rowIsSession()).toEqual([false, true, true, false, true]);
+    const cellHeaders = (row: Element | null) =>
+      [...(row?.children ?? [])].map((cell, index) => [cell.getAttribute("headers"), index === 0 ? "name" : [...cell.classList].find((name) => name.startsWith("task-col-"))]);
+    const taskHeaders = cellHeaders(document.querySelector("tbody tr:not(.task-session-row)"));
+    for (const row of sessionRows()) expect(cellHeaders(row)).toEqual(taskHeaders);
 
     fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
     await waitFor(() => expect(sessionRows()).toHaveLength(0));
@@ -1237,6 +1242,116 @@ describe("Task List nested sessions", () => {
     await waitFor(() => expect(sessionRows()).toHaveLength(0));
     expect(screen.queryByText("Payments epic")).toBeNull();
     expect(screen.getByText("No tasks match these filters.")).toBeDefined();
+  });
+});
+
+describe("Task List keyboard focus", () => {
+  const none = () => {};
+  /** The list beside the app's one keydown listener, routed to the list's nav handle the way App routes it. */
+  async function renderWithHotkeys({ onOpen = vi.fn(), onOpenSession = vi.fn() } = {}) {
+    let nav: BoardNav | null = null;
+    function Hotkeys() {
+      useHotkeys({
+        overlayOpen: false,
+        isFullscreen: false,
+        board: "list",
+        gridCount: 0,
+        toggleSearch: none,
+        openCreate: none,
+        goList: none,
+        goGrid: none,
+        goHome: none,
+        goChat: none,
+        goNotifications: none,
+        goSettings: none,
+        archiveSelected: none,
+        duplicateSelected: none,
+        openSelected: () => requireNav(nav).openSelected(),
+        toggleGlow: none,
+        sync: none,
+        back: none,
+        moveRow: (d) => requireNav(nav).moveRow(d),
+        moveCol: none,
+        toggleTerminalDrawer: none,
+        killTerminalDrawer: none,
+        toggleQuickChat: none,
+        focusQuickChat: () => false,
+      });
+      return null;
+    }
+    render(
+      <>
+        <Hotkeys />
+        <TaskList
+          scopeKey="test"
+          knownRepos={["/r"]}
+          configuredHosts={{}}
+          hostStates={{}}
+          repos={["/r"]}
+          allRepos={false}
+          onOpen={onOpen}
+          onDuplicate={() => {}}
+          onOpenActiveSession={() => {}}
+          onOpenSession={onOpenSession}
+          registerNav={(next) => {
+            if (next) nav = next;
+          }}
+          onCreate={() => {}}
+        />
+      </>,
+    );
+    await screen.findByText("First");
+    await navReady(() => nav);
+  }
+  const rowOf = (text: string) => screen.getByText(text).closest("tr") as HTMLElement;
+  const selectedName = () => document.querySelector("tr.sel .task-name-text")?.textContent;
+  const press = (key: string) => fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+
+  it("opens the row j or ArrowDown moved to when Enter is pressed on the focused row, task or nested session", async () => {
+    fakeBoard.set({
+      tasks: [task("first", { name: "First", created: 1 }), task("second", { name: "Second", created: 2 })],
+      sessions: [session({ id: "s1", task_slug: "first", name: "Design the flow" })],
+    });
+    const onOpen = vi.fn();
+    const onOpenSession = vi.fn();
+    await renderWithHotkeys({ onOpen, onOpenSession });
+
+    act(() => rowOf("First").focus());
+    act(() => press("j"));
+    expect(document.activeElement).toBe(rowOf("Second"));
+    press("Enter");
+    await waitFor(() => expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ slug: "second" })));
+    expect(onOpen).not.toHaveBeenCalledWith(expect.objectContaining({ slug: "first" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Show Sessions" }));
+    await screen.findByText("Design the flow");
+    act(() => rowOf("First").focus());
+    act(() => press("ArrowDown"));
+    expect(document.activeElement).toBe(rowOf("Design the flow"));
+    press("Enter");
+    await waitFor(() => expect(onOpenSession).toHaveBeenCalledWith(expect.objectContaining({ id: "s1", task_slug: "first" })));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves focus on a control outside the rows, or on a row's own control, while j moves the selection", async () => {
+    fakeBoard.set({ tasks: [task("first", { name: "First", updated: 3 }), task("second", { name: "Second", updated: 2 }), task("third", { name: "Third", updated: 1 })] });
+    await renderWithHotkeys();
+
+    const newTask = screen.getByRole("button", { name: "New task" });
+    act(() => newTask.focus());
+    expect(selectedName()).toBe("First");
+    act(() => press("j"));
+    expect(selectedName()).toBe("Second");
+    expect(document.activeElement).toBe(newTask);
+
+    // Focusing a pinned family's reorder handle selects its row; j moves on and the handle keeps focus.
+    fireEvent.click(taskAction("First", "Pin"));
+    const handle = screen.getByRole("button", { name: "Reorder First family" });
+    act(() => handle.focus());
+    expect(selectedName()).toBe("First");
+    act(() => press("j"));
+    expect(selectedName()).not.toBe("First");
+    expect(document.activeElement).toBe(handle);
   });
 });
 

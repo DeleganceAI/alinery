@@ -11,27 +11,6 @@ afterEach(() => {
 });
 
 describe("ChatEntryRow", () => {
-  it("approves with the extension request id, not the journal row id", () => {
-    const onApprove = vi.fn();
-    render(
-      <ChatEntryRow
-        entry={{
-          id: "e9",
-          actor: ACTOR.alinery,
-          type: "approval",
-          requestId: "ui-confirm",
-          action: "Allow git push",
-          detail: "",
-        }}
-        onApprove={onApprove}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
-    expect(onApprove).toHaveBeenCalledWith("ui-confirm", true);
-    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
-    expect(onApprove).toHaveBeenCalledWith("ui-confirm", false);
-  });
-
   it("labels a follow_up row as queued without actor labels", () => {
     expect(TYPE_LABEL.follow_up).toBe("Queued");
     const html = render(<ChatEntryRow entry={{ id: "f1", at: Date.now(), actor: ACTOR.you, type: "follow_up", text: "Continue." }} showActorLabels={false} />).container.innerHTML;
@@ -158,7 +137,7 @@ describe("compaction row", () => {
     scroller.scrollTop = 40;
     document.body.append(scroller);
     const view = render(<ChatEntryRow entry={entry} />, { container: scroller });
-    const button = screen.getByRole("button", { name: "Context compacted · manual" });
+    const button = screen.getByRole("button", { name: "Context compacted · on request" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(view.container.textContent).not.toContain("the folded summary body");
     button.focus();
@@ -182,7 +161,7 @@ describe("compaction row", () => {
     expect(article?.className ?? "").not.toContain("chat-msg-agent");
     expect(view.container.querySelector(".chat-msg-who")).toBeNull();
     expect(view.container.textContent).not.toContain("Agent");
-    expect(screen.getByRole("button", { name: "Context compacted · manual" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Context compacted · on request" })).toBeTruthy();
     view.unmount();
   });
 });

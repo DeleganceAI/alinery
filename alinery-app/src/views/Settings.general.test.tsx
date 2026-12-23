@@ -8,6 +8,7 @@ import type { McpStatus } from "../useMcpStatus";
 
 // No `power` key: the shape of an app config written before keep-awake existed.
 const globalSettings: GlobalSettings = {
+  custom_system_prompt: "",
   notifications: {
     enabled: false,
     sound: false,
@@ -111,7 +112,8 @@ describe("Settings General", () => {
     expect(select.value).toBe("grid:planning");
     const options = Array.from(select.options);
     expect(options.find((option) => option.value === "grid:planning")?.textContent).toBe("Planning");
-    expect(options.map((option) => option.value)).toEqual(expect.arrayContaining(["list", "sessions", "chat", "notifications", "playbooks", "settings"]));
+    expect(options[0]).toMatchObject({ value: "home", textContent: "Home" });
+    expect(options.map((option) => option.value)).toEqual(expect.arrayContaining(["home", "list", "sessions", "chat", "notifications", "playbooks", "settings"]));
     expect(options.map((option) => option.value)).not.toContain("kanban");
   });
 
@@ -228,6 +230,7 @@ describe("Settings search", () => {
     expect(
       rail()
         .getAllByRole("button")
+        .filter((button) => button.classList.contains("settings-navitem"))
         .map((button) => button.textContent),
     ).toEqual(["Appearance"]);
     fireEvent.keyDown(search(), { key: "Escape" });
@@ -240,13 +243,45 @@ describe("Settings search", () => {
     await keepAwake();
     fireEvent.change(search(), { target: { value: "telemetry" } });
     expect(visibleGroupNames()).toEqual(["System"]);
+    // The list was already at the top, so no scroll moved the rail off the hidden Appearance; System stands in.
+    const system = rail().getByRole("button", { name: "System" });
+    expect(system.classList.contains("on")).toBe(true);
+    expect(system.getAttribute("aria-current")).toBe("location");
     expect(
       rail()
         .getAllByRole("button")
+        .filter((button) => button.classList.contains("settings-navitem"))
         .map((button) => button.textContent),
     ).toEqual(["System", "Power and privacy"]);
     expect((screen.getByRole("heading", { level: 3, name: "Updates", hidden: true }).closest(".settings-part") as HTMLElement).hidden).toBe(true);
     expect(telemetry().closest("[hidden]")).toBeNull();
+  });
+
+  it("marks only the group in view as current while a search lists several", async () => {
+    renderGeneral();
+    await keepAwake();
+    fireEvent.change(search(), { target: { value: "font" } });
+    expect(visibleGroupNames()).toEqual(["Appearance", "Views"]);
+    expect(
+      rail()
+        .getAllByRole("button")
+        .filter((button) => button.classList.contains("on"))
+        .map((button) => button.textContent),
+    ).toEqual(["Appearance"]);
+  });
+
+  it("jumps to the first hit on Enter, and a second Esc leaves the field", async () => {
+    renderGeneral();
+    await keepAwake();
+    search().focus();
+    fireEvent.change(search(), { target: { value: "telemetry" } });
+    fireEvent.keyDown(search(), { key: "Enter" });
+    expect(rail().getByRole("button", { name: "Power and privacy" }).getAttribute("aria-current")).toBe("location");
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(search().value).toBe("");
+    expect(document.activeElement).toBe(search());
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(document.activeElement).not.toBe(search());
   });
 
   it("says so when nothing matches", async () => {

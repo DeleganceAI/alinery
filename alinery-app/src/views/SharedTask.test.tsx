@@ -20,14 +20,16 @@ const detail: TeamShareDetail = {
 describe("SharedTaskList", () => {
   it("lists tasks by their task.md name and opens one", () => {
     const onOpen = vi.fn();
-    render(<SharedTaskList share={share} tasks={sharedTasks(detail)} loaded onBack={() => {}} onOpen={onOpen} onRefresh={() => Promise.resolve()} />);
+    render(<SharedTaskList share={share} tasks={sharedTasks(detail)} loaded error="" onBack={() => {}} onOpen={onOpen} onRefresh={() => Promise.resolve()} onRetry={() => {}} />);
     fireEvent.click(screen.getByText("Permission related issues"));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ slug: "permission-related-issues" }));
   });
 
   it("pulls the latest from the icon button", () => {
     const onRefresh = vi.fn(() => Promise.resolve());
-    const { container } = render(<SharedTaskList share={share} tasks={sharedTasks(detail)} loaded onBack={() => {}} onOpen={() => {}} onRefresh={onRefresh} />);
+    const { container } = render(
+      <SharedTaskList share={share} tasks={sharedTasks(detail)} loaded error="" onBack={() => {}} onOpen={() => {}} onRefresh={onRefresh} onRetry={() => {}} />,
+    );
     fireEvent.click(within(container).getByRole("button", { name: "Pull the latest tasks, artifacts and comments" }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });

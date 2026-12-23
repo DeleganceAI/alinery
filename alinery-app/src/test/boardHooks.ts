@@ -55,7 +55,7 @@ export function boardHooks(actual: typeof Board): typeof Board {
       return useMemo(() => {
         const wanted: string[] = JSON.parse(key);
         const tasks = tasksOf(s, wanted);
-        const states = Object.fromEntries(wanted.map((r) => [r, { loaded: true, reachable: !s.down.includes(r), stale: false }]));
+        const states = Object.fromEntries(wanted.map((r) => [r, { loaded: true, reachable: !s.down.includes(r), stale: false, settled: true }]));
         return { tasks, repos: states, loaded: s.ready };
       }, [s, key, tasksOf]);
     },

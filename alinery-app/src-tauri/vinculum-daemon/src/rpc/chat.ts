@@ -4,8 +4,9 @@ import type { ServiceImpl } from "@connectrpc/connect";
 import { Capability } from "alinery-proto/alinery/v1/admin_pb";
 import type { ChatService } from "alinery-proto/alinery/v1/chat_pb";
 import { canvasRel, closePanelByUser, enableCanvas } from "../domain/canvas.ts";
-import { archiveChatThread, createChatThread, loadChat, removeChatWorktree, resumeChatThread, setChatPinned } from "../domain/chat.ts";
-import type { Json } from "../domain/sessionOps.ts";
+import { archiveChatThread, createChatThread, loadChat, recoverChatThread, removeChatWorktree, resumeChatThread, setChatPinned } from "../domain/chat.ts";
+import { type Json, stampMeta } from "../domain/sessionOps.ts";
+import { nowSecs } from "../domain/taskFiles.ts";
 import type { Dedupe } from "../sync/dedupe.ts";
 import type { Store } from "../sync/store.ts";
 import { requireCapability } from "./auth.ts";
@@ -36,7 +37,10 @@ export function chatService(c: SessionControl, dedupe: Dedupe, store: Store): Se
     startChatThread: (req, ctx) => {
       requireCapability(ctx, Capability.ACT);
       return once(req.meta, async () => {
-        const reply = ranOrFail(await c.runner.start({ task_slug: "", session_id: req.threadId }));
+        const meta = loadChat(c.repo, req.threadId);
+        const reply = ranOrFail(
+          meta.ended_at != null ? await recoverChatThread(c.repo, c.runner, req.threadId) : await c.runner.start({ task_slug: "", session_id: req.threadId }),
+        );
         await settle(req.threadId);
         return { applied: applied(), started: started(reply) };
       });
@@ -80,6 +84,17 @@ export function chatService(c: SessionControl, dedupe: Dedupe, store: Store): Se
       return once(req.meta, async () => {
         loadChat(c.repo, req.threadId);
         const r = await c.turns.prompt(req.threadId, req.text, promptImages(req.images));
+        if (r?.submissionId || r?.status) {
+          try {
+            stampMeta(c.repo, "", req.threadId, (m) => {
+              m.activity_at = nowSecs();
+            });
+            await c.refresh(metaRel("", req.threadId));
+          } catch (error) {
+            // The prompt was admitted, so a failed activity update must not invite a second send.
+            console.error(`stamping chat activity failed for ${req.threadId}: ${error}`);
+          }
+        }
         // As PromptSessionResponse: empty strings when a deliberate skip admitted nothing.
         return { submissionId: r?.submissionId ?? "", status: r?.status ?? "" };
       });

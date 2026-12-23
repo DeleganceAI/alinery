@@ -6,11 +6,14 @@ import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { gitText } from "../platform/git.ts";
+import { taskSourceBranches } from "./gitActions.ts";
 import { normalize } from "../sync/testkit.ts";
 import { BUNDLED_PLAYBOOKS } from "./bundledPlaybooks.ts";
 import {
   BUNDLED_PLAYBOOK_KEYS,
   clearOverride,
+  currentGlobal,
   defaultGlobal,
   effectiveSettings,
   ensureRepoReady,
@@ -139,6 +142,16 @@ describe("precedence", () => {
 });
 
 describe("parsing", () => {
+  test("the shared custom system prompt fixture preserves exact multiline text", () => {
+    const input = join(CONFORMANCE, "settings", "custom_system_prompt_multiline", "input", "app.toml");
+    expect(currentGlobal(input).customSystemPrompt).toBe("  First line\nsecond  \n  third line  ");
+  });
+  test("custom system prompt defaults when absent and refuses a wrong type", () => {
+    expect(defaultGlobal().customSystemPrompt).toBe("");
+    expect(parseGlobal("[global]")?.customSystemPrompt).toBe("");
+    expect(parseGlobal("[global]\ncustom_system_prompt = 12\n")).toBeUndefined();
+    expect(currentGlobal(join(CONFORMANCE, "settings", "custom_system_prompt_multiline", "input", "missing.toml")).customSystemPrompt).toBe("");
+  });
   test("a legacy bare playbook key is scoped by the bundled list", () => {
     expect(parseGlobal('[global.defaults]\nplaybook = "review"\n')?.defaults.playbook).toEqual({ scope: "bundled", key: "review" });
     expect(parseGlobal('[global.defaults]\nplaybook = "mine"\n')?.defaults.playbook).toEqual({ scope: "repo", key: "mine" });
@@ -210,8 +223,10 @@ describe("EnsureReady", () => {
   test("creates what is missing once, and a second call touches nothing", async () => {
     const repo = mkdtempSync(join(tmpdir(), "alinery-ready-"));
     try {
+      await gitText(repo, ["init", "-q", "-b", "main"]);
       await ensureRepoReady(repo);
       expect(readFileSync(join(repo, ".gitignore"), "utf8")).toBe("/.alinery/\n");
+      expect((await taskSourceBranches(repo)).head.kind).toBe("branch");
       for (const f of ["config.toml", "harnesses.toml"]) expect(existsSync(join(repo, ".alinery", f))).toBe(true);
       // The bundled harnesses read as no overlay.
       const files = readSettingsFiles(join(repo, ".alinery"), join(repo, "app.toml"));
@@ -227,6 +242,7 @@ describe("EnsureReady", () => {
   test("keeps an existing .gitignore and a config the user wrote", async () => {
     const repo = mkdtempSync(join(tmpdir(), "alinery-ready-"));
     try {
+      await gitText(repo, ["init", "-q"]);
       mkdirSync(join(repo, ".alinery"));
       await Bun.write(join(repo, ".gitignore"), "node_modules");
       await Bun.write(join(repo, ".alinery/config.toml"), '[defaults]\nmodel = "mine"\n');

@@ -20,6 +20,8 @@ service GitService {
   rpc ListWorktreeFiles(ListWorktreeFilesRequest) returns (ListWorktreeFilesResponse);     // VIEW
   rpc WorktreeLog(WorktreeLogRequest) returns (WorktreeLogResponse);                       // VIEW
   rpc WorktreeDiff(WorktreeDiffRequest) returns (WorktreeDiffResponse);                    // VIEW
+  rpc ListFirstFiles(ListFirstFilesRequest) returns (ListFirstFilesResponse);              // VIEW
+  rpc AddFirstFiles(AddFirstFilesRequest) returns (AddFirstFilesResponse);                 // ACT
 }
 
 message TaskSourceBranch {
@@ -152,6 +154,36 @@ message WorktreeDiffResponse {
   string patch = 1;
   bool truncated = 2;
 }
+
+// The files of a project whose Git history holds none yet, for the person to check before they are added. A task works from
+// that history, so it cannot see them. No rows and not `unlisted`: there is nothing to offer.
+message ListFirstFilesRequest {}
+enum FirstFileReason {
+  FIRST_FILE_REASON_UNSPECIFIED = 0;  // nothing against adding it
+  FIRST_FILE_REASON_PRIVATE = 1;      // its name says it may hold passwords or keys
+  FIRST_FILE_REASON_LARGE = 2;
+  FIRST_FILE_REASON_REPOSITORY = 3;   // has a Git history of its own, and cannot be added
+}
+message FirstFileRow {
+  string path = 1;  // a file, or a folder of the top level ending in a slash: everything in it that has no row of its own
+  uint32 files = 2;
+  uint64 bytes = 3;
+  FirstFileReason reason = 4;
+  repeated string inside = 5;  // for a folder: the names below it that adding this row commits
+}
+message ListFirstFilesResponse {
+  repeated FirstFileRow rows = 1;
+  repeated string packages = 2;  // names of folders that tools fill, never added
+  bool unlisted = 3;             // there are files, but too many to list, or too slow
+  bool unreadable = 4;           // some have a name that is not UTF-8, and no row
+}
+
+// Commits the chosen rows, as the folder is now: what has gained a row of its own since the listing is left out.
+message AddFirstFilesRequest {
+  MutationMeta meta = 1;
+  repeated string rows = 2;
+}
+message AddFirstFilesResponse {}
 
 message GitOriginUrlRequest {}
 message GitOriginUrlResponse {

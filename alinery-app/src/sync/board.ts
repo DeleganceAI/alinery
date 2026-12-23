@@ -157,7 +157,13 @@ function useRepoReplicas(repos: string[], enabled: boolean) {
   );
 }
 
-export type RepoBoardState = { loaded: boolean; reachable: boolean; stale: boolean };
+export type RepoBoardState = {
+  loaded: boolean;
+  reachable: boolean;
+  stale: boolean;
+  /** The first connection has answered or failed; until then `reachable: false` only means not yet. */
+  settled?: boolean;
+};
 export type RepoBoard = {
   tasks: BoardTask[];
   /** Per repo key: a repo whose daemon is down is `stale` (last known rows) or never `loaded`; the others stay live. */
@@ -176,7 +182,7 @@ export function useRepoBoard(repos: string[], enabled = true): RepoBoard {
     const states: Record<string, RepoBoardState> = {};
     const wanted = enabled ? repos : [];
     replicas.forEach(({ replica, repo }) => {
-      states[repo] = { loaded: replica.ready, reachable: replica.reachable, stale: replica.stale };
+      states[repo] = { loaded: replica.ready, reachable: replica.reachable, stale: replica.stale, settled: replica.settled };
       const rows: BoardTask[] = [];
       for (const e of replica.all()) {
         const t = boardTaskOf(e, repo);

@@ -1,14 +1,15 @@
 import {
   Archive,
+  ArrowUpRight,
   Bell,
   BookOpen,
-  ChevronRight,
   Copy,
   FolderPlus,
   Grid3X3,
+  House,
   List,
   MessageSquare,
-  Play,
+  type Play,
   Plus,
   RefreshCw,
   Settings as SettingsIcon,
@@ -17,7 +18,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { type CSSProperties, lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, lazy, type ReactNode, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ThinkingOrb } from "thinking-orbs";
 import { belongsToTeam } from "./AccountMenu";
@@ -35,7 +36,7 @@ import { ORB_SPEED } from "./Indicators";
 import * as ipc from "./ipc";
 import { LaunchSourceBar } from "./LaunchSourceBar";
 import { BrandMark } from "./Logo";
-import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, withHostOnboarded } from "./onboarding";
+import { isHostOnboarded, markHostOnboarded, migrateLegacyOnboarding, type ProjectStart, readProjectStart, saveProjectStart, withHostOnboarded } from "./onboarding";
 import { RemoteModal, type RemoteModalEntry } from "./RemoteModal";
 import { isRemoteRepo, machineOf, parseRemoteRepo, quitLossCount, quitRows } from "./remoteRepo";
 import { setRevealRepo } from "./revealPath";
@@ -47,6 +48,7 @@ import { resolveStartupView } from "./startupView";
 import { useRepoBoard, useSessionItems } from "./sync/board";
 import { liveDrawerShellsNow } from "./sync/chat";
 import { useCheckInHits } from "./sync/execution";
+import { type FirstFiles, listFirstFilesForRepo } from "./sync/git";
 import { liveSessionsNow } from "./sync/hooks";
 import { observationNow } from "./sync/sessionObservation";
 import { createDrawerTerminal, createSession, killSession, markSessionNotificationRead, startSession } from "./sync/sessions";
@@ -84,11 +86,13 @@ import { useRemoteHosts } from "./useRemoteHosts";
 import { useSessionNoticeSnapshot } from "./useSessionNoticeSnapshot";
 import { readStoredTaskSessionSort, writeStoredTaskSessionSort } from "./useSessionSort";
 import { useUpdateStatus } from "./useUpdateStatus";
+import { AddFilesDialog } from "./views/AddFilesDialog";
 import { ChatView } from "./views/ChatView";
 import { CreateSessionPage } from "./views/CreateSessionPage";
 import { CreateTaskPage } from "./views/CreateTaskPage";
 import { ChatSessionProvider } from "./views/chatThreadSession";
 import { Grid } from "./views/Grid";
+import { HomeView } from "./views/HomeView";
 import { NotificationsList } from "./views/NotificationsList";
 import { OnboardingFlow } from "./views/OnboardingFlow";
 import { PlaybookGuide } from "./views/PlaybookGuide";
@@ -99,6 +103,7 @@ import { SessionsList } from "./views/SessionsList";
 import type { SessionBare } from "./views/SessionView";
 import { SECTIONS as SETTINGS_SECTIONS, Settings } from "./views/Settings";
 import { SetupScreen, type SetupTab } from "./views/SetupScreen";
+import { confirmDiscardSettingsDraft } from "./views/settingsDraftGuard";
 import { TaskList } from "./views/TaskList";
 import { TeamView } from "./views/Team";
 import { ResizeHandles, useWindowFullscreen, WindowControls } from "./WindowChrome";
@@ -179,7 +184,48 @@ function drawerAfterClose(handle: DrawerHandle, id: string): DrawerHandle | null
   return { ...handle, tabs, activeId: next.id };
 }
 export default function App() {
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [view, commitView] = useState<View>({ kind: "list" });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const settingsPromptDirtyRef = useRef(false);
+  const setSettingsPromptDirty = useCallback((dirty: boolean) => {
+    settingsPromptDirtyRef.current = dirty;
+  }, []);
+  // Effectful transitions ask before changing a repository, acknowledging a notification,
+  // starting a session, or tearing down drawer state. A negative decision changes nothing.
+  const confirmSettingsDraftLoss = useCallback(async (): Promise<boolean> => {
+    if (viewRef.current.kind !== "settings" || !settingsPromptDirtyRef.current) return true;
+    return confirmDiscardSettingsDraft();
+  }, []);
+  const commitViewAfterDraftDecision = useCallback((target: View) => {
+    const current = viewRef.current;
+    if (current.kind === "settings" && (target.kind !== "settings" || target.section !== current.section)) settingsPromptDirtyRef.current = false;
+    viewRef.current = target;
+    commitView(target);
+  }, []);
+  // The one route every committed view change takes; the commit helper above is private to it.
+  // `confirmed` is the explicit pre-confirmed path for an effectful transition (repository switch,
+  // task/session open, session creation, removal, cross-repository back) whose draft question
+  // already ran before its side effects — confirmation must precede those, so the transition
+  // resolves it first and commits with this option. A plain call guards itself and prompts when a
+  // Settings custom-prompt draft would be lost.
+  const setView = useCallback(
+    (next: SetStateAction<View>, opts?: { confirmed?: boolean }) => {
+      const current = viewRef.current;
+      const target = typeof next === "function" ? next(current) : next;
+      const replacesSettings = current.kind === "settings" && (target.kind !== "settings" || target.section !== current.section);
+      if (!opts?.confirmed && replacesSettings && settingsPromptDirtyRef.current) {
+        return confirmSettingsDraftLoss().then((discard) => {
+          if (!discard) return false;
+          commitViewAfterDraftDecision(target);
+          return true;
+        });
+      }
+      commitViewAfterDraftDecision(target);
+      return true;
+    },
+    [commitViewAfterDraftDecision, confirmSettingsDraftLoss],
+  );
   const sessionFollow = useSessionFollow();
   const [navInstant, setNavInstant] = useState(true);
   const playbooksReturnView = useRef<View | null>(null);
@@ -187,7 +233,7 @@ export default function App() {
   const [teamVisited, setTeamVisited] = useState(false);
   const [chatVisited, setChatVisited] = useState(false);
   // Chat stays mounted, so a task opened beside the thread survives a tab change unless Chat is activated again.
-  // The tab and ⌘1 both come through switchTop, including a press while Chat is already showing.
+  // The tab and ⌘2 both come through switchTop, including a press while Chat is already showing.
   const [chatActivation, setChatActivation] = useState(0);
   // The Chat view's focused thread directory, for the terminal drawer's "cd here". Ephemeral, like the drawer:
   // the view reports it, the drawer reads it while Chat is the view on screen.
@@ -199,7 +245,7 @@ export default function App() {
     ipc.notifySessionAttention(`${slug} — ${hit === "time" ? "time" : "token"} check-in reached, paused for you`).catch(() => {});
   });
   // Closed until config loads. A host that has never run onboarding gets it once, resuming a
-  // saved step. Picking a goal, Skip and Esc mark completion.
+  // saved step. Starting the first task and Skip to Home mark completion.
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   // "How playbooks work", opened from the Playbooks library, the empty board and the command palette.
   const [guideOpen, setGuideOpen] = useState(false);
@@ -211,13 +257,23 @@ export default function App() {
   const telemetryPromptTimerRef = useRef<number | undefined>(undefined);
   const [consentPending, setConsentPending] = useState(false);
   useEffect(() => () => window.clearTimeout(telemetryPromptTimerRef.current), []);
+  const [remoteDialog, setRemoteDialog] = useState<RemoteModalEntry | null>(null);
+  // The setup screen over the board (null when closed). With no repo open it is the whole window and has no state of its own.
+  const [setupTab, setSetupTab] = useState<SetupTab | null>(null);
+  const [openingFromSetup, setOpeningFromSetup] = useState(false);
+  const [filesOffer, setFilesOffer] = useState<{ repo: string; found: FirstFiles; done: (added: boolean) => void } | null>(null);
+  const remoteHosts = useRemoteHosts(remoteDialog !== null || setupTab !== null || !appConfig?.active_repo || Boolean(appConfig?.known_repos.some(isRemoteRepo)));
+  // The setup screen replaces every view. Team and Chat are drawn by `chrome` itself, so they are told, or they draw over it.
+  const settingUp = Boolean(appConfig && shouldShowSetup(appConfig, remoteHosts.hosts));
+  const setupActive = settingUp || setupTab !== null || openingFromSetup;
+  const deferSetupOffer = setupActive || onboardingOpen || consentPending;
   // Repo open is the first moment we can ask whether this install can actually run an agent:
   // before then there is no daemon to ask, which is why the empty state deliberately does
   // nothing. Dismissal is persisted so someone deliberately running unauthenticated is asked
   // once; Settings -> Chat is the way back in.
   const [setupOffer, setSetupOffer] = useState(false);
   useEffect(() => {
-    if (!appConfig?.active_repo || onboardingOpen || consentPending) return;
+    if (!appConfig?.active_repo || deferSetupOffer) return;
     let dismissed = false;
     try {
       dismissed = localStorage.getItem(VINCULUM_SETUP_DISMISSED_KEY) === "1";
@@ -225,7 +281,7 @@ export default function App() {
       /* private mode or blocked storage: offer rather than stay silent */
     }
     if (!dismissed) setSetupOffer(true);
-  }, [appConfig?.active_repo, onboardingOpen, consentPending]);
+  }, [appConfig?.active_repo, deferSetupOffer]);
   const [repoErr, setRepoErr] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   // Ordinary board scope: every known repo in "all", else active. Tasks may also retain configured pinned-repo reads.
@@ -317,6 +373,7 @@ export default function App() {
   const mountedGridViewIds = mountedGridViews.repoKey === repoKey ? mountedGridViews.ids : [];
   const keptGridViews = gridViews.filter((gridView) => gridView.id === activeGridViewId || mountedGridViewIds.includes(gridView.id));
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: view.kind catches Back returning to a tab that has gone
   useEffect(() => {
     if (!appConfig) return;
     setView((current) => {
@@ -325,7 +382,7 @@ export default function App() {
       if (current.kind !== "grid") return current;
       return gridViews.length ? resolveGridTopLevelRoute(current, gridViews) : { kind: "chat" };
     });
-  }, [appConfig, gridViews, showTeam]);
+  }, [appConfig, gridViews, showTeam, view.kind]);
 
   const navRef = useRef<BoardNav | null>(null);
   const registerNav = useCallback((n: BoardNav | null) => {
@@ -333,13 +390,15 @@ export default function App() {
   }, []);
 
   const daemon = useDaemonStatus(appConfig?.active_repo ?? "");
-  const [remoteDialog, setRemoteDialog] = useState<RemoteModalEntry | null>(null);
   const activeRepoKey = appConfig?.active_repo ?? "";
   useEffect(() => setRevealRepo(activeRepoKey), [activeRepoKey]);
-  // The setup screen over the board (null when closed). With no repo open it is the whole window and has no state of its own.
-  const [setupTab, setSetupTab] = useState<SetupTab | null>(null);
-  const remoteHosts = useRemoteHosts(remoteDialog !== null || setupTab !== null || !appConfig?.active_repo || Boolean(appConfig?.known_repos.some(isRemoteRepo)));
   const remoteStates = useMemo(() => Object.fromEntries(remoteHosts.hosts.map((host) => [host.host_id, host.state])), [remoteHosts.hosts]);
+  // Settings reports host refresh failures by id; the configured labels are what the user knows.
+  const remoteHostLabels = useMemo(() => {
+    const labels: Record<string, string> = {};
+    for (const [hostId, host] of Object.entries(appConfig?.remote_hosts ?? {})) labels[hostId] = host.label;
+    return labels;
+  }, [appConfig?.remote_hosts]);
   const mcp = useMcpStatus();
   const noticeRepos = useMemo(() => [...new Set(appConfig?.known_repos ?? [])], [appConfig?.known_repos]);
   const noticeSnapshot = useSessionNoticeSnapshot(noticeRepos, Boolean(appConfig?.active_repo));
@@ -500,7 +559,7 @@ export default function App() {
         setAppConfig({ ...cfg, appearance: normalized });
         // With no repo the setup screen is shown instead; onboarding follows it once a repo is open.
         const wizardOpens = Boolean(cfg.active_repo) && !isHostOnboarded(cfg, cfg.active_repo);
-        // Also during onboarding and before a repository is picked: a new user lands on the startup view, Chat by default.
+        // Also during onboarding and before a repository is picked: a new user lands on the startup view, Home on a new install.
         // Onboarding does not draw over Playbooks and the setup screen must not mount it, so there that startup view opens on Tasks.
         const startup = resolveStartupView(normalized.startup_view, cfg.global);
         setView((wizardOpens || !cfg.active_repo) && startup.kind === "playbooks" ? { kind: "list" } : startup);
@@ -577,11 +636,14 @@ export default function App() {
       setRemoteDialog({ kind: "reconnect", hostId: remote.hostId, repoKey: p });
       return false;
     }
+    if (!(await confirmSettingsDraftLoss())) return false;
     try {
       const cfg = await switchActiveRepo(p);
+      const target = viewAfterScopeChange(viewRef.current);
+      settingsPromptDirtyRef.current = false;
       setAppConfig(cfg);
       setScope("active");
-      setView(viewAfterScopeChange);
+      setView(target, { confirmed: true });
       // A host just connected (set up or reconnected) whose daemon another version started: offer the restart now, not only
       // as the banner it would otherwise wait behind.
       if (remote && connected) void offerRemoteRestart(p);
@@ -599,13 +661,18 @@ export default function App() {
 
   const selectRepoValue = (value: string) => {
     if (value === ALL_REPOS) {
-      // Scope-only change: active_repo unchanged → do not kill drawer.
-      setRepoErr("");
-      setScope("all");
-      setView(viewAfterScopeChange);
+      void (async () => {
+        if (!(await confirmSettingsDraftLoss())) return;
+        // Scope-only change: active_repo unchanged → do not kill drawer.
+        const target = viewAfterScopeChange(viewRef.current);
+        settingsPromptDirtyRef.current = false;
+        setRepoErr("");
+        setScope("all");
+        setView(target, { confirmed: true });
+      })();
       return;
     }
-    setRepo(value);
+    void setRepo(value);
   };
 
   // Drawer shells outlive a normal quit (the daemon keeps the pty) but their tabs are only React state, so an empty
@@ -672,8 +739,8 @@ export default function App() {
     setView({ kind: "settings", section });
   };
 
-  const openBoardTask = async (task: BoardTask) => {
-    if (!appConfig) return;
+  const openBoardTask = async (task: BoardTask, artifact?: string) => {
+    if (!appConfig || !(await confirmSettingsDraftLoss())) return;
     setRepoErr("");
     try {
       if (task.repo_path !== appConfig.active_repo) {
@@ -681,9 +748,9 @@ export default function App() {
       }
 
       if (task.draft && !task.archived) {
-        setView({ kind: "create", from: view, draft: task });
+        setView({ kind: "create", from: view, draft: task }, { confirmed: true });
       } else {
-        setView({ kind: "task", slug: task.slug, repoPath: task.repo_path, from: view, initialTask: task });
+        setView({ kind: "task", slug: task.slug, repoPath: task.repo_path, from: view, initialTask: task, artifact }, { confirmed: true });
       }
     } catch (e) {
       setRepoErr(String(e));
@@ -691,19 +758,22 @@ export default function App() {
   };
 
   const openRelatedTask = async (relatedSlug: string, relatedRepoPath?: string) => {
-    if (!appConfig) return;
+    if (!appConfig || !(await confirmSettingsDraftLoss())) return;
     const target = relatedRepoPath || appConfig.active_repo;
     setRepoErr("");
     try {
       if (target !== appConfig.active_repo) {
         setAppConfig(await switchActiveRepo(target));
       }
-      setView({
-        kind: "task",
-        slug: relatedSlug,
-        repoPath: target,
-        from: view.kind === "task" ? { ...view, repoPath: view.repoPath || appConfig.active_repo } : view,
-      });
+      setView(
+        {
+          kind: "task",
+          slug: relatedSlug,
+          repoPath: target,
+          from: view.kind === "task" ? { ...view, repoPath: view.repoPath || appConfig.active_repo } : view,
+        },
+        { confirmed: true },
+      );
     } catch (e) {
       setRepoErr(String(e));
     }
@@ -716,6 +786,7 @@ export default function App() {
     from,
     intent,
     resumeToken,
+    confirmed = false,
   }: {
     repoPath: string;
     taskSlug: string;
@@ -723,8 +794,11 @@ export default function App() {
     from: View;
     intent?: "attach" | "spawn" | "resume" | "history";
     resumeToken?: string;
+    /** The same explicit pre-confirmed option `setView` takes: the caller already resolved the draft question. */
+    confirmed?: boolean;
   }) => {
     if (!appConfig || !session.worktree) return;
+    if (!confirmed && viewRef.current.kind === "settings" && settingsPromptDirtyRef.current && !(await confirmSettingsDraftLoss())) return;
     setRepoErr("");
     try {
       if (repoPath !== appConfig.active_repo) {
@@ -733,20 +807,24 @@ export default function App() {
       const acknowledged = markSessionNotificationRead(repoPath, taskSlug, session.id).catch((error) => setRepoErr(String(error)));
       // A handoff inside the open session must not redirect a later manual selection when its acknowledgment returns.
       if (view.kind !== "session") await acknowledged;
-      setView({
-        kind: "session",
-        id: session.id,
-        cwd: session.worktree,
-        taskSlug,
-        phase: session.phase,
-        harness: session.harness,
-        model: session.model,
-        playbook: session.playbook,
-        generic: session.generic,
-        intent,
-        resumeToken,
-        from,
-      });
+      // The draft question is resolved by here (the pre-check above), so this is the pre-confirmed path.
+      setView(
+        {
+          kind: "session",
+          id: session.id,
+          cwd: session.worktree,
+          taskSlug,
+          phase: session.phase,
+          harness: session.harness,
+          model: session.model,
+          playbook: session.playbook,
+          generic: session.generic,
+          intent,
+          resumeToken,
+          from,
+        },
+        { confirmed: true },
+      );
     } catch (error) {
       setRepoErr(String(error));
     }
@@ -766,7 +844,7 @@ export default function App() {
   };
 
   const createSessionFromTask = async (task: BoardTask, choice: SessionTypeChoice, harness: string, model: string, prompt?: string) => {
-    if (!appConfig || !task.worktree) return;
+    if (!appConfig || !task.worktree || !(await confirmSettingsDraftLoss())) return;
     setRepoErr("");
     if (task.repo_path !== appConfig.active_repo) {
       setAppConfig(await switchActiveRepo(task.repo_path));
@@ -783,7 +861,7 @@ export default function App() {
     if (reply.start !== "started") toast(`Session ${reply.start}`);
     const targetTaskView: View = view.kind === "createSession" ? { kind: "task", slug: task.slug, repoPath: task.repo_path, from: view.from } : view;
     if (reply.start !== "started") {
-      setView(targetTaskView);
+      setView(targetTaskView, { confirmed: true });
       return;
     }
     await openTaskSession({
@@ -792,6 +870,7 @@ export default function App() {
       session: reply.session,
       from: targetTaskView,
       intent: "attach",
+      confirmed: true,
     });
   };
 
@@ -800,14 +879,54 @@ export default function App() {
     setSetupTab(tab);
   };
 
+  const openOnboarding = () => {
+    // Onboarding does not draw over the Playbooks page.
+    if (viewRef.current.kind === "playbooks") switchTop("list", { instant: true });
+    setOnboardingOpen(true);
+  };
+
+  const closeOnboarding = () => {
+    setOnboardingOpen(false);
+    if (!telemetryUnpromptedRef.current) return;
+    telemetryUnpromptedRef.current = false;
+    setConsentPending(true);
+    // Let the workspace paint first so the question lands on the board, not mid-transition.
+    window.clearTimeout(telemetryPromptTimerRef.current);
+    telemetryPromptTimerRef.current = window.setTimeout(() => {
+      void promptTelemetryConsent().finally(() => setConsentPending(false));
+    }, TELEMETRY_PROMPT_DELAY_MS);
+  };
+
+  /** Offer to add what is in a folder whose Git history has no files yet. Null when there was nothing to offer. */
+  const offerFiles = async (repo: string): Promise<boolean | null> => {
+    const found = await listFirstFilesForRepo(repo);
+    if (!found.rows.length && !found.unlisted) return null;
+    const added = await new Promise<boolean>((done) => setFilesOffer({ repo, found, done }));
+    setFilesOffer(null);
+    return added;
+  };
+
   // The setup screen picked a repo: open it, and run onboarding there when its host has not run it.
-  const openFromSetup = async (key: string, hostConnected: boolean): Promise<boolean> => {
-    if (!(await setRepo(key, hostConnected))) return false;
-    setSetupTab(null);
-    const hosts = await ipc.listHosts().catch(() => []);
-    const entry = hosts.find((candidate) => candidate.host_id === (machineOf(key) || "local"));
-    if (entry && !entry.onboarded) setOnboardingOpen(true);
-    return true;
+  const openFromSetup = async (key: string, hostConnected: boolean, start?: ProjectStart): Promise<boolean> => {
+    setOpeningFromSetup(true);
+    try {
+      if (!(await setRepo(key, hostConnected))) return false;
+      // A project opens without this too, and an SSH host can run a daemon from before the call.
+      const added = await offerFiles(key).catch(() => undefined);
+      setSetupTab(null);
+      const hosts = await ipc.listHosts().catch(() => []);
+      const entry = hosts.find((candidate) => candidate.host_id === (machineOf(key) || "local"));
+      if (entry && !entry.onboarded) {
+        // Picking the same project again from the list keeps what is known about it.
+        const known = start ?? readProjectStart(key) ?? undefined;
+        const settled = added || (added === null && known === "git");
+        saveProjectStart(key, settled ? undefined : added === false ? "git" : known);
+        openOnboarding();
+      } else if (entry && onboardingOpen) closeOnboarding();
+      return true;
+    } finally {
+      setOpeningFromSetup(false);
+    }
   };
 
   // B4 / #132: closing a repo releases ownership — its daemon is stopped, its alineryd lock
@@ -815,8 +934,12 @@ export default function App() {
   // to reach it. That ends live sessions, so it is confirmed here with the count first;
   // cancel changes nothing at all (no config write, no daemon call).
   const removeRepo = async (path: string) => {
-    setRepoErr("");
     const wasActive = path === appConfig?.active_repo;
+    // The unsaved-draft question is asked first: cancelling it stops here, before the user
+    // commits to the removal flow, so nothing must be restarted after a second dialog.
+    // Once removal starts, configuration replacement and the follow-on repository
+    // switch cannot be undone by the central view guard. Decide while nothing changed.
+    if (wasActive && !(await confirmSettingsDraftLoss())) return;
     if (isRemoteRepo(path)) {
       const choice = await askConfirm({
         title: `Remove ${repoName(path)}?`,
@@ -827,12 +950,13 @@ export default function App() {
         ],
       });
       if (choice !== "remove") return;
+      setRepoErr("");
       try {
         const cfg = await ipc.removeRemoteRepoKeepRunning(path);
         setAppConfig({ ...cfg, appearance: applyAppearance(cfg.appearance) });
         if (wasActive) {
           setScope("active");
-          setView({ kind: "list" });
+          setView({ kind: "list" }, { confirmed: true });
           if (cfg.known_repos.length > 0) await setRepo(cfg.known_repos[0]);
         }
         toast(`Removed ${repoName(path)}`, "success");
@@ -855,13 +979,14 @@ export default function App() {
       "Remove repository",
     );
     if (!ok) return;
+    setRepoErr("");
     try {
       if (wasActive) await killDrawer();
       const cfg = await ipc.removeRepo(path);
       setAppConfig({ ...cfg, appearance: applyAppearance(cfg.appearance) });
       if (wasActive) {
         setScope("active");
-        setView({ kind: "list" });
+        setView({ kind: "list" }, { confirmed: true });
         if (cfg.known_repos.length > 0) await setRepo(cfg.known_repos[0]);
       }
       toast(`Closed ${repoName(path)}`, "success");
@@ -1083,7 +1208,8 @@ export default function App() {
         embedded={nav.embedded}
         bare={nav.bare}
         active={nav.active}
-        follow={sessionFollow}
+        // Following moves the app from page to page, and Home is not one of them.
+        follow={from.kind === "home" ? undefined : sessionFollow}
         onOpenSession={
           nav.onOpenSession ?? ((session, intent) => void openTaskSession({ repoPath, taskSlug: s.taskSlug, session, intent, from: from.kind === "session" ? from.from : from }))
         }
@@ -1100,13 +1226,14 @@ export default function App() {
     repoPath: string,
     slug: string,
     from: View,
-    opts: { initialTask?: Extract<View, { kind: "task" }>["initialTask"]; created?: boolean; onBack: () => void; pane?: { onFullView: () => void } },
+    opts: { initialTask?: Extract<View, { kind: "task" }>["initialTask"]; created?: boolean; artifact?: string; onBack: () => void; pane?: { onFullView: () => void } },
   ) => (
     <TaskDetail
       key={`task:${repoPath}:${slug}`}
       slug={slug}
       initialTask={opts.initialTask}
       created={opts.created}
+      artifact={opts.artifact}
       repoPath={repoPath}
       knownRepos={appConfig?.known_repos}
       sessionSort={taskSessionSort}
@@ -1155,10 +1282,11 @@ export default function App() {
     const destRepo = dest.kind === "task" ? dest.repoPath : undefined;
     if (destRepo && appConfig && destRepo !== appConfig.active_repo) {
       void (async () => {
+        if (!(await confirmSettingsDraftLoss())) return;
         setRepoErr("");
         try {
           setAppConfig(await switchActiveRepo(destRepo));
-          setView(dest);
+          setView(dest, { confirmed: true });
         } catch (e) {
           setRepoErr(String(e));
         }
@@ -1174,16 +1302,8 @@ export default function App() {
     markHostOnboarded(repo)
       .then(() => setAppConfig((latest) => (latest ? withHostOnboarded(latest, repo) : latest)))
       .catch((e) => setRepoErr(`Could not record that onboarding finished: ${e}`));
-    setOnboardingOpen(false);
-    if (telemetryUnpromptedRef.current) {
-      telemetryUnpromptedRef.current = false;
-      setConsentPending(true);
-      // Let the workspace paint first so the question lands on the board, not mid-transition.
-      window.clearTimeout(telemetryPromptTimerRef.current);
-      telemetryPromptTimerRef.current = window.setTimeout(() => {
-        void promptTelemetryConsent().finally(() => setConsentPending(false));
-      }, TELEMETRY_PROMPT_DELAY_MS);
-    }
+    closeOnboarding();
+    switchTop("home");
   };
 
   const openPlaybookGuide = () => setGuideOpen(true);
@@ -1195,7 +1315,10 @@ export default function App() {
     // form. The form clears the toast on its first frame; catalog loading follows.
     const from = view;
     flushSync(() => setBusy("open-create"));
-    void afterPaint().then(() => setView({ kind: "create", from, initialPlaybook, initialPreset, initialRepo: source?.repoPath, initialBaseRef: source?.baseRef }));
+    void afterPaint().then(async () => {
+      const opened = await setView({ kind: "create", from, initialPlaybook, initialPreset, initialRepo: source?.repoPath, initialBaseRef: source?.baseRef });
+      if (!opened) setBusy((current) => (current === "open-create" ? null : current));
+    });
   };
 
   const duplicateTask = async ({ repoPath, sourceSlug }: { repoPath: string; sourceSlug: string }) => {
@@ -1240,8 +1363,9 @@ export default function App() {
     }
   };
 
-  const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && view.kind !== "playbooks";
-  const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen;
+  // It stays mounted under the setup dialog: mounted again, it would open above it and hide why a project did not open.
+  const onboardingVisible = Boolean(appConfig?.active_repo) && onboardingOpen && !settingUp && !(openingFromSetup && setupTab === null) && view.kind !== "playbooks";
+  const overlayOpen = searchOpen || diagramZoomOpen || onboardingVisible || guideOpen || setupTab !== null || filesOffer !== null;
   // Avoid stuck overlayOpen after leaving task/session with zoom still flagged open.
   useEffect(() => {
     if (view.kind !== "task" && view.kind !== "session") setDiagramZoomOpen(false);
@@ -1269,6 +1393,9 @@ export default function App() {
     goGrid: (slot) => {
       const gridView = gridViews[slot];
       if (hasRepo && gridView) switchTop("grid", { instant: true, gridViewId: gridView.id });
+    },
+    goHome: () => {
+      if (hasRepo) switchTop("home", { instant: true });
     },
     goChat: () => {
       if (hasRepo) switchTop("chat", { instant: true });
@@ -1304,21 +1431,23 @@ export default function App() {
 
   // Actions call the same callbacks as their direct shortcuts.
   const pi = (Icon: typeof Play) => <Icon size={16} strokeWidth={1.5} aria-hidden="true" />;
-  const action = (id: string, icon: ReactNode, title: string, hint: string, run: () => void): SearchItem => ({
+  const action = (id: string, icon: ReactNode, title: string, hint: string, run: () => void, searchText = title): SearchItem => ({
     id: `action:${id}`,
     kind: "action",
     icon,
     title,
     detail: "",
-    searchText: title,
+    searchText,
     hint,
     run,
   });
   const actions: SearchItem[] = [
     ...(hasRepo
       ? [
-          action("run", pi(Play), "Run session on selected", "⌘↵", () => navRef.current?.openSelected()),
+          // Its old label's words still find it.
+          action("run", pi(ArrowUpRight), "Open selected", "⌘↵", () => navRef.current?.openSelected(), "Open selected run session"),
           action("new-task", pi(Plus), "New task", "⌘N", openCreate),
+          action("home", pi(House), "Go to Home", `⌘${trailingTabDigit(gridViews.length, "home")}`, () => switchTop("home", { instant: true })),
           action("chat", pi(MessageSquare), "Go to Chat", `⌘${trailingTabDigit(gridViews.length, "chat")}`, () => switchTop("chat", { instant: true })),
           ...gridViews.map((gridView, index) =>
             action(`grid-${gridView.id}`, pi(Grid3X3), `Go to ${gridView.name}`, gridViewShortcut(index), () => switchTop("grid", { instant: true, gridViewId: gridView.id })),
@@ -1328,7 +1457,7 @@ export default function App() {
           action("notifications", pi(Bell), "Go to Notifications", "⌘8", () => switchTop("notifications", { instant: true })),
           action("settings", pi(SettingsIcon), "Open Settings", "⌘9", () => openSettings(undefined, { instant: true })),
           ...SETTINGS_SECTIONS.map((section) =>
-            action(`settings-${section.key}`, pi(ChevronRight), `Settings — ${section.label}`, "", () => openSettings(section.key, { instant: true })),
+            action(`settings-${section.key}`, pi(SettingsIcon), `Open ${section.label} settings`, "", () => openSettings(section.key, { instant: true })),
           ),
           action("archive", pi(Archive), "Archive selected", "⌘E", () => navRef.current?.archiveSelected()),
           action("duplicate", pi(Copy), "Duplicate selected", "⌘D", () => navRef.current?.duplicateSelected()),
@@ -1345,12 +1474,8 @@ export default function App() {
     action("playbooks", pi(List), "Go to Playbooks", "", () => switchTop("playbooks", { instant: true })),
     ...(showTeam ? [action("team", pi(List), "Go to Team", "", () => switchTop("team", { instant: true }))] : []),
     action("onboarding-guide", pi(BookOpen), "How playbooks work", "", openPlaybookGuide),
-    action("onboarding", pi(BookOpen), "Replay onboarding", "", () => {
-      // Onboarding does not draw over the Playbooks page.
-      if (view.kind === "playbooks") switchTop("list", { instant: true });
-      setOnboardingOpen(true);
-    }),
-    action("appearance", pi(SunMoon), "Appearance: cycle system / light / dark", "⌘G", cycleAppearance),
+    action("onboarding", pi(BookOpen), "Replay onboarding", "", openOnboarding),
+    action("appearance", pi(SunMoon), "Cycle appearance (System, Light, Dark)", "⌘G", cycleAppearance),
     action("add-repo", pi(FolderPlus), "Add repo", "", () => openSetup()),
   ];
 
@@ -1398,9 +1523,6 @@ export default function App() {
       })),
   ];
 
-  // The setup screen replaces every view. Team and Chat are drawn by `chrome` itself, so they are told, or they draw over it.
-  const settingUp = Boolean(appConfig && shouldShowSetup(appConfig, remoteHosts.hosts));
-
   const chrome = (content: ReactNode, header?: ReactNode) => (
     <ChatSessionProvider>
       <>
@@ -1414,7 +1536,7 @@ export default function App() {
             onClose={() => setManualProviderSetup(null)}
           />
         )}
-        {!manualProviderSetup && setupOffer && !onboardingOpen && (
+        {!manualProviderSetup && setupOffer && !deferSetupOffer && (
           <ProviderSetupDialog
             mode="auto"
             onClose={(reason) => {
@@ -1431,7 +1553,7 @@ export default function App() {
             }}
           />
         )}
-        {setupTab !== null && appConfig && !shouldShowSetup(appConfig, remoteHosts.hosts) && (
+        {setupTab !== null && appConfig && !settingUp && (
           <SetupScreen
             appConfig={appConfig}
             hosts={remoteHosts.hosts}
@@ -1443,6 +1565,7 @@ export default function App() {
             onClose={() => setSetupTab(null)}
           />
         )}
+        {filesOffer && <AddFilesDialog repo={filesOffer.repo} found={filesOffer.found} onDone={filesOffer.done} />}
         {remoteDialog && (
           <RemoteModal
             entry={remoteDialog}
@@ -1508,9 +1631,15 @@ export default function App() {
                     />
                   </div>
                 )}
-                {(teamVisited || view.kind === "team") && (
+                {/* Dropped with its tab, not hidden: what it holds belongs to the account that signed out. */}
+                {showTeam && (teamVisited || view.kind === "team") && (
                   <div className="view" hidden={view.kind !== "team" || daemon.repo_busy || settingUp}>
-                    <TeamView active={view.kind === "team" && !daemon.repo_busy && !settingUp} appearance={appearance} onAppearanceChange={onAppearanceChange} />
+                    <TeamView
+                      active={view.kind === "team" && !daemon.repo_busy && !settingUp}
+                      appearance={appearance}
+                      onAppearanceChange={onAppearanceChange}
+                      onNoTeams={() => setShowTeam(false)}
+                    />
                   </div>
                 )}
                 {/* Kept mounted once visited, like Playbooks: the open thread, per-thread drafts and the
@@ -1603,7 +1732,7 @@ export default function App() {
       </div>,
       minimalHeader,
     );
-  if (shouldShowSetup(appConfig, remoteHosts.hosts))
+  if (settingUp)
     return chrome(
       <div hidden={view.kind === "playbooks"} style={{ display: view.kind === "playbooks" ? "none" : "contents" }}>
         <SetupScreen appConfig={appConfig} hosts={remoteHosts.hosts} repoError={repoErr} refreshHosts={remoteHosts.refresh} onOpen={openFromSetup} onRemoveRepo={removeRepo} />
@@ -1633,7 +1762,7 @@ export default function App() {
       onAddRemote={() => openSetup("ssh")}
       remoteStates={remoteStates}
       onRemoveRepo={removeRepo}
-      onBrand={() => (gridViews[0] ? switchTop("grid", { gridViewId: gridViews[0].id }) : switchTop("chat"))}
+      onBrand={() => switchTop("home")}
       onSearch={() => setSearchOpen(true)}
       onCreate={() => openCreate()}
       update={update.status}
@@ -1643,19 +1772,20 @@ export default function App() {
   );
 
   const onboardingModal = onboardingVisible && (
-    <Dialog className="onboarding-overlay" ariaLabel="Alinery onboarding" onClose={completeOnboarding}>
+    <Dialog className="onboarding-overlay" ariaLabel="Alinery onboarding" dismissOnEscape={false} dismissOnBackdrop={false} onClose={completeOnboarding}>
       <OnboardingFlow
+        key={appConfig.active_repo}
         appConfig={appConfig}
-        onChangeRepo={() => {
-          completeOnboarding();
-          openSetup();
+        providerSetupOpen={manualProviderSetup !== null}
+        onBusy={setBusy}
+        onChangeRepo={() => openSetup()}
+        onAddFiles={async () => {
+          const settled = (await offerFiles(appConfig.active_repo)) !== false;
+          if (settled) saveProjectStart(appConfig.active_repo, undefined);
+          return settled;
         }}
         onOpenProviderSetup={(tab, onPick, preselect) => setManualProviderSetup({ tab, onPick, preselect })}
         onCompleteToWorkspace={completeOnboarding}
-        onPickGoal={(goal) => {
-          completeOnboarding();
-          openCreate(goal.reference, goal.preset);
-        }}
       />
     </Dialog>
   );
@@ -1678,6 +1808,31 @@ export default function App() {
       {guideModal}
       {view.kind !== "grid" && (
         <div key={isPrimaryTab(view.kind) ? view.kind : "nested"} className={isPrimaryTab(view.kind) ? viewFadeClass(navInstant) : undefined}>
+          {view.kind === "home" && (
+            <div className="view nopad">
+              <HomeView
+                key={`home:${repoKey}`}
+                repos={boardRepos}
+                allRepos={scope === "all"}
+                knownRepos={appConfig.known_repos}
+                linkKey={String(daemon.reachable)}
+                active={!overlayOpen}
+                visibility={chatViewVisibility}
+                tokenRate={appearance.home_token_rate !== false}
+                registerNav={registerNav}
+                onOpenTask={openBoardTask}
+                onOpenChat={() => switchTop("chat")}
+                onCreate={() => openCreate()}
+                onOverlayOpenChange={setDiagramZoomOpen}
+                renderSession={(repoPath, target, bare, onOpenPath) => (
+                  <Suspense fallback={<LoadingState label="Opening session…" />}>
+                    {/* Not active: "Follow next session" moves the app from page to page, and Home is not one of them. */}
+                    {sessionViewFor(repoPath, target, view, { onBack: () => undefined, embedded: true, active: false, bare, onOpenPath })}
+                  </Suspense>
+                )}
+              />
+            </div>
+          )}
           {view.kind === "list" && (
             <div className="view">
               <TaskList
@@ -1792,6 +1947,8 @@ export default function App() {
                 onAppearanceChange={onAppearanceChange}
                 onGlobalSettingsChange={(global) => setAppConfig((current) => (current ? { ...current, global } : current))}
                 onNotificationsChange={onNotificationsChange}
+                onCustomSystemPromptDirtyChange={setSettingsPromptDirty}
+                remoteHostLabels={remoteHostLabels}
                 initialSection={view.section}
                 update={update.status}
                 updateChecking={update.checking}
@@ -1811,7 +1968,12 @@ export default function App() {
                   </div>
                 }
               >
-                {taskDetailFor(view.repoPath || appConfig.active_repo, view.slug, view, { initialTask: view.initialTask, created: view.created, onBack: goBack })}
+                {taskDetailFor(view.repoPath || appConfig.active_repo, view.slug, view, {
+                  initialTask: view.initialTask,
+                  created: view.created,
+                  artifact: view.artifact,
+                  onBack: goBack,
+                })}
               </Suspense>
             </div>
           )}

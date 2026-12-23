@@ -36,7 +36,9 @@ import { takeOverEveryOwner } from "../DaemonConflictBanner";
 import { createGridViewId, gridViewShortcut, MAX_GRID_VIEWS, nextGridViewName, normalizeGridViews, withGridViewSlots } from "../gridViews";
 import { ORB_STATE } from "../Indicators";
 import * as ipc from "../ipc";
+import { CollectionSearch } from "../ListToolbar";
 import { NumberField } from "../NumberField";
+import { PlaybookWarnings } from "../PlaybookDebugger";
 import { isRemoteRepo } from "../remoteRepo";
 import { Checkbox, EmptyState, InlineStatus, LoadingState, ModelInput, playbookRefKey, repoName, samePlaybookRef, vinculumDefaultModel } from "../shared";
 import { startupViewOptions } from "../startupView";
@@ -63,6 +65,7 @@ import type {
   HarnessChoice,
   PlaybookCatalog,
   PurgeFailure,
+  RemoteSettingsSyncFailure,
   RepoBackupOverrides,
   RepoOverrides,
   SettingSource,
@@ -75,7 +78,9 @@ import { ProviderSetupDialog } from "./ProviderSetupDialog";
 import { RemoteHostsSettings } from "./RemoteHostsSettings";
 import { MCP_STATE, RuntimePanel } from "./RuntimePanel";
 import "./Settings.css";
+import { CustomMcpServers } from "./CustomMcpServers";
 import { SettingsSpecs } from "./SettingsSpecs";
+import { confirmDiscardSettingsDraft, customSystemPromptDirty } from "./settingsDraftGuard";
 import { groupOf, matchSettings, SETTINGS_GROUPS, visibleGroups } from "./settingsIndex";
 import { VinculumCustomizations } from "./VinculumCustomizations";
 
@@ -190,6 +195,19 @@ function globalAsConfig(global: GlobalSettings): Config {
 // MiB, always two fraction digits — sub-MB must read "0.00 MB", never "0 MB".
 // Mirrors alinery-core's `format_mb`; keep the divisor and precision identical.
 const formatMb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+const CUSTOM_SYSTEM_PROMPT_MAX_CHARS = 20_000;
+// The limit counts characters (Unicode code points), not UTF-16 code units: an astral character
+// such as an emoji is one character, so the "20,000 characters" copy stays literally true.
+const customSystemPromptChars = (text: string) => [...text].length;
+
+function globalSaveDelta(base: GlobalSettings | null, next: GlobalSettings): Partial<GlobalSettings> {
+  if (!base) return next;
+  const delta: Partial<GlobalSettings> = {};
+  for (const key of Object.keys(next) as (keyof GlobalSettings)[]) {
+    if (!Object.is(base[key], next[key])) Object.assign(delta, { [key]: next[key] });
+  }
+  return delta;
+}
 
 export function Settings({
   mcp,
@@ -199,6 +217,8 @@ export function Settings({
   onAppearanceChange,
   onGlobalSettingsChange,
   onNotificationsChange,
+  onCustomSystemPromptDirtyChange,
+  remoteHostLabels = {},
   initialSection,
   update = null,
   updateChecking = false,
@@ -215,6 +235,9 @@ export function Settings({
   onAppearanceChange: (next: AppearancePrefs) => void;
   onGlobalSettingsChange?: (next: GlobalSettings) => void;
   onNotificationsChange: (next: GlobalSettings["notifications"]) => void;
+  onCustomSystemPromptDirtyChange?: (dirty: boolean) => void;
+  /** Configured SSH host labels keyed by host id; a failure with no label falls back to its id. */
+  remoteHostLabels?: Record<string, string>;
   initialSection?: SettingsSectionKey;
   update?: UpdateStatus | null;
   updateChecking?: boolean;
@@ -230,6 +253,12 @@ export function Settings({
   const [gridViewErrors, setGridViewErrors] = useState<Record<string, string>>({});
   const [focusGridViewId, setFocusGridViewId] = useState("");
   const globalSaveQueue = useRef<Promise<void>>(Promise.resolve());
+  const confirmedGlobal = useRef<GlobalSettings | null>(null);
+  const [globalSavePending, setGlobalSavePending] = useState(0);
+  const [customPromptDraft, setCustomPromptDraft] = useState<string | null>(null);
+  const customPromptDraftRef = useRef<string | null>(null);
+  const [confirmedCustomPrompt, setConfirmedCustomPrompt] = useState<string | null>(null);
+  const [remoteSyncFailures, setRemoteSyncFailures] = useState<RemoteSettingsSyncFailure[]>([]);
   const [overrides, setOverrides] = useState<RepoOverrides>(EMPTY_OVERRIDES);
   // A repository's values come from the daemon's settings row. A write shows at once through the overlay and is
   // dropped once the row has passed the write's cursor.
@@ -247,6 +276,23 @@ export function Settings({
   useEffect(() => {
     if (repoError) toast.error(`Couldn't load settings: ${repoError}`);
   }, [repoError]);
+  const shownCustomPrompt = customPromptDraft ?? global?.custom_system_prompt ?? "";
+  const shownCustomPromptChars = customSystemPromptChars(shownCustomPrompt);
+  // Optimistic global state is not durable. Until the shell confirms the write, the last
+  // confirmed prompt remains the dirty baseline and therefore keeps navigation protected.
+  const customPromptIsDirty = customSystemPromptDirty(confirmedCustomPrompt ?? undefined, shownCustomPrompt);
+  useEffect(() => {
+    onCustomSystemPromptDirtyChange?.(customPromptIsDirty);
+    return () => onCustomSystemPromptDirtyChange?.(false);
+  }, [customPromptIsDirty, onCustomSystemPromptDirtyChange]);
+  useEffect(() => {
+    const unsubscribe = ipc.onGlobalSettingsRemoteSync((failures) => {
+      setRemoteSyncFailures(failures);
+    });
+    return () => {
+      if (typeof unsubscribe === "function") unsubscribe();
+    };
+  }, []);
   const report = (text: string, length?: ToastLength) => toast.success(text, length);
   const reportError = (e: unknown, what = "The action failed") => toast.error(`${what}: ${String(e)}`);
   const [storage, setStorage] = useState<StorageInfo | null>(null);
@@ -258,7 +304,7 @@ export function Settings({
   const [activeAnchor, setActiveAnchor] = useState<SettingsSectionKey>(initialSection ?? "appearance");
   const panelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLElement>(null);
   // / or ⌘F reaches the search from anywhere in Settings, unless a text field already has the keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -267,8 +313,9 @@ export function Settings({
       if (!slash && !find) return;
       if (slash && (e.target as HTMLElement | null)?.closest("input,textarea,select,[contenteditable]")) return;
       e.preventDefault();
-      searchRef.current?.focus();
-      searchRef.current?.select();
+      const input = searchRef.current?.querySelector("input");
+      input?.focus();
+      input?.select();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -296,6 +343,8 @@ export function Settings({
   const displayedUpdate = update ?? localUpdate;
   const checkingUpdates = onCheckNow ? updateChecking : localChecking;
   const [providersOpen, setProvidersOpen] = useState(false);
+  const [mcpAddRequest, setMcpAddRequest] = useState<{ id: number } | null>(null);
+  const mcpAddId = useRef(0);
   // Keyed by the choice row that opened it, so one hosted dialog serves every default-model field.
   const [pickModelFor, setPickModelFor] = useState<string | null>(null);
   const [playbookCatalog, setPlaybookCatalog] = useState<PlaybookCatalog | null>(null);
@@ -443,7 +492,9 @@ export function Settings({
       ipc
         .readGlobalSettings()
         .then((loaded) => {
+          confirmedGlobal.current = loaded;
           setGlobal(loaded);
+          setConfirmedCustomPrompt(loaded.custom_system_prompt);
           setCfg(globalAsConfig(loaded));
           setOverrides(EMPTY_OVERRIDES);
         })
@@ -454,7 +505,11 @@ export function Settings({
     // The repository's own values arrive from its settings row; the global tier is the shell's.
     ipc
       .readGlobalSettings()
-      .then(setGlobal)
+      .then((loaded) => {
+        confirmedGlobal.current = loaded;
+        setGlobal(loaded);
+        setConfirmedCustomPrompt(loaded.custom_system_prompt);
+      })
       .catch((e) => reportError(e, "Couldn't load settings"));
   };
 
@@ -468,6 +523,9 @@ export function Settings({
       .catch((e) => setStorageErr(String(e)));
 
   useEffect(() => {
+    customPromptDraftRef.current = null;
+    setCustomPromptDraft(null);
+    setConfirmedCustomPrompt(null);
     loadScope(scope);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope.kind, scope.kind === "repo" ? scope.repoPath : "global"]);
@@ -538,21 +596,69 @@ export function Settings({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backupJobRunning]);
 
-  const saveGlobal = (next: GlobalSettings, message = "Saved") => {
+  const saveGlobal = (next: GlobalSettings, message = "Saved"): Promise<GlobalSettings | null> => {
     const notificationsChanged = next.notifications !== global?.notifications;
+    const delta = globalSaveDelta(global, next);
     setGlobal(next);
     setCfg(globalAsConfig(next));
-    globalSaveQueue.current = globalSaveQueue.current
+    setGlobalSavePending((count) => count + 1);
+    const result = globalSaveQueue.current
       .catch(() => {})
-      .then(() => ipc.writeGlobalSettings(next))
-      .then((saved) => {
-        setGlobal(saved);
-        setCfg(globalAsConfig(saved));
-        onGlobalSettingsChange?.(saved);
-        report(message);
-        if (notificationsChanged) onNotificationsChange(saved.notifications);
-      })
-      .catch((e) => reportError(e, "Couldn't save settings"));
+      .then(async () => {
+        try {
+          // A queued control captured optimistic values from earlier writes. Replay only
+          // its own delta on the last durable result so a rejected prompt cannot leak in.
+          const saved = await ipc.writeGlobalSettings({ ...(confirmedGlobal.current ?? next), ...delta });
+          confirmedGlobal.current = saved;
+          setGlobal(saved);
+          setCfg(globalAsConfig(saved));
+          onGlobalSettingsChange?.(saved);
+          report(message);
+          if (notificationsChanged) onNotificationsChange(saved.notifications);
+          return saved;
+        } catch (e) {
+          reportError(e, "Couldn't save settings");
+          return null;
+        } finally {
+          setGlobalSavePending((count) => count - 1);
+        }
+      });
+    globalSaveQueue.current = result.then(() => {});
+    return result;
+  };
+
+  const changeScope = async (next: SettingsScope) => {
+    if (scope.kind === "global" && next.kind === "global") return;
+    if (scope.kind === "repo" && next.kind === "repo" && scope.repoPath === next.repoPath) return;
+    if (customPromptIsDirty && !(await confirmDiscardSettingsDraft())) return;
+    customPromptDraftRef.current = null;
+    setCustomPromptDraft(null);
+    setScope(next);
+  };
+
+  const editCustomPrompt = (value: string) => {
+    customPromptDraftRef.current = value;
+    setCustomPromptDraft(value);
+  };
+
+  const saveCustomPrompt = async () => {
+    if (!global || !customPromptIsDirty || shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS || globalSavePending > 0) return;
+    const previous = confirmedCustomPrompt ?? global.custom_system_prompt;
+    const submitted = shownCustomPrompt;
+    const saved = await saveGlobal({ ...global, custom_system_prompt: submitted }, "Custom system prompt saved");
+    if (saved) {
+      setConfirmedCustomPrompt(saved.custom_system_prompt);
+      // The textarea stays editable during IPC. Only an unchanged submission can clear its
+      // override; text typed after Save belongs to a newer dirty version.
+      if (customPromptDraftRef.current === submitted || customPromptDraftRef.current === null) {
+        customPromptDraftRef.current = null;
+        setCustomPromptDraft(null);
+      }
+    } else {
+      // Restore the optimistic field only when it still belongs to this failed request. The
+      // separate confirmed baseline keeps either this or newer text dirty until a real save.
+      setGlobal((current) => (current?.custom_system_prompt === submitted ? { ...current, custom_system_prompt: previous } : current));
+    }
   };
 
   const saveRepoOverrides = (next: RepoOverrides, message = "Saved") => {
@@ -872,22 +978,13 @@ export function Settings({
   const matches = matchSettings(groups, query);
   const hide = (anchor: SettingsSectionKey) => matches !== null && !matches.has(anchor);
   const shownGroups = groups.filter((group) => !hide(group.key));
-  // Each group's status line: read from state the page already holds, never a fetch of its own.
-  const connected = connections?.filter((c) => c.connected).length ?? 0;
+  // Typing from the top hides the group in view without a scroll for the spy to see; the first group left is then where the page is.
+  const viewAnchor = shownGroups.some((group) => group.key === groupOf(activeAnchor)) ? activeAnchor : (shownGroups[0]?.key ?? activeAnchor);
+  // A group's status beside its title, only where its own rows do not show it: the machine MCP's state otherwise lives under System.
   const mcpTone = (state: McpState) => (state === McpState.OK ? "ok" : state === McpState.ABSENT ? "off" : "warn");
-  const readouts: Partial<Record<SettingsSectionKey, { text: string; tone?: "ok" | "warn" | "off" }>> = {
-    appearance: { text: `${appearance.mode} · ${uiScale}×` },
-    views: canvasEnabled ? { text: `${gridViews.length} grid view${gridViews.length === 1 ? "" : "s"}` } : undefined,
-    agents: { text: effective.defaults.model || "Harness default model" },
-    connections: connections ? { text: `${connected} of ${connections.length} linked`, tone: connected ? "ok" : "off" } : undefined,
-    notifications: global.notifications.enabled ? { text: "On", tone: "ok" } : { text: "Off", tone: "off" },
-    data: { text: isGlobal ? "Per repository" : selectedRepo },
-    mcp: !mcpInstallReady(mcp)
-      ? { text: "Binary missing", tone: "warn" }
-      : machineMcp?.state
-        ? { text: MCP_STATE[machineMcp.state], tone: mcpTone(machineMcp.state) }
-        : { text: "Binary found" },
-    system: displayedUpdate?.available ? { text: `${displayedUpdate.available.version} ready`, tone: "warn" } : { text: appVersion ? `v${appVersion}` : "Version unknown" },
+  const readouts: Partial<Record<SettingsSectionKey, { text: string; tone: "ok" | "warn" | "off" }>> = {
+    // A missing binary already has its own warning row in the group.
+    mcp: mcpInstallReady(mcp) && machineMcp?.state ? { text: MCP_STATE[machineMcp.state], tone: mcpTone(machineMcp.state) } : undefined,
   };
   // Shown in the rail only while something here needs the person, like the library's Signals.
   const needs: { anchor: SettingsSectionKey; label: string }[] = [
@@ -984,7 +1081,7 @@ export function Settings({
     );
   };
 
-  // An override marks its row (Settings.css draws the accent edge from `.override`); the reset sits beside the tag, not inside it.
+  // An override is marked by its accent tag; the reset sits beside the tag, not inside it.
   const sourceBadge = (source: SettingSource, field?: string) => (
     <span className={`settings-source${source === "repository" ? " override" : ""}`}>
       <span className="settings-source-tag">{source === "repository" ? "Repository override" : "Global"}</span>
@@ -996,10 +1093,58 @@ export function Settings({
     </span>
   );
 
+  const renderCustomSystemPrompt = () => (
+    <div className="settings-custom-prompt">
+      <p id="custom-system-prompt-explanation" className="settings-global-note">
+        Prepended to chat and playbook agents and sent to model providers on local repositories and configured connected SSH hosts. Takes effect on the next turn. Do not enter
+        secrets. Clear the text and Save to disable it for future turns; clearing does not erase past session records. Closing the window or quitting the app discards an unsaved
+        custom prompt draft.
+      </p>
+      {!isGlobal && <p className="settings-global-note">This value is global and Save applies to every repository.</p>}
+      <div className="settings-custom-prompt-label">
+        <label htmlFor="custom-system-prompt-input">Custom system prompt</label>
+        <span className="settings-custom-prompt-count">{shownCustomPromptChars} / 20000</span>
+      </div>
+      <textarea
+        id="custom-system-prompt-input"
+        aria-describedby="custom-system-prompt-explanation custom-system-prompt-count"
+        aria-invalid={shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS}
+        className={`field-input settings-custom-prompt-editor${shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS ? " settings-over" : ""}`}
+        rows={10}
+        spellCheck={false}
+        value={shownCustomPrompt}
+        onChange={(event) => editCustomPrompt(event.target.value)}
+      />
+      <span id="custom-system-prompt-count" className="sr-only">
+        {shownCustomPromptChars} of 20,000 characters
+      </span>
+      {shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS && <p role="alert">The custom system prompt must be no more than 20,000 characters.</p>}
+      {remoteSyncFailures.length > 0 && (
+        <InlineStatus tone="warning">
+          <p>
+            Couldn’t update {remoteSyncFailures.length} configured SSH {remoteSyncFailures.length === 1 ? "host" : "hosts"}:{" "}
+            {remoteSyncFailures.map((failure) => remoteHostLabels[failure.host_id] || failure.host_id).join(", ")}. Local settings were saved.
+          </p>
+          <p>These hosts will update when reconnected.</p>
+        </InlineStatus>
+      )}
+      <div className="settings-inline">
+        <button
+          type="button"
+          className="btn small"
+          disabled={!customPromptIsDirty || shownCustomPromptChars > CUSTOM_SYSTEM_PROMPT_MAX_CHARS || globalSavePending > 0}
+          onClick={() => void saveCustomPrompt()}
+        >
+          Save
+        </button>
+      </div>
+    </div>
+  );
+
   const globalOnly = (label: string) => (
     <p className="settings-global-note">
       {label} are global-only.{" "}
-      <button type="button" className="settings-link" onClick={() => setScope({ kind: "global" })}>
+      <button type="button" className="settings-link" onClick={() => void changeScope({ kind: "global" })}>
         Edit in All repositories
       </button>
     </p>
@@ -1251,6 +1396,7 @@ export function Settings({
             {diagnostic.message}
           </InlineStatus>
         ))}
+        <PlaybookWarnings steps={selected?.steps} name={selected?.title ?? undefined} />
       </>
     );
   };
@@ -1302,30 +1448,32 @@ export function Settings({
         </div>
         <div className="settings-subgroup">
           <h4>Session preferences</h4>
-          <div className="field">
+          <div className="field settings-select-field">
             <label htmlFor={`${key}-thinking`}>
               {title} thinking level
               {!isGlobal && sourceBadge(provenance.thinking, `${key}.thinking`)}
             </label>
-            <select
-              id={`${key}-thinking`}
-              className="field-input"
-              value={effectiveThinking(value.thinking)}
-              onChange={(event) => {
-                const thinking = event.target.value;
-                if (isGlobal) updateGlobalChoice(key, { thinking });
-                else {
-                  setRepoChoice(key, { thinking });
-                  saveRepoOverrides({ ...overrides, [key]: { ...overrides[key], thinking } });
-                }
-              }}
-            >
-              {THINKING_LEVELS.map((level) => (
-                <option key={level} value={level}>
-                  {level}
-                </option>
-              ))}
-            </select>
+            <span className="field-select">
+              <select
+                id={`${key}-thinking`}
+                value={effectiveThinking(value.thinking)}
+                onChange={(event) => {
+                  const thinking = event.target.value;
+                  if (isGlobal) updateGlobalChoice(key, { thinking });
+                  else {
+                    setRepoChoice(key, { thinking });
+                    saveRepoOverrides({ ...overrides, [key]: { ...overrides[key], thinking } });
+                  }
+                }}
+              >
+                {THINKING_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {level}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+            </span>
             <div className="hint">New sessions start at this level; resumed sessions keep theirs.</div>
           </div>
           <Checkbox
@@ -1560,30 +1708,6 @@ export function Settings({
           label={
             <>
               Show turn markers <span className="dsc">— turn start and end dividers</span>
-            </>
-          }
-        />
-        <Checkbox
-          checked={view.chat_show_subagent_rows === true}
-          disabled={!isGlobal}
-          onChange={(enabled) => {
-            if (isGlobal) saveView({ ...view, chat_show_subagent_rows: enabled });
-          }}
-          label={
-            <>
-              Show subagent rows <span className="dsc">— subagent status and messages in the journal</span>
-            </>
-          }
-        />
-        <Checkbox
-          checked={view.chat_show_subagent_drawer !== false}
-          disabled={!isGlobal}
-          onChange={(enabled) => {
-            if (isGlobal) saveView({ ...view, chat_show_subagent_drawer: enabled });
-          }}
-          label={
-            <>
-              Show subagent drawer <span className="dsc">— live subagent strip above the journal</span>
             </>
           }
         />
@@ -1915,6 +2039,18 @@ export function Settings({
           Choose the view Alinery opens on launch.
         </p>
       </div>
+      <Checkbox
+        checked={appearance.home_token_rate !== false}
+        disabled={!isGlobal}
+        onChange={(enabled) => {
+          if (isGlobal) saveAppearance({ ...appearance, home_token_rate: enabled });
+        }}
+        label={
+          <>
+            Show token rate on Home <span className="dsc">— how fast your tasks use tokens, under Home's list</span>
+          </>
+        }
+      />
       <div className="field">
         <label id="appearance-theme-label">Theme</label>
         <div className="theme-cards" role="group" aria-labelledby="appearance-theme-label" aria-describedby="appearance-theme-hint">
@@ -2065,7 +2201,13 @@ export function Settings({
           })}
         </div>
       </div>
-      <button type="button" className="btn ghost small" style={{ marginTop: 12 }} disabled={!isGlobal} onClick={() => saveAppearance(DEFAULT_APPEARANCE)}>
+      <button
+        type="button"
+        className="btn ghost small"
+        style={{ marginTop: 12 }}
+        disabled={!isGlobal}
+        onClick={() => saveAppearance({ ...DEFAULT_APPEARANCE, startup_view: "home" })}
+      >
         Reset appearance
       </button>
     </>
@@ -2266,7 +2408,7 @@ export function Settings({
           </div>
         </div>
         {updatesCheck("Check for updates")}
-        <RuntimePanel />
+        <RuntimePanel onLocalMachineMcp={setMachineMcp} />
       </>
     );
   };
@@ -2413,7 +2555,7 @@ export function Settings({
       <>
         <div className="grid-view-settings-intro">
           <h3>Grid-based views</h3>
-          <p>Configure up to three named Grid views. Chat is ⌘1; their order assigns ⌘2, ⌘3 and ⌘4, and Tasks takes the number after them.</p>
+          <p>Configure up to three named Grid views. Home is ⌘1 and Chat is ⌘2. Grid views use ⌘3, ⌘4 and ⌘5 in order. Tasks takes the next number.</p>
         </div>
         <ol className="grid-view-settings-list">
           {gridViews.map((view, index) => {
@@ -2562,13 +2704,56 @@ export function Settings({
           </div>
         )}
         <p className="mcp-caption">
-          One MCP per user on this computer serves every repository whose daemon runs here, the app open or not; an SSH host&apos;s repositories use that host&apos;s own MCP. Its
-          status, restart, optional token and HTTP are in{" "}
+          One Alinery machine MCP per user on this computer serves every repository whose daemon runs here, the app open or not; an SSH host&apos;s repositories use that
+          host&apos;s own MCP. Its status, restart, optional token and HTTP are in{" "}
           <button type="button" className="settings-link" onClick={() => jumpTo("system.updates")}>
             System → Updates → Runtime
           </button>
           , for this computer and each connected SSH host.
         </p>
+        <section className="mcp-section mcp-custom-servers">
+          <div className="mcp-section-head">
+            <div>
+              <h4 className="mcp-section-title">Custom MCP servers for Vinculum</h4>
+              <p className="mcp-caption">
+                Add or remove guided stdio and streamable HTTP servers in the selected installation’s Customizations manager. This is separate from the Alinery machine MCP host
+                configuration below.
+              </p>
+            </div>
+            <div className="vinculum-customization-actions">
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  // The servers list lives in this section now: Manage takes focus to it, not to the Providers panel.
+                  const target = panelRef.current?.querySelector<HTMLElement>("#custom-mcp-servers-list");
+                  if (panelRef.current && target) panelRef.current.scrollTop = target.offsetTop;
+                  target?.focus();
+                }}
+              >
+                Manage custom servers
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  setMcpAddRequest({ id: ++mcpAddId.current });
+                }}
+              >
+                Add MCP
+              </button>
+            </div>
+          </div>
+          <CustomMcpServers
+            repositories={repoOptions}
+            openAddRequest={mcpAddRequest}
+            onExternalAddClose={() => {
+              setMcpAddRequest(null);
+              jumpTo("mcp");
+            }}
+          />
+        </section>
         <section className="mcp-section">
           <div className="mcp-section-head">
             <div>
@@ -2639,6 +2824,7 @@ export function Settings({
         return (
           <>
             {renderHarness()}
+            {part("agents.systemPrompt", renderCustomSystemPrompt())}
             {part("agents.playbooks", renderPlaybooks())}
             {part("agents.requirements", renderSpecs())}
           </>
@@ -2695,7 +2881,7 @@ export function Settings({
             <select
               aria-label="Editing"
               value={isGlobal ? "" : selectedRepo}
-              onChange={(event) => setScope(event.target.value ? { kind: "repo", repoPath: event.target.value } : { kind: "global" })}
+              onChange={(event) => void changeScope(event.target.value ? { kind: "repo", repoPath: event.target.value } : { kind: "global" })}
             >
               <option value="">All repositories</option>
               {repoOptions.map((repo) => (
@@ -2710,29 +2896,28 @@ export function Settings({
       </div>
       <div className="settings-shell">
         <nav className="settings-nav" aria-label="Settings sections">
-          <input
+          <search
             ref={searchRef}
-            className="settings-search"
-            type="search"
-            placeholder="Search settings"
-            aria-label="Search settings"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              if (panelRef.current) panelRef.current.scrollTop = 0;
-            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
                 jumpToFirstHit();
               } else if (e.key === "Escape") {
-                // The first Esc clears; the next leaves the field, and only then does Esc mean "back".
+                // The box's own Esc clears a query and stops there; the next leaves the field, and only then does Esc mean "back".
                 e.stopPropagation();
-                if (query) setQuery("");
-                else e.currentTarget.blur();
+                (e.target as HTMLElement).blur();
               }
             }}
-          />
+          >
+            <CollectionSearch
+              label="Settings"
+              query={query}
+              onQueryChange={(value) => {
+                setQuery(value);
+                if (value && panelRef.current) panelRef.current.scrollTop = 0;
+              }}
+            />
+          </search>
           {matches === null && needs.length > 0 && (
             <div className="settings-navgroup settings-needs">
               <div className="settings-eyebrow">Needs you</div>
@@ -2746,14 +2931,15 @@ export function Settings({
             </div>
           )}
           {shownGroups.map((group) => {
+            const current = groupOf(viewAnchor) === group.key;
             // While searching every matching part is listed; otherwise only the group in view opens.
-            const open = matches !== null || groupOf(activeAnchor) === group.key;
+            const open = matches !== null || current;
             return (
               <div key={group.key} className="settings-navgroup">
                 <button
                   type="button"
-                  className={`settings-navitem${open ? " on" : ""}`}
-                  aria-current={activeAnchor === group.key ? "location" : undefined}
+                  className={`settings-navitem${current ? " on" : ""}`}
+                  aria-current={viewAnchor === group.key ? "location" : undefined}
                   onClick={() => jumpTo(group.key)}
                 >
                   {group.label}
@@ -2765,8 +2951,8 @@ export function Settings({
                       <button
                         type="button"
                         key={p.id}
-                        className={`settings-navitem sub${activeAnchor === p.id ? " on" : ""}`}
-                        aria-current={activeAnchor === p.id ? "location" : undefined}
+                        className={`settings-navitem sub${viewAnchor === p.id ? " on" : ""}`}
+                        aria-current={viewAnchor === p.id ? "location" : undefined}
                         onClick={() => jumpTo(p.id)}
                       >
                         {p.label}
@@ -2778,7 +2964,7 @@ export function Settings({
         </nav>
         <div className="settings-panel" ref={panelRef} onScroll={spy}>
           {matches?.size === 0 && <p className="settings-search-empty">Nothing matches “{query.trim()}”.</p>}
-          {groups.map((group, index) => (
+          {groups.map((group) => (
             <section
               key={group.key}
               className="settings-group"
@@ -2787,17 +2973,16 @@ export function Settings({
               hidden={hide(group.key)}
               aria-labelledby={`settings-${group.key}-title`}
             >
-              <header className="settings-group-head">
-                <span className="settings-group-n">{String(index + 1).padStart(2, "0")}</span>
+              <div className="settings-group-head">
                 <h2 id={`settings-${group.key}-title`}>{group.label}</h2>
                 {group.globalOnly && !isGlobal && <span className="settings-global-tag">Global</span>}
                 {readouts[group.key] && (
                   <span className="settings-readout" title={readouts[group.key]?.text}>
-                    {readouts[group.key]?.tone && <span className={`settings-led ${readouts[group.key]?.tone}`} aria-hidden="true" />}
+                    <span className={`settings-led ${readouts[group.key]?.tone}`} aria-hidden="true" />
                     {readouts[group.key]?.text}
                   </span>
                 )}
-              </header>
+              </div>
               {group.globalOnly && !isGlobal && globalOnly(`${group.label} settings`)}
               {group.parts.length > 0 ? renderGroup(group.key) : <div className="settings-part">{renderGroup(group.key)}</div>}
             </section>

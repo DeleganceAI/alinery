@@ -144,6 +144,13 @@ fn run(domain: &str, case: &Path) -> Value {
 }
 
 #[test]
+fn settings_custom_system_prompt_multiline_fixture_preserves_exact_text() {
+    let input = root().join("settings/custom_system_prompt_multiline/input/app.toml");
+    let global = alinery_core::load_global_settings_strict(&input).unwrap();
+    assert_eq!(global.custom_system_prompt, "  First line\nsecond  \n  third line  ");
+}
+
+#[test]
 fn rust_readers_match_expected_json() {
     let update = std::env::var("UPDATE_FIXTURES").is_ok_and(|v| v == "1");
     let mut cases = 0;

@@ -13,6 +13,7 @@
   --surface-subtle: #1b1d21;
   --text-strong: #fffefa;
   --text: #f4f1ea;
+  --text-reading: #d2cfc8;
   --text-muted: #9b9b97;
   --text-faint: #84867f;
   --border: rgb(244 241 234 / 0.12);
@@ -37,7 +38,7 @@
   --shadow-menu: 0 4px 12px rgb(0 0 0 / 0.35), 0 1px 3px rgb(0 0 0 / 0.3);
   --shadow-dialog: 0 12px 32px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.35);
   --who-you: rgb(244 241 234 / 0.10);
-  --who-agent: rgb(88 122 255 / 0.14);
+  --who-agent: rgb(244 241 234 / 0.05);
   --who-alinery: rgb(255 179 71 / 0.14);
   --rail: rgb(255 179 71 / 0.14);
   --rail-line: rgb(255 179 71 / 0.38);
@@ -85,6 +86,7 @@
   --surface-subtle: #f4f1ea;
   --text-strong: #0a0a0a;
   --text: #0a0a0a;
+  --text-reading: #2b2c29;
   --text-muted: #60625e;
   --text-faint: #6c6e68;
   --border: rgb(10 10 10 / 0.12);
@@ -107,7 +109,7 @@
   --shadow-menu: 0 4px 12px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.1);
   --shadow-dialog: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.12);
   --who-you: rgb(10 10 10 / 0.05);
-  --who-agent: rgb(49 91 255 / 0.08);
+  --who-agent: rgb(10 10 10 / 0.03);
   --who-alinery: rgb(138 90 0 / 0.10);
   --rail: rgb(138 90 0 / 0.10);
   --rail-line: rgb(138 90 0 / 0.28);
@@ -339,7 +341,7 @@ header {
   z-index: 20;
 }
 /* The app's top bar hosts the repo and account menus, so it sits above page content, including every page header
-   that inherits the z-index above (Settings, Playbooks); the artifact drawer (60), modals (70+), toast (90) and
+   that inherits the z-index above (Playbooks); the artifact drawer (60), modals (70+), toast (90) and
    boot (200) still paint over it. */
 header[data-tauri-drag-region] {
   z-index: 50;
@@ -615,10 +617,12 @@ nav.tabs .tab:hover:not(.on) {
 .account-chip-action .k {
   font-size: calc(12px * var(--ui-scale));
   color: var(--text-faint);
-  margin-left: 7px;
   border: 1px solid var(--border);
   padding: 0 4px;
   border-radius: var(--radius-sm);
+}
+.tab .k {
+  margin-left: 7px;
 }
 /* A hint shows its whole chord, as the hotkey bar and the command palette do. A bare digit in a box reads as a
    count: "Notifications 8", "Tasks 2". */
@@ -835,10 +839,17 @@ nav.tabs .tab:hover:not(.on) {
   display: flex;
   flex-direction: column;
 }
+/* One rule per group of items, not one per item. */
+.account-chip-list > hr {
+  flex: none;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
 .account-chip-list > button {
   width: 100%;
   border: 0;
-  border-bottom: 1px solid var(--border);
   background: transparent;
   cursor: pointer;
   font-family: inherit;
@@ -846,8 +857,9 @@ nav.tabs .tab:hover:not(.on) {
   color: var(--text);
   box-sizing: border-box;
 }
-.account-chip-list > button:last-child {
-  border-bottom: 0;
+/* A shortcut sits at the row's end, so the hints line up in a column. */
+.account-chip-action .k {
+  margin-left: auto;
 }
 .account-chip-list > button:hover:not(:disabled),
 .account-chip-list > button:focus-visible:not(:disabled) {
@@ -903,15 +915,24 @@ nav.tabs .tab:hover:not(.on) {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding-bottom: 24px;
+  /* Reaches the window edge, so the scroll bar has the margin and not the lists' right border. */
+  margin-right: -16px;
+  padding: 0 16px 24px 0;
+}
+/* A Settings section's width, so a row's action stays near its name. */
+.team-page > * {
+  max-width: 860px;
 }
 .team-page section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
 }
-.team-page h3 {
+.team-page section > p {
+  margin: 0;
+}
+.team-page h2 {
   margin: 0;
   color: var(--text-strong);
   font-size: calc(16px * var(--ui-scale));
@@ -923,13 +944,15 @@ nav.tabs .tab:hover:not(.on) {
 }
 .team-page .team-list {
   flex: none;
-  max-height: 280px;
 }
 .team-list .row {
   cursor: default;
 }
 .team-list .row[role="button"] {
   cursor: pointer;
+}
+.team-list .row:last-child {
+  border-bottom: 0;
 }
 .team-list .rtt,
 .team-list .rts {
@@ -943,6 +966,7 @@ nav.tabs .tab:hover:not(.on) {
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 12px;
   min-height: 36px;
   padding: 8px 12px;
   font-size: calc(13px * var(--ui-scale));
@@ -1092,6 +1116,9 @@ main {
    pre-line keeps the breaks while still collapsing incidental indentation. */
 .inline-status-msg {
   white-space: pre-line;
+}
+.inline-status-msg p {
+  margin: 6px 0 0;
 }
 .inline-status-detail {
   margin: 6px 0 0;
@@ -1544,7 +1571,6 @@ main {
 }
 .row.sel {
   background: var(--accent-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .row.disabled {
   cursor: default;
@@ -1639,9 +1665,25 @@ main {
   flex: 1 1 240px;
 }
 .notification-context {
-  flex: 1 1 180px;
+  flex: 0 1 180px;
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
+}
+.notification-context .repochip {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notification-time {
+  flex: 0 0 calc(56px * var(--ui-scale));
+  text-align: right;
+}
+/* The badge already says what happened, so the time drops the Sessions list's "Updated" label; its tooltip and
+   screen-reader text keep the date. */
+.notification-time .session-time-label {
+  display: none;
 }
 .notification-identity .mono,
 .notification-session {
@@ -1702,7 +1744,6 @@ main {
 }
 .task-table tbody tr.sel {
   background: var(--accent-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .task-table tbody tr.empty-row {
   cursor: default;
@@ -1907,9 +1948,14 @@ main {
   gap: 12px;
 }
 .create-repository-source .create-field,
-.create-repository-source .field-input,
 .create-source-field {
   min-width: 0;
+}
+/* The app's select (.field-select) in a create form, Chat's task card or a dialog field, whose labels would otherwise bold the value. */
+.create-field .field-select select,
+.chat-dialog-field .field-select select {
+  font-weight: 400;
+  text-overflow: ellipsis;
 }
 .create-source-field {
   display: flex;
@@ -1937,24 +1983,25 @@ main {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  /* Keep the form and preview centered; the left gutter belongs to the scroller. */
-  padding: 0 max(32px, calc((100% - 1256px) / 2)) 0 0;
+  /* Center the 1340px pair (form, scrollbar, playbooks); the left gutter belongs to the scroller. */
+  padding: 0 max(32px, calc((100% - 1340px) / 2)) 0 0;
   overflow: hidden;
 }
 /* The launch controls stay in view however long the form grows. */
 .create-footer {
   flex: none;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 12px 32px;
+  gap: 8px 16px;
+  /* The buttons start on the form's left edge (.create-body centers the same 1340px pair). */
+  padding: 12px max(32px, calc((100% - 1340px) / 2));
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
 .create-footer-status {
-  max-width: 100%;
-  text-align: center;
+  flex: 1 1 320px;
+  min-width: 0;
 }
 .create-footer-status:empty {
   display: none;
@@ -1992,7 +2039,8 @@ main {
   min-width: 0;
   height: 100%;
   min-height: 0;
-  overflow-y: auto;
+  /* Always scroll, so the scrollbar's width is reserved and the form stays centered when it fits. */
+  overflow-y: scroll;
   padding: 32px 16px 24px 32px;
 }
 .create-form-panel .createform-page {
@@ -2003,7 +2051,7 @@ main {
   width: min(420px, 36vw);
   min-width: 280px;
   max-height: calc(100% - 56px);
-  margin: 32px 0 24px;
+  margin: 32px 0 24px 16px;
   flex-shrink: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -2194,9 +2242,13 @@ main {
   color: var(--text-muted);
   font-size: calc(11px * var(--ui-scale));
 }
+.playbook-option-warning {
+  color: var(--danger);
+  font-size: calc(11px * var(--ui-scale));
+}
 .playbook-option-title {
   color: var(--text-strong);
-  font-size: calc(16px * var(--ui-scale));
+  font-size: calc(14px * var(--ui-scale));
   font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -2357,12 +2409,90 @@ main {
 .createform-page .tab.on {
   border-color: var(--accent);
 }
-.createform-page .field-input {
-  font-size: calc(15px * var(--ui-scale));
-  padding: 12px 14px;
+/* Every one-line field, and the button beside it, is the height of the app's select (.field-select). */
+.createform-page .field-input,
+.createform-page .crow > .btn {
+  height: var(--control-h-lg);
 }
-.createform-page .field-input.title {
-  font-size: calc(16px * var(--ui-scale));
+.createform-page textarea.field-input {
+  height: auto;
+  padding: 10px 12px;
+  font-size: calc(14px * var(--ui-scale));
+}
+/* A hint is quieter than the fields, and sits close under the one it describes. */
+.createform-page .hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.5;
+}
+.createform-page > .hint {
+  margin-top: -8px;
+}
+/* The starting branch's problem is not a hint to skim past. */
+.createform-page > .create-source-hint {
+  color: var(--text);
+}
+/* What a New session binds to: read-only, in one column of names and one of values. */
+.execution-binding {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: calc(13px * var(--ui-scale));
+  overflow-wrap: anywhere;
+}
+.execution-binding > .inline-status {
+  margin: 0 0 8px;
+}
+.execution-row {
+  display: grid;
+  grid-template-columns: calc(120px * var(--ui-scale)) minmax(0, 1fr);
+  gap: 16px;
+}
+/* A step can have no inputs, or no outputs. */
+.execution-row:has(ul:empty) {
+  display: none;
+}
+.execution-row > span {
+  color: var(--text-muted);
+}
+.execution-row > p {
+  margin: 0;
+}
+.execution-row > ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  /* Not `none`: WebKit then stops announcing a list. */
+  list-style: "";
+}
+.session-instructions {
+  margin-bottom: 8px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.session-instructions summary {
+  width: fit-content;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.session-instructions summary:hover {
+  color: var(--text);
+}
+.session-instructions h3 {
+  margin: 12px 0 0;
+  font-size: inherit;
+  font-weight: 500;
+}
+.session-instructions pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .createform-page .field-input.description {
   min-height: 180px;
@@ -2395,12 +2525,6 @@ main {
   .create-workspace-names {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.createform-page .field-input.worktree-input {
-  flex: 1 1 0;
-  min-width: 0;
-  font-size: calc(13px * var(--ui-scale));
-  padding: 10px 12px;
 }
 .create-actions {
   display: flex;
@@ -2487,13 +2611,6 @@ main {
   padding: 0 8px;
   height: calc(20px * var(--ui-scale));
 }
-/* Matches the retired `.btn.small` browse button (26px, 12px type) so the task
-   default field does not sit taller than that control used to. */
-.createform-page .task-default-model .field-input {
-  height: 26px;
-  padding: 0 10px;
-  font-size: calc(12px * var(--ui-scale));
-}
 .step-model-badge {
   justify-self: end;
   align-self: end;
@@ -2555,6 +2672,7 @@ main {
   border-radius: var(--radius-sm);
 }
 .attachment-row > .hint {
+  font-size: inherit;
   max-width: 100px;
   overflow-wrap: anywhere;
 }
@@ -2587,15 +2705,23 @@ main {
     margin: 0 16px 24px;
   }
 }
-/* inset inputs (shared) */
+/* inset inputs (shared). A field you can change matches .field-select. */
 .field-input {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text);
   padding: 7px 12px;
   font-family: inherit;
   font-size: calc(13px * var(--ui-scale));
+}
+/* Gray is only for a field you can't change. The model picker is a read-only input that opens a dialog. */
+.field-input:where(:disabled, [readonly]:not(.model-select-trigger)),
+.remote-input[readonly],
+.custom-endpoint-source:disabled,
+.field-select select:disabled {
+  border-color: var(--border);
+  background: var(--surface-subtle);
 }
 .field-input:focus {
   border-color: var(--accent);
@@ -2605,6 +2731,11 @@ textarea.field-input {
   box-sizing: border-box;
   resize: vertical;
   line-height: 1.5;
+}
+textarea.field-input:disabled,
+.custom-endpoint-source:disabled {
+  cursor: default;
+  resize: none;
 }
 /* Model selector: select-style trigger; the list lives in a dialog. */
 .model-select {
@@ -2630,7 +2761,7 @@ textarea.field-input {
     background-color var(--dur-fast) var(--ease-out);
 }
 .model-select-trigger:hover {
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--text) 40%, transparent);
 }
 .model-select-trigger::placeholder {
   color: var(--text-muted);
@@ -2740,7 +2871,6 @@ textarea.field-input {
   padding: 8px 16px;
   background: transparent;
   border: 0;
-  border-left: 2px solid transparent;
   color: var(--text-muted);
   cursor: pointer;
   font-family: inherit;
@@ -2752,7 +2882,6 @@ textarea.field-input {
 }
 .settings-navitem.on {
   color: var(--text-strong);
-  border-left-color: var(--accent);
   background: var(--accent-subtle);
 }
 .settings-panel {
@@ -2968,12 +3097,10 @@ textarea.field-input {
   .settings-navitem {
     width: auto;
     white-space: nowrap;
-    border-left: 0;
     border-bottom: 2px solid transparent;
     padding: 7px 10px;
   }
   .settings-navitem.on {
-    border-left-color: transparent;
     border-bottom-color: var(--accent);
   }
 }
@@ -3060,11 +3187,10 @@ textarea.field-input {
   font: inherit;
   font-size: calc(13px * var(--ui-scale));
   background: var(--surface);
-  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+  transition: border-color var(--dur-fast) ease;
 }
 .field-select select:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--text) 40%, transparent);
-  background: var(--surface-subtle);
 }
 .field-select select:focus-visible {
   border-color: var(--accent);
@@ -3086,7 +3212,11 @@ textarea.field-input {
 .settings-select-field .field-select {
   max-width: 280px;
 }
-.settings-select-field select {
+.settings-select-field select,
+.task-related-head select,
+.task-run-artifact-details select,
+.runtime-table select,
+.add-mcp-dialog select {
   height: var(--control-h);
 }
 .settings-select-field .dsc {
@@ -3732,10 +3862,14 @@ textarea.field-input {
   box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
+/* Anchored at the top rather than centred by <dialog>: a centred box re-centres as
+   the results grow and shrink, so the field moved under the caret while typing.
+   12vh clears the 48px top bar at the 600px minimum; the list gives up height. */
 .search-dialog {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 48px);
+  margin-top: 12vh;
+  max-height: calc(88vh - 24px);
 }
 .palette .in {
   flex: 0 0 auto;
@@ -3874,10 +4008,8 @@ textarea.field-input {
    wash, and readable --accent lands on the same Y as --text-faint, so the icon
    recolour is hue-only. The edge is the sole cue meeting the 3:1 WCAG 1.4.11
    asks of a state indicator -- solid measures 5.1:1 against the panel and
-   4.6:1 against the fill, in both appearances. Same accent-edge-over-accent-fill
-   pairing as .artifact-tree-row.selected, though that one keeps --accent-subtle
-   at full strength; inset rather than a real border because .pitem
-   has none and adding one would shift layout under border-box. */
+   4.6:1 against the fill, in both appearances. Inset rather than a real border
+   because .pitem has none and adding one would shift layout under border-box. */
 .pitem:hover {
   background: var(--surface-subtle);
   color: var(--text-strong);
@@ -3959,6 +4091,10 @@ textarea.field-input {
 dialog.modal {
   padding: 0;
   color: inherit;
+}
+/* With no control to start on, focus lands on the dialog itself: the ring marks controls, not the window. */
+dialog.modal:focus-visible {
+  outline: none;
 }
 dialog.modal::backdrop {
   background: var(--scrim);
@@ -4369,7 +4505,7 @@ header:has(~ main .task-info-panel) nav.tabs {
   flex: 0 0 auto;
   font-size: calc(12px * var(--ui-scale));
 }
-.task-related-head .field-input {
+.task-related-head .field-select {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -4907,12 +5043,12 @@ header:has(~ main .task-info-panel) nav.tabs {
 .md blockquote {
   margin: 1.1em 0;
   padding: 0.6em 1em;
-  border-left: 2px solid var(--md-label);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  border-radius: var(--radius-md);
   background: var(--md-tint);
   color: var(--text-muted);
 }
-.md blockquote > :last-child {
+.md blockquote > :last-child,
+.md blockquote > :has(+ .copy-value-button) {
   margin-bottom: 0;
 }
 /* Tables: one rounded hairline frame, row rules only, a mono label row on a faint accent wash. */
@@ -5492,6 +5628,10 @@ header:has(~ main .task-info-panel) nav.tabs {
   flex: 0 0 auto;
   display: inline-flex;
 }
+/* A choice, not an action: it has a field's fill, so Send stays the only filled button. */
+.chat-model-bar .btn:not(:hover) {
+  background: var(--surface);
+}
 .chat-main > .chat-model-bar {
   display: flex;
   justify-content: center;
@@ -5506,6 +5646,9 @@ header:has(~ main .task-info-panel) nav.tabs {
   bottom: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
+}
+.chat-dropup > button:not(:last-child) {
+  border-bottom: 1px solid var(--border);
 }
 .chat-dropup .account-chip-action {
   gap: 8px;
@@ -5620,6 +5763,11 @@ header:has(~ main .task-info-panel) nav.tabs {
   font-size: calc(13px * var(--ui-scale));
   background: var(--danger-subtle);
 }
+.chat-banner.chat-banner-recover {
+  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+  color: var(--text);
+  background: var(--warning-subtle);
+}
 
 /* Left rail */
 /* A share of the view, not a fixed width: beside the terminal drawer the view can be ~650px. */
@@ -5679,6 +5827,11 @@ header:has(~ main .task-info-panel) nav.tabs {
 }
 .chat-repo + .chat-repo {
   margin-top: 6px;
+}
+.chat-repo.chat-pinned {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
 }
 .chat-repo-head {
   display: flex;
@@ -5741,6 +5894,47 @@ header:has(~ main .task-info-panel) nav.tabs {
   padding: 0 0 0 14px;
   list-style: none;
 }
+.chat-thread-menu {
+  position: fixed;
+  z-index: 66;
+  min-width: 180px;
+  max-width: 280px;
+  right: auto;
+  bottom: auto;
+}
+.chat-thread-menu .repo-opt-main {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  font-size: calc(13px * var(--ui-scale));
+}
+.chat-thread-menu .repo-opt-main > svg {
+  flex: none;
+}
+.chat-thread-menu .repo-opt-main:hover,
+.chat-thread-menu .repo-opt-main:focus-visible {
+  background: var(--surface-subtle);
+  color: var(--text-strong);
+}
+.chat-thread-menu .repo-opt-main:focus-visible,
+.chat-thread-menu .repo-opt-main.danger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.chat-thread-menu .repo-opt-main.danger {
+  color: var(--danger);
+}
+.chat-thread-menu .repo-opt-main.danger:hover,
+.chat-thread-menu .repo-opt-main.danger:focus-visible {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+.chat-thread-menu-sep {
+  height: 1px;
+  background: var(--border);
+}
 .chat-thread {
   position: relative;
   display: flex;
@@ -5759,9 +5953,8 @@ header:has(~ main .task-info-panel) nav.tabs {
   align-items: center;
   gap: 6px;
   height: 30px;
-  padding: 0 10px;
+  padding: 0 10px 0 12px;
   border: 0;
-  border-left: 2px solid transparent;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   cursor: pointer;
@@ -5776,11 +5969,14 @@ header:has(~ main .task-info-panel) nav.tabs {
 }
 /* Open as a tab but not the one showing. */
 .chat-thread-btn[data-open="true"] {
-  border-left-color: var(--border-strong);
   color: var(--text);
 }
+.chat-thread-btn[aria-selected="true"]:not([aria-current="true"]) {
+  border-left-color: var(--border-strong);
+  color: var(--text);
+  background: var(--surface-subtle);
+}
 .chat-thread-btn[aria-current="true"] {
-  border-left-color: var(--accent);
   color: var(--text-strong);
   font-weight: 500;
   background: var(--accent-subtle);
@@ -5793,6 +5989,19 @@ header:has(~ main .task-info-panel) nav.tabs {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.chat-thread > .name-editor {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.chat-thread-repo {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: calc(11px * var(--ui-scale));
 }
 .chat-thread-pin {
   flex: 0 0 auto;
@@ -5884,6 +6093,24 @@ header:has(~ main .task-info-panel) nav.tabs {
 .remote-dialog {
   width: min(560px, calc(100vw - 32px));
 }
+/* A long form scrolls in its body, so the footer's buttons stay reachable at the minimum window height. */
+.remote-dialog[open],
+.remote-dialog > form,
+.custom-endpoint-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.remote-dialog .mb,
+.custom-endpoint-dialog .mb {
+  min-height: 0;
+  overflow-y: auto;
+}
+/* A failed save, between the scrolling body and the footer: in view wherever the form is scrolled. */
+dialog .dialog-error {
+  flex: none;
+  padding: 0 18px;
+}
 .remote-body {
   display: flex;
   flex-direction: column;
@@ -5897,12 +6124,17 @@ header:has(~ main .task-info-panel) nav.tabs {
   width: 100%;
   box-sizing: border-box;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
   font-family: var(--font-mono);
   font-size: calc(13px * var(--ui-scale));
+}
+/* Monospace is for the path or host you type. A name, and what a field says about itself, are prose. */
+.remote-name-input,
+.remote-input::placeholder {
+  font-family: var(--font-ui);
 }
 .remote-input:focus-visible {
   outline: 2px solid var(--accent);
@@ -6084,42 +6316,33 @@ header:has(~ main .task-info-panel) nav.tabs {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  min-width: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
 }
 .remote-share legend {
-  padding: 0 4px;
+  padding: 0 0 4px;
   color: var(--text-strong);
   font-size: calc(13px * var(--ui-scale));
   font-weight: 600;
 }
 .remote-share-tag {
   margin-left: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm, 4px);
-  color: var(--accent);
-  font-size: calc(10px * var(--ui-scale));
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+  font-weight: 400;
 }
 .remote-share-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.remote-share-list label,
-.remote-share-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
+.remote-share .opt {
+  padding: 4px 0;
+}
+.remote-share .opt + .dsc {
+  padding-left: 28px;
 }
 .remote-share .btn {
   align-self: flex-start;
@@ -6165,6 +6388,23 @@ header:has(~ main .task-info-panel) nav.tabs {
 .chat-activity .ind-orb {
   flex-shrink: 0;
 }
+/* A still mark is as big as the moving one it takes turns with, so the line does not jump. */
+.chat-activity > svg {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+}
+.chat-activity > .ind-dot {
+  padding: calc(10px - 3px * var(--ui-scale));
+}
+.chat-activity[data-waiting="waiting_for_input"] > svg {
+  color: var(--accent);
+}
+.chat-activity[data-waiting="waiting_for_approval"] > svg {
+  color: var(--warning);
+}
 .chat-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -6190,21 +6430,18 @@ header:has(~ main .task-info-panel) nav.tabs {
   --chat-journal-pad: 10px 10px 8px;
   --chat-bubble-pad: 6px 10px;
   --chat-turn-pad: 2px 0;
-  --chat-sub-pad: 6px 10px;
 }
 .chat-pane[data-density="normal"] {
   --chat-journal-gap: 18px;
   --chat-journal-pad: 24px 18px 18px;
   --chat-bubble-pad: 12px 16px;
   --chat-turn-pad: 8px 0;
-  --chat-sub-pad: 12px 16px;
 }
 .chat-pane[data-density="comfortable"] {
   --chat-journal-gap: 36px;
   --chat-journal-pad: 40px 24px 28px;
   --chat-bubble-pad: 16px 20px;
   --chat-turn-pad: 14px 0;
-  --chat-sub-pad: 18px 20px;
 }
 .chat-empty {
   opacity: 0.55;
@@ -6287,10 +6524,18 @@ header:has(~ main .task-info-panel) nav.tabs {
   border: 1px solid var(--text-faint);
   border-radius: 50%;
 }
-.chat-journal-item[data-node="wait"]::after {
+.chat-journal-item[data-node="wait"]::after,
+.chat-journal-item[data-node="ask"]::after {
   background: var(--warning);
   border-radius: 2px;
   transform: rotate(45deg);
+}
+/* The question card's own color. */
+.chat-journal-item[data-node="ask"]::after {
+  background: var(--accent);
+}
+.chat-journal-item > .question-card {
+  margin: 0;
 }
 .chat-journal-item[data-node="error"]::after {
   background: var(--danger);
@@ -6361,9 +6606,18 @@ header:has(~ main .task-info-panel) nav.tabs {
   border-radius: var(--radius-md);
   background: var(--who-agent);
 }
+/* Long replies read softer than UI text; headings, bold and inline code keep --text-strong so they still stand out. */
 .chat-msg-reply .chat-md {
+  --text: var(--text-reading);
   font-size: calc(var(--chat-font-size, 14px) + 1px);
   line-height: 1.65;
+}
+.chat-msg-reply .chat-md strong {
+  font-weight: 600;
+}
+/* A reply still streaming is plain text, not markdown: same color, so it does not dim when it finishes. */
+.chat-msg-reply .chat-text-body {
+  color: var(--text-reading);
 }
 .chat-msg-narration .chat-md,
 .chat-msg-narration .chat-text-body {
@@ -6569,7 +6823,7 @@ header:has(~ main .task-info-panel) nav.tabs {
 }
 .chat-msg-title {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui-scale));
   font-weight: 500;
   color: var(--text-strong);
 }
@@ -6579,15 +6833,16 @@ header:has(~ main .task-info-panel) nav.tabs {
   color: var(--text-muted);
 }
 .chat-sign-in-instructions {
-  margin: 16px 0;
-  padding: 12px 16px;
+  margin: 0;
   color: var(--accent);
-  font-size: 24px;
+  font-size: calc(24px * var(--ui-scale));
   font-weight: 600;
   line-height: 1.4;
-  text-align: center;
   overflow-wrap: anywhere;
   user-select: text;
+}
+.chat-sign-in-instructions + .dim {
+  margin: 4px 0 0;
 }
 .chat-sign-in-instructions .copy-value-button {
   color: inherit;
@@ -6603,14 +6858,14 @@ header:has(~ main .task-info-panel) nav.tabs {
 }
 /* The browser's failed callback is the expected last step of a sign-in that runs on another machine. */
 .chat-sign-in-callback {
-  margin: 0 0 8px;
+  margin: 4px 0 0;
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
   line-height: 1.5;
 }
 /* Armed: this window catches the redirect, so the sign-in finishes without the address bar. */
 .chat-sign-in-armed {
-  margin: 0 0 8px;
+  margin: 4px 0 0;
   color: var(--accent);
   font-size: calc(12px * var(--ui-scale));
   line-height: 1.5;
@@ -6737,7 +6992,8 @@ header:has(~ main .task-info-panel) nav.tabs {
 .chat-md div.chat-copyable-block:first-child {
   margin-top: 0;
 }
-.chat-md div.chat-copyable-block:last-child {
+.chat-md div.chat-copyable-block:last-child,
+.chat-md blockquote > div.chat-copyable-block:has(+ .copy-value-button) {
   margin-bottom: 0;
 }
 .chat-md .chat-copyable-block > pre {
@@ -6746,6 +7002,10 @@ header:has(~ main .task-info-panel) nav.tabs {
 }
 .chat-md blockquote.chat-copyable-block {
   padding-right: 40px;
+}
+/* Room under a closing quote for the message's own copy button, clear of the quote's. */
+.chat-md > blockquote.chat-copyable-block:last-child {
+  margin-bottom: 16px;
 }
 .chat-md .chat-copyable-block > .copy-value-button {
   position: absolute;
@@ -6903,58 +7163,6 @@ button.chat-prompt-image:focus-visible {
   font-size: 12px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.chat-sub-drawer {
-  flex-shrink: 0;
-  padding: var(--chat-sub-pad, 8px 12px);
-  border-bottom: 1px solid var(--border);
-  background: var(--canvas);
-}
-.chat-sub-label {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--warning);
-}
-.chat-sub-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-  overflow-x: auto;
-}
-.chat-sub-card {
-  flex: 1 1 16rem;
-  min-width: 16rem;
-  padding: 8px 10px;
-  background: var(--rail);
-  border-radius: var(--radius-sm);
-}
-.chat-sub-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--warning);
-}
-.chat-sub-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-strong);
-}
-.chat-sub-status {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--warning);
-}
-.chat-sub-preview {
-  margin: 4px 0 0;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .chat-caret {
@@ -7467,9 +7675,6 @@ button.chat-prompt-image:focus-visible {
 .chat-composer-box:focus-within {
   border-color: var(--accent);
 }
-.chat-composer-box.wait {
-  border-color: var(--warning);
-}
 
 .chat-composer-box.drop {
   border-color: var(--accent);
@@ -7772,7 +7977,7 @@ button.chat-prompt-image:focus-visible {
   cursor: pointer;
   transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-.chat-hatch button:hover {
+.chat-hatch button:not(:disabled):hover {
   color: var(--text);
 }
 .chat-hatch button.active {
@@ -7854,6 +8059,7 @@ button.chat-prompt-image:focus-visible {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
+  font-size: calc(13px * var(--ui-scale));
   cursor: default;
 }
 .chat-provider-cards button.chat-model-item:enabled {
@@ -7986,7 +8192,6 @@ button.chat-prompt-image:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 .chat-role-row:last-child { border-bottom: 0; }
-.chat-role-row select { width: 100%; min-width: 0; }
 .chat-model-item,
 .chat-mcp-row,
 .chat-tool-row {
@@ -8032,11 +8237,16 @@ button.chat-prompt-image:focus-visible {
   cursor: default;
 }
 .chat-ui-prompt {
-  margin: 0 12px 8px;
-  padding: 10px 12px;
+  margin: 0;
+  padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
+}
+.chat-ui-prompt .field-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
 }
 .chat-ui-prompt-options {
   display: flex;
@@ -8056,13 +8266,34 @@ button.chat-prompt-image:focus-visible {
 .session-task-label {
   opacity: 0.7;
 }
+/* Two facts side by side, each only as wide as it reads. */
+.shared-task-context {
+  column-gap: 16px;
+}
+.shared-task-context > .session-task {
+  flex: 0 1 auto;
+}
 .session-path {
-  flex: 1 1 12rem;
+  flex: 3 1 12rem;
+  display: flex;
+  max-width: max-content;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: calc(12px * var(--ui-scale));
+}
+/* The id is a UUID: it gives way before the path does, down to its first characters. */
+.session-path-id {
+  flex-shrink: 99;
+  min-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Cut at its start: the end names the worktree. */
+.session-path-dir {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
 }
 .copy-value-button {
   flex: 0 0 auto;
@@ -8339,24 +8570,24 @@ button.chat-prompt-image:focus-visible {
   border-left: 1px solid currentColor;
   padding-left: 6px;
 }
-.handoff-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.handoff-preview {
+.handoff-source {
   display: grid;
-  gap: 6px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 0;
+  font-size: calc(13px * var(--ui-scale));
+}
+.handoff-source dt {
   color: var(--text-muted);
 }
-.handoff-preview-title {
-  color: var(--text);
-  font-weight: 600;
-  font-size: calc(12px * var(--ui-scale));
+.handoff-source dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.handoff-preview {
+  font-size: calc(13px * var(--ui-scale));
+  overflow-wrap: anywhere;
 }
 
 .artifact-provenance-badges {
@@ -8544,8 +8775,33 @@ button.chat-prompt-image:focus-visible {
   outline-offset: -2px;
 }
 .artifacthead:has(> .artifacttabs) {
-  padding: 0 10px 0 0;
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 0;
+  border-bottom: 0;
   background: var(--surface);
+}
+.artifacthead > .artifacttabs,
+.artifacthead-actions {
+  flex: 1 0 auto;
+  border-bottom: 1px solid var(--border);
+}
+.artifacthead > .artifacttabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.artifacthead > .artifacttabs > .artifacttab {
+  min-width: 0;
+  padding: 0 12px;
+}
+/* What a panel does with its list. Beside the tabs when there is room, else on its own row: never over them. */
+.artifacthead-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 3px 8px;
 }
 .artifactpane > .artifacthead:first-child:has(> .artifacttabs) {
   background: var(--canvas);
@@ -8592,8 +8848,10 @@ button.chat-prompt-image:focus-visible {
   color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale));
 }
-.task-main-tab:first-child {
-  flex-basis: 120px;
+/* The pinned tab is the view's own name, so it is never cut. */
+.task-main-tab.pinned {
+  flex: 0 0 auto;
+  min-width: 120px;
 }
 .task-main-tab:hover {
   color: var(--text);
@@ -9304,9 +9562,11 @@ button.chat-prompt-image:focus-visible {
 .playbooks-destination input.field-input {
   height: var(--control-h-lg);
   padding: 0 12px;
+  font-size: calc(13px * var(--ui-scale));
+}
+.playbooks-destination input.field-input:disabled {
   border-color: var(--border);
   background: var(--surface-subtle);
-  font-size: calc(13px * var(--ui-scale));
 }
 .playbooks-destination input.field-input.mono {
   font-family: var(--font-mono);
@@ -9424,7 +9684,6 @@ button.chat-prompt-image:focus-visible {
   border-style: solid;
   border-color: var(--accent);
   background: var(--accent-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .playbook-node.freeform {
   border-color: var(--border-strong);
@@ -9519,6 +9778,10 @@ button.chat-prompt-image:focus-visible {
 .stacked-lists-resizer:focus-visible {
   border-color: var(--accent);
   background: var(--accent-subtle);
+}
+.artifactlist > .dim {
+  padding: 9px 12px;
+  font-size: calc(12px * var(--ui-scale));
 }
 .artifactlist > .repo-tree {
   margin: 0 12px 12px;
@@ -9713,9 +9976,9 @@ button.chat-prompt-image:focus-visible {
   text-align: left;
 }
 .artifact-tree-row.selected,
-.artifactitem.selected {
+.artifactitem.selected,
+.artifactitem.selected:hover {
   background: var(--accent-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .artifact-tree-chevron {
   width: 10px;
@@ -9889,28 +10152,23 @@ button.chat-prompt-image:focus-visible {
 }
 .artifact-diff-node.diff-addition {
   background: var(--success-subtle);
-  box-shadow: inset 3px 0 0 var(--success);
 }
 .artifact-diff-node.diff-removal {
   color: var(--danger);
   background: var(--danger-subtle);
-  box-shadow: inset 3px 0 0 var(--danger);
 }
 .artifact-diff-node.diff-mixed {
   background: var(--warning-subtle);
-  box-shadow: inset 3px 0 0 var(--warning);
 }
 .artifact-diff-table-row.diff-addition > th,
 .artifact-diff-table-row.diff-addition > td {
   color: var(--success);
   background: var(--success-subtle);
-  box-shadow: inset 3px 0 0 var(--success);
 }
 .artifact-diff-table-row.diff-removal > th,
 .artifact-diff-table-row.diff-removal > td {
   color: var(--danger);
   background: var(--danger-subtle);
-  box-shadow: inset 3px 0 0 var(--danger);
 }
 .artifact-diff-table-row.diff-mixed > th,
 .artifact-diff-table-row.diff-mixed > td {
@@ -9926,27 +10184,17 @@ button.chat-prompt-image:focus-visible {
   outline: 1px dashed var(--accent);
   outline-offset: -2px;
 }
+/* The 2px transparent border, not padding, holds the text inset: list items and diff blocks set their own padding over this rule. */
 .commentable-md-block {
   position: relative;
   border-left: 2px solid transparent;
   border-radius: var(--radius-sm);
   margin-left: -10px;
   padding-left: 8px;
-  transition: border-color var(--dur-fast) ease;
 }
+/* Reading comes first: pointing at a block shows the text cursor, never a fill or a line, and nothing pops up. */
 .commentable-md-block.can-comment {
   cursor: text;
-}
-/* Reading comes first: pointing at a block shows a hairline, never a fill, and nothing pops up. */
-.commentable-md-block.can-comment:hover {
-  border-left-color: var(--border-strong);
-}
-.commentable-md-block.has-draft {
-  border-left-color: var(--border-strong);
-}
-.commentable-md-block.has-comments,
-.commentable-md-block.has-comments:hover {
-  border-left-color: var(--accent);
 }
 .commentable-md-block:focus-visible {
   outline: 2px solid var(--accent);
@@ -9959,7 +10207,7 @@ button.chat-prompt-image:focus-visible {
 }
 @media (prefers-reduced-motion: no-preference) {
   .commentable-md-block {
-    transition: border-color var(--dur-fast) ease, background 180ms ease;
+    transition: background 180ms ease;
   }
 }
 /* Text a comment was written on (ArtifactMarkdown registers the ranges). */
@@ -10138,12 +10386,10 @@ button.chat-prompt-image:focus-visible {
 .comment-thread {
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
-  box-shadow: inset 2px 0 0 transparent;
 }
 .comment-thread.shown,
 .comment-thread.writing {
   background: var(--surface-subtle);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .comment-thread-quote {
   display: flex;
@@ -10171,11 +10417,16 @@ button.chat-prompt-image:focus-visible {
 }
 .comment-thread-quote:hover {
   color: var(--text);
-  border-left-color: var(--accent);
 }
 .comment-thread-quote:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+/* A comment on no part of the artifact: nothing to quote or go to. */
+.comment-thread-whole {
+  color: var(--text-muted);
+  font-size: calc(12px * var(--ui-scale));
+  line-height: 1.45;
 }
 .comment-thread-quote-text {
   display: -webkit-box;
@@ -10287,6 +10538,7 @@ button.chat-prompt-image:focus-visible {
 }
 .artifact-comment-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
@@ -10737,7 +10989,8 @@ button.chat-prompt-image:focus-visible {
   width: 8px;
   height: 8px;
 }
-::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
@@ -12033,12 +12286,9 @@ button.chat-prompt-image:focus-visible {
   margin: 8px 0 4px;
   font-size: calc(13px * var(--ui-scale));
 }
-/* The card's repository and branch pickers are the app's select (.field-select) at the
-   height of the buttons below them; .create-field > span would otherwise bold the value. */
+/* The card's repository and branch pickers are at the height of the buttons below them. */
 .chat-task .field-select select {
   height: var(--control-h);
-  font-weight: 400;
-  text-overflow: ellipsis;
 }
 .chat-task-actions {
   display: flex;
@@ -12584,7 +12834,7 @@ button.chat-path-link:focus-visible {
   min-height: 240px;
   resize: vertical;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
@@ -12664,17 +12914,14 @@ button.chat-path-link:focus-visible {
 .custom-endpoint-reference-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
   gap: 6px;
 }
 .custom-endpoint-copy {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
 }
 .custom-endpoint-copy-hint {
-  padding-left: 8px;
   color: var(--text-muted);
   font-size: calc(11.5px * var(--ui-scale));
 }
@@ -12724,14 +12971,6 @@ button.chat-path-link:focus-visible {
 .question-card-peek {
   color: var(--text);
   font-weight: 400;
-}
-/* The session tab's card is the conversation's last row (ChatPane's tail): it lines up with the journal and scrolls with it. */
-.chat-tail {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: var(--chat-max-width, 900px);
-  margin-inline: auto;
-  padding: 0 10px;
 }
 .question-card-head {
   display: flex;
@@ -12934,3 +13173,38 @@ button.chat-path-link:focus-visible {
   font-size: 11px;
   text-align: right;
 }
+
+/* Guided custom MCP entry stays aligned with the existing settings editors. */
+.add-mcp-dialog { width: min(760px, calc(100vw - 32px)); max-height: min(90vh, 900px); }
+/* Long drafts scroll in the body only: an explicit column keeps the header and the
+   Cancel/Add footer visible (and keyboard reachable) at the minimum supported height. */
+.add-mcp-dialog[open] { display: flex; flex-direction: column; }
+.add-mcp-dialog .mh, .add-mcp-dialog .mfoot { flex: 0 0 auto; }
+/* Positioned, so the rows' screen-reader labels scroll with it instead of overflowing the dialog. */
+.add-mcp-dialog .mb { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.add-mcp-dialog fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.add-mcp-dialog .mb, .add-mcp-dialog fieldset { display: flex; flex-direction: column; gap: 16px; }
+.add-mcp-dialog .mb { padding-bottom: 16px; }
+.add-mcp-dialog .field-input { height: var(--control-h); }
+.add-mcp-dialog .mfoot { margin-top: 0; }
+.add-mcp-dialog :is(p, h5) { margin: 0; }
+.add-mcp-dialog p { font-weight: 400; line-height: 1.5; }
+.add-mcp-dialog h5 { font: inherit; }
+.add-mcp-dialog .btn.small { align-self: flex-start; }
+.mcp-destination { display: flex; gap: 8px; }
+.mcp-destination .field-select { flex: 1; min-width: 0; }
+.mcp-name-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+.mcp-enabled .opt { padding: 0 0 4px; }
+.mcp-enabled .dsc { padding-left: 28px; }
+.mcp-argument { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.mcp-key-value-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 8px; }
+.mcp-key-value-rows > span { grid-column: 1; font-weight: 400; }
+.mcp-key-value-rows > span + span { grid-column: 2 / -1; }
+.mcp-key-value-rows .btn { min-width: calc(60px * var(--ui-scale)); }
+.mcp-key-value-rows > p { grid-column: 1 / -1; }
+.mcp-test { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.mcp-test-actions { display: flex; gap: 8px; }
+.mcp-probe-tools summary { cursor: pointer; color: var(--text-muted); font-size: calc(12px * var(--ui-scale)); }
+.mcp-probe-tools ul { margin: 8px 0 0; padding-left: 20px; font-family: var(--font-mono); font-size: calc(12px * var(--ui-scale)); max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
+.mcp-custom-servers { margin-bottom: 16px; }
+.mcp-custom-servers .vinculum-customization-actions { flex-wrap: wrap; }
