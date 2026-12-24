@@ -150,6 +150,24 @@
         "cliff-pure-deepseek-v41f",
         "cliff-pure-glm53-flash"
       ]
+    },
+    {
+      "id": "RQ9",
+      "short_title": "FAM Portfolio Coverage, Core Topology Basis & Routing",
+      "question": "For a fixed open model M and hard benchmark B, does a small portfolio of FAM topologies {F1..Fk} solve tasks unguided M cannot (and beat the single best universal FAM enough to justify a FAM router)? Do benchmarks share a universal core basis of minimal FAMs or require disjoint topology sets?",
+      "falsification_criterion": "Oracle FAM portfolio ceiling fails to beat single_agent or the single best universal FAM on held-out tasks, or discovered topologies fail to transfer across tasks within/across benchmarks.",
+      "status": "PLANNED",
+      "verdict_summary": "Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md. Next phase will measure the strict held-out Oracle Portfolio Ceiling across minimal core FAM primitives (verify-loop, sharded map-reduce, multi-wave discovery, author!=auditor) before testing any FAM router.",
+      "linked_runs": []
+    },
+    {
+      "id": "RQ10",
+      "short_title": "Local Open-Model FAM Hill-Climbing (Strix Halo 128GB)",
+      "question": "Using $0-marginal-cost local inference on Strix Halo 128GB (MoE open models like Qwen4-35B-A3B, Gemma-4-26B-A4B/31B, gpt-oss-120b), can closed-loop hill-climbing over FAM graph topologies + step prompts on train/dev splits unlock tier-jumping held-out gains on hard coding and research benchmarks?",
+      "falsification_criterion": "Topology+prompt hill-climbing overfits train/dev splits and yields <= 0 held-out lift over baseline single_agent or static minimal playbooks.",
+      "status": "PLANNED",
+      "verdict_summary": "Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md. Planned local MoE candidates on Strix Halo 128GB: Qwen4-35B-A3B (3B active), Gemma-4-26B-A4B / 31B, and gpt-oss-120b (5.1B active, MXFP4 ~63GB), served via local OpenAI-compatible runtime into eval-harness.",
+      "linked_runs": []
     }
   ]
 }

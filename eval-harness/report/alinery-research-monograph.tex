@@ -74,7 +74,7 @@
 
 \vspace{0.2em}
 
-\begin{keybox}{Living Research Tracker --- All Eight Core Questions (\texttt{RQ1--RQ8})}
+\begin{keybox}{Living Research Tracker --- All Ten Core Questions (\texttt{RQ1--RQ10})}
 This monograph is auto-generated directly from \texttt{eval-harness/research/questions.json} and \texttt{eval-harness/research/ledger.jsonl} via \texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
 \end{keybox}
 
@@ -82,7 +82,7 @@ This monograph is auto-generated directly from \texttt{eval-harness/research/que
 \centering
 \caption{Master Research Question \& Falsification Scorecard (Auto-Synced from \texttt{research/questions.json}).}
 \label{tab:rq-scorecard}
-\tiny\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.05}
+\tiny\setlength{\tabcolsep}{2.8pt}\renewcommand{\arraystretch}{0.96}
 \begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{1.2in} l >{\raggedright\arraybackslash}X@{}}
 \toprule
 \textbf{ID} & \textbf{Research Question} & \textbf{Status} & \textbf{Current Empirical Verdict \& Linked Evidence} \\
@@ -102,6 +102,10 @@ This monograph is auto-generated directly from \texttt{eval-harness/research/que
 \textbf{RQ7} & \textbf{Alinery FAM vs. Real /swarm vs. Single Agent on Frontier Models} & \textcolor{teal}{\textbf{SUPPORTED}} & Real /swarm never beat agy\_single on any tested frontier benchmark: on v1-survey (diag-4), Neon agy\_swarm scored 0/4 (0.0\%, even failing sparse negative-control survey-08 at Q=0.000) vs agy\_single 3/4 (75\%) vs Alinery agy\_fam 4/4 (100\%, 1.00 precision on every task); Opus 5.5 showed the same /swarm precision drop on survey-03 (0.15 vs 0.42). On Deep Track C (97k tok), Neon agy\_swarm also suffered a silent coordinator premature exit (deep-ca-02: 105B). Alinery agy\_fam recovered from 0.000 -> 1.000/0.979 via Principle \#10 (ticket pinning), but inside 97k-tok / 10-file single-context capacity frontier agy\_single achieved equal-or-higher quality at 4.5-6x lower token cost. \\
 \midrule
 \textbf{RQ8} & \textbf{Context-Cliff Scaling Curves (S1->S4) \& Open-Model Generalization} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & Mechanistic phase boundary across 6 model families: on context-bounded/full-reading models, the plateau hypothesis holds strikingly — Google Gemma-4-31B (256k) single\_agent collapsed 1.000 -> 0.833 -> 0.000 (10.16M tok / \$2.03) while sharded Alinery FAM plateaued at 1.000 -> 1.000 -> 0.913 (59/60 verdicts, 957k tok / \$0.196: 10.4x cheaper!); OpenAI gpt-oss-120b-Ultra (128k) single\_agent/Arm D failed 0.000 across all scales while FAM achieved 90/90 (100\%) verdicts; DeepSeek-V4.1-Flash Arm D collapsed to 0.346 (10.2M tok) at S3 while FAM held 1.000. Conversely, strong coding/search models (Qwen4-35B, DeepSeek, GLM-5.3, Neon) bypassed full-corpus loading via bash scripts or targeted search snippets and stayed at 1.000. Future work: non-greppable real-document corpora and specialized external agent-memory baselines. \\
+\midrule
+\textbf{RQ9} & \textbf{FAM Portfolio Coverage, Core Topology Basis \& Routing} & \textcolor{slate}{\textbf{PLANNED}} & Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md. Next phase will measure the strict held-out Oracle Portfolio Ceiling across minimal core FAM primitives (verify-loop, sharded map-reduce, multi-wave discovery, author!=auditor) before testing any FAM router. \\
+\midrule
+\textbf{RQ10} & \textbf{Local Open-Model FAM Hill-Climbing (Strix Halo 128GB)} & \textcolor{slate}{\textbf{PLANNED}} & Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md. Planned local MoE candidates on Strix Halo 128GB: Qwen4-35B-A3B (3B active), Gemma-4-26B-A4B / 31B, and gpt-oss-120b (5.1B active, MXFP4 \textasciitilde{}63GB), served via local OpenAI-compatible runtime into eval-harness. \\
 \bottomrule
 \end{tabularx}
 \end{table}
