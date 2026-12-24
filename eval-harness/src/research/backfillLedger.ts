@@ -15,7 +15,7 @@ const ROOT = resolve(import.meta.dirname, '..', '..');
 const RESULTS_DIR = join(ROOT, 'results');
 const RESEARCH_DIR = join(ROOT, 'research');
 
-export type DomainKind = 'coding' | 'bug_hunt' | 'survey' | 'architect' | 'arch_to_code' | 'deep_citation' | 'deep_arch_to_code';
+export type DomainKind = 'coding' | 'bug_hunt' | 'survey' | 'architect' | 'arch_to_code' | 'deep_citation' | 'deep_arch_to_code' | 'context_cliff';
 
 export interface MicroActionRates {
   // Coding / Bug-Hunt
@@ -138,10 +138,35 @@ export interface CeilingSummary {
   }>;
 }
 
+export interface ContextCliffPoint {
+  run_id: string;
+  model_id: string;
+  model_short: string;
+  scale: 'S1' | 'S2' | 'S3' | 'S4';
+  pure_reading?: boolean;
+  num_claims: number;
+  est_corpus_tokens: number;
+  est_active_tokens: number;
+  arm_id: string;
+  arm: string;
+  resolved: boolean;
+  quality_score: number;
+  claim_verdict_accuracy: number;
+  total_tokens: number;
+  usd_cost: number;
+  duration_ms: number;
+  execution_count: number;
+  termination_reason: string;
+}
+
 const MODEL_SHORT_NAMES: Record<string, string> = {
   'thinkingmachines/Inkling-2-Mini': 'Inkling-2-Mini',
   'Qwen/Qwen4-35B-A3B': 'Qwen4-35B-A3B',
   'deepseek-ai/DeepSeek-V4.1-Flash': 'DeepSeek-V4.1-Flash',
+  'zai-org/GLM-5.3-Flash': 'GLM-5.3-Flash',
+  'openai/gpt-oss-120b-Ultra': 'gpt-oss-120b-Ultra',
+  'google/gemma-4-31B-it': 'Gemma-4-31B',
+  'Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo': 'Qwen3-Coder-480B',
   'google/gemini-3.7-flash': 'Gemini-3.7-Flash',
   'deepseek-ai/DeepSeek-V4-Pro': 'DeepSeek-V4-Pro',
   'Qwen/Qwen4-Max': 'Qwen4-Max',
@@ -177,6 +202,7 @@ function inferModelId(row: Record<string, unknown>, runId: string): string {
 
 function inferDomain(rows: Record<string, unknown>[], runId: string): DomainKind {
   const first = rows[0] ?? {};
+  if ('scale' in first || /^cliff-s[1234]-/.test(String(first.task_id ?? ''))) return 'context_cliff';
   if ('claim_verdict_accuracy' in first || /^deep-ca-/.test(String(first.task_id ?? ''))) return 'deep_citation';
   if ('impl_runs' in first || /^deep-a2c-/.test(String(first.task_id ?? ''))) return 'deep_arch_to_code';
   if ('downstream_f2p' in first || /arch-to-code|ceiling/i.test(runId)) return 'arch_to_code';
@@ -187,6 +213,7 @@ function inferDomain(rows: Record<string, unknown>[], runId: string): DomainKind
 }
 
 function inferSuite(domain: DomainKind, taskIds: string[], runId: string): string {
+  if (domain === 'context_cliff') return 'v3-context-cliff';
   if (domain === 'deep_citation') return 'v2-deep-citation-assurance';
   if (domain === 'deep_arch_to_code') return 'v3-deep-arch-to-code';
   if (domain === 'arch_to_code') return 'v2-architect-to-code';
@@ -215,7 +242,7 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
     const score =
       domain === 'architect' || domain === 'arch_to_code'
         ? Number(row.arch_q ?? 0)
-        : domain === 'survey' || domain === 'deep_citation'
+        : domain === 'survey' || domain === 'deep_citation' || domain === 'context_cliff'
           ? Number(row.quality_score ?? 0)
           : domain === 'deep_arch_to_code'
             ? Number(row.downstream_f2p ?? 0)
@@ -236,7 +263,7 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
   const primaryScores = rows.map((row) =>
     domain === 'architect' || domain === 'arch_to_code'
       ? Number(row.arch_q ?? 0)
-      : domain === 'survey' || domain === 'deep_citation'
+      : domain === 'survey' || domain === 'deep_citation' || domain === 'context_cliff'
         ? Number(row.quality_score ?? 0)
         : domain === 'deep_arch_to_code'
           ? Number(row.downstream_f2p ?? 0)
@@ -284,7 +311,7 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
       micro.missed_hidden_traps_rate = r4(1 - avg(rows.map((r) => Number(r.hidden_trap_survival ?? 0))));
       micro.downstream_fail_rate = r4(1 - avg(rows.map((r) => (Boolean(r.downstream_resolved) ? 1 : 0))));
     }
-  } else if (domain === 'deep_citation') {
+  } else if (domain === 'deep_citation' || domain === 'context_cliff') {
     micro.verdict_err_rate = r4(1 - avg(rows.map((r) => Number(r.claim_verdict_accuracy ?? 0))));
     micro.homonym_miss_rate = r4(1 - avg(rows.map((r) => Number(r.homonym_resistance ?? 0))));
     micro.flaw_miss_rate = r4(1 - avg(rows.map((r) => Number(r.flaw_detection ?? 0))));
@@ -411,6 +438,7 @@ function main() {
     .sort();
 
   const records: RunLedgerRecord[] = [];
+  const contextCliffPoints: ContextCliffPoint[] = [];
   for (const runId of dirs) {
     const p = join(RESULTS_DIR, runId, 'batch-state.jsonl');
     if (!existsSync(p)) continue;
@@ -431,6 +459,30 @@ function main() {
 
     for (const [modelId, mRows] of byModel.entries()) {
       const domain = inferDomain(mRows, runId);
+      if (domain === 'context_cliff') {
+        for (const r of mRows) {
+          contextCliffPoints.push({
+            run_id: runId,
+            model_id: modelId,
+            model_short: shortModelName(modelId),
+            scale: String(r.scale ?? 'S1') as 'S1' | 'S2' | 'S3' | 'S4',
+            pure_reading: Boolean(r.pure_reading),
+            num_claims: Number(r.num_claims ?? 0),
+            est_corpus_tokens: Number(r.est_corpus_tokens ?? 0),
+            est_active_tokens: Number(r.est_active_tokens ?? 0),
+            arm_id: String(r.arm_id ?? 'unknown'),
+            arm: String(r.arm ?? 'unknown'),
+            resolved: Boolean(r.resolved),
+            quality_score: r4(Number(r.quality_score ?? 0)),
+            claim_verdict_accuracy: r4(Number(r.claim_verdict_accuracy ?? 0)),
+            total_tokens: Number(r.total_tokens ?? 0),
+            usd_cost: r4(Number(r.usd_cost ?? 0)),
+            duration_ms: Number(r.duration_ms ?? 0),
+            execution_count: Number(r.execution_count ?? 1),
+            termination_reason: String(r.termination_reason ?? 'unknown'),
+          });
+        }
+      }
       const taskIds = [...new Set(mRows.map((r) => String(r.task_id)))].sort();
       const suite = inferSuite(domain, taskIds, runId);
       const byArm = new Map<string, Record<string, unknown>[]>();
@@ -598,6 +650,7 @@ function main() {
     models_tested: [...new Set([...records.map((r) => r.model_short), ...ceiling.by_model_arm.map((c) => c.model_short)])],
     model_ladder: modelLadder,
     ceiling,
+    context_cliff: contextCliffPoints,
     runs: records.map((rec) => ({
       run_id: rec.run_id,
       domain: rec.domain,

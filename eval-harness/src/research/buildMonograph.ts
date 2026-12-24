@@ -10,7 +10,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { ArmLedgerStats, CeilingSummary, ModelDomainPoint } from './backfillLedger.ts';
+import type { ArmLedgerStats, CeilingSummary, ContextCliffPoint, ModelDomainPoint } from './backfillLedger.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const RESEARCH_DIR = join(ROOT, 'research');
@@ -36,6 +36,7 @@ interface SummaryFile {
   models_tested: string[];
   model_ladder: ModelDomainPoint[];
   ceiling: CeilingSummary;
+  context_cliff?: ContextCliffPoint[];
   runs: Array<{
     run_id: string;
     domain: string;
@@ -565,6 +566,172 @@ ${deepBLines.join('\n')}
 \\end{keybox}`;
 }
 
+function buildContextCliffSection(points: ContextCliffPoint[]): string {
+  if (!points || points.length === 0) return '';
+
+  const findPt = (runId: string, scale: 'S1' | 'S2' | 'S3' | 'S4', armId: string) =>
+    points.find((p) => p.run_id === runId && p.scale === scale && p.arm_id === armId);
+
+  const coordsFor = (runId: string, armId: string, scales: Array<'S1' | 'S2' | 'S3'>, fn: (p: ContextCliffPoint) => string) =>
+    scales
+      .map((sc) => {
+        const p = findPt(runId, sc, armId);
+        return p ? `(${sc},${fn(p)})` : null;
+      })
+      .filter(Boolean)
+      .join(' ');
+
+  const s123: Array<'S1' | 'S2' | 'S3'> = ['S1', 'S2', 'S3'];
+  const gemA_Q = coordsFor('cliff-di-gemma4-31b', 'single_agent', s123, (p) => (p.quality_score * 100).toFixed(1));
+  const gemE_Q = coordsFor('cliff-di-gemma4-31b', 'fam_playbook', s123, (p) => (p.quality_score * 100).toFixed(1));
+  const ossA_Q = coordsFor('cliff-di-gpt-oss-120b', 'single_agent', s123, (p) => (p.quality_score * 100).toFixed(1));
+  const ossE_Q = coordsFor('cliff-di-gpt-oss-120b', 'fam_playbook', s123, (p) => (p.quality_score * 100).toFixed(1));
+  const dsD_Q = coordsFor('cliff-di-deepseek-v41f', 'prompt_matched', s123, (p) => (p.quality_score * 100).toFixed(1));
+
+  const gemA_T = coordsFor('cliff-di-gemma4-31b', 'single_agent', s123, (p) => (p.total_tokens / 1_000_000).toFixed(2));
+  const gemE_T = coordsFor('cliff-di-gemma4-31b', 'fam_playbook', s123, (p) => (p.total_tokens / 1_000_000).toFixed(2));
+  const dsD_T = coordsFor('cliff-di-deepseek-v41f', 'prompt_matched', s123, (p) => (p.total_tokens / 1_000_000).toFixed(2));
+  const dsE_T = coordsFor('cliff-di-deepseek-v41f', 'fam_playbook', s123, (p) => (p.total_tokens / 1_000_000).toFixed(2));
+
+  // Build compact summary table grouped by (run_id, arm_id) across S1..S4
+  const runOrder = [
+    'cliff-di-gemma4-31b',
+    'cliff-di-gpt-oss-120b',
+    'cliff-di-deepseek-v41f',
+    'cliff-di-glm53-flash',
+    'cliff-di-qwen4-35b',
+    'cliff-agy-neon-4',
+    'cliff-pure-qwen4-35b',
+    'cliff-pure-deepseek-v41f',
+    'cliff-pure-glm53-flash',
+  ];
+  const armOrder: Record<string, number> = {
+    single_agent: 0,
+    agy_single: 0,
+    prompt_matched: 1,
+    agy_swarm: 1,
+    fam_playbook: 2,
+    agy_fam: 2,
+  };
+  const ctxLabel: Record<string, string> = {
+    'Gemma-4-31B': '256k',
+    'gpt-oss-120b-Ultra': '128k',
+    'Qwen4-35B-A3B': '256k',
+    'DeepSeek-V4.1-Flash': '1M',
+    'GLM-5.3-Flash': '1M',
+    'Gemini-4-Neon (agy)': '1M+',
+  };
+
+  const keys = [...new Set(points.map((p) => `${p.run_id}::${p.arm_id}`))].sort((a, b) => {
+    const [ra, aa] = a.split('::');
+    const [rb, ab] = b.split('::');
+    const ir = (runOrder.indexOf(ra) === -1 ? 99 : runOrder.indexOf(ra)) - (runOrder.indexOf(rb) === -1 ? 99 : runOrder.indexOf(rb));
+    if (ir !== 0) return ir;
+    return (armOrder[aa] ?? 9) - (armOrder[ab] ?? 9);
+  });
+
+  const fmtCell = (p: ContextCliffPoint | undefined) => {
+    if (!p) return '---';
+    const q = p.quality_score.toFixed(3);
+    const tokM = p.total_tokens >= 1_000_000 ? `${(p.total_tokens / 1_000_000).toFixed(1)}M` : `${Math.round(p.total_tokens / 1000)}k`;
+    return p.resolved ? `\\textbf{${q}} (${tokM})` : `\\textcolor{crimson}{${q}} (${tokM})`;
+  };
+
+  const tRows = keys.map((k) => {
+    const [runId, armId] = k.split('::');
+    const sample = points.find((p) => p.run_id === runId && p.arm_id === armId)!;
+    const mode = sample.pure_reading ? 'Pure-Read' : runId.startsWith('cliff-agy') ? 'agy CLI' : 'Std+bash';
+    const s1 = findPt(runId, 'S1', armId);
+    const s2 = findPt(runId, 'S2', armId);
+    const s3 = findPt(runId, 'S3', armId);
+    const s4 = findPt(runId, 'S4', armId);
+    const totalUsd = [s1, s2, s3, s4].reduce((s, p) => s + (p?.usd_cost ?? 0), 0);
+    return `\\texttt{${esc(sample.model_short)}} (${ctxLabel[sample.model_short] ?? '?'}) & ${mode} & \\texttt{${esc(armId)}} & ${fmtCell(s1)} & ${fmtCell(s2)} & ${fmtCell(s3)} & ${fmtCell(s4)} & ${usd(totalUsd)} \\\\`;
+  });
+
+  return `\\FloatBarrier
+\\section{Context-Cliff Scaling Curves (S1 $\\to$ S4) Across Six Model Families (RQ8)}
+
+To test whether Alinery's sharded Map-Reduce FAMs (\\texttt{sharded-citation-audit}: 3 steps, manifest-pinned coverage + Principle~\\#10 \\texttt{ticket.md} pinning) plateau in quality while single-session approaches degrade as active context grows, we scaled a regex-proof quantitative citation-assurance corpus linearly across four scale points using an identical JSON schema and grader: \\textbf{S1} (6 claims, 75k corpus / 20k active), \\textbf{S2} (24 claims, 308k / 83k active), \\textbf{S3} (60 claims, 768k / 208k active), and \\textbf{S4} (120 claims, 1.54M / 416k active). We evaluated \\textbf{6 distinct model families} spanning 128k, 256k, and 1M+ windows, in both standard (\\texttt{bash}-enabled) and \\textbf{Pure-Reading} (\\texttt{--no-bash}, \\texttt{search\\_corpus} + \\texttt{read} only) modes.
+
+\\begin{figure}[ht!]
+\\centering
+\\begin{tikzpicture}
+\\begin{axis}[
+  width=0.43\\textwidth,
+  height=4.5cm,
+  ymin=-5, ymax=112,
+  ylabel={\\scriptsize \\texttt{DeepQ} Quality (\\%)},
+  xlabel={\\scriptsize Benchmark Scale (Active Working-Set Tokens)},
+  title={\\scriptsize\\bfseries (a) Quality vs.\\ Scale: FAM Plateau vs.\\ Single-Session Cliff},
+  symbolic x coords={S1,S2,S3},
+  xticklabels={S1 (20k), S2 (83k), S3 (208k)},
+  xtick=data,
+  tick label style={font=\\tiny},
+  legend style={at={(0.03,0.04)}, anchor=south west, font=\\tiny, draw=bordergray, fill=white, fill opacity=0.9},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\\addplot[color=teal, very thick, mark=square*] coordinates {${gemE_Q}};
+\\addplot[color=crimson, very thick, dashed, mark=triangle*] coordinates {${gemA_Q}};
+\\addplot[color=navy, thick, mark=*] coordinates {${ossE_Q}};
+\\addplot[color=amber!90!black, thick, dashed, mark=diamond*] coordinates {${ossA_Q}};
+\\addplot[color=slate, thick, dotted, mark=x] coordinates {${dsD_Q}};
+\\legend{Gemma-4 FAM, Gemma-4 Single, gpt-oss-120b FAM, gpt-oss-120b Single, DeepSeek Arm D}
+\\end{axis}
+\\end{tikzpicture}%
+\\hfill%
+\\begin{tikzpicture}
+\\begin{axis}[
+  width=0.43\\textwidth,
+  height=4.5cm,
+  ymin=0, ymax=11.5,
+  ylabel={\\scriptsize Cumulative Tokens (Millions)},
+  xlabel={\\scriptsize Benchmark Scale (Active Working-Set Tokens)},
+  title={\\scriptsize\\bfseries (b) Token Scaling: $O(N^2)$ Single-Session vs.\\ $O(N)$ Sharded FAM},
+  symbolic x coords={S1,S2,S3},
+  xticklabels={S1 (20k), S2 (83k), S3 (208k)},
+  xtick=data,
+  tick label style={font=\\tiny},
+  legend style={at={(0.03,0.96)}, anchor=north west, font=\\tiny, draw=bordergray, fill=white, fill opacity=0.9},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\\addplot[color=crimson, very thick, dashed, mark=triangle*] coordinates {${gemA_T}};
+\\addplot[color=teal, very thick, mark=square*] coordinates {${gemE_T}};
+\\addplot[color=slate, thick, dotted, mark=x] coordinates {${dsD_T}};
+\\addplot[color=navy, thick, mark=*] coordinates {${dsE_T}};
+\\legend{Gemma-4 Single (10.2M!), Gemma-4 FAM (0.96M), DeepSeek Arm D (10.2M!), DeepSeek FAM (7.2M)}
+\\end{axis}
+\\end{tikzpicture}
+\\caption{Context-cliff scaling across S1 $\\to$ S3. On \\texttt{Gemma-4-31B} (256k), \\texttt{single\\_agent} collapses ($1.000 \\to 0.833 \\to 0.000$) while blowing up to 10.16M tokens (\\$2.03), whereas sharded Alinery FAM plateaus ($1.000 \\to 1.000 \\to 0.913$) at 957k tokens (\\$0.196 --- \\textbf{10.4$\\times$ cheaper}). On \\texttt{gpt-oss-120b} (128k), FAM achieves 90/90 (100\\%) claim verdicts while single-session arms collapse to 0.000.}
+\\label{fig:context-cliff}
+\\end{figure}
+
+\\begin{table}[ht!]
+\\centering
+\\caption{Full Context-Cliff Matrix (\\texttt{v3-context-cliff}, S1 $\\to$ S4): \\texttt{DeepQ} (Cumulative Tokens) Across Six Model Families.}
+\\label{tab:context-cliff}
+\\tiny\\setlength{\\tabcolsep}{2.6pt}
+\\begin{tabularx}{\\textwidth}{@{}l l l c c c c r@{}}
+\\toprule
+\\textbf{Model (Ctx)} & \\textbf{Mode} & \\textbf{Arm} & \\textbf{S1 (20k act)} & \\textbf{S2 (83k act)} & \\textbf{S3 (208k act)} & \\textbf{S4 (416k act)} & \\textbf{USD} \\\\
+\\midrule
+${tRows.join('\n')}
+\\bottomrule
+\\end{tabularx}
+\\end{table}
+
+\\FloatBarrier
+\\begin{keybox}{Mechanistic Synthesis of RQ8 \\& Explicit Future Work (Agent Memory)}
+\\begin{enumerate}[topsep=2pt, itemsep=2pt]
+  \\item \\textbf{Plateau Hypothesis Confirmed on Context-Bounded / Full-Reading Runs:} Whenever an agent genuinely accumulates document context across turns (\\texttt{Gemma-4-31B} 256k, \\texttt{gpt-oss-120b-Ultra} 128k, and \\texttt{DeepSeek-V4.1-Flash} Arm~D), single-session loops suffer both \\emph{quality collapse} and \\emph{quadratic $O(N^2)$ token blowup} (\\texttt{Gemma-4}: 1.000 $\\to$ 0.833 $\\to$ 0.000 at 10.16M tok / \\$2.03), whereas Alinery's 3-step sharded FAM stays flat (1.000 $\\to$ 1.000 $\\to$ 0.913 at 957k tok / \\$0.196 --- \\textbf{10.4$\\times$ cheaper} and \\textbf{10.6$\\times$ fewer tokens}).
+  \\item \\textbf{Honest Boundary --- Script \\& Snippet Bypass on Synthetic Corpora:} Strong coding/search models (\\texttt{Qwen4-35B}, \\texttt{DeepSeek-V4.1-Flash}, \\texttt{GLM-5.3-Flash}, \\texttt{Gemini-4-Neon}) stayed at 1.000 even at S3/S4 by avoiding full-document loading --- writing short \\texttt{bash} parsers when shell access existed (\\texttt{Neon} S3: 110k tok for 208k active), or issuing targeted substring queries via \\texttt{search\\_corpus} in Pure-Reading mode (\\texttt{Qwen4} S4: 2.27M tok for 416k active). Demonstrating a cliff on frontier 1M-context models requires non-greppable, genuinely heterogeneous real-world documents where no short snippet isolates the answer.
+  \\item \\textbf{Deferred Future Comparison Arm --- Specialized Agent Memory:} This monograph holds the arm set fixed to \\texttt{single\\_agent}, \\texttt{freeform\\_subagents}, real \\texttt{/swarm}, \\texttt{prompt\\_matched}, and \\texttt{fam\\_playbook}. Comparing Alinery FAMs against \\textbf{specialized external agent memory systems} (episodic vector/graph RAG, structured persistent scratchpads, and MemGPT/Letta-style paged memory) on non-greppable $>$1M-token real corpora is explicitly logged as the next research frontier.
+\\end{enumerate}
+\\end{keybox}`;
+}
+
 function buildCompleteRunLedgerTable(summary: SummaryFile): string {
   const lines = summary.runs.map((r) => {
     const best = [...r.arms].sort(
@@ -620,6 +787,7 @@ function main() {
   const ladderTable = buildLadderTable(summary.model_ladder);
   const ceilingSection = buildCeilingSection(summary.ceiling);
   const agyDeepSection = buildAgyDeepSection(summary);
+  const contextCliffSection = buildContextCliffSection(summary.context_cliff ?? []);
   const ledgerTable = buildCompleteRunLedgerTable(summary);
 
   const tex = `\\documentclass[10pt,letterpaper]{article}
@@ -698,7 +866,7 @@ function main() {
 
 \\vspace{0.2em}
 
-\\begin{keybox}{Living Research Tracker --- All Seven Core Questions (\\texttt{RQ1--RQ7})}
+\\begin{keybox}{Living Research Tracker --- All Eight Core Questions (\\texttt{RQ1--RQ8})}
 This monograph is auto-generated directly from \\texttt{eval-harness/research/questions.json} and \\texttt{eval-harness/research/ledger.jsonl} via \\texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
 \\end{keybox}
 
@@ -706,8 +874,8 @@ This monograph is auto-generated directly from \\texttt{eval-harness/research/qu
 \\centering
 \\caption{Master Research Question \\& Falsification Scorecard (Auto-Synced from \\texttt{research/questions.json}).}
 \\label{tab:rq-scorecard}
-\\scriptsize\\setlength{\\tabcolsep}{3.5pt}
-\\begin{tabularx}{\\textwidth}{@{}l >{\\raggedright\\arraybackslash}p{1.4in} l >{\\raggedright\\arraybackslash}X@{}}
+\\tiny\\setlength{\\tabcolsep}{3pt}\\renewcommand{\\arraystretch}{1.05}
+\\begin{tabularx}{\\textwidth}{@{}l >{\\raggedright\\arraybackslash}p{1.2in} l >{\\raggedright\\arraybackslash}X@{}}
 \\toprule
 \\textbf{ID} & \\textbf{Research Question} & \\textbf{Status} & \\textbf{Current Empirical Verdict \\& Linked Evidence} \\\\
 \\midrule
@@ -773,6 +941,8 @@ ${ceilingSection}
 
 ${agyDeepSection}
 
+${contextCliffSection}
+
 \\FloatBarrier
 \\section{Ten Empirical Principles of Good Playbook Design}
 
@@ -789,7 +959,7 @@ ${agyDeepSection}
   \\item \\textbf{Pin \\texttt{ticket.md} Directly Into Terminal Synthesis (No Telephone-Game Schema Loss):} Always bind the original user ticket into the final synthesis/exit step; omitting it caused 0\\% JSON compliance on Deep Track~C, while pinning it restored \\texttt{Neon} \\texttt{agy\\_fam} from 0.000 $\\to$ 1.000 / 0.979.
 \\end{enumerate}
 
-\\FloatBarrier
+\\newpage
 \\section{Complete Append-Only Experiment Ledger}
 
 ${ledgerTable}

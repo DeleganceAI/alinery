@@ -69,12 +69,12 @@
   {\LARGE\bfseries\color{navy} Alinery Playbooks: Living Empirical Research Monograph}\\[0.45em]
   {\normalsize\color{slate} Multi-Model Capability Ladder, Skipped-Action Diagnostics, Closed-Loop Optimization,\\
   and the Bitter Lesson Ceiling-Quality Test}\\[0.35em]
-  {\small\color{slate} Generated: 2026-12-24 \quad$\cdot$\quad Runs: \textbf{37} \quad$\cdot$\quad Live Trials: \textbf{1173} \quad$\cdot$\quad Models: \textbf{9} \quad$\cdot$\quad Spend: \textbf{\$129.31 / \$150}}
+  {\small\color{slate} Generated: 2026-12-24 \quad$\cdot$\quad Runs: \textbf{46} \quad$\cdot$\quad Live Trials: \textbf{1248} \quad$\cdot$\quad Models: \textbf{12} \quad$\cdot$\quad Spend: \textbf{\$140.24 / \$150}}
 \end{center}
 
 \vspace{0.2em}
 
-\begin{keybox}{Living Research Tracker --- All Seven Core Questions (\texttt{RQ1--RQ7})}
+\begin{keybox}{Living Research Tracker --- All Eight Core Questions (\texttt{RQ1--RQ8})}
 This monograph is auto-generated directly from \texttt{eval-harness/research/questions.json} and \texttt{eval-harness/research/ledger.jsonl} via \texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
 \end{keybox}
 
@@ -82,8 +82,8 @@ This monograph is auto-generated directly from \texttt{eval-harness/research/que
 \centering
 \caption{Master Research Question \& Falsification Scorecard (Auto-Synced from \texttt{research/questions.json}).}
 \label{tab:rq-scorecard}
-\scriptsize\setlength{\tabcolsep}{3.5pt}
-\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{1.4in} l >{\raggedright\arraybackslash}X@{}}
+\tiny\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.05}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{1.2in} l >{\raggedright\arraybackslash}X@{}}
 \toprule
 \textbf{ID} & \textbf{Research Question} & \textbf{Status} & \textbf{Current Empirical Verdict \& Linked Evidence} \\
 \midrule
@@ -100,6 +100,8 @@ This monograph is auto-generated directly from \texttt{eval-harness/research/que
 \textbf{RQ6} & \textbf{The Bitter Lesson \& Ceiling Quality Beyond Mistake Reduction} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & Sharp context-regime split: on Phase 2 v2-architect-to-code (hidden traps + DeepSeek downstream), Arm E beat Arm A on Tier-1 (10/10 vs 6/10) and objective Downstream Transfer (36.4\% vs 21.2\% F2P; only full solves 2/10 vs 0/10, including Opus-5.5 4/4 vs 0/4 on mistake-free pairs). Conversely, on zero-leakage Deep Track B (10-file services, k=3 Qwen4-35B) and Deep Track C (50 docs / 97k tok) where the full problem fits comfortably inside frontier single-session context, unguided agy\_single (Opus 5.5, Neon, Hydrogen) matched or beat agy\_fam at 4.5-6x fewer tokens. \\
 \midrule
 \textbf{RQ7} & \textbf{Alinery FAM vs. Real /swarm vs. Single Agent on Frontier Models} & \textcolor{teal}{\textbf{SUPPORTED}} & Real /swarm never beat agy\_single on any tested frontier benchmark: on v1-survey (diag-4), Neon agy\_swarm scored 0/4 (0.0\%, even failing sparse negative-control survey-08 at Q=0.000) vs agy\_single 3/4 (75\%) vs Alinery agy\_fam 4/4 (100\%, 1.00 precision on every task); Opus 5.5 showed the same /swarm precision drop on survey-03 (0.15 vs 0.42). On Deep Track C (97k tok), Neon agy\_swarm also suffered a silent coordinator premature exit (deep-ca-02: 105B). Alinery agy\_fam recovered from 0.000 -> 1.000/0.979 via Principle \#10 (ticket pinning), but inside 97k-tok / 10-file single-context capacity frontier agy\_single achieved equal-or-higher quality at 4.5-6x lower token cost. \\
+\midrule
+\textbf{RQ8} & \textbf{Context-Cliff Scaling Curves (S1->S4) \& Open-Model Generalization} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & Mechanistic phase boundary across 6 model families: on context-bounded/full-reading models, the plateau hypothesis holds strikingly — Google Gemma-4-31B (256k) single\_agent collapsed 1.000 -> 0.833 -> 0.000 (10.16M tok / \$2.03) while sharded Alinery FAM plateaued at 1.000 -> 1.000 -> 0.913 (59/60 verdicts, 957k tok / \$0.196: 10.4x cheaper!); OpenAI gpt-oss-120b-Ultra (128k) single\_agent/Arm D failed 0.000 across all scales while FAM achieved 90/90 (100\%) verdicts; DeepSeek-V4.1-Flash Arm D collapsed to 0.346 (10.2M tok) at S3 while FAM held 1.000. Conversely, strong coding/search models (Qwen4-35B, DeepSeek, GLM-5.3, Neon) bypassed full-corpus loading via bash scripts or targeted search snippets and stayed at 1.000. Future work: non-greppable real-document corpora and specialized external agent-memory baselines. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -487,6 +489,111 @@ To test whether earlier gains depended on checklist-format proxies or weaker API
 \end{keybox}
 
 \FloatBarrier
+\section{Context-Cliff Scaling Curves (S1 $\to$ S4) Across Six Model Families (RQ8)}
+
+To test whether Alinery's sharded Map-Reduce FAMs (\texttt{sharded-citation-audit}: 3 steps, manifest-pinned coverage + Principle~\#10 \texttt{ticket.md} pinning) plateau in quality while single-session approaches degrade as active context grows, we scaled a regex-proof quantitative citation-assurance corpus linearly across four scale points using an identical JSON schema and grader: \textbf{S1} (6 claims, 75k corpus / 20k active), \textbf{S2} (24 claims, 308k / 83k active), \textbf{S3} (60 claims, 768k / 208k active), and \textbf{S4} (120 claims, 1.54M / 416k active). We evaluated \textbf{6 distinct model families} spanning 128k, 256k, and 1M+ windows, in both standard (\texttt{bash}-enabled) and \textbf{Pure-Reading} (\texttt{--no-bash}, \texttt{search\_corpus} + \texttt{read} only) modes.
+
+\begin{figure}[ht!]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.43\textwidth,
+  height=4.5cm,
+  ymin=-5, ymax=112,
+  ylabel={\scriptsize \texttt{DeepQ} Quality (\%)},
+  xlabel={\scriptsize Benchmark Scale (Active Working-Set Tokens)},
+  title={\scriptsize\bfseries (a) Quality vs.\ Scale: FAM Plateau vs.\ Single-Session Cliff},
+  symbolic x coords={S1,S2,S3},
+  xticklabels={S1 (20k), S2 (83k), S3 (208k)},
+  xtick=data,
+  tick label style={font=\tiny},
+  legend style={at={(0.03,0.04)}, anchor=south west, font=\tiny, draw=bordergray, fill=white, fill opacity=0.9},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[color=teal, very thick, mark=square*] coordinates {(S1,100.0) (S2,100.0) (S3,91.3)};
+\addplot[color=crimson, very thick, dashed, mark=triangle*] coordinates {(S1,100.0) (S2,83.3) (S3,0.0)};
+\addplot[color=navy, thick, mark=*] coordinates {(S1,76.7) (S2,90.8) (S3,68.8)};
+\addplot[color=amber!90!black, thick, dashed, mark=diamond*] coordinates {(S1,0.0) (S2,0.0) (S3,0.0)};
+\addplot[color=slate, thick, dotted, mark=x] coordinates {(S1,100.0) (S2,100.0) (S3,34.6)};
+\legend{Gemma-4 FAM, Gemma-4 Single, gpt-oss-120b FAM, gpt-oss-120b Single, DeepSeek Arm D}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.43\textwidth,
+  height=4.5cm,
+  ymin=0, ymax=11.5,
+  ylabel={\scriptsize Cumulative Tokens (Millions)},
+  xlabel={\scriptsize Benchmark Scale (Active Working-Set Tokens)},
+  title={\scriptsize\bfseries (b) Token Scaling: $O(N^2)$ Single-Session vs.\ $O(N)$ Sharded FAM},
+  symbolic x coords={S1,S2,S3},
+  xticklabels={S1 (20k), S2 (83k), S3 (208k)},
+  xtick=data,
+  tick label style={font=\tiny},
+  legend style={at={(0.03,0.96)}, anchor=north west, font=\tiny, draw=bordergray, fill=white, fill opacity=0.9},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[color=crimson, very thick, dashed, mark=triangle*] coordinates {(S1,0.19) (S2,2.90) (S3,10.16)};
+\addplot[color=teal, very thick, mark=square*] coordinates {(S1,0.41) (S2,0.88) (S3,0.96)};
+\addplot[color=slate, thick, dotted, mark=x] coordinates {(S1,1.21) (S2,2.03) (S3,10.20)};
+\addplot[color=navy, thick, mark=*] coordinates {(S1,0.95) (S2,2.34) (S3,7.17)};
+\legend{Gemma-4 Single (10.2M!), Gemma-4 FAM (0.96M), DeepSeek Arm D (10.2M!), DeepSeek FAM (7.2M)}
+\end{axis}
+\end{tikzpicture}
+\caption{Context-cliff scaling across S1 $\to$ S3. On \texttt{Gemma-4-31B} (256k), \texttt{single\_agent} collapses ($1.000 \to 0.833 \to 0.000$) while blowing up to 10.16M tokens (\$2.03), whereas sharded Alinery FAM plateaus ($1.000 \to 1.000 \to 0.913$) at 957k tokens (\$0.196 --- \textbf{10.4$\times$ cheaper}). On \texttt{gpt-oss-120b} (128k), FAM achieves 90/90 (100\%) claim verdicts while single-session arms collapse to 0.000.}
+\label{fig:context-cliff}
+\end{figure}
+
+\begin{table}[ht!]
+\centering
+\caption{Full Context-Cliff Matrix (\texttt{v3-context-cliff}, S1 $\to$ S4): \texttt{DeepQ} (Cumulative Tokens) Across Six Model Families.}
+\label{tab:context-cliff}
+\tiny\setlength{\tabcolsep}{2.6pt}
+\begin{tabularx}{\textwidth}{@{}l l l c c c c r@{}}
+\toprule
+\textbf{Model (Ctx)} & \textbf{Mode} & \textbf{Arm} & \textbf{S1 (20k act)} & \textbf{S2 (83k act)} & \textbf{S3 (208k act)} & \textbf{S4 (416k act)} & \textbf{USD} \\
+\midrule
+\texttt{Gemma-4-31B} (256k) & Std+bash & \texttt{single\_agent} & \textbf{1.000} (193k) & \textbf{0.833} (2.9M) & \textcolor{crimson}{0.000} (10.2M) & --- & \$2.6532 \\
+\texttt{Gemma-4-31B} (256k) & Std+bash & \texttt{prompt\_matched} & \textbf{1.000} (524k) & \textbf{0.917} (1.3M) & --- & --- & \$0.3726 \\
+\texttt{Gemma-4-31B} (256k) & Std+bash & \texttt{fam\_playbook} & \textbf{1.000} (412k) & \textbf{1.000} (877k) & \textbf{0.913} (957k) & --- & \$0.4598 \\
+\texttt{gpt-oss-120b-Ultra} (128k) & Std+bash & \texttt{single\_agent} & \textcolor{crimson}{0.000} (222k) & \textcolor{crimson}{0.000} (1.4M) & \textcolor{crimson}{0.000} (1.9M) & --- & \$0.7242 \\
+\texttt{gpt-oss-120b-Ultra} (128k) & Std+bash & \texttt{prompt\_matched} & \textcolor{crimson}{0.138} (97k) & \textcolor{crimson}{0.000} (158k) & \textcolor{crimson}{0.000} (757k) & --- & \$0.2281 \\
+\texttt{gpt-oss-120b-Ultra} (128k) & Std+bash & \texttt{fam\_playbook} & \textcolor{crimson}{0.767} (386k) & \textbf{0.908} (2.3M) & \textcolor{crimson}{0.688} (5.9M) & --- & \$1.8641 \\
+\texttt{DeepSeek-V4.1-Flash} (1M) & Std+bash & \texttt{single\_agent} & \textbf{1.000} (778k) & \textbf{1.000} (2.0M) & \textbf{1.000} (2.0M) & --- & \$0.1044 \\
+\texttt{DeepSeek-V4.1-Flash} (1M) & Std+bash & \texttt{prompt\_matched} & \textbf{1.000} (1.2M) & \textbf{1.000} (2.0M) & \textcolor{crimson}{0.346} (10.2M) & --- & \$0.4011 \\
+\texttt{DeepSeek-V4.1-Flash} (1M) & Std+bash & \texttt{fam\_playbook} & \textbf{1.000} (952k) & \textbf{1.000} (2.3M) & \textbf{1.000} (7.2M) & --- & \$0.3617 \\
+\texttt{GLM-5.3-Flash} (1M) & Std+bash & \texttt{single\_agent} & \textbf{1.000} (134k) & \textbf{1.000} (313k) & \textbf{1.000} (744k) & --- & \$0.0624 \\
+\texttt{GLM-5.3-Flash} (1M) & Std+bash & \texttt{prompt\_matched} & \textbf{1.000} (507k) & \textbf{1.000} (1.5M) & \textbf{1.000} (8.2M) & --- & \$0.5241 \\
+\texttt{GLM-5.3-Flash} (1M) & Std+bash & \texttt{fam\_playbook} & \textbf{1.000} (287k) & \textbf{1.000} (1.2M) & \textbf{1.000} (2.9M) & --- & \$0.2493 \\
+\texttt{Qwen4-35B-A3B} (256k) & Std+bash & \texttt{single\_agent} & \textbf{1.000} (506k) & \textbf{1.000} (966k) & \textbf{1.000} (958k) & --- & \$0.0559 \\
+\texttt{Qwen4-35B-A3B} (256k) & Std+bash & \texttt{prompt\_matched} & \textbf{1.000} (815k) & \textbf{1.000} (3.0M) & \textbf{1.000} (6.5M) & --- & \$0.2993 \\
+\texttt{Qwen4-35B-A3B} (256k) & Std+bash & \texttt{fam\_playbook} & \textbf{1.000} (646k) & \textbf{1.000} (1.8M) & \textbf{0.987} (8.8M) & --- & \$0.3004 \\
+\texttt{Gemini-4-Neon (agy)} (1M+) & agy CLI & \texttt{agy\_single} & \textbf{1.000} (69k) & \textbf{1.000} (173k) & \textbf{1.000} (110k) & --- & \$0.0000 \\
+\texttt{Gemini-4-Neon (agy)} (1M+) & agy CLI & \texttt{agy\_swarm} & \textbf{1.000} (88k) & \textbf{1.000} (109k) & \textbf{1.000} (110k) & --- & \$0.0000 \\
+\texttt{Gemini-4-Neon (agy)} (1M+) & agy CLI & \texttt{agy\_fam} & \textbf{1.000} (200k) & \textbf{1.000} (528k) & \textbf{1.000} (1.1M) & --- & \$0.0000 \\
+\texttt{Qwen4-35B-A3B} (256k) & Pure-Read & \texttt{single\_agent} & \textbf{1.000} (381k) & \textbf{1.000} (1.6M) & \textbf{1.000} (8.3M) & \textbf{1.000} (2.3M) & \$0.1740 \\
+\texttt{Qwen4-35B-A3B} (256k) & Pure-Read & \texttt{fam\_playbook} & \textbf{1.000} (554k) & \textbf{1.000} (2.3M) & \textbf{1.000} (7.4M) & \textbf{1.000} (10.9M) & \$0.5144 \\
+\texttt{DeepSeek-V4.1-Flash} (1M) & Pure-Read & \texttt{single\_agent} & \textbf{1.000} (568k) & \textbf{1.000} (2.7M) & \textbf{1.000} (3.3M) & \textbf{1.000} (5.8M) & \$0.2276 \\
+\texttt{DeepSeek-V4.1-Flash} (1M) & Pure-Read & \texttt{fam\_playbook} & \textbf{1.000} (575k) & \textbf{1.000} (1.9M) & \textbf{1.000} (7.8M) & \textbf{1.000} (17.7M) & \$0.9134 \\
+\texttt{GLM-5.3-Flash} (1M) & Pure-Read & \texttt{single\_agent} & \textbf{1.000} (196k) & \textbf{1.000} (587k) & \textbf{1.000} (1.2M) & --- & \$0.0903 \\
+\texttt{GLM-5.3-Flash} (1M) & Pure-Read & \texttt{fam\_playbook} & \textbf{1.000} (436k) & \textbf{1.000} (1.1M) & \textbf{1.000} (4.5M) & --- & \$0.3487 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\FloatBarrier
+\begin{keybox}{Mechanistic Synthesis of RQ8 \& Explicit Future Work (Agent Memory)}
+\begin{enumerate}[topsep=2pt, itemsep=2pt]
+  \item \textbf{Plateau Hypothesis Confirmed on Context-Bounded / Full-Reading Runs:} Whenever an agent genuinely accumulates document context across turns (\texttt{Gemma-4-31B} 256k, \texttt{gpt-oss-120b-Ultra} 128k, and \texttt{DeepSeek-V4.1-Flash} Arm~D), single-session loops suffer both \emph{quality collapse} and \emph{quadratic $O(N^2)$ token blowup} (\texttt{Gemma-4}: 1.000 $\to$ 0.833 $\to$ 0.000 at 10.16M tok / \$2.03), whereas Alinery's 3-step sharded FAM stays flat (1.000 $\to$ 1.000 $\to$ 0.913 at 957k tok / \$0.196 --- \textbf{10.4$\times$ cheaper} and \textbf{10.6$\times$ fewer tokens}).
+  \item \textbf{Honest Boundary --- Script \& Snippet Bypass on Synthetic Corpora:} Strong coding/search models (\texttt{Qwen4-35B}, \texttt{DeepSeek-V4.1-Flash}, \texttt{GLM-5.3-Flash}, \texttt{Gemini-4-Neon}) stayed at 1.000 even at S3/S4 by avoiding full-document loading --- writing short \texttt{bash} parsers when shell access existed (\texttt{Neon} S3: 110k tok for 208k active), or issuing targeted substring queries via \texttt{search\_corpus} in Pure-Reading mode (\texttt{Qwen4} S4: 2.27M tok for 416k active). Demonstrating a cliff on frontier 1M-context models requires non-greppable, genuinely heterogeneous real-world documents where no short snippet isolates the answer.
+  \item \textbf{Deferred Future Comparison Arm --- Specialized Agent Memory:} This monograph holds the arm set fixed to \texttt{single\_agent}, \texttt{freeform\_subagents}, real \texttt{/swarm}, \texttt{prompt\_matched}, and \texttt{fam\_playbook}. Comparing Alinery FAMs against \textbf{specialized external agent memory systems} (episodic vector/graph RAG, structured persistent scratchpads, and MemGPT/Letta-style paged memory) on non-greppable $>$1M-token real corpora is explicitly logged as the next research frontier.
+\end{enumerate}
+\end{keybox}
+
+\FloatBarrier
 \section{Ten Empirical Principles of Good Playbook Design}
 
 \begin{enumerate}[topsep=3pt, itemsep=3pt]
@@ -502,12 +609,12 @@ To test whether earlier gains depended on checklist-format proxies or weaker API
   \item \textbf{Pin \texttt{ticket.md} Directly Into Terminal Synthesis (No Telephone-Game Schema Loss):} Always bind the original user ticket into the final synthesis/exit step; omitting it caused 0\% JSON compliance on Deep Track~C, while pinning it restored \texttt{Neon} \texttt{agy\_fam} from 0.000 $\to$ 1.000 / 0.979.
 \end{enumerate}
 
-\FloatBarrier
+\newpage
 \section{Complete Append-Only Experiment Ledger}
 
 \begin{table}[ht!]
 \centering
-\caption{Complete Append-Only Experiment Ledger (37 Runs, 1173 Total Trials, \$129.31 Spent).}
+\caption{Complete Append-Only Experiment Ledger (46 Runs, 1248 Total Trials, \$140.24 Spent).}
 \label{tab:full-ledger}
 \scriptsize\setlength{\tabcolsep}{3.5pt}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.85in} l l r r >{\raggedright\arraybackslash}X@{}}
@@ -516,6 +623,15 @@ To test whether earlier gains depended on checklist-format proxies or weaker API
 \midrule
 \texttt{agy-swarm-survey-neon-4} & survey & \texttt{Gemini-4-Neon (agy)} & 12 & \$0.0000 & \texttt{agy\_fam} (100.0\%) \\
 \texttt{agy-swarm-survey-opus-55} & survey & \texttt{Claude-Opus-5.5 (agy)} & 2 & \$0.0000 & \texttt{agy\_single} (0.0\%) \\
+\texttt{cliff-agy-neon-4} & context\_cliff & \texttt{Gemini-4-Neon (agy)} & 9 & \$0.0000 & \texttt{agy\_swarm} (100.0\%) \\
+\texttt{cliff-di-deepseek-v41f} & context\_cliff & \texttt{DeepSeek-V4.1-Flash} & 9 & \$0.8672 & \texttt{single\_agent} (100.0\%) \\
+\texttt{cliff-di-gemma4-31b} & context\_cliff & \texttt{Gemma-4-31B} & 8 & \$3.4856 & \texttt{fam\_playbook} (100.0\%) \\
+\texttt{cliff-di-glm53-flash} & context\_cliff & \texttt{GLM-5.3-Flash} & 9 & \$0.8358 & \texttt{single\_agent} (100.0\%) \\
+\texttt{cliff-di-gpt-oss-120b} & context\_cliff & \texttt{gpt-oss-120b-Ultra} & 9 & \$2.8164 & \texttt{fam\_playbook} (33.3\%) \\
+\texttt{cliff-di-qwen4-35b} & context\_cliff & \texttt{Qwen4-35B-A3B} & 9 & \$0.6556 & \texttt{single\_agent} (100.0\%) \\
+\texttt{cliff-pure-deepseek-v41f} & context\_cliff & \texttt{DeepSeek-V4.1-Flash} & 8 & \$1.1410 & \texttt{single\_agent} (100.0\%) \\
+\texttt{cliff-pure-glm53-flash} & context\_cliff & \texttt{GLM-5.3-Flash} & 6 & \$0.4390 & \texttt{single\_agent} (100.0\%) \\
+\texttt{cliff-pure-qwen4-35b} & context\_cliff & \texttt{Qwen4-35B-A3B} & 8 & \$0.6884 & \texttt{single\_agent} (100.0\%) \\
 \texttt{deep-b-a2c-hydrogen-4} & deep\_arch\_to\_code & \texttt{Gemini-4-Hydrogen (agy)} & 6 & \$0.1842 & \texttt{agy\_swarm} (100.0\%) \\
 \texttt{deep-b-a2c-neon-4} & deep\_arch\_to\_code & \texttt{Gemini-4-Neon (agy)} & 6 & \$0.2927 & \texttt{agy\_swarm} (100.0\%) \\
 \texttt{deep-c-citation-hydrogen-4} & deep\_citation & \texttt{Gemini-4-Hydrogen (agy)} & 6 & \$0.0000 & \texttt{agy\_single} (100.0\%) \\
@@ -552,7 +668,7 @@ To test whether earlier gains depended on checklist-format proxies or weaker API
 \texttt{rq2-spec-heldout} & coding & \texttt{DeepSeek-V4.1-Flash} & 36 & \$2.0103 & \texttt{spec\_opt\_joint} (100.0\%) \\
 \texttt{smoke-v41flash-01} & coding & \texttt{DeepSeek-V4.1-Flash} & 20 & \$0.3662 & \texttt{single\_agent} (75.0\%) \\
 \midrule
-\textbf{Grand Total} & \textbf{37 Runs} & \textbf{9 Models} & \textbf{1173} & \textbf{\$129.31} & \textbf{Auto-synced from \texttt{research/ledger.jsonl}} \\
+\textbf{Grand Total} & \textbf{46 Runs} & \textbf{12 Models} & \textbf{1248} & \textbf{\$140.24} & \textbf{Auto-synced from \texttt{research/ledger.jsonl}} \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import {
@@ -211,6 +211,8 @@ export interface DurableSessionOptions {
   systemPromptSection?: string;
   shellTimeoutMs?: number;
   readOnly?: boolean;
+  /** Pure-reading mode: replace bash with safe `search_corpus` + `list_files` so models cannot script-parse synthetic corpora. */
+  disableBash?: boolean;
 }
 
 export interface DurableSessionHandle {
@@ -273,9 +275,66 @@ export async function openDurableSession(opts: DurableSessionOptions): Promise<D
     },
   });
 
-  const baseTools: ToolRegistration[] = opts.readOnly
-    ? [trackedRead, trackMutating(createBashTool())]
-    : [trackedRead, trackMutating(createWriteTool()), trackMutating(createEditTool()), trackMutating(createBashTool())];
+  const searchCorpusTool = defineTool({
+    name: 'search_corpus',
+    description:
+      'Case-insensitive substring search across files under a directory (default: corpus). Returns up to 40 matching file:line snippets.',
+    parameters: Type.Object({
+      query: Type.String({ description: 'Plain text substring to search for (case-insensitive).' }),
+      dir: Type.Optional(Type.String({ description: 'Relative or absolute directory to search (default: "corpus").' })),
+    }),
+    execute: async (args) => {
+      const rootDir = resolve(opts.cwd, args.dir?.trim() || 'corpus');
+      const q = args.query.toLowerCase();
+      if (!q || !existsSync(rootDir)) {
+        return { output: [{ type: 'text', text: 'No matches (empty query or missing dir).' }] };
+      }
+      const hits: string[] = [];
+      const walk = (d: string) => {
+        if (hits.length >= 40) return;
+        for (const entry of readdirSync(d)) {
+          if (entry === '.git' || entry === 'node_modules') continue;
+          const full = join(d, entry);
+          const st = statSync(full);
+          if (st.isDirectory()) walk(full);
+          else if (st.size < 2_000_000) {
+            const lines = readFileSync(full, 'utf8').split('\n');
+            for (let i = 0; i < lines.length; i++) {
+              if (lines[i].toLowerCase().includes(q)) {
+                const rel = full.startsWith(opts.cwd) ? full.slice(opts.cwd.length + 1) : full;
+                hits.push(`${rel}:${i + 1}: ${lines[i].slice(0, 180)}`);
+                if (hits.length >= 40) return;
+              }
+            }
+          }
+        }
+      };
+      walk(rootDir);
+      return { output: [{ type: 'text', text: hits.length > 0 ? hits.join('\n') : 'No matches found.' }] };
+    },
+  });
+
+  const listFilesTool = defineTool({
+    name: 'list_files',
+    description: 'List files inside a relative or absolute directory (non-recursive).',
+    parameters: Type.Object({
+      dir: Type.Optional(Type.String({ description: 'Directory to list (default: ".").' })),
+    }),
+    execute: async (args) => {
+      const target = resolve(opts.cwd, args.dir?.trim() || '.');
+      if (!existsSync(target)) return { output: [{ type: 'text', text: `Missing directory: ${target}` }], isError: true };
+      const items = readdirSync(target).sort();
+      return { output: [{ type: 'text', text: items.join('\n') || '(empty)' }] };
+    },
+  });
+
+  const baseTools: ToolRegistration[] = opts.disableBash
+    ? opts.readOnly
+      ? [trackedRead, searchCorpusTool, listFilesTool]
+      : [trackedRead, trackMutating(createWriteTool()), trackMutating(createEditTool()), searchCorpusTool, listFilesTool]
+    : opts.readOnly
+      ? [trackedRead, trackMutating(createBashTool())]
+      : [trackedRead, trackMutating(createWriteTool()), trackMutating(createEditTool()), trackMutating(createBashTool())];
 
   const wrappedExtraTools: ToolRegistration[] = (opts.extraTools ?? []).map((t) => {
     if (t.name !== 'alinery_phase_complete') return t;
@@ -410,6 +469,7 @@ export interface PiDurablePlaybookHarnessOptions {
   budget: BudgetEnforcer;
   askUserPolicy: AskUserPolicy;
   shellTimeoutMs?: number;
+  disableBash?: boolean;
 }
 
 interface ManagedSession {
@@ -520,6 +580,7 @@ export class PiDurablePlaybookHarness implements ObservableHarness {
       step: launch.step,
       extraTools,
       shellTimeoutMs: this.#opts.shellTimeoutMs,
+      disableBash: this.#opts.disableBash,
     });
 
     const managed: ManagedSession = {

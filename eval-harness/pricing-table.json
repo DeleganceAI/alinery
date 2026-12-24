@@ -172,6 +172,38 @@
       "output": 20.00,
       "reasoning": 20.00
     },
+    "zai-org/GLM-5.3-Flash": {
+      "provider": "deepinfra",
+      "input": 0.15,
+      "cache_read": 0.03,
+      "cache_write": 0.15,
+      "output": 0.50,
+      "reasoning": 0.50
+    },
+    "openai/gpt-oss-120b-Ultra": {
+      "provider": "deepinfra",
+      "input": 0.20,
+      "cache_read": 0.20,
+      "cache_write": 0.20,
+      "output": 0.95,
+      "reasoning": 0.95
+    },
+    "google/gemma-4-31B-it": {
+      "provider": "deepinfra",
+      "input": 0.20,
+      "cache_read": 0.20,
+      "cache_write": 0.20,
+      "output": 0.40,
+      "reasoning": 0.40
+    },
+    "Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo": {
+      "provider": "deepinfra",
+      "input": 0.30,
+      "cache_read": 0.10,
+      "cache_write": 0.30,
+      "output": 1.00,
+      "reasoning": 1.00
+    },
     "deepseek-4.1-flash": {
       "provider": "deepseek",
       "input": 0.14,

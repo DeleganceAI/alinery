@@ -39,6 +39,7 @@ export interface RunArmOptions {
   askUserPolicy: AskUserPolicy;
   playbookSource?: string;
   shellTimeoutMs?: number;
+  disableBash?: boolean;
 }
 
 export interface RunArmResult {
@@ -121,6 +122,7 @@ export async function runLiveArm(opts: RunArmOptions): Promise<RunArmResult> {
       budget: opts.budget,
       askUserPolicy: opts.askUserPolicy,
       shellTimeoutMs: opts.shellTimeoutMs,
+      disableBash: opts.disableBash,
     });
     const controller = new ZeroHitlController({
       trialId: opts.trialId,
@@ -219,6 +221,7 @@ export async function runLiveArm(opts: RunArmOptions): Promise<RunArmResult> {
             step: args.role,
             readOnly: args.read_only === true,
             shellTimeoutMs: opts.shellTimeoutMs,
+            disableBash: opts.disableBash,
           });
           allHandles.push(childHandle);
           opts.budget.recordExecution(args.role);
@@ -323,6 +326,7 @@ export async function runLiveArm(opts: RunArmOptions): Promise<RunArmResult> {
     step: opts.arm,
     extraTools,
     shellTimeoutMs: opts.shellTimeoutMs,
+    disableBash: opts.disableBash,
   });
   allHandles.push(rootSession);
   opts.budget.recordExecution(opts.arm);
