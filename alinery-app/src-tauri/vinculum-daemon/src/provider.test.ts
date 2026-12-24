@@ -151,6 +151,21 @@ test("a hosted model reads images only when the catalog says so", () => {
   expect(inputForHosted("image")).toEqual(["text"]);
 });
 
+test("a hosted model the catalog says nothing about falls back to the known DeepInfra vision models", () => {
+  // The live catalog has been omitting `input` entirely; these are the vision-tagged ones.
+  for (const id of ["DeepSeek-V4.1-Flash", "Kimi-K3", "Kimi-K3.1-Pro", "Qwen3.8-27B", "gemma-4-31B-it", "GLM-5.3-Flash", "MiMo-V2.6-Pro", "Inkling-2-Mini", "Inkling-2-Small"]) {
+    expect(inputForHosted(undefined, id)).toEqual(["text", "image"]);
+    expect(inputForHosted(undefined, id.toLowerCase())).toEqual(["text", "image"]);
+  }
+  expect(inputForHosted(undefined, "GLM-5.3")).toEqual(["text"]);
+  expect(inputForHosted(undefined, "DeepSeek-V4-Pro-0813")).toEqual(["text"]);
+  expect(inputForHosted(undefined, "NVIDIA-Nemotron-3-Ultra-550B-A55B")).toEqual(["text"]);
+  expect(inputForHosted(undefined)).toEqual(["text"]);
+  // An explicit catalog value always wins over the fallback.
+  expect(inputForHosted(["text"], "Inkling-2-Mini")).toEqual(["text"]);
+  expect(inputForHosted(["text", "image"], "GLM-5.3")).toEqual(["text", "image"]);
+});
+
 test("a team's models appear once its key lands, without a daemon restart", () => {
   const dir = join(tmpdir(), `alinery-pots-${crypto.randomUUID()}`);
   mkdirSync(join(dir, "instances", "one"), { recursive: true });
