@@ -31,6 +31,7 @@ import type {
   SessionTypeChoice,
   TaskActivitySession,
 } from "./types";
+import { commandKeyLabel } from "./useHotkeys";
 import type * as CreateTaskModule from "./views/CreateTaskPage";
 import { executionReply } from "./views/executionTestFixture";
 import type { HomeSession } from "./views/HomeDesk";
@@ -1925,17 +1926,19 @@ describe("session navigation acknowledgment", () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
-    expect(screen.getByText("Go to Home").closest(".pitem")?.textContent).toContain("⌘1");
-    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain("⌘2");
-    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain("⌘3");
-    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain("⌘4");
-    expect(screen.getByText("Go to Sessions").closest(".pitem")?.textContent).not.toContain("⌘");
+    // One Grid view by default, so the bar reads ⌘1 Home, ⌘2 Chat, ⌘3 Canvas, ⌘4 Tasks; Sessions has no tab or shortcut.
+    const cmd = commandKeyLabel();
+    expect(screen.getByText("Go to Home").closest(".pitem")?.textContent).toContain(`${cmd}1`);
+    expect(screen.getByText("Go to Chat").closest(".pitem")?.textContent).toContain(`${cmd}2`);
+    expect(screen.getByText("Go to Canvas").closest(".pitem")?.textContent).toContain(`${cmd}3`);
+    expect((await screen.findByText("Go to Tasks")).closest(".pitem")?.textContent).toContain(`${cmd}4`);
+    expect(screen.getByText("Go to Sessions").closest(".pitem")?.textContent).not.toContain(cmd);
     expect(screen.queryByText("Go to Kanban")).toBeNull();
-    expect(screen.getByText("Go to Notifications").closest(".pitem")?.textContent).toContain("⌘8");
+    expect(screen.getByText("Go to Notifications").closest(".pitem")?.textContent).toContain(`${cmd}8`);
     expect(screen.queryByText("Go to Wiki")).toBeNull();
-    expect(screen.getByText("Open Settings").closest(".pitem")?.textContent).toContain("⌘9");
+    expect(screen.getByText("Open Settings").closest(".pitem")?.textContent).toContain(`${cmd}9`);
     // ⌘↵ opens the selected row; it starts no session.
-    expect(screen.getByText("Open selected").closest(".pitem")?.textContent).toContain("⌘↵");
+    expect(screen.getByText("Open selected").closest(".pitem")?.textContent).toContain(`${cmd}↵`);
     // Its old label's words still find it.
     fireEvent.change(screen.getByRole("combobox", { name: "Search actions, tasks, and sessions" }), { target: { value: "run session" } });
     expect(screen.getByText("Open selected")).toBeDefined();
@@ -1959,7 +1962,7 @@ describe("session navigation acknowledgment", () => {
     expect(screen.queryByRole("button", { name: /Canvas/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘2");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain(`${commandKeyLabel()}2`);
     expect(screen.queryByText("Go to Canvas")).toBeNull();
     cleanup();
 
@@ -1968,7 +1971,7 @@ describe("session navigation acknowledgment", () => {
     expect(screen.getByRole("button", { name: /Canvas/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Chat\d/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain("⌘2");
+    expect((await screen.findByText("Go to Chat")).closest(".pitem")?.textContent).toContain(`${commandKeyLabel()}2`);
   });
 
   it("keeps the Chat view mounted, and paused, while another tab is open", async () => {

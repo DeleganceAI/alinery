@@ -84,8 +84,9 @@ function eventProps(e: TelemetryEvent): Record<string, unknown> {
   }
 }
 
-/** telemetry.rs `app_os`. */
-const appOs = () => (process.platform === "darwin" ? "macos" : process.platform);
+/** telemetry.rs `app_os`. The Rust side sends `std::env::consts::OS`, which spells Windows `windows`, not `win32`. */
+const OS_NAMES: Record<string, string> = { darwin: "macos", win32: "windows" };
+const appOs = () => OS_NAMES[process.platform] ?? process.platform;
 
 /** telemetry.rs `event_record`. `appVersion` is the app's `CARGO_PKG_VERSION`, which the app hands the daemon at start. */
 export function eventRecord(e: TelemetryEvent, installId: string, appVersion: string) {

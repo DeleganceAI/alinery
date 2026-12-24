@@ -7,6 +7,9 @@
 //   macOS  `caffeinate -i -w <daemon pid>`: -i is PreventUserIdleSystemSleep; -w makes it exit when that pid does.
 //   Linux  `systemd-inhibit --what=idle ... cat` with a stdin pipe the daemon holds; the daemon dying closes the pipe, which
 //          ends `cat`, which ends `systemd-inhibit` and its logind lock. (`--what` is only `idle`: the default also blocks suspend.)
+//   Windows  Windows PowerShell 5.1 holds `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` until its process
+//          ends, which is when the daemon pid it waits on does. 5.1 by absolute path: it is the one with an in-box C#
+//          compiler for the P/Invoke, where PowerShell 7 would need a .NET SDK.
 import { existsSync, readFileSync } from "node:fs";
 import { appendException, appendInfo, quoteLogValue } from "./log.ts";
 import { spawnDetached, signalChild } from "./process.ts";
@@ -18,9 +21,22 @@ const POLL_MS = 1_000;
 const RETRY_MS = 30_000;
 const SPAWN_CHECK_MS = 50;
 
+const WINDOWS_POWERSHELL = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+
+/** ES_CONTINUOUS keeps the state until the thread that set it ends, so killing this process — or the daemon's own
+ * death, which ends the wait — releases the machine with no cleanup of ours to run. The flags go in as a decimal
+ * because PowerShell 5.1 reads `0x80000001` as a negative Int32 and then refuses the UInt32 parameter. The second
+ * call returns the state the first one set, so a silent no-op fails loudly here instead of holding nothing. */
+const WINDOWS_HOLD = (pid: number) => `Add-Type -Namespace Alinery -Name Power -MemberDefinition '[DllImport("kernel32.dll", SetLastError = true)] public static extern uint SetThreadExecutionState(uint state);'
+$es = [uint32]2147483649  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+[void][Alinery.Power]::SetThreadExecutionState($es)
+if ([Alinery.Power]::SetThreadExecutionState($es) -ne $es) { throw 'SetThreadExecutionState did not take' }
+Wait-Process -Id ${pid} -ErrorAction SilentlyContinue`;
+
 /** The hold's command line for this platform; undefined where there is no tool for it. Absolute paths only, no PATH search. */
 export function holdCommand(platform: NodeJS.Platform, daemonPid: number): string[] | undefined {
   if (platform === "darwin") return existsSync("/usr/bin/caffeinate") ? ["/usr/bin/caffeinate", "-i", "-w", String(daemonPid)] : undefined;
+  if (platform === "win32") return existsSync(WINDOWS_POWERSHELL) ? [WINDOWS_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", WINDOWS_HOLD(daemonPid)] : undefined;
   if (platform !== "linux") return undefined;
   const inhibit = ["/usr/bin/systemd-inhibit", "/bin/systemd-inhibit"].find((p) => existsSync(p));
   const cat = ["/bin/cat", "/usr/bin/cat"].find((p) => existsSync(p));

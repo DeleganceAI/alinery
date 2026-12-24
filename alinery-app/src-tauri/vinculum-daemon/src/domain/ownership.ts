@@ -7,7 +7,7 @@
 //
 // The shell keeps the read-only half in Rust (`inspect_owners`, `check_available`: the conflict banner and the takeover
 // preflight), which names the same evidence; the two must agree on what a lane, a lease and a retained record are.
-import { lstatSync, mkdirSync, readdirSync, readFileSync, type Dirent } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { parsePlaybookMd } from "playbook-engine/src/playbook-md.ts";
@@ -48,6 +48,25 @@ function lstat(path: string) {
   }
 }
 
+const win32 = process.platform === "win32";
+
+/**
+ * `lstat` of a path that may be a local socket. Windows cannot stat an AF_UNIX socket file — the
+ * reparse point it is made of answers EACCES — so a path that exists but cannot be inspected is
+ * reported as a socket, which is the question the caller asked. `repo_ownership.rs` needs no such
+ * rule: `std`'s `symlink_metadata` reports one as a plain file there.
+ */
+function socketStat(path: string): { present: boolean; isSocket: boolean } {
+  try {
+    const stat = lstatSync(path);
+    return { present: true, isSocket: stat.isSocket() };
+  } catch (error) {
+    if (notFound(error)) return { present: false, isSocket: false };
+    if (win32 && (error as NodeJS.ErrnoException).code === "EACCES" && existsSync(path)) return { present: true, isSocket: true };
+    throw error;
+  }
+}
+
 /** A lease on one owner marker. A held marker is `repo_busy`; a marker that is not a plain file, or cannot be inspected, blocks. */
 function lease(path: string): LockHandle {
   let stat: ReturnType<typeof lstatSync> | undefined;
@@ -69,14 +88,14 @@ function lease(path: string): LockHandle {
 
 /** `connect_for_ownership_probe`: a connection is a candidate owner, not a verified process. Nothing is sent. */
 export function socketReachable(path: string): Promise<boolean> {
-  let stat: ReturnType<typeof lstatSync> | undefined;
+  let stat: { present: boolean; isSocket: boolean };
   try {
-    stat = lstat(path);
+    stat = socketStat(path);
   } catch (error) {
     throw problem(`inspect owner socket ${path}: ${error}`);
   }
-  if (!stat) return Promise.resolve(false);
-  if (!stat.isSocket()) throw problem(`invalid owner socket ${path}`);
+  if (!stat.present) return Promise.resolve(false);
+  if (!stat.isSocket) throw problem(`invalid owner socket ${path}`);
   return new Promise((resolve, reject) => {
     const socket = connect(path);
     const timer = setTimeout(() => {

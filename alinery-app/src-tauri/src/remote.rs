@@ -291,8 +291,15 @@ const MAX_CONTROL_PATH_BYTES: usize = 80;
 
 /// A short, per-user, mode-0700 directory. `/tmp` rather than `$TMPDIR`: macOS `$TMPDIR` is
 /// already ~49 bytes and gets swept after days of disuse.
+#[cfg(unix)]
 pub(crate) fn control_dir(uid: u32) -> PathBuf {
     PathBuf::from(format!("/tmp/alinery-{uid}"))
+}
+
+/// Windows has no `/tmp`: the per-user scratch directory is the login's own temp directory.
+#[cfg(windows)]
+pub(crate) fn control_dir(uid: u32) -> PathBuf {
+    std::env::temp_dir().join(format!("alinery-{uid}"))
 }
 
 pub(crate) fn control_socket(dir: &Path, host_id: &str) -> Result<PathBuf, String> {
@@ -772,6 +779,17 @@ pub(crate) struct HostConn {
 }
 
 /// Create the per-user control directory and refuse one that someone else could have made.
+/// Windows has neither the mode nor the uid to check (a directory under the login's temp
+/// directory already carries owner-only ACLs), and Windows OpenSSH has no connection
+/// multiplexing, so this only has to exist for the ControlMaster path to be attempted at all.
+#[cfg(windows)]
+fn ensure_control_dir() -> Result<PathBuf, String> {
+    let dir = control_dir(alinery_core::effective_uid());
+    std::fs::create_dir_all(&dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+    Ok(dir)
+}
+
+#[cfg(unix)]
 fn ensure_control_dir() -> Result<PathBuf, String> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
     let uid = alinery_core::effective_uid();

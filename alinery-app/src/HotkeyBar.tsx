@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { SyncLinks } from "./SyncLinks";
 import type { DaemonStatus } from "./types";
+import { commandKeyLabel } from "./useHotkeys";
 
 type Hint = [string, string];
 
@@ -73,7 +74,9 @@ export function HotkeyBar({
   /** Selects a repository, so its daemon-conflict banner can be acted on. */
   onOpenRepo?: (repo: string) => void;
 }) {
-  const baseHints = HINTS[view] ?? HINTS.list;
+  // The sets above name ⌘; the platform's own key goes in here, so a Windows bar advertises Ctrl and not a key it has not got.
+  const command = commandKeyLabel();
+  const baseHints = (HINTS[view] ?? HINTS.list).map(([keys, label]) => [keys.startsWith("⌘") ? `${command}${keys.slice(1)}` : keys, label] as Hint);
   const hints = view === "grid" && gridViewName && gridViewShortcut ? [...baseHints, [gridViewShortcut, gridViewName] satisfies Hint] : baseHints;
   const duplicateHint = view === "list" || view === "task";
   // Dot severity mirrors the visible text: accent while work runs, calm green when
@@ -102,7 +105,8 @@ export function HotkeyBar({
       {showHints && (
         <div className="keys">
           {hints.map(([key, label]) =>
-            key === "⌘D" && !duplicateHint ? null : (
+            // By label, not by key: the key has been given this platform's command prefix above.
+            label === "Duplicate" && !duplicateHint ? null : (
               <span className="keyhint" key={key + label}>
                 <b>{key}</b>
                 {label}

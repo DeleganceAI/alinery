@@ -1,4 +1,5 @@
 import type { GlobalSettings, GridViewDefinition } from "./types";
+import { commandKeyLabel } from "./useHotkeys";
 
 export const MAX_GRID_VIEWS = 3;
 export const DEFAULT_GRID_VIEW_ID = "default-kanban-plus";
@@ -45,7 +46,7 @@ export function trailingTabDigit(gridCount: number, tab: "home" | "chat" | "task
 }
 
 export function gridViewShortcut(index: number): string {
-  return `⌘${gridViewShortcutDigit(index)}`;
+  return `${commandKeyLabel()}${gridViewShortcutDigit(index)}`;
 }
 
 export function createGridViewId(): string {

@@ -1,6 +1,6 @@
 // Every daemon file write goes through here (check-daemon-fs-writes.sh). Mirrors alinery-core/src/fs_atomic.rs.
 import { chmodSync, closeSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 let tmpSeq = 0;
 
@@ -21,12 +21,24 @@ let syncSeq = 0;
 let syncsIssued = 0;
 const waiting = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
 
+/**
+ * Where a `--compile` binary mounts the files it embedded: `/$bunfs/root/` on unix, and
+ * `<drive>:\~BUN\root\` on Windows, whose `import.meta.url` spells the `~` as `%7E` and names the
+ * executable rather than the entry module. Undefined in a source run.
+ */
+function embeddedRoot(url: string): string | undefined {
+  const decoded = decodeURIComponent(url);
+  if (decoded.includes("/$bunfs/root/")) return "/$bunfs/root/";
+  const mounted = /^file:\/\/\/([A-Za-z]):\/~BUN\/root\//.exec(decoded);
+  return mounted ? `${mounted[1]}:\\~BUN\\root\\` : undefined;
+}
+
 function syncWorker(): Worker {
   if (worker) return worker;
   // In the compiled daemon every module's import.meta.url is the entry's, so the worker (a second
   // entry point of the build, see dev-fetch-bun.sh) is addressed inside the embedded filesystem.
-  const compiled = import.meta.url.includes("/$bunfs/");
-  const created = new Worker(compiled ? "/$bunfs/root/platform/fsync-worker.js" : new URL("./fsync-worker.ts", import.meta.url));
+  const root = embeddedRoot(import.meta.url);
+  const created = new Worker(root ? `${root}platform/fsync-worker.js` : new URL("./fsync-worker.ts", import.meta.url));
   created.onmessage = (event: MessageEvent<{ id: number; syncs: number; error?: string }>) => {
     const { id, syncs, error } = event.data;
     syncsIssued = syncs;
@@ -110,13 +122,29 @@ export async function writeDurableGuarded(path: string, data: string | Uint8Arra
   }
 }
 
+/** Windows has no unix modes: what may read a file comes from the ACL its directory hands it, which is this user
+ * alone under the app-config dir and %TEMP%. `team-share.json` is why that is not enough to rely on: it holds a team
+ * token and sits in the repository, which can be a shared folder. So every owner-only path replaces the inherited
+ * ACL with a grant to this user, exactly as the mode beside it restricts the file on unix. Best effort: a volume
+ * without ACLs keeps the write. */
+function restrictToOwner(path: string) {
+  if (process.platform !== "win32") return;
+  const user = process.env.USERNAME;
+  if (!user) return;
+  const icacls = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "icacls.exe");
+  const result = Bun.spawnSync([icacls, path, "/inheritance:r", "/grant:r", `${user}:F`], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  if (result.exitCode !== 0) console.error(`could not restrict ${path} to ${user}: icacls exit ${result.exitCode}`);
+}
+
 /** 0700 directory for anything secret. */
 export function mkdirOwnerOnly(path: string) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   chmodSync(path, 0o700);
+  restrictToOwner(path);
 }
 
 /** 0600 file, replaced atomically. */
 export function writeOwnerOnly(path: string, data: string | Uint8Array) {
   writeAtomic(path, data, 0o600);
+  restrictToOwner(path);
 }

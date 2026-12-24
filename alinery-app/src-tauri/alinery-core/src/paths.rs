@@ -2,9 +2,53 @@ use std::path::{Path, PathBuf};
 
 pub const REPO_DATA_DIR: &str = ".alinery";
 
+/// The suffix a native executable carries on this platform: `.exe` on Windows, nothing elsewhere.
+/// The daemon is looked up by name beside the app, so the lookup has to know.
+pub const EXECUTABLE_SUFFIX: &str = if cfg!(windows) { ".exe" } else { "" };
+
 /// The uid this process runs as; keys per-user scratch directories such as `/tmp/alinery-<uid>`.
+/// Windows has no uid, so 0 stands for "no uid here" and the per-user scratch directory is keyed
+/// by login name instead (`remote.rs`).
+#[cfg(unix)]
 pub fn effective_uid() -> u32 {
     unsafe { libc::geteuid() }
+}
+
+#[cfg(not(unix))]
+pub fn effective_uid() -> u32 {
+    0
+}
+
+/// Whether a directory entry is a local socket. `FileType::is_socket` is unix-only; on Windows an
+/// AF_UNIX socket is a reparse point with no portable test, so any existing entry passes and the
+/// connect attempt is what decides.
+#[cfg(unix)]
+pub fn is_local_socket(file_type: &std::fs::FileType) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    file_type.is_socket()
+}
+
+#[cfg(not(unix))]
+pub fn is_local_socket(file_type: &std::fs::FileType) -> bool {
+    let _ = file_type;
+    true
+}
+
+/// A regular file with exactly one link on disk. `std` exposes the link count through a different
+/// extension trait per platform — and on Windows only through an unstable one, so the handle is
+/// queried directly (`lockfile::link_count`).
+fn has_single_link(path: &Path, metadata: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let _ = path;
+        metadata.nlink() == 1
+    }
+    #[cfg(windows)]
+    {
+        let _ = metadata;
+        std::fs::File::open(path).ok().and_then(|file| crate::lockfile::link_count(&file)) == Some(1)
+    }
 }
 
 /// Stable application configuration root, including development instance paths.
@@ -159,7 +203,6 @@ pub fn session_name_path(repo: &Path, task_slug: &str, id: &str) -> PathBuf {
 
 /// Verify retained storage without following repository-controlled directory/file links.
 pub(crate) fn validate_retained_file(repo: &Path, path: &Path) -> Result<(), String> {
-    use std::os::unix::fs::MetadataExt;
     let relative = path.strip_prefix(repo).map_err(|_| "storage path escapes repository")?;
     let mut current = repo.to_path_buf();
     let mut components = relative.components().peekable();
@@ -170,7 +213,7 @@ pub(crate) fn validate_retained_file(repo: &Path, path: &Path) -> Result<(), Str
         current.push(component.as_os_str());
         let metadata = std::fs::symlink_metadata(&current).map_err(|_| "retained storage is unavailable")?;
         if components.peek().is_none() {
-            if !metadata.is_file() || metadata.nlink() != 1 {
+            if !metadata.is_file() || !has_single_link(&current, &metadata) {
                 return Err("retained storage must be a regular, unlinked file".into());
             }
         } else if !metadata.is_dir() {

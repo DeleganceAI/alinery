@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { HotkeyBar } from "./HotkeyBar";
+import { MAC_USER_AGENT, WINDOWS_USER_AGENT, withUserAgent } from "./test/userAgent";
 import type { DaemonStatus } from "./types";
 
 vi.mock("./ipc", async () => (await import("./test/mockIpc")).mockIpc());
@@ -56,10 +57,15 @@ describe("HotkeyBar runtime status", () => {
 
 describe("HotkeyBar view hints", () => {
   it("shows Home navigation and work shortcuts without task actions", () => {
-    const html = renderToStaticMarkup(<HotkeyBar view="home" daemon={daemon} />);
-    for (const hint of ["⌘K</b>Search", "⌘N</b>Create", "j / k</b>Down/up", "tab</b>Work", "↵</b>Open"]) expect(html).toContain(hint);
-    expect(html).not.toContain("Archive");
-    expect(html).not.toContain("Duplicate");
+    const restore = withUserAgent(MAC_USER_AGENT);
+    try {
+      const html = renderToStaticMarkup(<HotkeyBar view="home" daemon={daemon} />);
+      for (const hint of ["⌘K</b>Search", "⌘N</b>Create", "j / k</b>Down/up", "tab</b>Work", "↵</b>Open"]) expect(html).toContain(hint);
+      expect(html).not.toContain("Archive");
+      expect(html).not.toContain("Duplicate");
+    } finally {
+      restore();
+    }
   });
 
   it("shows the active Grid view's assigned shortcut", () => {
@@ -70,16 +76,37 @@ describe("HotkeyBar view hints", () => {
   });
 
   it("advertises only the assigned view shortcut ranges", () => {
-    const html = renderToStaticMarkup(<HotkeyBar view="settings" daemon={daemon} />);
-    expect(html).toContain("⌘1–6, 8–9");
+    const restore = withUserAgent(MAC_USER_AGENT);
+    try {
+      const html = renderToStaticMarkup(<HotkeyBar view="settings" daemon={daemon} />);
+      expect(html).toContain("⌘1–6, 8–9");
+    } finally {
+      restore();
+    }
+  });
+
+  it("names the platform's own command key instead of ⌘", () => {
+    const restore = withUserAgent(WINDOWS_USER_AGENT);
+    try {
+      const html = renderToStaticMarkup(<HotkeyBar view="list" daemon={daemon} />);
+      expect(html).toContain("CtrlD");
+      expect(html).not.toContain("⌘");
+    } finally {
+      restore();
+    }
   });
 });
 
 describe("HotkeyBar duplicate task hints", () => {
   it.each(["list", "task"])("advertises Command+D in the %s context", (view) => {
-    const html = renderToStaticMarkup(<HotkeyBar view={view} daemon={daemon} />);
-    expect(html).toContain("⌘D");
-    expect(html).toContain("Duplicate");
+    const restore = withUserAgent(MAC_USER_AGENT);
+    try {
+      const html = renderToStaticMarkup(<HotkeyBar view={view} daemon={daemon} />);
+      expect(html).toContain("⌘D");
+      expect(html).toContain("Duplicate");
+    } finally {
+      restore();
+    }
   });
 
   it.each(["settings", "sessions", "create", "createSession", "session", "reviewHandoff"])("does not advertise duplicate in the %s context", (view) => {

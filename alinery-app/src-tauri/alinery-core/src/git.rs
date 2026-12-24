@@ -271,17 +271,15 @@ fn is_executable_file(path: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(path) else {
         return false;
     };
-    if !meta.is_file() {
-        return false;
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o111 != 0
+        meta.is_file() && meta.permissions().mode() & 0o111 != 0
     }
+    // Windows has no execute bit, so the name is what carries it: any real file counts.
     #[cfg(not(unix))]
     {
-        true
+        meta.is_file()
     }
 }
 
@@ -945,6 +943,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(home);
     }
 
+    // The length comes from canonicalizing through a symlink, which Windows cannot make without Developer Mode.
+    #[cfg(unix)]
     #[test]
     fn create_project_limits_the_canonical_lane_socket_to_103_bytes() {
         let home = unique_project_parent();

@@ -2,6 +2,7 @@
 // A grpc-js handler can't see its connection's socket, so the peer check runs once per connection,
 // at accept, on our own node:net listener, and picks the server built for that peer class.
 import { rmSync } from "node:fs";
+import { assertSocketPath } from "../platform/socketPath.ts";
 import { createServer as createNetServer, type Server as NetServer } from "node:net";
 import * as grpc from "@grpc/grpc-js";
 import { AdminService } from "alinery-proto/alinery/v1/admin_pb";
@@ -111,6 +112,7 @@ export function serveRpc(options: RpcOptions): Promise<NetServer> {
     sock.on("error", () => {});
     servers.get(peerClass(sock, options.hostExecutable))!.injectConnection(sock);
   });
+  assertSocketPath(options.socketPath);
   rmSync(options.socketPath, { force: true });
   // bind(2) gives a socket 0777 minus the umask, and a chmod after listen would leave a window, so
   // the umask is 0177 (mode 0600) around listen. Bun binds synchronously inside listen(); the umask

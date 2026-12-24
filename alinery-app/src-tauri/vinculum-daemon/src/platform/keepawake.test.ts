@@ -50,7 +50,13 @@ test("the hold command is idle-only on each platform", () => {
     expect(linux).toContain("--what=idle");
     expect(linux.join(" ")).not.toContain("sleep");
   }
-  expect(holdCommand("win32", 1)).toBeUndefined();
+  // Where Windows PowerShell 5.1 is; a Linux runner has none, and the command is then undefined.
+  const windows = holdCommand("win32", 4242);
+  if (windows) {
+    expect(windows[0]).toContain("powershell");
+    expect(windows.join(" ")).toContain("[uint32]2147483649"); // ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    expect(windows.join(" ")).toContain("Wait-Process -Id 4242");
+  }
 });
 
 test("the hold follows the pref and the live-session count, one child at a time", async () => {

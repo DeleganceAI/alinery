@@ -8,8 +8,10 @@ test("a no-harness shell can be written, detached, and reattached from scrollbac
   const dir = mkdtempSync(join(tmpdir(), "vinculum-pty-"));
   const scroll = join(dir, "s.scrollback");
   const id = "shell";
-  startShell(id, dir, scroll, 80, 24, () => undefined, "/bin/sh");
-  writePty(id, "echo vinculum-pty-ok\n");
+  startShell(id, dir, scroll, 80, 24, () => undefined);
+  // What a terminal sends on Enter: a bare LF is not a line to `cmd.exe`, and unix turns the CR
+  // into one either way.
+  writePty(id, "echo vinculum-pty-ok\r\n");
   const deadline = Date.now() + 4000;
   let text = "";
   while (Date.now() < deadline) {
