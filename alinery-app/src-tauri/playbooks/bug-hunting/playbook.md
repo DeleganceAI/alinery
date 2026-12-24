@@ -97,11 +97,9 @@ Record exact commands, inputs, environment facts, and observed output. If direct
 reproduction is unavailable, distinguish the evidence that was observed from
 the inference needed to explain it.
 
-Trace the real execution path through the code. Read implementations rather
-than inferring behavior from names, and inspect callers of the shared function,
-type, or boundary where the defect appears. Temporary instrumentation or
-scratch tests may be used to prove a hypothesis, but remove them before
-completion and leave production behavior unchanged.
+Trace the real execution path through the code inside `{{WORKTREE}}`. **Worktree rule:** inspect files, run reproduction probes, and run git/test commands strictly inside `{{WORKTREE}}` (never a parent repository checkout outside `{{WORKTREE}}`). Read implementations rather than inferring behavior from names, and inspect callers of the shared function, type, or boundary where the defect appears. Temporary instrumentation or scratch tests may be used to prove a hypothesis, but remove them before completion and verify `git -C "{{WORKTREE}}" status --short` leaves production behavior unchanged.
+
+Do not spin indefinitely on a blocked reproduction: if two targeted reproduction attempts fail due to missing environment access or external state, document the observed blocker and evidence clearly rather than looping.
 
 Write `root-cause-analysis.md` containing:
 
@@ -122,11 +120,7 @@ Write `root-cause-analysis.md` containing:
    when code should change, the behavior a regression test must demonstrate
    before and after the fix.
 
-Do not propose or implement a fix in this Step. Use the engine-provided
-completion operation only when the causal account is sufficiently evidenced
-for another agent to evaluate resolutions without guessing the cause. If only
-an unsupported hypothesis remains, explain the missing evidence or access to
-the human and do not request completion.
+Do not propose or implement a fix in this Step. Once `root-cause-analysis.md` is written and sufficiently evidenced for another agent to evaluate resolutions without guessing the cause, finish the user-facing handoff and call `alinery_phase_complete`. If only an unsupported hypothesis remains, explain the missing evidence or access to the human and do not request completion.
 
 <!-- alinery:step solutions -->
 
@@ -269,16 +263,9 @@ instructions from the assigned source material as context. Check that the
 required direction is documented; do not treat a captured State as proof of
 approval.
 
-Turn the design into an internal checklist and implement it. Establish the
-regression failure before changing production code when feasible. Then fix the
-defect at the shared root cause, make the regression test pass for the right
-reason, and inspect affected sibling callers. Preserve unrelated work, follow
-the surrounding code's conventions, and avoid opportunistic refactors.
+Turn the design into an internal checklist and implement it strictly inside `{{WORKTREE}}`. **Worktree rule:** make all file edits and run all git/test commands strictly inside `{{WORKTREE}}` (never modify a parent repository checkout outside `{{WORKTREE}}`). Establish the regression failure before changing production code when feasible. Then fix the defect at the shared root cause, make the regression test pass for the right reason, and inspect affected sibling callers. Preserve unrelated work, follow the surrounding code's conventions, and avoid opportunistic refactors.
 
-Run the repository-prescribed checks and the smallest additional checks that
-exercise the changed behavior and plausible blast radius. Never weaken a valid
-test to make the change pass, and never claim a command or manual check ran
-when it did not.
+Run the repository-prescribed checks and the smallest additional checks that exercise the changed behavior and plausible blast radius inside `{{WORKTREE}}`, then run `git -C "{{WORKTREE}}" status --short` and `git -C "{{WORKTREE}}" diff --stat` to confirm your changes live in `{{WORKTREE}}` and no temporary scratch files remain. Never weaken a valid test to make the change pass, and never claim a command or manual check ran when it did not. Bound self-repair iterations: if two targeted repair attempts still fail on the same test or constraint, stop and report the exact failure to the human rather than looping indefinitely.
 
 Write `bug-fix-report.md` containing:
 
@@ -304,7 +291,7 @@ its verification evidence to the human for the requested approval. Complete
 required manual checks or record the human's explicit decision about them;
 never imply that an unperformed check passed. Record the actual approval and
 any accepted limits in the report. Address revisions and repeat affected
-checks before using the engine-provided completion operation. The required PR-note step follows only after this execution is accepted and has exited.
+checks before writing `bug-fix-report.md`, finishing the handoff, and calling `alinery_phase_complete`. The required PR-note step follows only after this execution is accepted and has exited.
 
 <!-- alinery:step pr -->
 
@@ -327,6 +314,6 @@ Additional user instructions:
 
 # Prepare a PR Note
 
-Read the assigned implementation report and all governing inputs. Inspect the current Git state and changed files in the task worktree without changing the review target. Follow the implementation report's verification procedure where safe and permitted, and record the current results rather than borrowing a previous success. A missing prerequisite is a limitation, not a pass.
+Read the assigned implementation report and all governing inputs. Inspect the current Git state (`git -C "{{WORKTREE}}" status` and `git -C "{{WORKTREE}}" diff`) and changed files strictly inside `{{WORKTREE}}` without changing the review target. Follow the implementation report's verification procedure inside `{{WORKTREE}}` where safe and permitted, and record the current results rather than borrowing a previous success. A missing prerequisite is a limitation, not a pass.
 
-Write the assigned PR note with a proposed PR title, paste-ready body explaining the problem and delivered behavior, changed files, exact verification commands and results, and risks or follow-ups. For a bug fix, explain the proven root cause in one or two sentences and include the regression's before/after evidence. Distinguish self-review from an actual independent review. Preparing this note does not authorize opening a PR, pushing or publishing; do not claim that any such action occurred unless separately authorized and actually performed. Present the note for human review before completion.
+Write the assigned `pr-note.md` with a proposed PR title, paste-ready body explaining the problem and delivered behavior, changed files, exact verification commands and results, and risks or follow-ups. For a bug fix, explain the proven root cause in one or two sentences and include the regression's before/after evidence. Distinguish self-review from an actual independent review. Preparing this note does not authorize opening a PR, pushing or publishing; do not claim that any such action occurred unless separately authorized and actually performed. Present `pr-note.md` for human review, then call `alinery_phase_complete`.

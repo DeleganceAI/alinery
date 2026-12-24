@@ -2,7 +2,10 @@
  * `explore`: every rollout of a playbook on the real scheduler, and what it reports.
  */
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { parsePlaybookMd } from '../src/playbook-md.ts';
 import { explore, type FindingKind, type TraceEvent } from '../src/trace.ts';
 import { playbook, step } from './helpers.ts';
 
@@ -125,4 +128,35 @@ test('advisory warnings: split-leaf-output fires on unconsumed mid-graph deliver
   ]);
   const r2 = explore(unified);
   assert.deepEqual(r2.findings.filter((f) => f.kind === 'split-leaf-output'), []);
+});
+
+test('all bundled playbooks simulate with zero blocking errors, and fixed playbooks clear #463 warnings', () => {
+  const bundledDir = new URL('../../alinery-app/src-tauri/playbooks/', import.meta.url).pathname;
+  const keys = readdirSync(bundledDir).filter((name) => existsSync(join(bundledDir, name, 'playbook.md')));
+  assert.ok(keys.length >= 14, `expected at least 14 bundled playbooks, got ${keys.length}`);
+  for (const key of keys) {
+    const file = join(bundledDir, key, 'playbook.md');
+    const parsed = parsePlaybookMd(readFileSync(file, 'utf8'));
+    assert.equal(parsed.diagnostics.length, 0, `${key}: ${parsed.diagnostics.map((d) => d.message).join('; ')}`);
+    const report = explore(parsed.playbook!, { maxStates: 1500, members: [0, 1] });
+    assert.deepEqual(
+      report.findings.filter((f) => f.kind === 'stale' || f.kind === 'stuck' || f.kind === 'ambiguity'),
+      [],
+      `${key} had blocking simulator failures`,
+    );
+    if (key === 'academic-survey' || key === 'bug-hunting') {
+      assert.deepEqual(
+        report.findings.filter((f) => f.kind !== 'waiting'),
+        [],
+        `${key} should have zero advisory warnings`,
+      );
+    }
+    if (key === 'spec') {
+      assert.deepEqual(
+        report.findings.filter((f) => f.kind === 'dropped-seed'),
+        [],
+        'spec validate binds ticket.md directly',
+      );
+    }
+  }
 });
