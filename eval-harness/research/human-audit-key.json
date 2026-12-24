@@ -1,0 +1,44 @@
+[
+  {
+    "pair_id": "PAIR-1",
+    "task_id": "a2c-01-crash-safe-wal-checkpoint",
+    "model_id": "anthropic/claude-opus-5-5",
+    "candidate_1": "fam_dream_arch_opt",
+    "candidate_2": "single_agent"
+  },
+  {
+    "pair_id": "PAIR-2",
+    "task_id": "a2c-02-event-bus-backpressure",
+    "model_id": "anthropic/claude-opus-5-5",
+    "candidate_1": "single_agent",
+    "candidate_2": "fam_dream_arch_opt"
+  },
+  {
+    "pair_id": "PAIR-3",
+    "task_id": "a2c-01-crash-safe-wal-checkpoint",
+    "model_id": "anthropic/claude-sonnet-5-5",
+    "candidate_1": "fam_dream_arch_opt",
+    "candidate_2": "single_agent"
+  },
+  {
+    "pair_id": "PAIR-4",
+    "task_id": "a2c-02-event-bus-backpressure",
+    "model_id": "anthropic/claude-sonnet-5-5",
+    "candidate_1": "single_agent",
+    "candidate_2": "fam_dream_arch_opt"
+  },
+  {
+    "pair_id": "PAIR-5",
+    "task_id": "a2c-01-crash-safe-wal-checkpoint",
+    "model_id": "google/gemini-3.7-flash",
+    "candidate_1": "fam_dream_arch_opt",
+    "candidate_2": "single_agent"
+  },
+  {
+    "pair_id": "PAIR-6",
+    "task_id": "a2c-02-event-bus-backpressure",
+    "model_id": "google/gemini-3.7-flash",
+    "candidate_1": "single_agent",
+    "candidate_2": "fam_dream_arch_opt"
+  }
+]

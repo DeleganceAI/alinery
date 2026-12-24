@@ -11,7 +11,9 @@
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "cli": "node src/cli.ts",
-    "preflight": "node src/cli.ts preflight"
+    "preflight": "node src/cli.ts preflight",
+    "ledger": "node src/research/backfillLedger.ts",
+    "monograph": "node src/research/buildMonograph.ts"
   },
   "dependencies": {
     "@earendil-works/chord": "1.4.0",

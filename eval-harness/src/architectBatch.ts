@@ -95,6 +95,7 @@ const outDir = resolve(flag('out', join(REPO_ROOT, 'eval-harness/results/rq1-dre
 const modelId = flag('model', 'deepseek-ai/DeepSeek-V4.1-Flash');
 const repeats = Number(flag('repeats', '2'));
 const maxGlobalUsd = Number(flag('max-global-usd', '8.0'));
+const trialMaxUsd = Number(flag('trial-max-usd', '0.80'));
 const concurrency = Number(flag('concurrency', '4'));
 const runId = flag('run-id', 'rq1-dream-architect-deepseek');
 
@@ -180,7 +181,7 @@ const worker = async () => {
     const trialId = `${job.task.task_id}__${job.armSpec.id}__r${job.trialIndex}`;
     const bundleDir = join(outDir, 'trials', trialId);
     const pb = job.armSpec.playbookPath ? pbCache.get(job.armSpec.playbookPath) : undefined;
-    const trialCap = Math.min(0.80, Math.max(0.05, maxGlobalUsd - cumulativeUsd));
+    const trialCap = Math.min(trialMaxUsd, Math.max(0.05, maxGlobalUsd - cumulativeUsd));
 
     const sandbox = createSandbox({
       sourceRepoPath: job.task.repo_path,

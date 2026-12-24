@@ -1,0 +1,470 @@
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+\definecolor{navy}{HTML}{1B365D}
+\definecolor{teal}{HTML}{0E7C7B}
+\definecolor{amber}{HTML}{D97706}
+\definecolor{crimson}{HTML}{B91C1C}
+\definecolor{slate}{HTML}{475569}
+\definecolor{lightgray}{HTML}{F8FAFC}
+\definecolor{tintteal}{HTML}{F0FDFA}
+\definecolor{bordergray}{HTML}{CBD5E1}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=navy,
+  urlcolor=teal,
+  pdftitle={Alinery Playbooks — Living Research Monograph},
+  pdfauthor={Alinery Evaluation Framework}
+}
+
+\titleformat{\section}{\large\bfseries\color{navy}}{\thesection}{0.6em}{}[\vspace{-0.15em}\color{bordergray}\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{navy!85!black}}{\thesubsection}{0.5em}{}
+\setlist{nosep,leftmargin=1.4em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate}\textsc{Alinery Playbooks --- Living Research Monograph}}
+\fancyhead[R]{\small\color{slate}Auto-compiled from \texttt{research/ledger.jsonl}}
+\fancyfoot[C]{\small\color{slate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{keybox}[1]{
+  breakable,
+  colback=lightgray,
+  colframe=navy,
+  boxrule=0.8pt,
+  arc=3pt,
+  left=8pt,right=8pt,top=5pt,bottom=5pt,
+  title={\textbf{#1}},
+  coltitle=white,
+  colbacktitle=navy,
+  fonttitle=\small\bfseries,
+  fontupper=\small
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{navy} Alinery Playbooks: Living Empirical Research Monograph}\\[0.45em]
+  {\normalsize\color{slate} Multi-Model Capability Ladder, Skipped-Action Diagnostics, Closed-Loop Optimization,\\
+  and the Bitter Lesson Ceiling-Quality Test}\\[0.35em]
+  {\small\color{slate} Generated: 2026-12-24 \quad$\cdot$\quad Runs: \textbf{29} \quad$\cdot$\quad Live Trials: \textbf{1128} \quad$\cdot$\quad Models: \textbf{6} \quad$\cdot$\quad Spend: \textbf{\$128.83 / \$150}}
+\end{center}
+
+\vspace{0.2em}
+
+\begin{keybox}{Living Research Tracker --- All Six Core Questions (\texttt{RQ1--RQ6})}
+This monograph is auto-generated directly from \texttt{eval-harness/research/questions.json} and \texttt{eval-harness/research/ledger.jsonl} via \texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
+\end{keybox}
+
+\begin{table}[ht!]
+\centering
+\caption{Master Research Question \& Falsification Scorecard (Auto-Synced from \texttt{research/questions.json}).}
+\label{tab:rq-scorecard}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{1.4in} l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{ID} & \textbf{Research Question} & \textbf{Status} & \textbf{Current Empirical Verdict \& Linked Evidence} \\
+\midrule
+\textbf{RQ1} & \textbf{Floor Protection \& Minimal Viable Playbook} & \textcolor{teal}{\textbf{SUPPORTED}} & Decisive wins on non-oracle suites across ALL 5 models (+25 to +87.5 pp survey; +37.5 to +100 pp arch) and hard-coding pass\textasciicircum{}k guarantees on small/mid models (2-step fam\_min2 = 100\% pass\textasciicircum{}3 on DeepSeek; 6-step DreamDeveloper-Opt = \#1 on Inkling at 58.3\% vs 33.3\%). Unmodified HITL playbooks regress badly. \\
+\midrule
+\textbf{RQ2} & \textbf{Engine Enforcement vs. Prose Checklists (Arm E vs. Arm D)} & \textcolor{teal}{\textbf{SUPPORTED}} & Clean causal boundary across all 5 models: Arm D matches Arm E quality on compact acyclic DAGs (DreamArchitect-Opt) at 1.3-2.1x higher cost, but collapses or trails on stateful loops and weaker models (Gemini survey: Arm E 100\% vs Arm D 62.5\% at 3x lower cost; Sonnet-5.5 survey: 75\% vs 25\% at 29\% lower cost; Qwen survey: 75\% vs 50\% pass\textasciicircum{}2 at 2x lower cost; Inkling survey: +0.792 Q at 6.8x lower cost). \\
+\midrule
+\textbf{RQ3} & \textbf{Closed-Loop Optimization \& Zero-Shot Cross-Model Transfer} & \textcolor{teal}{\textbf{SUPPORTED}} & Joint P-Ops+G-Ops beat frozen-graph P-Ops by +50.0 pp on held-out survey pass@1 (66.7\% vs 16.7\%), rescued spec from 5.6\% -> 100.0\% (5.0x cheaper), rescued DreamDeveloper on Inkling 0\% -> 58.3\%, and transferred zero-shot from DeepSeek to Inkling (87.5\%), Qwen4-35B (75.0\%), Gemini-3.7-Flash (100.0\%), and Claude-Sonnet-5.5 (75.0\%). \\
+\midrule
+\textbf{RQ4} & \textbf{Multi-Model Capability Ladder \& Cost-Quality Pareto} & \textcolor{teal}{\textbf{SUPPORTED}} & Complete 5-model x 3-domain ladder proves a sharp oracle-dependent split: on non-oracle suites, playbooks lift EVERY model including Claude-Sonnet-5.5 (+25 pp survey, +75 pp arch to 100\% after \#461 barrier) and Gemini-3.7-Flash (+25 pp survey to 100\%, +100 pp arch to 100\%). Cheap models + playbooks crush unguided frontier models (\$0.020 Inkling survey 87.5\% vs \$0.125 Sonnet-5.5 50\%; \$0.032 Qwen4-35B arch 87.5\% \& \$0.103 DeepSeek 100\% vs \$0.161 Sonnet-5.5 25\%). On oracle-rich hard coding, Qwen4-35B/Gemini/Sonnet already hit 100\% as single\_agent. \\
+\midrule
+\textbf{RQ5} & \textbf{Model x Playbook Affinity \& Per-Model Tuning} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & Model x Engine affinity IS real: Claude-Sonnet-5.5 batched [bash, alinery\_phase\_complete] concurrently (Issue \#461, fixed via tool barrier: 66.7\% -> 100\% / 1.000 ArchQ), while Inkling-2-Mini needed completion contracts \& parallel discovery to avoid stalls (58.3\% DreamDev-Opt vs 50\% 3-step lean). However, Phase 3 2x2 survey cross-eval showed single-axis per-model tweaks (precision-only vs depth-only) create precision-recall see-saws: balanced universal survey\_opt\_joint beat both specialists across DeepSeek and Qwen4-35B. \\
+\midrule
+\textbf{RQ6} & \textbf{The Bitter Lesson \& Ceiling Quality Beyond Mistake Reduction} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & Nuanced Bitter Lesson verdict across Claude-Opus-5.5, Claude-Sonnet-5.5, and Gemini-3.7-Flash (20 trials + 20 swapped-order pairwise judgments): Arm E won Tier-1 reliability (10/10 vs 6/10) AND objective Downstream Implementation Transfer (36.4\% vs 21.2\% F2P; ONLY full hidden-suite solves: 2/10 vs 0/10, including Opus-5.5 a2c-01: 4/4 vs 0/4 when BOTH scored 1.000 ArchQ, and Gemini a2c-03: 3/3 vs 0/3). However, pairwise prose judges preferred single\_agent when tickets pre-specified every deliverable because DreamArchitect-Opt deferred briefs into separate files rather than inlining them (Design Principle \#9). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\FloatBarrier
+\section{Before/After Model Comparison \& Cost-Quality Pareto Frontier (RQ1 \& RQ4)}
+
+Every model is evaluated head-to-head on identical isolated worktrees, tools, and synchronous budget caps: \textbf{Arm~A} (\texttt{single\_agent}, no playbook), \textbf{Arm~B} (\texttt{freeform\_subagents}), \textbf{Arm~D} (\texttt{prompt\_matched} checklist compiled into prose without the FAM engine), and \textbf{Arm~E} (\texttt{fam\_playbook}, full Finite Agent Machine engine).
+
+\begin{figure}[ht!]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=7pt,
+  width=0.32\textwidth,
+  height=4.5cm,
+  ymin=0, ymax=118,
+  ylabel={\scriptsize \texttt{pass@1} (\%)},
+  title={\scriptsize\bfseries (a) Hard Coding (Diag-4)},
+  symbolic x coords={Inkling-2M,Qwen4-35B,DS-V4.1F,Gem-3.7F,Sonnet-5.5},
+  xtick=data,
+  x tick label style={font=\tiny, rotate=22, anchor=east},
+  yticklabel style={font=\tiny},
+  legend style={at={(0.5,1.22)}, anchor=south, legend columns=2, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+  enlarge x limits=0.22,
+]
+\addplot[fill=slate!65, draw=slate] coordinates {(Inkling-2M,50.0) (Qwen4-35B,100.0) (DS-V4.1F,91.7) (Gem-3.7F,100.0) (Sonnet-5.5,100.0)};
+\addplot[fill=teal!85, draw=teal!90!black] coordinates {(Inkling-2M,75.0) (Qwen4-35B,100.0) (DS-V4.1F,100.0) (Gem-3.7F,100.0) (Sonnet-5.5,100.0)};
+\legend{Arm A (No Playbook), Arm E (Playbook)}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=7pt,
+  width=0.32\textwidth,
+  height=4.5cm,
+  ymin=0, ymax=118,
+  ylabel={\scriptsize \texttt{pass@1} (\%)},
+  title={\scriptsize\bfseries (b) Multi-Wave Survey},
+  symbolic x coords={Inkling-2M,Qwen4-35B,DS-V4.1F,Gem-3.7F,Sonnet-5.5},
+  xtick=data,
+  x tick label style={font=\tiny, rotate=22, anchor=east},
+  yticklabel style={font=\tiny},
+  legend style={at={(0.5,1.22)}, anchor=south, legend columns=2, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+  enlarge x limits=0.22,
+]
+\addplot[fill=slate!65, draw=slate] coordinates {(Inkling-2M,0.0) (Qwen4-35B,25.0) (DS-V4.1F,0.0) (Gem-3.7F,75.0) (Sonnet-5.5,50.0)};
+\addplot[fill=teal!85, draw=teal!90!black] coordinates {(Inkling-2M,87.5) (Qwen4-35B,75.0) (DS-V4.1F,62.5) (Gem-3.7F,100.0) (Sonnet-5.5,75.0)};
+\legend{Arm A (No Playbook), Arm E (Playbook)}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=7pt,
+  width=0.32\textwidth,
+  height=4.5cm,
+  ymin=0, ymax=118,
+  ylabel={\scriptsize \texttt{pass@1} (\%)},
+  title={\scriptsize\bfseries (c) Grounded Architecture},
+  symbolic x coords={Inkling-2M,Qwen4-35B,DS-V4.1F,Gem-3.7F,Sonnet-5.5},
+  xtick=data,
+  x tick label style={font=\tiny, rotate=22, anchor=east},
+  yticklabel style={font=\tiny},
+  legend style={at={(0.5,1.22)}, anchor=south, legend columns=2, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+  enlarge x limits=0.22,
+]
+\addplot[fill=slate!65, draw=slate] coordinates {(Inkling-2M,25.0) (Qwen4-35B,50.0) (DS-V4.1F,37.5) (Gem-3.7F,0.0) (Sonnet-5.5,25.0)};
+\addplot[fill=teal!85, draw=teal!90!black] coordinates {(Inkling-2M,100.0) (Qwen4-35B,87.5) (DS-V4.1F,100.0) (Gem-3.7F,100.0) (Sonnet-5.5,100.0)};
+\legend{Arm A (No Playbook), Arm E (Playbook)}
+\end{axis}
+\end{tikzpicture}
+\caption{Before (Arm~A \texttt{single\_agent}) vs.\ After (Best Arm~E FAM Playbook) strict \texttt{pass@1} across all models tested on each domain's matched Diagnostic Core.}
+\label{fig:before-after}
+\end{figure}
+
+\begin{figure}[ht!]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xmode=log,
+  width=0.94\textwidth,
+  height=5.2cm,
+  xlabel={\scriptsize Mean Cost per Trial (USD, log scale)},
+  ylabel={\scriptsize Mean Diagnostic Core \texttt{pass@1} (\%)},
+  title={\small\bfseries Cost-Quality Pareto Arrows: Arm A (\textcolor{slate}{circle}) $\to$ Best FAM Playbook Arm E (\textcolor{teal}{square}) Across Models},
+  ymin=-5, ymax=112,
+  xmin=0.004, xmax=5.0,
+  grid=both,
+  grid style={dashed, gray!35},
+  tick label style={font=\scriptsize},
+  legend style={at={(0.98,0.04)}, anchor=south east, font=\scriptsize, draw=bordergray},
+]
+\addplot[only marks, mark=*, mark size=3pt, color=slate] coordinates {(0.0187,25.0) (0.0071,58.3) (0.0112,43.1) (0.1097,58.3) (0.1404,58.3)};
+\addplot[only marks, mark=square*, mark size=3.2pt, color=teal] coordinates {(0.0539,87.5) (0.0209,87.5) (0.0520,87.5) (0.3814,100.0) (1.2222,91.7)};
+\draw[->, >=Stealth, thick, navy!70] (axis cs:0.0187,25.0) -- (axis cs:0.0539,87.5);
+\node[font=\tiny, anchor=north east, text=navy] at (axis cs:0.0506,84.5) {\textbf{Inkling-2M}};
+\draw[->, >=Stealth, thick, navy!70] (axis cs:0.0071,58.3) -- (axis cs:0.0209,87.5);
+\node[font=\tiny, anchor=south west, text=navy] at (axis cs:0.0222,91.5) {\textbf{Qwen4-35B}};
+\draw[->, >=Stealth, thick, navy!70] (axis cs:0.0112,43.1) -- (axis cs:0.0520,87.5);
+\node[font=\tiny, anchor=south west, text=navy] at (axis cs:0.0551,90.5) {\textbf{DS-V4.1F}};
+\draw[->, >=Stealth, thick, navy!70] (axis cs:0.1097,58.3) -- (axis cs:0.3814,100.0);
+\node[font=\tiny, anchor=south west, text=navy] at (axis cs:0.4043,102.0) {\textbf{Gem-3.7F}};
+\draw[->, >=Stealth, thick, navy!70] (axis cs:0.1404,58.3) -- (axis cs:1.2222,91.7);
+\node[font=\tiny, anchor=south west, text=navy] at (axis cs:1.2955,93.7) {\textbf{Sonnet-5.5}};
+\legend{Arm A: Single Agent (No Playbook), Arm E: Best FAM Playbook}
+\end{axis}
+\end{tikzpicture}
+\caption{Quality-vs-Cost Pareto Arrows across all tested models (averaged over shared Diagnostic Core domains). Each arrow tracks a model moving from Arm~A (no playbook) to its best FAM Playbook (Arm~E). Up-and-left dominates.}
+\label{fig:pareto}
+\end{figure}
+
+\begin{table}[ht!]
+\centering
+\caption{Cross-Model Before/After Diagnostic Core Matrix (Arm A Single Agent vs.\ Arm D Checklist vs.\ Best Arm E Playbook).}
+\label{tab:model-ladder}
+\scriptsize\setlength{\tabcolsep}{3.2pt}
+\begin{tabularx}{\textwidth}{@{}ll r r r r r >{\raggedright\arraybackslash}X r@{}}
+\toprule
+\textbf{Domain} & \textbf{Model} & \textbf{Arm A} & \textbf{Arm D} & \textbf{Best FAM} & \textbf{FAM \texttt{p\textasciicircum k}} & \textbf{$\Delta$ vs A} & \textbf{Best Playbook} & \textbf{USD (A / E)} \\
+\midrule
+coding & \texttt{Inkling-2-Mini} & 50.0\% & 58.3\% & \textbf{75.0\%} & 75.0\% & \textcolor{teal}{\textbf{+25.0\,pp}} & \texttt{coding\_inkling\_tuned} & \$0.0149 / \$0.0345 \\
+coding & \texttt{Qwen4-35B-A3B} & 100.0\% & 62.5\% & \textbf{100.0\%} & 100.0\% & +0.0\,pp & \texttt{fam\_min2} & \$0.0081 / \$0.0174 \\
+coding & \texttt{DeepSeek-V4.1-Flash} & 91.7\% & 100.0\% & \textbf{100.0\%} & 100.0\% & \textcolor{teal}{\textbf{+8.3\,pp}} & \texttt{fam\_min2} & \$0.0121 / \$0.0264 \\
+coding & \texttt{Gemini-3.7-Flash} & 100.0\% & 83.3\% & \textbf{100.0\%} & 100.0\% & +0.0\,pp & \texttt{fam\_dream\_dev\_opt} & \$0.1572 / \$0.4941 \\
+coding & \texttt{Claude-Sonnet-5.5} & 100.0\% & --- & \textbf{100.0\%} & 100.0\% & +0.0\,pp & \texttt{fam\_dream\_dev\_opt} & \$0.1356 / \$1.1427 \\
+survey & \texttt{Inkling-2-Mini} & 0.0\% & 0.0\% & \textbf{87.5\%} & 75.0\% & \textcolor{teal}{\textbf{+87.5\,pp}} & \texttt{survey\_opt\_joint} & \$0.0136 / \$0.0204 \\
+survey & \texttt{Qwen4-35B-A3B} & 25.0\% & 75.0\% & \textbf{75.0\%} & 75.0\% & \textcolor{teal}{\textbf{+50.0\,pp}} & \texttt{survey\_opt\_joint} & \$0.0041 / \$0.0139 \\
+survey & \texttt{DeepSeek-V4.1-Flash} & 0.0\% & 50.0\% & \textbf{62.5\%} & 25.0\% & \textcolor{teal}{\textbf{+62.5\,pp}} & \texttt{survey\_opt\_joint} & \$0.0094 / \$0.0261 \\
+survey & \texttt{Gemini-3.7-Flash} & 75.0\% & 62.5\% & \textbf{100.0\%} & 100.0\% & \textcolor{teal}{\textbf{+25.0\,pp}} & \texttt{survey\_opt\_joint} & \$0.0746 / \$0.1982 \\
+survey & \texttt{Claude-Sonnet-5.5} & 50.0\% & 25.0\% & \textbf{75.0\%} & 50.0\% & \textcolor{teal}{\textbf{+25.0\,pp}} & \texttt{survey\_opt\_joint} & \$0.1246 / \$0.7936 \\
+architect & \texttt{Inkling-2-Mini} & 25.0\% & 100.0\% & \textbf{100.0\%} & 100.0\% & \textcolor{teal}{\textbf{+75.0\,pp}} & \texttt{fam\_dream\_arch\_opt} & \$0.0277 / \$0.1067 \\
+architect & \texttt{Qwen4-35B-A3B} & 50.0\% & 100.0\% & \textbf{87.5\%} & 75.0\% & \textcolor{teal}{\textbf{+37.5\,pp}} & \texttt{fam\_dream\_arch\_opt} & \$0.0091 / \$0.0315 \\
+architect & \texttt{DeepSeek-V4.1-Flash} & 37.5\% & 100.0\% & \textbf{100.0\%} & 100.0\% & \textcolor{teal}{\textbf{+62.5\,pp}} & \texttt{fam\_dream\_arch\_opt} & \$0.0121 / \$0.1034 \\
+architect & \texttt{Gemini-3.7-Flash} & 0.0\% & 100.0\% & \textbf{100.0\%} & 100.0\% & \textcolor{teal}{\textbf{+100.0\,pp}} & \texttt{fam\_dream\_arch\_opt} & \$0.0974 / \$0.4520 \\
+architect & \texttt{Claude-Sonnet-5.5} & 25.0\% & 100.0\% & \textbf{100.0\%} & 100.0\% & \textcolor{teal}{\textbf{+75.0\,pp}} & \texttt{fam\_dream\_arch\_opt} & \$0.1611 / \$1.7303 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\FloatBarrier
+\section{Measuring Skipped Micro-Actions \& Failure Modes}
+
+To show \emph{why} playbooks shift reliability, every deterministic outer grader logs fine-grained micro-action omission rates (skipped unread-citation disclosures, omitted Mermaid diagrams, skipped \texttt{REQ-*} build briefs, missed Wave 2--3 citation hops, hallucinated paper IDs, and constraint violations).
+
+\begin{figure}[ht!]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=5pt,
+  width=0.45\textwidth,
+  height=4.5cm,
+  ymin=0, ymax=102,
+  ylabel={\scriptsize Omission / Failure (\%)},
+  title={\scriptsize\bfseries (a) \texttt{v1-architect}: Micro-Actions Skipped (Lower = Better)},
+  symbolic x coords={Unread, Diagrams, Briefs, Constr, Evid},
+  xtick=data,
+  x tick label style={font=\tiny},
+  yticklabel style={font=\tiny},
+  legend style={at={(0.98,0.97)}, anchor=north east, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[fill=crimson!75, draw=crimson] coordinates {
+  (Unread,78)
+  (Diagrams,50)
+  (Briefs,63)
+  (Constr,0)
+  (Evid,1)
+};
+\addplot[fill=amber!80, draw=amber!85!black] coordinates {
+  (Unread,44)
+  (Diagrams,56)
+  (Briefs,60)
+  (Constr,13)
+  (Evid,13)
+};
+\addplot[fill=teal!85, draw=teal] coordinates {
+  (Unread,12)
+  (Diagrams,18)
+  (Briefs,13)
+  (Constr,0)
+  (Evid,3)
+};
+\legend{Arm A (Single), Arm B (Freeform), Arm E (Arch-Opt)}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=5pt,
+  width=0.45\textwidth,
+  height=4.5cm,
+  ymin=0, ymax=105,
+  ylabel={\scriptsize Omission / Error (\%)},
+  title={\scriptsize\bfseries (b) \texttt{v1-survey}: Micro-Actions Skipped / Hallucinated (Lower = Better)},
+  symbolic x coords={LowPrec, W23Miss, FactMiss, GoldMiss, Halluc},
+  xtick=data,
+  x tick label style={font=\tiny},
+  yticklabel style={font=\tiny},
+  legend style={at={(0.98,0.97)}, anchor=north east, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[fill=crimson!75, draw=crimson] coordinates {
+  (LowPrec,69)
+  (W23Miss,0)
+  (FactMiss,20)
+  (GoldMiss,20)
+  (Halluc,5)
+};
+\addplot[fill=amber!80, draw=amber!85!black] coordinates {
+  (LowPrec,84)
+  (W23Miss,0)
+  (FactMiss,23)
+  (GoldMiss,22)
+  (Halluc,0)
+};
+\addplot[fill=teal!85, draw=teal] coordinates {
+  (LowPrec,24)
+  (W23Miss,12)
+  (FactMiss,16)
+  (GoldMiss,12)
+  (Halluc,0)
+};
+\legend{Arm A (Single), Arm B (Freeform), Arm E (Survey-Opt)}
+\end{axis}
+\end{tikzpicture}
+\caption{Exact micro-actions skipped or hallucinated across all evaluated models (lower is better). Playbooks collapse omitted deliverables, missed citation waves, and hallucinations toward 0\%.}
+\label{fig:skipped}
+\end{figure}
+
+\FloatBarrier
+\section{Model $\times$ Playbook Affinity \& Per-Model Tuning 2$\times$2 Cross-Eval (RQ5)}
+
+Phase~3 tested whether specializing playbooks per model beats balanced universal topologies, alongside two real engine-level model affinities discovered in trace inspection:
+\begin{itemize}[topsep=2pt, itemsep=2pt]
+  \item \textbf{P0 Anthropic Parallel Tool-Call Race (GitHub Issue \#461):} \texttt{Claude-Sonnet-5.5} batches \texttt{["bash", "alinery\_phase\_complete"]} concurrently in the same assistant turn, causing \texttt{alinery\_phase\_complete} to accept before wildcard fan-out files (\texttt{architecture-requests/*.md}) finish writing. Adding a per-session mutating-tool barrier in \texttt{piDurableRunner.ts} lifted \texttt{Claude-Sonnet-5.5} \texttt{fam\_dream\_arch\_opt} from \textbf{66.7\% / 0.768 ArchQ} to \textbf{100.0\% / 1.000 ArchQ} on 3/3 fresh runs (33\% cheaper than Arm~D).
+  \item \textbf{2$\times$2 Survey Tuning Cross-Eval (\texttt{heldout-6}, \texttt{DeepSeek-V4.1-Flash} $\times$ \texttt{Qwen4-35B-A3B}):} Aggressive precision pruning (\texttt{survey\_deepseek\_tuned}) hit \textbf{100.0\% precision} on both models but over-pruned Wave 2--3 recall (44.4\% / 61.1\%, yielding 41.7\% / 58.3\% \texttt{pass@1}). Mandatory 3-wave citation chasing (\texttt{survey\_qwen\_tuned}) lifted Wave 2--3 recall to 97.2\% / 88.9\% (50.0\% / 66.7\% \texttt{pass@1}), beating precision-only on both models --- yet \textbf{balanced universal \texttt{survey\_opt\_joint} beat both single-axis specialists} (66.7\% DeepSeek, 75.0\% Qwen, 87.5\% Inkling, 100.0\% Gemini).
+  \item \textbf{Lean Coding Tuning on \texttt{Inkling-2-Mini} (\texttt{heldout-6}):} Trace-derived 3-step \texttt{coding\_inkling\_tuned} hit \textbf{50.0\% \texttt{pass@1} / 50.0\% \texttt{pass\textasciicircum2}} (solving \texttt{kv-03}, \texttt{kv-04}, and hardest \texttt{tpl-04} 2/2) at \textbf{\$0.035/trial} (2.3$\times$ cheaper than 6-step \texttt{fam\_dream\_dev\_opt}), though 6-step parallel codebase discovery still topped Inkling overall (58.3\% \texttt{pass@1}) by preventing template-engine stalls on \texttt{tpl-02}.
+\end{itemize}
+
+\FloatBarrier
+\section{The Bitter Lesson \& Ceiling Quality Beyond Mistake Reduction (RQ6)}
+
+To test the \textbf{Bitter Lesson} directly, Phase~2 evaluates \texttt{v2-architect-to-code} across three orthogonal ceiling-quality metrics: (1)~\textbf{Hidden Second-Order Trap Survival} (unannounced concurrency/crash edge cases), (2)~\textbf{Downstream Implementation Transfer} (handing each blinded architecture doc to a fixed implementer model and grading the resulting code against hidden adversarial unit tests), and (3)~\textbf{Tier-2 Blind Cross-Family Pairwise Win-Rate} with swapped A/B ordering.
+
+\begin{table}[ht!]
+\centering
+\caption{Phase 2 Bitter Lesson \& Ceiling Quality: Downstream Implementation Transfer \& Hidden Second-Order Traps.}
+\label{tab:ceiling-transfer}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}ll r r r r r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Arm} & \textbf{N} & \textbf{Tier-1 Pass} & \textbf{ArchQ} & \textbf{2nd-Order Traps} & \textbf{Downstream Pass} & \textbf{Downstream F2P} & \textbf{Mean USD} \\
+\midrule
+\texttt{Claude-Sonnet-5.5} & \texttt{single\_agent} & 4 & 50.0\% & 0.928 & \textbf{100.0\%} & \textbf{0.0\%} & 8.3\% & \$0.4254 \\
+\texttt{Gemini-3.7-Flash} & \texttt{single\_agent} & 4 & 75.0\% & 0.830 & \textbf{83.4\%} & \textbf{0.0\%} & 45.9\% & \$0.0723 \\
+\texttt{Claude-Sonnet-5.5} & \texttt{fam\_dream\_arch\_opt} & 4 & 100.0\% & 0.920 & \textbf{91.7\%} & \textbf{0.0\%} & 8.3\% & \$0.9781 \\
+\texttt{Gemini-3.7-Flash} & \texttt{fam\_dream\_arch\_opt} & 4 & 100.0\% & 1.000 & \textbf{91.7\%} & \textbf{25.0\%} & 54.2\% & \$0.4262 \\
+\texttt{Claude-Opus-5.5} & \texttt{single\_agent} & 2 & 50.0\% & 0.975 & \textbf{83.4\%} & \textbf{0.0\%} & 0.0\% & \$0.4608 \\
+\texttt{Claude-Opus-5.5} & \texttt{fam\_dream\_arch\_opt} & 2 & 100.0\% & 1.000 & \textbf{100.0\%} & \textbf{50.0\%} & 50.0\% & \$3.6133 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht!]
+\centering
+\caption{Phase 2 Tier-2 Blind Cross-Family Pairwise Judgments (Swapped A/B Order; Overall \& Zero-Mistake Subset).}
+\label{tab:ceiling-pairwise}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll r c r r r@{}}
+\toprule
+\textbf{Subject Model} & \textbf{Contrast} & \textbf{Judgments} & \textbf{E--A--Tie} & \textbf{Arm E Win Rate} & \textbf{Zero-Mistake Pairs} & \textbf{Zero-Mistake E Win} \\
+\midrule
+\texttt{Claude-Sonnet-5.5} & E\_vs\_A & 8 & 0--5--3 & \textbf{18.8\%} & 4 & \textbf{25.0\%} \\
+\texttt{Gemini-3.7-Flash} & E\_vs\_A & 8 & 0--2--6 & \textbf{37.5\%} & 6 & \textbf{33.3\%} \\
+\texttt{Claude-Opus-5.5} & E\_vs\_A & 4 & 0--2--2 & \textbf{25.0\%} & 2 & \textbf{50.0\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.3em}
+\noindent\textbf{Nuanced Bitter Lesson Synthesis:} Across \texttt{Claude-Opus-5.5}, \texttt{Claude-Sonnet-5.5}, and \texttt{Gemini-3.7-Flash} (20 architecture-to-code trials), Arm~E achieved \textbf{10/10 (100\%) Tier-1 reliability} vs.\ 6/10 (60\%) for Arm~A, and beat Arm~A on \textbf{objective Downstream Implementation Transfer} (\textbf{36.4\% vs.\ 21.2\% F2P} across 33 hidden adversarial tests, and the \textbf{only full hidden-suite solves: 2/10 vs.\ 0/10} --- including \texttt{Claude-Opus-5.5} \texttt{a2c-01}: \textbf{4/4 vs.\ 0/4} when \emph{both} scored 1.000 ArchQ, and \texttt{Gemini-3.7-Flash} \texttt{a2c-03}: \textbf{3/3 vs.\ 0/3}). Conversely, prose pairwise judges (\texttt{DeepSeek-V4-Pro} / \texttt{Qwen4-Max}) frequently preferred \texttt{single\_agent} because \texttt{DreamArchitect-Opt}'s terminal \texttt{architecture-survey.md} linked to separate \texttt{build-briefs/brief.md} files rather than inlining the favored brief into one self-contained document --- motivating Design Principle~\#9 below.
+
+\FloatBarrier
+\section{Nine Empirical Principles of Good Playbook Design}
+
+\begin{enumerate}[topsep=3pt, itemsep=3pt]
+  \item \textbf{Optimize Critical-Path Hop Depth First:} Keep serial depth to 3--6 stages; fusing serial prose hops delivered the largest quality gains and 2--5$\times$ lower cost.
+  \item \textbf{Spend Context Isolation on Verification \& Parallel Fan-Out:} Fresh contexts pay off most on \texttt{author $\neq$ verifier} separation and parallel \texttt{[each]} per-item audits/reads.
+  \item \textbf{Give Every Loop and Fan-Out an Explicit Early-Exit Branch:} Adding \texttt{finish-empty} and bounded repair caps (\texttt{round < 3}) eliminated silent budget exhaustion.
+  \item \textbf{Pass Machine-Shaped Contracts Between Steps:} Numbered requirements (\texttt{REQ-*}), constraints (\texttt{CON-*}), change orders (\texttt{S-*}), and executable test commands beat long narrative handoffs.
+  \item \textbf{Bound Fan-Out Cardinality \& Prune Dead Branches:} Cap wave expansion and gate offline/unavailable lanes to prevent 2--3M token waste.
+  \item \textbf{Never Deploy HITL Playbooks Unmodified for Zero-HITL:} Compress conversational rituals 5--10$\times$ into autonomous contracts with deterministic defaults.
+  \item \textbf{Pin \texttt{\{\{WORKTREE\}\}} Explicitly in Every Coding Step:} Eliminated 42\% worktree-drift failures on multi-module audits (58.3\% $\to$ 100.0\% \texttt{pass\textasciicircum2}).
+  \item \textbf{Write Explicit Step-Completion Contracts for Smaller Models:} Clear \emph{``write X, then call \texttt{alinery\_phase\_complete}''} endings lifted weak-model first-try acceptance from 69.4\% to 100.0\%.
+  \item \textbf{Inline the Favored Handoff Into the Terminal Artifact:} Never make the final synthesis file merely link out to earlier step artifacts; inlining the chosen build brief/summary prevents fragmented handoffs for both humans and downstream agents.
+\end{enumerate}
+
+\newpage
+\section{Complete Append-Only Experiment Ledger}
+
+\begin{table}[ht!]
+\centering
+\caption{Complete Append-Only Experiment Ledger (29 Runs, 1128 Total Trials, \$128.83 Spent).}
+\label{tab:full-ledger}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.85in} l l r r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Run ID} & \textbf{Domain} & \textbf{Model} & \textbf{Trials} & \textbf{USD} & \textbf{Top Arm (\texttt{pass@1})} \\
+\midrule
+\texttt{p1-arch-gemini-37f} & architect & \texttt{Gemini-3.7-Flash} & 15 & \$7.3890 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
+\texttt{p1-arch-inkling} & architect & \texttt{Inkling-2-Mini} & 24 & \$2.0145 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
+\texttt{p1-arch-qwen4-35b} & architect & \texttt{Qwen4-35B-A3B} & 24 & \$0.6661 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
+\texttt{p1-arch-sonnet-55} & architect & \texttt{Claude-Sonnet-5.5} & 9 & \$9.6367 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
+\texttt{p1-arch-sonnet-55-barrier} & architect & \texttt{Claude-Sonnet-5.5} & 8 & \$7.5657 & \texttt{fam\_dream\_arch\_opt} (100.0\%) \\
+\texttt{p1-coding-gemini-37f} & coding & \texttt{Gemini-3.7-Flash} & 17 & \$7.4036 & \texttt{fam\_dream\_dev\_opt} (100.0\%) \\
+\texttt{p1-coding-qwen4-35b} & coding & \texttt{Qwen4-35B-A3B} & 28 & \$0.7003 & \texttt{fam\_min2} (100.0\%) \\
+\texttt{p1-coding-sonnet-55} & coding & \texttt{Claude-Sonnet-5.5} & 8 & \$5.1132 & \texttt{fam\_dream\_dev\_opt} (100.0\%) \\
+\texttt{p1-survey-gemini-37f} & survey & \texttt{Gemini-3.7-Flash} & 23 & \$5.1872 & \texttt{survey\_opt\_joint} (100.0\%) \\
+\texttt{p1-survey-qwen4-35b} & survey & \texttt{Qwen4-35B-A3B} & 24 & \$0.3663 & \texttt{survey\_opt\_joint} (75.0\%) \\
+\texttt{p1-survey-sonnet-55} & survey & \texttt{Claude-Sonnet-5.5} & 12 & \$8.1435 & \texttt{survey\_opt\_joint} (75.0\%) \\
+\texttt{p3-coding-inkling-tuned} & coding & \texttt{Inkling-2-Mini} & 12 & \$0.4222 & \texttt{coding\_inkling\_tuned} (50.0\%) \\
+\texttt{p3-survey-2x2-deepseek} & survey & \texttt{DeepSeek-V4.1-Flash} & 24 & \$0.4319 & \texttt{survey\_qwen\_tuned} (50.0\%) \\
+\texttt{p3-survey-2x2-qwen4-35b} & survey & \texttt{Qwen4-35B-A3B} & 24 & \$0.3413 & \texttt{survey\_qwen\_tuned} (66.7\%) \\
+\texttt{rq1-dream-architect-deepseek} & architect & \texttt{DeepSeek-V4.1-Flash} & 32 & \$4.1783 & \texttt{prompt\_matched\_architect} (100.0\%) \\
+\texttt{rq1-dream-coding-deepseek} & coding & \texttt{DeepSeek-V4.1-Flash} & 24 & \$3.4840 & \texttt{fam\_dream\_developer} (100.0\%) \\
+\texttt{rq1-dream-coding-inkling} & coding & \texttt{Inkling-2-Mini} & 24 & \$3.7363 & \texttt{fam\_dream\_implementor} (41.7\%) \\
+\texttt{rq1-survey-deepseek-v41flash} & survey & \texttt{DeepSeek-V4.1-Flash} & 80 & \$5.2883 & \texttt{fam\_lit\_review} (25.0\%) \\
+\texttt{rq1-survey-inkling-2-mini} & survey & \texttt{Inkling-2-Mini} & 96 & \$5.9447 & \texttt{survey\_opt\_joint} (87.5\%) \\
+\texttt{rq1-v2hard-deepseek-v41flash} & coding & \texttt{DeepSeek-V4.1-Flash} & 216 & \$12.7820 & \texttt{fam\_min2} (100.0\%) \\
+\texttt{rq1-v2hard-inkling-2-mini} & coding & \texttt{Inkling-2-Mini} & 180 & \$10.7172 & \texttt{prompt\_matched} (72.2\%) \\
+\texttt{rq1-v3bughunt-deepseek-v41flash} & bug\_hunt & \texttt{DeepSeek-V4.1-Flash} & 60 & \$3.3316 & \texttt{fam\_min2} (100.0\%) \\
+\texttt{rq2-academic-survey-heldout} & survey & \texttt{DeepSeek-V4.1-Flash} & 36 & \$1.1778 & \texttt{survey\_opt\_joint} (66.7\%) \\
+\texttt{rq2-dream-arch-opt-deepseek} & architect & \texttt{DeepSeek-V4.1-Flash} & 16 & \$1.4807 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
+\texttt{rq2-dream-dev-opt-deepseek} & coding & \texttt{DeepSeek-V4.1-Flash} & 12 & \$0.7612 & \texttt{fam\_dream\_dev\_opt} (100.0\%) \\
+\texttt{rq2-dream-dev-opt-inkling} & coding & \texttt{Inkling-2-Mini} & 12 & \$0.9622 & \texttt{fam\_dream\_dev\_opt} (58.3\%) \\
+\texttt{rq2-repo-audit-worktree-fix} & bug\_hunt & \texttt{DeepSeek-V4.1-Flash} & 12 & \$1.0235 & \texttt{fam\_repo\_audit\_v2} (100.0\%) \\
+\texttt{rq2-spec-heldout} & coding & \texttt{DeepSeek-V4.1-Flash} & 36 & \$2.0103 & \texttt{spec\_opt\_joint} (100.0\%) \\
+\texttt{smoke-v41flash-01} & coding & \texttt{DeepSeek-V4.1-Flash} & 20 & \$0.3662 & \texttt{fam\_minimal} (75.0\%) \\
+\midrule
+\textbf{Grand Total} & \textbf{29 Runs} & \textbf{6 Models} & \textbf{1128} & \textbf{\$128.83} & \textbf{Auto-synced from \texttt{research/ledger.jsonl}} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-24",
+  "budget_authorized_usd": 150.0,
+  "questions": [
+    {
+      "id": "RQ1",
+      "short_title": "Floor Protection & Minimal Viable Playbook",
+      "question": "Under matched model, tool, and budget parity, where do zero-HITL Alinery FAM playbooks beat single_agent (Arm A) and freeform_subagents (Arm B), and what is the smallest playbook topology that shows an empirical gain?",
+      "falsification_criterion": "Arm E fails to exceed Arm A/B on primary quality (pass@1, pass^k, Q, ArchQ) across non-oracle suites (survey, architect) or fails to match/beat Arm A on hard coding reliability.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Decisive wins on non-oracle suites across ALL 5 models (+25 to +87.5 pp survey; +37.5 to +100 pp arch) and hard-coding pass^k guarantees on small/mid models (2-step fam_min2 = 100% pass^3 on DeepSeek; 6-step DreamDeveloper-Opt = #1 on Inkling at 58.3% vs 33.3%). Unmodified HITL playbooks regress badly.",
+      "linked_runs": [
+        "rq1-v2hard-deepseek-v41flash",
+        "rq1-v2hard-inkling-2-mini",
+        "rq1-survey-deepseek-v41flash",
+        "rq1-survey-inkling-2-mini",
+        "rq1-v3bughunt-deepseek-v41flash",
+        "rq1-dream-coding-deepseek",
+        "rq1-dream-coding-inkling",
+        "rq1-dream-architect-deepseek"
+      ]
+    },
+    {
+      "id": "RQ2",
+      "short_title": "Engine Enforcement vs. Prose Checklists (Arm E vs. Arm D)",
+      "question": "Are gains driven merely by writing down a process checklist (Arm D coordinator), or does Alinery's FAM engine enforcement (fresh per-step contexts, typed artifact joins, bounded loops, completion gates) add causal value?",
+      "falsification_criterion": "Arm D matches or beats Arm E in both quality and cost across looping multi-wave workflows and weaker models.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Clean causal boundary across all 5 models: Arm D matches Arm E quality on compact acyclic DAGs (DreamArchitect-Opt) at 1.3-2.1x higher cost, but collapses or trails on stateful loops and weaker models (Gemini survey: Arm E 100% vs Arm D 62.5% at 3x lower cost; Sonnet-5.5 survey: 75% vs 25% at 29% lower cost; Qwen survey: 75% vs 50% pass^2 at 2x lower cost; Inkling survey: +0.792 Q at 6.8x lower cost).",
+      "linked_runs": [
+        "rq1-v2hard-deepseek-v41flash",
+        "rq1-survey-deepseek-v41flash",
+        "rq2-academic-survey-heldout",
+        "rq2-spec-heldout",
+        "rq1-survey-inkling-2-mini",
+        "p1-survey-qwen4-35b",
+        "p1-survey-gemini-37f",
+        "p1-survey-sonnet-55",
+        "p1-arch-gemini-37f"
+      ]
+    },
+    {
+      "id": "RQ3",
+      "short_title": "Closed-Loop Optimization & Zero-Shot Cross-Model Transfer",
+      "question": "Can FAM execution traces drive joint prompt + graph-topology optimization (P-Ops + G-Ops) that outperforms frozen-graph prompt tuning on unseen held-out tasks and transfers zero-shot across model families?",
+      "falsification_criterion": "Joint P-Ops + G-Ops fails to beat frozen-graph P-Ops on unseen held-out tasks or fails to transfer to an unseen model family.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Joint P-Ops+G-Ops beat frozen-graph P-Ops by +50.0 pp on held-out survey pass@1 (66.7% vs 16.7%), rescued spec from 5.6% -> 100.0% (5.0x cheaper), rescued DreamDeveloper on Inkling 0% -> 58.3%, and transferred zero-shot from DeepSeek to Inkling (87.5%), Qwen4-35B (75.0%), Gemini-3.7-Flash (100.0%), and Claude-Sonnet-5.5 (75.0%).",
+      "linked_runs": [
+        "rq2-academic-survey-heldout",
+        "rq2-spec-heldout",
+        "rq1-survey-inkling-2-mini",
+        "rq2-repo-audit-worktree-fix",
+        "rq2-dream-dev-opt-deepseek",
+        "rq2-dream-dev-opt-inkling",
+        "rq2-dream-arch-opt-deepseek"
+      ]
+    },
+    {
+      "id": "RQ4",
+      "short_title": "Multi-Model Capability Ladder & Cost-Quality Pareto",
+      "question": "Across a 5-model capability ladder (small cheap -> fast mid -> true frontier), which model is best with vs. without a playbook, and can a cheap model + playbook beat an unguided frontier model?",
+      "falsification_criterion": "Playbook lift vanishes monotonically above mid-tier models or no cheap+playbook point dominates an unguided stronger model on the cost-quality Pareto frontier.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Complete 5-model x 3-domain ladder proves a sharp oracle-dependent split: on non-oracle suites, playbooks lift EVERY model including Claude-Sonnet-5.5 (+25 pp survey, +75 pp arch to 100% after #461 barrier) and Gemini-3.7-Flash (+25 pp survey to 100%, +100 pp arch to 100%). Cheap models + playbooks crush unguided frontier models ($0.020 Inkling survey 87.5% vs $0.125 Sonnet-5.5 50%; $0.032 Qwen4-35B arch 87.5% & $0.103 DeepSeek 100% vs $0.161 Sonnet-5.5 25%). On oracle-rich hard coding, Qwen4-35B/Gemini/Sonnet already hit 100% as single_agent.",
+      "linked_runs": [
+        "rq1-v2hard-deepseek-v41flash",
+        "rq1-v2hard-inkling-2-mini",
+        "p1-coding-qwen4-35b",
+        "p1-coding-gemini-37f",
+        "p1-coding-sonnet-55",
+        "rq1-survey-deepseek-v41flash",
+        "rq1-survey-inkling-2-mini",
+        "p1-survey-qwen4-35b",
+        "p1-survey-gemini-37f",
+        "p1-survey-sonnet-55",
+        "rq1-dream-architect-deepseek",
+        "p1-arch-inkling",
+        "p1-arch-qwen4-35b",
+        "p1-arch-gemini-37f",
+        "p1-arch-sonnet-55-barrier"
+      ]
+    },
+    {
+      "id": "RQ5",
+      "short_title": "Model x Playbook Affinity & Per-Model Tuning",
+      "question": "Are certain models inherently better or worse at specific playbook topologies, and does tuning a playbook specifically for Model X outperform a universal/foreign-tuned playbook in a 2x2 cross-evaluation?",
+      "falsification_criterion": "No systematic Model x Playbook interaction exists, or model-specific tuning yields <= 0 lift over a universal compact playbook on held-out tasks.",
+      "status": "PARTIAL",
+      "verdict_summary": "Model x Engine affinity IS real: Claude-Sonnet-5.5 batched [bash, alinery_phase_complete] concurrently (Issue #461, fixed via tool barrier: 66.7% -> 100% / 1.000 ArchQ), while Inkling-2-Mini needed completion contracts & parallel discovery to avoid stalls (58.3% DreamDev-Opt vs 50% 3-step lean). However, Phase 3 2x2 survey cross-eval showed single-axis per-model tweaks (precision-only vs depth-only) create precision-recall see-saws: balanced universal survey_opt_joint beat both specialists across DeepSeek and Qwen4-35B.",
+      "linked_runs": [
+        "p1-arch-sonnet-55",
+        "p1-arch-sonnet-55-barrier",
+        "p3-survey-2x2-deepseek",
+        "p3-survey-2x2-qwen4-35b",
+        "p3-coding-inkling-tuned"
+      ]
+    },
+    {
+      "id": "RQ6",
+      "short_title": "The Bitter Lesson & Ceiling Quality Beyond Mistake Reduction",
+      "question": "Even on frontier models that make ZERO checklist mistakes (0 hallucinations, 100% evidence/symbols/constraints), do playbooks still produce measurably higher ceiling quality — proved via Downstream Implementation Transfer, Hidden Second-Order Edge-Case Survival, and Blind Cross-Family Pairwise Win-Rate?",
+      "falsification_criterion": "On frontier models (Claude Opus 5.5, Claude Sonnet 5.5, Gemini 3.7), Arm A matches Arm E on Downstream Implementation Transfer pass rate, hidden second-order edge-case survival, AND blind cross-family pairwise win-rate.",
+      "status": "PARTIAL",
+      "verdict_summary": "Nuanced Bitter Lesson verdict across Claude-Opus-5.5, Claude-Sonnet-5.5, and Gemini-3.7-Flash (20 trials + 20 swapped-order pairwise judgments): Arm E won Tier-1 reliability (10/10 vs 6/10) AND objective Downstream Implementation Transfer (36.4% vs 21.2% F2P; ONLY full hidden-suite solves: 2/10 vs 0/10, including Opus-5.5 a2c-01: 4/4 vs 0/4 when BOTH scored 1.000 ArchQ, and Gemini a2c-03: 3/3 vs 0/3). However, pairwise prose judges preferred single_agent when tickets pre-specified every deliverable because DreamArchitect-Opt deferred briefs into separate files rather than inlining them (Design Principle #9).",
+      "linked_runs": [
+        "phase2-ceiling-v2"
+      ]
+    }
+  ]
+}

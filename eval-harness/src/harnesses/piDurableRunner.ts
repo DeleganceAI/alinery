@@ -255,14 +255,48 @@ export async function openDurableSession(opts: DurableSessionOptions): Promise<D
       return baseRead.execute(args as never, api, toolCtx);
     },
   };
+  // Track in-flight mutating tools (write/edit/bash) so parallel tool-call batches
+  // (e.g. Claude emitting [bash("write fan-out"), alinery_phase_complete()] in one turn)
+  // finish writing all artifacts to disk BEFORE alinery_phase_complete inspects them.
+  const inFlightMutating = new Set<Promise<unknown>>();
+  const trackMutating = (tool: ToolRegistration): ToolRegistration => ({
+    ...tool,
+    execute: (args, api, toolCtx) => {
+      const p = Promise.resolve(tool.execute(args as never, api, toolCtx));
+      const settled = p.then(
+        () => undefined,
+        () => undefined,
+      );
+      inFlightMutating.add(settled);
+      settled.finally(() => inFlightMutating.delete(settled));
+      return p;
+    },
+  });
+
   const baseTools: ToolRegistration[] = opts.readOnly
-    ? [trackedRead, createBashTool()]
-    : [trackedRead, createWriteTool(), createEditTool(), createBashTool()];
+    ? [trackedRead, trackMutating(createBashTool())]
+    : [trackedRead, trackMutating(createWriteTool()), trackMutating(createEditTool()), trackMutating(createBashTool())];
+
+  const wrappedExtraTools: ToolRegistration[] = (opts.extraTools ?? []).map((t) => {
+    if (t.name !== 'alinery_phase_complete') return t;
+    return {
+      ...t,
+      execute: async (args, api, toolCtx) => {
+        // Yield briefly so sibling parallel tool calls in the same assistant turn register first
+        await new Promise((r) => setTimeout(r, 35));
+        while (inFlightMutating.size > 0) {
+          await Promise.allSettled([...inFlightMutating]);
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        return t.execute(args as never, api, toolCtx);
+      },
+    };
+  });
 
   registry.install(
     defineExtension({
       name: 'eval-coding-tools',
-      tools: [...baseTools, ...(opts.extraTools ?? [])],
+      tools: [...baseTools, ...wrappedExtraTools],
       ...(opts.systemPromptSection ? { sections: [section('eval-role', () => opts.systemPromptSection!)] } : {}),
     }),
   );

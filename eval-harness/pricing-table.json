@@ -124,6 +124,54 @@
       "output": 2.00,
       "reasoning": 2.00
     },
+    "Qwen/Qwen4-Max": {
+      "provider": "deepinfra",
+      "input": 1.413,
+      "cache_read": 0.071,
+      "cache_write": 1.413,
+      "output": 4.24,
+      "reasoning": 4.24
+    },
+    "deepseek-ai/DeepSeek-V4-Pro": {
+      "provider": "deepinfra",
+      "input": 1.30,
+      "cache_read": 0.10,
+      "cache_write": 1.30,
+      "output": 2.60,
+      "reasoning": 2.60
+    },
+    "google/gemini-3.7-flash": {
+      "provider": "deepinfra",
+      "input": 0.75,
+      "cache_read": 0.75,
+      "cache_write": 0.75,
+      "output": 3.75,
+      "reasoning": 3.75
+    },
+    "google/gemini-3.1-pro": {
+      "provider": "deepinfra",
+      "input": 2.00,
+      "cache_read": 2.00,
+      "cache_write": 2.00,
+      "output": 12.00,
+      "reasoning": 12.00
+    },
+    "anthropic/claude-sonnet-5-5": {
+      "provider": "deepinfra",
+      "input": 2.00,
+      "cache_read": 2.00,
+      "cache_write": 2.00,
+      "output": 10.00,
+      "reasoning": 10.00
+    },
+    "anthropic/claude-opus-5-5": {
+      "provider": "deepinfra",
+      "input": 4.00,
+      "cache_read": 0.20,
+      "cache_write": 4.00,
+      "output": 20.00,
+      "reasoning": 20.00
+    },
     "deepseek-4.1-flash": {
       "provider": "deepseek",
       "input": 0.14,
