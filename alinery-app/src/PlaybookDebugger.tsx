@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { playbookFixPrompt, playbookWarnings } from "./playbookLibrary";
-import { describeFailure, fileOf, isFailure, layoutSessions, replay, type Simulation, simulate, staleParts, writer } from "./playbookSimulation";
+import { describeFailure, describeWarning, fileOf, isFailure, layoutSessions, replay, type Simulation, simulate, staleParts, writer } from "./playbookSimulation";
 import { Dialog, InlineStatus } from "./shared";
 import { toast } from "./toast";
 import type { NormalizedStep } from "./types";
@@ -98,7 +98,7 @@ export function PlaybookDebugger({ steps, name }: { steps: NormalizedStep[]; nam
   if (!sim) return <p className="pbdbg-note">Simulating…</p>;
   if (!ready || !state || !view) return <InlineStatus tone="error">The simulator could not run this playbook. {"error" in sim ? sim.error : ""}</InlineStatus>;
 
-  const { report, failures, stops } = ready;
+  const { report, failures, warnings, stops } = ready;
   const sessionName = (id: string) => (id === "seed" ? "the task" : `${titleOf(id.split("#")[0])} (session ${view.nth.get(id) ?? "?"})`);
   const xy = (id: string) => {
     const p = view.pos.get(id) ?? { row: 0, col: 0 };
@@ -196,6 +196,34 @@ export function PlaybookDebugger({ steps, name }: { steps: NormalizedStep[]; nam
           <strong>The simulator found {failures.length === 1 ? "a problem" : `${failures.length} problems`}.</strong> {covered}
           {failures.map((failure) => (
             <p key={`${failure.kind}:${failure.step}:${failure.detail}`}>{describeFailure(failure, titleOf)}</p>
+          ))}
+        </InlineStatus>
+      ) : null}
+      {warnings.length ? (
+        <InlineStatus
+          tone="warning"
+          action={
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() =>
+                copyFixPrompt(
+                  playbookFixPrompt(
+                    name,
+                    warnings.map((warning) => describeWarning(warning, titleOf)),
+                    true,
+                  ),
+                )
+              }
+            >
+              Copy fix prompt for your AI
+            </button>
+          }
+        >
+          <strong>The simulator noted {warnings.length === 1 ? "an advisory warning" : `${warnings.length} advisory warnings`}.</strong> These do not block execution, but
+          addressing them improves reliability.
+          {warnings.map((warning) => (
+            <p key={`${warning.kind}:${warning.step}:${warning.detail}`}>{describeWarning(warning, titleOf)}</p>
           ))}
         </InlineStatus>
       ) : null}

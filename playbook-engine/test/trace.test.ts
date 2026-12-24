@@ -3,10 +3,11 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { explore, type TraceEvent } from '../src/trace.ts';
+import { explore, type FindingKind, type TraceEvent } from '../src/trace.ts';
 import { playbook, step } from './helpers.ts';
 
 const single = (...paths: string[]) => paths.map((path) => ({ path, mode: 'single' as const }));
+const BLOCKING = new Set<FindingKind>(['stale', 'stuck', 'ambiguity', 'never-runs']);
 
 /** The survey loop of issue #307, with a brief written once before it. `review` is what the deciding step reads. */
 const seeds = ['ticket.md', 'brief.md'];
@@ -60,7 +61,68 @@ test('a fan-out and its merge are explored with zero, one and two members', () =
   ]);
   const starts = new Map<string, number>();
   const report = explore(pb, { onEvent: (e) => e.t === 'start' && starts.set(e.step, Math.max(starts.get(e.step) ?? 0, Number(e.id.split('#')[1]))) });
-  assert.deepEqual(report.findings.filter((f) => f.kind !== 'waiting'), []);
+  assert.deepEqual(report.findings.filter((f) => BLOCKING.has(f.kind)), []);
   assert.equal(starts.get('work'), 2);
   assert.ok(starts.get('merge'));
+  // Advisory warnings catch both dropped ticket.md on merge and missing empty-fanout exit on fan (but not opaque-triage-funnel because roster.md is passed).
+  assert.deepEqual(
+    report.findings.filter((f) => f.kind !== 'waiting').map((f) => [f.kind, f.step]),
+    [
+      ['dropped-seed', 'merge'],
+      ['no-empty-fanout-exit', 'fan'],
+    ],
+  );
+});
+
+test('advisory warnings: dropped-seed fires at hop depth >= 2 and clears when ticket.md is bound', () => {
+  const dropped = playbook([
+    step('plan', { inputs: single('ticket.md'), outputs: [{ path: 'plan.md' }] }),
+    step('synth', { inputs: single('plan.md'), outputs: [{ path: 'final.md' }] }),
+  ]);
+  const r1 = explore(dropped);
+  assert.deepEqual(r1.findings.filter((f) => f.kind === 'dropped-seed').map((f) => f.step), ['synth']);
+
+  const pinned = playbook([
+    step('plan', { inputs: single('ticket.md'), outputs: [{ path: 'plan.md' }] }),
+    step('synth', { inputs: single('ticket.md', 'plan.md'), outputs: [{ path: 'final.md' }] }),
+  ]);
+  const r2 = explore(pinned);
+  assert.deepEqual(r2.findings.filter((f) => f.kind === 'dropped-seed'), []);
+});
+
+test('advisory warnings: opaque-triage-funnel fires when no companion manifest reaches synthesis and clears when passed', () => {
+  const opaque = playbook([
+    step('plan-wave', { inputs: single('ticket.md'), outputs: [{ path: 'candidates/*.md' }] }),
+    step('eval', { inputs: [{ path: 'candidates/*.md', mode: 'each' }], outputs: [{ path: 'evaluations/eval.md' }] }),
+    step('synth', { inputs: [...single('ticket.md'), { path: 'evaluations/*.md', mode: 'complete' }], outputs: [{ path: 'report.md' }] }),
+  ]);
+  const r1 = explore(opaque);
+  assert.deepEqual(r1.findings.filter((f) => f.kind === 'opaque-triage-funnel').map((f) => f.step), ['plan-wave']);
+  assert.deepEqual(r1.findings.filter((f) => f.kind === 'no-empty-fanout-exit').map((f) => f.step), ['plan-wave']);
+
+  const transparent = playbook([
+    step('plan-wave', { inputs: single('ticket.md'), outputs: [{ path: 'triage-log.md' }, { path: 'candidates/*.md' }, { path: 'empty.md' }] }),
+    step('eval', { inputs: [{ path: 'candidates/*.md', mode: 'each' }], outputs: [{ path: 'evaluations/eval.md' }] }),
+    step('synth', { inputs: [...single('ticket.md', 'triage-log.md'), { path: 'evaluations/*.md', mode: 'complete' }], outputs: [{ path: 'report.md' }] }),
+    step('finish-empty', { inputs: single('ticket.md', 'empty.md'), outputs: [{ path: 'report.md' }] }),
+  ]);
+  const r2 = explore(transparent);
+  assert.deepEqual(r2.findings.filter((f) => f.kind !== 'waiting'), []);
+});
+
+test('advisory warnings: split-leaf-output fires on unconsumed mid-graph deliverable beside a separate terminal output', () => {
+  const split = playbook([
+    step('frame', { inputs: single('ticket.md'), outputs: [{ path: 'brief.md' }, { path: 'notes.md' }] }),
+    step('assemble', { inputs: single('ticket.md', 'notes.md'), outputs: [{ path: 'survey.md' }] }),
+  ]);
+  const r1 = explore(split);
+  assert.deepEqual(r1.findings.filter((f) => f.kind === 'split-leaf-output').map((f) => f.step), ['frame']);
+
+  // Once the terminal step consumes `brief.md`, the split-leaf warning clears.
+  const unified = playbook([
+    step('frame', { inputs: single('ticket.md'), outputs: [{ path: 'brief.md' }, { path: 'notes.md' }] }),
+    step('assemble', { inputs: single('ticket.md', 'brief.md', 'notes.md'), outputs: [{ path: 'survey.md' }] }),
+  ]);
+  const r2 = explore(unified);
+  assert.deepEqual(r2.findings.filter((f) => f.kind === 'split-leaf-output'), []);
 });

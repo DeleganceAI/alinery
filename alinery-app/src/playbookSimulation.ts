@@ -6,10 +6,20 @@ import type { NormalizedStep } from "./types";
 
 export type SessionStart = Extract<TraceEvent, { t: "start" }>;
 export type SessionFinish = Extract<TraceEvent, { t: "finish" }>;
-export type Simulation = { events: TraceEvent[]; report: TraceReport; failures: Finding[] /** Positions just after each failure, in order. */; stops: number[] };
+export type Simulation = {
+  events: TraceEvent[];
+  report: TraceReport;
+  failures: Finding[];
+  /** Non-blocking advisory topology warnings (separate from blocking `failures`). */
+  warnings: Finding[];
+  /** Positions just after each failure, in order. */
+  stops: number[];
+};
 
 const FAILURE = new Set(["stale", "stuck", "ambiguity"]);
+const WARNING = new Set(["dropped-seed", "opaque-triage-funnel", "no-empty-fanout-exit", "split-leaf-output"]);
 export const isFailure = (event: TraceEvent | null): event is Extract<TraceEvent, { t: "finding" }> => event?.t === "finding" && FAILURE.has(event.finding.kind);
+export const isWarning = (event: TraceEvent | null): event is Extract<TraceEvent, { t: "finding" }> => event?.t === "finding" && WARNING.has(event.finding.kind);
 
 export function simulate(steps: NormalizedStep[]): Simulation {
   const events: TraceEvent[] = [];
@@ -20,7 +30,13 @@ export function simulate(steps: NormalizedStep[]): Simulation {
     onEvent: (event) => events.push(event),
   });
   const stops = events.flatMap((event, index) => (isFailure(event) ? [index + 1] : []));
-  return { events, report, failures: report.findings.filter((finding) => FAILURE.has(finding.kind)), stops };
+  return {
+    events,
+    report,
+    failures: report.findings.filter((finding) => FAILURE.has(finding.kind)),
+    warnings: report.findings.filter((finding) => WARNING.has(finding.kind)),
+    stops,
+  };
 }
 
 export type Replay = { started: SessionStart[]; done: Map<string, SessionFinish>; limit: number; rollouts: number; last: TraceEvent | null };
@@ -94,4 +110,39 @@ export function describeFailure(finding: Finding, titleOf: (stepKey: string) => 
   if (!stale) return head;
   const from = writer(stale.old) === "seed" ? "the task" : `"${titleOf(writer(stale.old).split("#")[0])}"`;
   return `${head} It was given the ${fileOf(stale.old)} that ${from} wrote on an earlier pass, together with the ${fileOf(stale.other)} of the current pass. The ${fileOf(stale.newer)} made from that ${fileOf(stale.other)} was written afterwards, and the step then ran a second time.`;
+}
+
+/** One non-blocking advisory warning in plain words with a concrete fix hint. */
+export function describeWarning(finding: Finding, titleOf: (stepKey: string) => string): string {
+  const stepTitle = titleOf(finding.step);
+  if (finding.kind === "dropped-seed") {
+    const match = finding.detail.match(/^writes (.+) at hop depth (\d+) without (\S+) in its inputs$/);
+    if (match) {
+      const [, outputs, depth, seed] = match;
+      return `The terminal step "${stepTitle}" writes final output ${outputs} without ${seed} in its inputs (separated by ${depth} hops from the task prompt). Exact user output schemas or constraints may be lost in intermediate summaries — consider adding ${seed} as a single input.`;
+    }
+  }
+  if (finding.kind === "opaque-triage-funnel") {
+    const match = finding.detail.match(/^fans out via (\S+) into (\S+) without passing a triage\/exclusion manifest$/);
+    if (match) {
+      const [, wildcard, synthKey] = match;
+      const synthTitle = titleOf(synthKey);
+      return `"${stepTitle}" fans out via ${wildcard} into "${synthTitle}" without passing a triage/exclusion manifest or running a recall check. Items dropped during triage become invisible to downstream steps — consider emitting a manifest (e.g., triage-log.md) into "${synthTitle}" or adding a coverage audit.`;
+    }
+  }
+  if (finding.kind === "no-empty-fanout-exit") {
+    const match = finding.detail.match(/^fans out via (\S+) with no empty-fanout exit reaching a terminal deliverable$/);
+    if (match) {
+      const [, wildcard] = match;
+      return `"${stepTitle}" fans out via ${wildcard}, but when it emits zero members the rollout ends without any terminal deliverable. Consider adding an explicit empty-fanout exit branch (e.g., a finish-empty step) or a terminal summary artifact.`;
+    }
+  }
+  if (finding.kind === "split-leaf-output") {
+    const match = finding.detail.match(/^writes unconsumed (.+) alongside separate terminal output (.+)$/);
+    if (match) {
+      const [, leaf, terminals] = match;
+      return `The intermediate step "${stepTitle}" writes unconsumed ${leaf} alongside separate terminal output ${terminals}. Downstream users or agents may receive a fragmented handoff — consider inlining the favored summary into the terminal deliverable or consuming it downstream.`;
+    }
+  }
+  return `The step "${stepTitle}" ${finding.detail}.`;
 }
