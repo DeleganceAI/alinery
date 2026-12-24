@@ -1,0 +1,452 @@
+diff --git a/dist/api/google-shared.d.ts b/dist/api/google-shared.d.ts
+index fd2322e14b46c6e483d44eed99b57ada486f0117..7702236d01a88c16f79cd707fadf335a48d75d3c 100644
+--- a/dist/api/google-shared.d.ts
++++ b/dist/api/google-shared.d.ts
+@@ -5,11 +5,11 @@ import { type Content, FinishReason, FunctionCallingConfigMode, ThinkingLevel as
+ import type { Model, StopReason, StreamOptions, ThinkingLevel, Tool, TranscriptContext } from "../types.ts";
+ type GoogleApiType = "google-generative-ai" | "google-vertex";
+ /**
+- * Thinking level for Gemini 3 models.
++ * Thinking level for Gemini models.
+  * Mirrors Google's ThinkingLevel enum values.
+  */
+-export type GoogleApiThinkingLevel = "THINKING_LEVEL_UNSPECIFIED" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH";
+-export type ResolvedGoogleThinkingLevel = Exclude<ThinkingLevel, "xhigh" | "max">;
++export type GoogleApiThinkingLevel = "THINKING_LEVEL_UNSPECIFIED" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "XHIGH";
++export type ResolvedGoogleThinkingLevel = Exclude<ThinkingLevel, "max">;
+ /** Resolve a supported pi level or model-specific Google mapping to a standard Google level. */
+ export declare function resolveGoogleThinkingLevel<T extends GoogleApiType>(model: Model<T>, level: ThinkingLevel): ResolvedGoogleThinkingLevel;
+ /**
+@@ -19,7 +19,7 @@ export declare function resolveGoogleThinkingLevel<T extends GoogleApiType>(mode
+  */
+ export declare function usesGoogleThinkingLevel<T extends GoogleApiType>(model: Model<T>): boolean;
+ export declare function toGoogleThinkingLevel(level: ResolvedGoogleThinkingLevel): GoogleApiThinkingLevel;
+-export declare function toGoogleSdkThinkingLevel(level: GoogleApiThinkingLevel): GoogleSdkThinkingLevel;
++export declare function toGoogleSdkThinkingLevel(level: GoogleApiThinkingLevel): GoogleSdkThinkingLevel | "XHIGH";
+ export declare function getDisabledGoogleThinkingConfig<T extends GoogleApiType>(model: Model<T>): ThinkingConfig;
+ /**
+  * Determines whether a streamed Gemini `Part` should be treated as "thinking".
+diff --git a/dist/api/google-shared.js b/dist/api/google-shared.js
+index d4813e1a9047c2205d74d395463f4cc89b944620..d89371b7d2fc37fbed3669e44770a0f530fd6c03 100644
+--- a/dist/api/google-shared.js
++++ b/dist/api/google-shared.js
+@@ -14,6 +14,8 @@ const GOOGLE_SDK_THINKING_LEVEL_MAP = {
+     LOW: GoogleSdkThinkingLevel.LOW,
+     MEDIUM: GoogleSdkThinkingLevel.MEDIUM,
+     HIGH: GoogleSdkThinkingLevel.HIGH,
++    // Backport Gemini Neon/Hydrogen/Helium support; this SDK serializes the wire enum as a string.
++    XHIGH: "XHIGH",
+ };
+ /** Resolve a supported pi level or model-specific Google mapping to a standard Google level. */
+ export function resolveGoogleThinkingLevel(model, level) {
+@@ -24,6 +26,7 @@ export function resolveGoogleThinkingLevel(model, level) {
+         case "low":
+         case "medium":
+         case "high":
++        case "xhigh":
+             return resolvedLevel;
+         default:
+             throw new Error(`Unsupported Google thinking level mapping for ${model.provider}/${model.id}: ${level} -> ${String(mapped)}`);
+@@ -42,6 +45,7 @@ export function usesGoogleThinkingLevel(model) {
+     /gemini-3(?:\.\d+)?-(?:pro|flash)/.test(id) ||
+         // Match Gemini 4 and later, such as gemini-4-argon (#10890).
+         /gemini-(?:[4-9]|[1-9]\d)/.test(id) ||
++        id === "gemini-helium" ||
+         id === "gemini-flash-latest" ||
+         id === "gemini-flash-lite-latest" ||
+         // Match both hosted Gemma 4 naming forms: gemma-4-* and gemma4-*.
+@@ -57,6 +61,8 @@ export function toGoogleThinkingLevel(level) {
+             return "MEDIUM";
+         case "high":
+             return "HIGH";
++        case "xhigh":
++            return "XHIGH";
+     }
+ }
+ export function toGoogleSdkThinkingLevel(level) {
+@@ -129,6 +135,8 @@ export function requiresToolCallId(modelId) {
+         (geminiMajorVersion !== undefined && geminiMajorVersion >= 3));
+ }
+ function getGeminiMajorVersion(modelId) {
++    // Helium is Gemini 4 despite having no version number in its API id.
++    if (modelId.toLowerCase() === "gemini-helium") return 4;
+     const match = modelId.toLowerCase().match(/^gemini(?:-live)?-(\d+)/);
+     if (!match)
+         return undefined;
+diff --git a/dist/providers/data/google-gemini-4.json b/dist/providers/data/google-gemini-4.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..29740cfab5061a20df606be59c8d62f24017db5d
+--- /dev/null
++++ b/dist/providers/data/google-gemini-4.json
+@@ -0,0 +1,192 @@
++{
++  "google-generative-ai": {
++    "chat:gemini-4-carbon": {
++      "id": "gemini-4-carbon",
++      "name": "Gemini 4 Carbon",
++      "api": "google-generative-ai",
++      "provider": "google",
++      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
++      "reasoning": true,
++      "input": [
++        "text",
++        "image"
++      ],
++      "cost": {
++        "input": 4,
++        "output": 20,
++        "cacheRead": 0.2,
++        "cacheWrite": 0
++      },
++      "contextWindow": 1048576,
++      "maxTokens": 32768,
++      "thinkingLevelMap": {
++        "off": null,
++        "minimal": null,
++        "low": "low",
++        "medium": "medium",
++        "high": "high",
++        "xhigh": null,
++        "max": null
++      },
++      "compat": {
++        "thinkingConfig": "level",
++        "requiresToolCallId": true,
++        "supportsStrictMode": true
++      },
++      "inputLimits": {
++        "maxRequestBytes": 20971520,
++        "images": {
++          "maxPerRequest": 3600,
++          "resize": {
++            "maxWidth": 2000,
++            "maxHeight": 2000,
++            "maxBytes": 4718592,
++            "jpegQuality": 80
++          }
++        }
++      },
++      "type": "chat"
++    },
++    "chat:gemini-4-hydrogen": {
++      "id": "gemini-4-hydrogen",
++      "name": "Gemini 4 Hydrogen",
++      "api": "google-generative-ai",
++      "provider": "google",
++      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
++      "reasoning": true,
++      "input": [
++        "text",
++        "image"
++      ],
++      "cost": {
++        "input": 1.5,
++        "output": 7.5,
++        "cacheRead": 0.075,
++        "cacheWrite": 0
++      },
++      "contextWindow": 1048576,
++      "maxTokens": 65536,
++      "thinkingLevelMap": {
++        "off": null,
++        "minimal": null,
++        "low": "low",
++        "medium": "medium",
++        "high": "high",
++        "xhigh": "xhigh",
++        "max": null
++      },
++      "compat": {
++        "thinkingConfig": "level",
++        "requiresToolCallId": true,
++        "supportsStrictMode": true
++      },
++      "inputLimits": {
++        "maxRequestBytes": 20971520,
++        "images": {
++          "maxPerRequest": 3600,
++          "resize": {
++            "maxWidth": 2000,
++            "maxHeight": 2000,
++            "maxBytes": 4718592,
++            "jpegQuality": 80
++          }
++        }
++      },
++      "type": "chat"
++    },
++    "chat:gemini-4-neon": {
++      "id": "gemini-4-neon",
++      "name": "Gemini 4 Neon",
++      "api": "google-generative-ai",
++      "provider": "google",
++      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
++      "reasoning": true,
++      "input": [
++        "text",
++        "image"
++      ],
++      "cost": {
++        "input": 3,
++        "output": 15,
++        "cacheRead": 0.15,
++        "cacheWrite": 0
++      },
++      "contextWindow": 1048576,
++      "maxTokens": 65536,
++      "thinkingLevelMap": {
++        "off": null,
++        "minimal": null,
++        "low": "low",
++        "medium": "medium",
++        "high": "high",
++        "xhigh": "xhigh",
++        "max": null
++      },
++      "compat": {
++        "thinkingConfig": "level",
++        "requiresToolCallId": true,
++        "supportsStrictMode": true
++      },
++      "inputLimits": {
++        "maxRequestBytes": 20971520,
++        "images": {
++          "maxPerRequest": 3600,
++          "resize": {
++            "maxWidth": 2000,
++            "maxHeight": 2000,
++            "maxBytes": 4718592,
++            "jpegQuality": 80
++          }
++        }
++      },
++      "type": "chat"
++    },
++    "chat:gemini-helium": {
++      "id": "gemini-helium",
++      "name": "Gemini Helium",
++      "api": "google-generative-ai",
++      "provider": "google",
++      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
++      "reasoning": true,
++      "input": [
++        "text",
++        "image"
++      ],
++      "cost": {
++        "input": 1.5,
++        "output": 7.5,
++        "cacheRead": 0.075,
++        "cacheWrite": 0
++      },
++      "contextWindow": 1048576,
++      "maxTokens": 65536,
++      "thinkingLevelMap": {
++        "off": null,
++        "minimal": "minimal",
++        "low": "low",
++        "medium": "medium",
++        "high": "high",
++        "xhigh": "xhigh",
++        "max": null
++      },
++      "compat": {
++        "thinkingConfig": "level",
++        "requiresToolCallId": true,
++        "supportsStrictMode": true
++      },
++      "inputLimits": {
++        "maxRequestBytes": 20971520,
++        "images": {
++          "maxPerRequest": 3600,
++          "resize": {
++            "maxWidth": 2000,
++            "maxHeight": 2000,
++            "maxBytes": 4718592,
++            "jpegQuality": 80
++          }
++        }
++      },
++      "type": "chat"
++    }
++  }
++}
+diff --git a/dist/providers/data/google-vertex-gemini-4.json b/dist/providers/data/google-vertex-gemini-4.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3615c0d0e76a96e4068a3205858b9a1fca282cc
+--- /dev/null
++++ b/dist/providers/data/google-vertex-gemini-4.json
+@@ -0,0 +1,139 @@
++{
++  "google-vertex": {
++    "chat:gemini-4-carbon": {
++      "id": "gemini-4-carbon",
++      "name": "Gemini 4 Carbon",
++      "api": "google-vertex",
++      "provider": "google-vertex",
++      "baseUrl": "https://{location}-aiplatform.googleapis.com",
++      "reasoning": true,
++      "input": [
++        "text",
++        "image"
++      ],
++      "cost": {
++        "input": 4,
++        "output": 20,
++        "cacheRead": 0.2,
++        "cacheWrite": 0
++      },
++      "contextWindow": 1048576,
++      "maxTokens": 65536,
++      "thinkingLevelMap": {
++        "off": null,
++        "minimal": null,
++        "low": "low",
++        "medium": "medium",
++        "high": "high",
++        "xhigh": null,
++        "max": null
++      },
++      "compat": {
++        "thinkingConfig": "level",
++        "requiresToolCallId": true,
++        "supportsStrictMode": true
++      },
++      "inputLimits": {
++        "images": {
++          "resize": {
++            "maxWidth": 2000,
++            "maxHeight": 2000,
++            "maxBytes": 4718592,
++            "jpegQuality": 80
++          }
++        }
++      },
++      "type": "chat"
++    },
++    "chat:gemini-4-hydrogen": {
++      "id": "gemini-4-hydrogen",
++      "name": "Gemini 4 Hydrogen",
++      "api": "google-vertex",
++      "provider": "google-vertex",
++      "baseUrl": "https://{location}-aiplatform.googleapis.com",
++      "reasoning": true,
++      "input": [
++        "text",
++        "image"
++      ],
++      "cost": {
++        "input": 1.5,
++        "output": 7.5,
++        "cacheRead": 0.075,
++        "cacheWrite": 0
++      },
++      "contextWindow": 1048576,
++      "maxTokens": 65536,
++      "thinkingLevelMap": {
++        "off": null,
++        "minimal": null,
++        "low": "low",
++        "medium": "medium",
++        "high": "high",
++        "xhigh": "xhigh",
++        "max": null
++      },
++      "compat": {
++        "thinkingConfig": "level",
++        "requiresToolCallId": true,
++        "supportsStrictMode": true
++      },
++      "inputLimits": {
++        "images": {
++          "resize": {
++            "maxWidth": 2000,
++            "maxHeight": 2000,
++            "maxBytes": 4718592,
++            "jpegQuality": 80
++          }
++        }
++      },
++      "type": "chat"
++    },
++    "chat:gemini-4-neon": {
++      "id": "gemini-4-neon",
++      "name": "Gemini 4 Neon",
++      "api": "google-vertex",
++      "provider": "google-vertex",
++      "baseUrl": "https://{location}-aiplatform.googleapis.com",
++      "reasoning": true,
++      "input": [
++        "text",
++        "image"
++      ],
++      "cost": {
++        "input": 3,
++        "output": 15,
++        "cacheRead": 0.15,
++        "cacheWrite": 0
++      },
++      "contextWindow": 1048576,
++      "maxTokens": 65536,
++      "thinkingLevelMap": {
++        "off": null,
++        "minimal": null,
++        "low": "low",
++        "medium": "medium",
++        "high": "high",
++        "xhigh": "xhigh",
++        "max": null
++      },
++      "compat": {
++        "thinkingConfig": "level",
++        "requiresToolCallId": true,
++        "supportsStrictMode": true
++      },
++      "inputLimits": {
++        "images": {
++          "resize": {
++            "maxWidth": 2000,
++            "maxHeight": 2000,
++            "maxBytes": 4718592,
++            "jpegQuality": 80
++          }
++        }
++      },
++      "type": "chat"
++    }
++  }
++}
+diff --git a/dist/providers/google-vertex.models.js b/dist/providers/google-vertex.models.js
+index 4e286d3e6723a3eff93e03b0476185f64fa64312..e86bdbf8b2e8c446124765b21e5e0ba81b96569e 100644
+--- a/dist/providers/google-vertex.models.js
++++ b/dist/providers/google-vertex.models.js
+@@ -1,8 +1,10 @@
+ // This file is auto-generated by scripts/generate-models.ts
+ // Do not edit manually - run 'npm run generate-models' to update
++// Gemini 4 catalog backport from pi-ai 1.11.0; keep the durable runtime pinned.
++import gemini4 from "./data/google-vertex-gemini-4.json" with { type: "json" };
+ import values from "./data/google-vertex.json" with { type: "json" };
+ import { flattenChatModelCatalog, flattenClassifierModelCatalog, flattenImageModelCatalog } from "../model-catalog.js";
+-export const GOOGLE_VERTEX_MODELS = flattenChatModelCatalog("google-vertex", values);
++export const GOOGLE_VERTEX_MODELS = { ...flattenChatModelCatalog("google-vertex", values), ...flattenChatModelCatalog("google-vertex", gemini4) };
+ export const GOOGLE_VERTEX_IMAGE_MODELS = flattenImageModelCatalog("google-vertex", values);
+ export const GOOGLE_VERTEX_CLASSIFIER_MODELS = flattenClassifierModelCatalog("google-vertex", values);
+ //# sourceMappingURL=google-vertex.models.js.map
+\ No newline at end of file
+diff --git a/dist/providers/google.models.js b/dist/providers/google.models.js
+index a1c59f9864f6c17d7c928e9d1f48938c71160906..33935938052b7481373dc03fba3fa422038b47a5 100644
+--- a/dist/providers/google.models.js
++++ b/dist/providers/google.models.js
+@@ -1,8 +1,10 @@
+ // This file is auto-generated by scripts/generate-models.ts
+ // Do not edit manually - run 'npm run generate-models' to update
++// Gemini 4 catalog backport from pi-ai 1.11.0; keep the durable runtime pinned.
++import gemini4 from "./data/google-gemini-4.json" with { type: "json" };
+ import values from "./data/google.json" with { type: "json" };
+ import { flattenChatModelCatalog, flattenClassifierModelCatalog, flattenImageModelCatalog } from "../model-catalog.js";
+-export const GOOGLE_MODELS = flattenChatModelCatalog("google", values);
++export const GOOGLE_MODELS = { ...flattenChatModelCatalog("google", values), ...flattenChatModelCatalog("google", gemini4) };
+ export const GOOGLE_IMAGE_MODELS = flattenImageModelCatalog("google", values);
+ export const GOOGLE_CLASSIFIER_MODELS = flattenClassifierModelCatalog("google", values);
+ //# sourceMappingURL=google.models.js.map
+\ No newline at end of file

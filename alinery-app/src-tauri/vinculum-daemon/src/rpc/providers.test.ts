@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { LoginMethod, ProviderService } from "alinery-proto/alinery/v1/providers_pb";
-import { credentialPath } from "../credentials.ts";
+import { credentialPath, openCredentialStore } from "../credentials.ts";
 import { JobRunner } from "../jobs/runner.ts";
 import { openProviderRuntime } from "../runtime.ts";
 import { Store } from "../sync/store.ts";
@@ -113,6 +113,22 @@ test("an API-key sign-in: start, poll to the key prompt, reply, poll to done, th
   const out = (await c.logout({ meta: meta(), provider: "groq" })).catalog!;
   expect(out.providers.find((p) => p.id === "groq")?.authenticated).toBe(false);
   expect((await c.listModels({ harness: "vinculum" })).models.some((m) => m.startsWith("groq/"))).toBe(false);
+});
+
+test("the model picker lists current Gemini models from the host's connected Google provider", async () => {
+  const { svc, dir } = await start(process.execPath);
+  const c = svc(SECRET);
+  const credentials = openCredentialStore(credentialPath(join(dir, "config", "app.toml")));
+  await credentials.modify("google", async () => ({ type: "api_key", key: "offline-google-key" }));
+  const ids = ["gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon", "gemini-helium"];
+  const listed = (await c.listModels({ harness: "vinculum" })).models;
+  const catalog = (await c.catalog({})).catalog!;
+  for (const id of ids) {
+    expect(listed.filter((selector) => selector === `google/${id}`)).toHaveLength(1);
+    expect(catalog.models.some((model) => model.provider === "google" && model.id === id)).toBe(true);
+  }
+  await c.logout({ meta: { clientId: "gemini", mutationId: "logout" }, provider: "google" });
+  expect((await c.listModels({ harness: "vinculum" })).models.some((id) => id.startsWith("google/"))).toBe(false);
 });
 
 test("a cancel reply ends the sign-in, and a method that is not api_key or oauth is INVALID_ARGUMENT", async () => {
