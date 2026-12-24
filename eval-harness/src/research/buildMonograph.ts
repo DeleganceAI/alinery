@@ -866,7 +866,7 @@ function main() {
 
 \\vspace{0.2em}
 
-\\begin{keybox}{Living Research Tracker --- All Ten Core Questions (\\texttt{RQ1--RQ10})}
+\\begin{keybox}{Living Research Tracker --- All Eleven Core Questions (\\texttt{RQ1--RQ11})}
 This monograph is auto-generated directly from \\texttt{eval-harness/research/questions.json} and \\texttt{eval-harness/research/ledger.jsonl} via \\texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
 \\end{keybox}
 
@@ -874,7 +874,7 @@ This monograph is auto-generated directly from \\texttt{eval-harness/research/qu
 \\centering
 \\caption{Master Research Question \\& Falsification Scorecard (Auto-Synced from \\texttt{research/questions.json}).}
 \\label{tab:rq-scorecard}
-\\tiny\\setlength{\\tabcolsep}{2.8pt}\\renewcommand{\\arraystretch}{0.96}
+\\tiny\\setlength{\\tabcolsep}{2.6pt}\\renewcommand{\\arraystretch}{0.90}
 \\begin{tabularx}{\\textwidth}{@{}l >{\\raggedright\\arraybackslash}p{1.2in} l >{\\raggedright\\arraybackslash}X@{}}
 \\toprule
 \\textbf{ID} & \\textbf{Research Question} & \\textbf{Status} & \\textbf{Current Empirical Verdict \\& Linked Evidence} \\\\

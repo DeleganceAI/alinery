@@ -46,6 +46,21 @@ Given that open models (`Inkling-2-Mini`, `Qwen4-35B-A3B`, `DeepSeek-V4.1-Flash`
 
 ---
 
-## 3. Companion Deferred Research Tracks (Lower Priority)
+## 3. Heterogeneous Multi-Model Fan-Out & Role Mixing (RQ11)
+
+*User-requested engine capability & research question:* Currently each playbook step runs on a single pinned model (`step.model` or `default_model`). A recurring user ask is supporting **multiple models inside fan-out steps** (and mixing models across steps). Before building engine support, test empirically whether heterogeneous model mixing inside a FAM beats matched-cost homogeneous baselines:
+
+1. **Horizontal Diversity (Multi-Model Fan-Out on the Same Step):**
+   - Fan out the same `[each]` or competing-proposal step across **distinct model families** (e.g., `design-architecture`, `bug-hunting` audit, or `verify-patch` running across `Claude` + `Gemini` + `Qwen4`/`DeepSeek`), then join via `[complete]` synthesis.
+   - *Hypothesis:* Uncorrelated model-family blind spots cancel out (e.g., catching subtle edge cases, security bugs, or architectural traps that any single family misses repeatedly across $k$ self-samples).
+2. **Vertical Specialization (Cheap Leaf Workers + Frontier Planner/Synthesizer):**
+   - Run high-cardinality `[each]` leaf steps (reading 50+ papers, auditing 20+ modules) on cheap/local open models (`Qwen4-35B-A3B`, `Inkling-2-Mini`) while reserving a frontier model (`Opus` / `Neon` / `Sonnet`) strictly for `shard/plan` and terminal `verify-and-merge` synthesis.
+   - *Hypothesis:* Pushes far past the single-model Cost-Quality Pareto frontier (frontier-grade ceiling quality at a fraction of homogeneous frontier spend).
+3. **Strict Falsification Criterion (Compute-Parity Control):**
+   - Compare heterogeneous multi-model fan-out against **matched-USD / matched-compute homogeneous baselines** (e.g., $k$-way self-consistency / best-of-$k$ of the strongest single model inside the same FAM topology). If homogeneous $k$-sampling matches heterogeneous mixing at equal cost, multi-model fan-out adds complexity without empirical lift.
+
+---
+
+## 4. Companion Deferred Research Tracks (Lower Priority)
 - **Non-Greppable `>1M`-Token Real-Document Context-Cliff:** Use genuinely heterogeneous real-world documents (e.g., real PDFs / multi-service repos where no 180-char grep snippet or 20-line script isolates the verdict) to test frontier 1M-context models past true compaction.
 - **Specialized External Agent Memory Arm (Low Priority):** Optional later comparison against episodic vector/graph RAG or MemGPT-style paged memory; deprioritized for now since `grep` + filesystem tools are already strong default primitives.

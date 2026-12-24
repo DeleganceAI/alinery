@@ -168,6 +168,15 @@
       "status": "PLANNED",
       "verdict_summary": "Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md. Focused on newer, smaller open models (Qwen4-35B-A3B primary pilot + Qwen4 series, Inkling-2-Mini/Small, modern fast MoEs) served locally into eval-harness.",
       "linked_runs": []
+    },
+    {
+      "id": "RQ11",
+      "short_title": "Heterogeneous Multi-Model Fan-Out & Role Specialization",
+      "question": "Does mixing models within a single FAM — horizontally (fanning out competing proposals/verifiers across distinct model families) and/or vertically (cheap/local open models on high-cardinality [each] leaves + frontier planner/synthesizer) — beat matched-cost homogeneous baselines on benchmark quality or Pareto efficiency?",
+      "falsification_criterion": "Heterogeneous multi-model fan-out fails to beat matched-USD homogeneous k-sampling of the best single model inside the same FAM topology on held-out tasks.",
+      "status": "PLANNED",
+      "verdict_summary": "Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md (Section 3). Motivated by user demand for multi-model fan-outs; will test horizontal cross-family diversity (uncorrelated blind spots) and vertical cheap-leaf + frontier-synthesizer splits under matched-cost parity before engine investment.",
+      "linked_runs": []
     }
   ]
 }
