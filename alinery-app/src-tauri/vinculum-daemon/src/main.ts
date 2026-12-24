@@ -23,6 +23,7 @@ import { closeFailedOpen, stopOwningHarness } from "./runtime/sessionStop.ts";
 import { handleLiveDocTick } from "./runtime/compactionState.ts";
 import { latestFailedTurn, retryFailedTurn, committedTurnMessages } from "./runtime/failedTurn.ts";
 import { answeredReviewFollowUp, hasSettledAnswer } from "./runtime/reviewFollowUp.ts";
+import { PhaseBarrier } from "./runtime/phaseBarrier.ts";
 import { steerWrapUp } from "./runtime/nudge.ts";
 import { eventsChanges, queuedInputs, type QueuedInput } from "./runtime/transcript.ts";
 import { modelMessages, seedPrompt, userMessageCount } from "./conversationCounts.ts";
@@ -194,6 +195,7 @@ const providers = openProviderRuntime(appConfig);
 const models = providers.models;
 const fileWrite = createWriteTool();
 const PHASE_WRITE = "xd://alinery_phase_complete";
+const phaseBarrier = new PhaseBarrier();
 const registry = createRegistry();
 
 function codingExtension() {
@@ -217,15 +219,15 @@ function codingExtension() {
         },
         execute: async (args, api, ctx) => {
           const path = args.path.trim();
-          if (path === PHASE_WRITE) return requestPhase(api);
+          if (path === PHASE_WRITE) return requestPhase(api, ctx);
           if (path.startsWith("xd://")) return { output: [{ type: "text", text: `Unsupported internal path ${path}.` }], isError: true };
-          return fileWrite.execute(args, api, ctx);
+          return phaseBarrier.track(api.conversationId, () => fileWrite.execute(args, api, ctx));
         },
       }),
-      tools.edit,
-      createBashTool(),
+      phaseBarrier.wrapMutatingTool(tools.edit),
+      phaseBarrier.wrapMutatingTool(createBashTool()),
       tools.outline,
-      tools.astEdit,
+      phaseBarrier.wrapMutatingTool(tools.astEdit),
     ],
   });
 }
@@ -238,14 +240,15 @@ function phaseExtension() {
         name: "alinery_phase_complete",
         description:
           "Request completion of the current engine-assigned Alinery Playbook execution. " +
-          "When its work, checks, and at least one valid assigned artifact are ready, send the user-facing handoff, then call this tool in the same assistant turn. " +
+          "Call this only after all file writes, edits, and shell commands have finished (do not batch it in parallel with write, edit, ast_edit, or bash). " +
+          "When its work, checks, and at least one valid assigned artifact are ready, send the user-facing handoff, then call this tool. " +
           "Takes no arguments: the session already knows the execution. Do not invent a phase, execution id, or nonce. " +
           "A write to xd://alinery_phase_complete is the same request.",
         parameters: Type.Object({}),
         prepareArguments() {
           return {};
         },
-        execute: async (_args, api) => requestPhase(api),
+        execute: async (_args, api, ctx) => requestPhase(api, ctx),
       }),
     ],
   });
@@ -812,7 +815,9 @@ function applyPhaseReply(row: Live, reply: Record<string, unknown>) {
   commitSession(row.taskSlug, row.id);
 }
 
-async function requestPhase(api: { conversationId: string; env?: unknown }) {
+async function requestPhase(api: { conversationId: string; env?: unknown }, ctx?: { abortSignal?: AbortSignal }) {
+  await phaseBarrier.waitForMutating(api.conversationId, ctx?.abortSignal);
+  ctx?.abortSignal?.throwIfAborted();
   const row = sessionForCall(api.env, api.conversationId);
   if (!row) return { output: [{ type: "text" as const, text: "No session is open for this completion." }], isError: true };
   if (!row.taskSlug) return { output: [{ type: "text" as const, text: phaseResultText({ forwarded: false }) }] };
