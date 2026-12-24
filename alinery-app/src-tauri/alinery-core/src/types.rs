@@ -693,8 +693,6 @@ pub struct ExperimentalFeatures {
     /// Retained Vinculum opt-in. The old key `pi_durable` still loads. This branch starts Vinculum either way.
     #[serde(alias = "pi_durable")]
     pub vinculum: bool,
-    /// Grok key for the experimental daemon. Empty is unset. Kept when the toggle turns off.
-    pub grok_api_key: String,
 }
 
 impl Default for ExperimentalFeatures {
@@ -705,7 +703,6 @@ impl Default for ExperimentalFeatures {
             show_canvas: false,
             chat_canvas: false,
             vinculum: false,
-            grok_api_key: String::new(),
         }
     }
 }

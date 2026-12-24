@@ -827,11 +827,6 @@ export function Settings({
     saveGlobal({ ...global, experiments: { ...global.experiments, chat_canvas: value } }, value ? "Thread canvas available" : "Thread canvas hidden");
   };
 
-  const saveGrokKey = (value: string) => {
-    if (!global || !isGlobal) return;
-    saveGlobal({ ...global, experiments: { ...global.experiments, grok_api_key: value } }, value.trim() ? "Grok key saved" : "Grok key cleared");
-  };
-
   const updateGlobalChoice = (key: ChoiceKey, patch: Partial<GlobalSettings[ChoiceKey]>) => {
     if (!global) return;
     saveGlobal({ ...global, [key]: { ...global[key], ...patch } });
@@ -1475,6 +1470,31 @@ export function Settings({
               <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
             </span>
             <div className="hint">New sessions start at this level; resumed sessions keep theirs.</div>
+          </div>
+          <div className="field settings-select-field">
+            <label htmlFor={`${key}-editor`}>
+              {title} read and edit
+              {!isGlobal && sourceBadge(provenance.editor ?? "global", `${key}.editor`)}
+            </label>
+            <span className="field-select">
+              <select
+                id={`${key}-editor`}
+                value={value.editor === "hashline" ? "hashline" : "replace"}
+                onChange={(event) => {
+                  const editor = event.target.value === "hashline" ? "hashline" : "replace";
+                  if (isGlobal) updateGlobalChoice(key, { editor });
+                  else {
+                    setRepoChoice(key, { editor });
+                    saveRepoOverrides({ ...overrides, [key]: { ...overrides[key], editor } });
+                  }
+                }}
+              >
+                <option value="replace">Exact replacement</option>
+                <option value="hashline">Hashline</option>
+              </select>
+              <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+            </span>
+            <div className="hint">Hashline addresses lines by anchors from read. Exact replacement matches the text you replace. A session keeps the tools it was installed with.</div>
           </div>
           <Checkbox
             checked={value.draft_autosave}
@@ -2473,20 +2493,6 @@ export function Settings({
           </div>
         }
       />
-      <div className="field">
-        <label htmlFor="grok-api-key">Grok API key</label>
-        <input
-          id="grok-api-key"
-          className="field-input mono"
-          type="password"
-          autoComplete="off"
-          disabled={!isGlobal}
-          defaultValue={global.experiments?.grok_api_key ?? ""}
-          onBlur={(event) => {
-            if (event.target.value !== (global.experiments?.grok_api_key ?? "")) saveGrokKey(event.target.value);
-          }}
-        />
-      </div>
     </>
   );
 

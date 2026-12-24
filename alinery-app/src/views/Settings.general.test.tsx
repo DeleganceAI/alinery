@@ -297,11 +297,11 @@ describe("Settings search", () => {
     await keepAwake();
     fireEvent.keyDown(document.body, { key: "/" });
     expect(document.activeElement).toBe(search());
-    const grok = screen.getByLabelText("Grok API key");
-    grok.focus();
-    fireEvent.keyDown(grok, { key: "/" });
-    expect(document.activeElement).toBe(grok);
-    fireEvent.keyDown(grok, { key: "f", metaKey: true });
+    const prompt = screen.getByLabelText("Custom system prompt");
+    prompt.focus();
+    fireEvent.keyDown(prompt, { key: "/" });
+    expect(document.activeElement).toBe(prompt);
+    fireEvent.keyDown(prompt, { key: "f", metaKey: true });
     expect(document.activeElement).toBe(search());
   });
 });

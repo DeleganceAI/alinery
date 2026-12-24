@@ -60,10 +60,10 @@ export function readInference(appConfig: string): InferenceFile | null {
   }
 }
 
-export function modelSources(appConfig: string): { hosted: boolean; grok: boolean } {
+export function modelSources(appConfig: string): { hosted: boolean } {
   const inference = readInference(appConfig);
   const pot = Object.values(inference?.pots ?? {}).some((row) => row.token.startsWith("inf_"));
-  return { hosted: Boolean((inference?.token || pot) && inference?.catalog?.models?.length), grok: Boolean(process.env.XAI_API_KEY?.trim()) };
+  return { hosted: Boolean((inference?.token || pot) && inference?.catalog?.models?.length) };
 }
 
 export type ResolvedModel = { provider: string; modelId: string };

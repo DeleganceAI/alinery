@@ -30,7 +30,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       {
         id: "agents.defaults",
         label: "Session defaults",
-        keywords: "model default model thinking level reasoning effort compaction auto-compaction context tokens harness preferences",
+        keywords: "model default model thinking level reasoning effort compaction auto-compaction context tokens harness preferences editor hashline read edit anchors exact replacement",
       },
       {
         id: "agents.providers",
@@ -65,7 +65,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { id: "system.updates", label: "Updates", keywords: "update version upgrade check runtime remote hosts daemon" },
       { id: "system.sessions", label: "Session service", keywords: "daemon background stop sessions restart kill live" },
       { id: "system.misc", label: "Power and privacy", keywords: "keep awake sleep power idle reconnect ssh remote host telemetry analytics usage anonymous" },
-      { id: "system.experimental", label: "Experimental", keywords: "experiments chat thread canvas grok api key xai" },
+      { id: "system.experimental", label: "Experimental", keywords: "experiments chat thread canvas" },
     ],
   },
 ];

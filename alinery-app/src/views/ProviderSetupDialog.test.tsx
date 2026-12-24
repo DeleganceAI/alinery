@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   hostedCatalog: vi.fn(),
   providerCatalog: vi.fn(),
   customProviderDelete: vi.fn(),
-  grokKeyReady: vi.fn(),
   accountSignIn: vi.fn(),
   accountRefresh: vi.fn(),
   openUrl: vi.fn(),
@@ -58,12 +57,11 @@ const readyHosted: HostedCatalogView = {
   source: "live",
 };
 
-function settleIpc(hosted: HostedCatalogView = emptyHosted, grok = false) {
+function settleIpc(hosted: HostedCatalogView = emptyHosted) {
   mocks.readModelRoles.mockResolvedValue({});
   mocks.readModelFavorites.mockResolvedValue([]);
   mocks.hostedCatalog.mockResolvedValue(hosted);
   mocks.providerCatalog.mockResolvedValue({ providers: [], models: [], custom: [] });
-  mocks.grokKeyReady.mockResolvedValue(grok);
 }
 
 afterEach(() => {
@@ -78,18 +76,10 @@ describe("ProviderSetupDialog", () => {
     expect(await screen.findByRole("button", { name: /^alinery\/Qwen3\.6-35B-A3B/ })).toBeTruthy();
   });
 
-  it("adds Grok models when a key is saved", async () => {
-    settleIpc(readyHosted, true);
-    render(<ProviderSetupDialog mode="manual" initialTab="models" onClose={vi.fn()} />);
-    expect(await screen.findByRole("button", { name: "xai/grok-4.7" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^alinery\/Qwen3\.6-35B-A3B/ })).toBeTruthy();
-  });
-
   it("shows Connecting… until the hosted catalog returns", async () => {
     let resolveHosted: (view: HostedCatalogView) => void = () => undefined;
     mocks.readModelRoles.mockResolvedValue({});
     mocks.readModelFavorites.mockResolvedValue([]);
-    mocks.grokKeyReady.mockResolvedValue(false);
     mocks.providerCatalog.mockResolvedValue({ providers: [], models: [], custom: [] });
     mocks.hostedCatalog.mockReturnValue(
       new Promise<HostedCatalogView>((resolve) => {

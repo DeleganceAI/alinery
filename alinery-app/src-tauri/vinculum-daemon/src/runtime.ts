@@ -40,13 +40,11 @@ export type ProviderCatalog = {
 
 type AuthContext = NonNullable<CreateModelsOptions["authContext"]>;
 
-/** Pi reads provider keys through this, not `process.env`. Only the Grok key the app injected is visible. */
+/** Pi reads provider keys through this, not `process.env`. A shell key, including `XAI_API_KEY`, is not a credential. */
 export function vinculumAuthContext(): AuthContext {
   return {
-    async env(name) {
-      if (name !== "XAI_API_KEY") return undefined;
-      const value = process.env.XAI_API_KEY?.trim();
-      return value || undefined;
+    async env(_name) {
+      return undefined;
     },
     async fileExists(path) {
       const expanded = path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;

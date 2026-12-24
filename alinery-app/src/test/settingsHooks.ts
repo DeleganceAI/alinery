@@ -17,14 +17,21 @@ const cursorAt = (seq: number): Cursor => create(CursorSchema, { epoch: "test", 
 
 /** The daemon's precedence for the fields a view test touches: `global` under what the repo file overrides, with provenance. */
 export function effectiveOf(global: GlobalSettings, overrides: RepoOverrides = EMPTY): Config {
-  const { thinking } = overrides.defaults;
+  const { thinking, editor } = overrides.defaults;
   return {
     notifications: global.notifications,
     github: global.github,
-    defaults: { ...global.defaults, thinking: thinking ?? global.defaults.thinking },
+    defaults: { ...global.defaults, thinking: thinking ?? global.defaults.thinking, editor: editor ?? global.defaults.editor },
     provenance: {
       github_token: "global",
-      defaults: { harness: "global", model: "global", thinking: thinking == null ? "global" : "repository", playbook: "global", draft_autosave: "global" },
+      defaults: {
+        harness: "global",
+        model: "global",
+        thinking: thinking == null ? "global" : "repository",
+        editor: editor == null ? "global" : "repository",
+        playbook: "global",
+        draft_autosave: "global",
+      },
     },
     backup: { ...global.backup, destination: overrides.backup.destination ?? global.backup.destination },
     telemetry: global.telemetry,

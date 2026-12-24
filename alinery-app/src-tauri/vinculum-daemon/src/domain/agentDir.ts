@@ -15,6 +15,10 @@ const MAX_METADATA_BYTES = 1024 * 1024;
 const ZIP_CAP = 25 * 1024 * 1024;
 const FILE_CAP = 8 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 200;
+const FILE_MIB = FILE_CAP / (1024 * 1024);
+const ZIP_MIB = ZIP_CAP / (1024 * 1024);
+const MAX_SKILL_NAME = 64;
+const MAX_SKILL_DESCRIPTION = 1024;
 
 const refuse = (message: string): never => {
   throw new DomainError("invalid_argument", message);
@@ -330,8 +334,8 @@ export function customizationsFromDir(agentDir: string, included?: string): Cust
 // ---- skills --------------------------------------------------------------------------------------------------------------
 
 function skillNameRule(name: string): void {
-  if (name === "" || name.length > 64 || name.startsWith("-") || name.endsWith("-") || name.includes("--") || !/^[a-z0-9-]+$/.test(name)) {
-    refuse("A skill name must be lowercase letters, numbers, and hyphens, at most 64 characters, with no leading, trailing, or doubled hyphen.");
+  if (name === "" || name.length > MAX_SKILL_NAME || name.startsWith("-") || name.endsWith("-") || name.includes("--") || !/^[a-z0-9-]+$/.test(name)) {
+    refuse(`A skill name must be lowercase letters, numbers, and hyphens, at most ${MAX_SKILL_NAME} characters, with no leading, trailing, or doubled hyphen.`);
   }
 }
 
@@ -342,7 +346,7 @@ function requireUploadSkill(text: string): { name: string } {
   if (!doc.name) return refuse("A skill needs a name.");
   skillNameRule(doc.name);
   if (!doc.description) return refuse("A skill needs a description.");
-  if ([...doc.description].length > 1024) refuse("A skill description must be at most 1024 characters.");
+  if ([...doc.description].length > MAX_SKILL_DESCRIPTION) refuse(`A skill description must be at most ${MAX_SKILL_DESCRIPTION} characters.`);
   return { name: doc.name };
 }
 
@@ -437,7 +441,7 @@ function placeSkill(agentDir: string, name: string, staging: string, replace: bo
 const stagingFor = (agentDir: string, name: string) => join(agentDir, "skills", `.staging-${name}`);
 
 function installMarkdown(agentDir: string, bytes: Uint8Array, replace: boolean): Install {
-  if (bytes.length > FILE_CAP) refuse("A skill file must be smaller than 8 MiB.");
+  if (bytes.length > FILE_CAP) refuse(`A skill file must be smaller than ${FILE_MIB} MiB.`);
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -492,10 +496,10 @@ function skillPrefix(names: string[]): string {
 }
 
 async function installZip(agentDir: string, archive: string, size: number, replace: boolean): Promise<Install> {
-  if (size > ZIP_CAP) refuse("This zip is larger than 25 MiB.");
+  if (size > ZIP_CAP) refuse(`This zip is larger than ${ZIP_MIB} MiB.`);
   const unreadable = () => refuse("Could not read that zip.");
   const [entryNames, types, sizes] = await Promise.all([unzipNames(archive), unzipTypes(archive), unzipSizes(archive)]).catch(unreadable) as [string[], string[], number[]];
-  if (entryNames.length > MAX_ZIP_ENTRIES) refuse("This zip has more than 200 files.");
+  if (entryNames.length > MAX_ZIP_ENTRIES) refuse(`This zip has more than ${MAX_ZIP_ENTRIES} files.`);
   if (types.length !== entryNames.length || sizes.length !== entryNames.length) unreadable();
   const names: string[] = [];
   let uncompressed = 0;
@@ -503,15 +507,15 @@ async function installZip(agentDir: string, archive: string, size: number, repla
     zipNameOk(name);
     if (types[i] === "l") refuse("A zip entry is a symlink or a hard link.");
     uncompressed += sizes[i] as number;
-    if ((sizes[i] as number) > FILE_CAP) refuse("A file in this zip is larger than 8 MiB.");
-    if (uncompressed > ZIP_CAP) refuse("This zip unpacks to more than 25 MiB.");
+    if ((sizes[i] as number) > FILE_CAP) refuse(`A file in this zip is larger than ${FILE_MIB} MiB.`);
+    if (uncompressed > ZIP_CAP) refuse(`This zip unpacks to more than ${ZIP_MIB} MiB.`);
     if (types[i] !== "d" && !name.endsWith("/")) names.push(name);
   });
   const prefix = skillPrefix(names);
   const skillEntry = names.find((n) => n.replace(/\/+$/, "") === `${prefix}SKILL.md`);
   if (!skillEntry) refuse("This zip is not one skill.");
   const skillText = await unzipText(archive, skillEntry as string).catch(() => refuse("Could not read that skill."));
-  if (Buffer.byteLength(skillText) > FILE_CAP) refuse("A file in this zip is larger than 8 MiB.");
+  if (Buffer.byteLength(skillText) > FILE_CAP) refuse(`A file in this zip is larger than ${FILE_MIB} MiB.`);
   const { name } = requireUploadSkill(skillText);
   const staging = stagingFor(agentDir, name);
   const unpacked = `${staging}.unpack`;
@@ -548,6 +552,7 @@ const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 /** The installation identifier of a host is the name of its app config directory (the bundle identifier on a Mac). */
 export const installationIdentifier = (appConfig: string) => basename(appConfigDirOf(appConfig));
 
+/** The text Settings copies for an outside AI. The skill section is the manual form of `installSkill`: the same directory and the same checks, with no upload call. */
 export function customizationPrompt(appConfig: string, agentDir: string): string {
   const agent = shellQuote(agentDir);
   return `Help me customize the Vinculum harness in this Alinery installation. Vinculum is Alinery's own agent harness: the Alinery daemon runs each session's conversation itself, so there is no separate agent program to install, update, or run. Vinculum reads its configuration only from the agent directory below, never from a directory in the project or the home folder.
@@ -559,12 +564,34 @@ Agent directory (shell quoted): ${agent}
 Inspect existing files locally first. Do not print, copy, or upload secrets. Back up a file before editing it. Make the smallest necessary edit. mcp.json may contain commands, env, and headers; do not echo those values. Do not read credential stores into the reply. Do not put a secret in the prompt. Provider sign-in is the Accounts list, not models.yml.
 
 Edit only the agent directory above.
-- Skills that sessions load live at skills/<name>/SKILL.md. The model is told the name, the description, and the path. It is not given the body. It reads the file with the read tool. Paths inside the skill are relative to that skill's directory.
 - mcp.json and .mcp.json in that directory are user MCP servers. The daemon connects stdio and streamable HTTP. It does not do OAuth. Ordinary creation and removal use Add and Manage in Settings → Agents → Providers → Customizations; only the primary mcp.json is writable there. Manual editing is still needed for edits, .mcp.json-only entries, and duplicate-name conflicts. The alinery key is reserved for the built-in server. Do not add a server and claim it replaced the built-in.
 - Extensions under extensions/ are listed and not loaded. Do not add one and claim the session picked it up.
 - The daemon's own tools are read, write, edit, bash, alinery_phase_complete, alinery_set_session_name, alinery_render_page, alinery_ask_user, outline, and ast_edit. They are not files. Do not look for them in the agent directory. A write to xd://alinery_phase_complete is the phase tool.
 
-- A SKILL.md starts with YAML frontmatter between --- lines: name (lowercase letters, numbers, and hyphens, at most 64 characters) and description (at most 1024 characters). disable-model-invocation: true keeps a skill from being offered to the model.
+Adding a skill is the same write as Settings → Agents → Providers → Customizations → Upload skill. Write the files yourself in the agent directory. Do not stop at telling me to use that button, and do not call the app. If you cannot write that directory, give me the .md or the .zip that button would accept, and say you could not write it. Do not invent a different layout. Stop if a check below would refuse the upload.
+
+- The daemon loads a skill from skills/<name>/SKILL.md in this agent directory. <name> is the name in the frontmatter, not the file you started from and not a folder name you picked. Upload renames the directory to that name.
+- SKILL.md is UTF-8 and smaller than ${FILE_MIB} MiB. The first line is ---. The frontmatter is a YAML mapping. A later line that is only --- closes it.
+- name is required: lowercase letters, numbers, and hyphens, at most ${MAX_SKILL_NAME} characters, with no leading, trailing, or doubled hyphen.
+- description is required, at most ${MAX_SKILL_DESCRIPTION} characters. The model is told the name, the description, and the path. It is not given the body. It reads SKILL.md with the read tool when the skill applies. Write the description as when to use the skill, and write the body for that read. Paths inside the skill are relative to the skill directory.
+- disable-model-invocation: true is optional. It keeps the skill from being offered. Leave it out unless I asked for a skill the model should not be offered.
+- Other files may live only under scripts/, references/, and assets/. Those are the only paths an uploaded zip keeps. Do not add a second SKILL.md, a file beside SKILL.md, a symlink, a hidden name, or a path that leaves the skill directory.
+- A skill that is only instructions is one SKILL.md. That is what uploading a .md file installs. A skill with supporting files is the directory above. That is what uploading a .zip installs: either SKILL.md at the zip root plus only those three directories, or one top-level directory containing that. A zip larger than ${ZIP_MIB} MiB, with more than ${MAX_ZIP_ENTRIES} files, or with a file larger than ${FILE_MIB} MiB, is refused. Do not write those.
+- If skills/<name> already exists, stop and say so. Upload does not replace it until I confirm. Back up before any replace I confirm.
+- A skill of the same name as one Alinery includes replaces that included skill for the model. Do not edit the included copy. It is not in this directory.
+- A new skill is on. The model is offered at most ${MAX_SKILLS} skills, including ones Alinery includes. If the Customizations list is already at that limit, say so. Do not edit skill-choices.json to force one on.
+
+A skill that is only instructions:
+
+---
+name: demo-skill
+description: Use when I ask for a short demo of this skill.
+---
+
+# Demo skill
+
+Steps the model follows after it reads this file. A path such as scripts/run.sh is relative to this directory.
+
 - mcp.json is {"mcpServers": {"<name>": {...}}}. A stdio server has command, and optionally args, cwd, and env. A streamable HTTP server has url, and optionally headers. enabled: false turns a server off.
 
 Example read-only inspection (POSIX shell; names only, not file contents):

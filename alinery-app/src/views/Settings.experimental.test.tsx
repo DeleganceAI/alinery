@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE } from "../appearance";
 import { mockIpc } from "../test/mockIpc";
-import { effectiveOf, fakeSettings, pickScope } from "../test/settingsHooks";
+import { effectiveOf, fakeSettings } from "../test/settingsHooks";
 import type { GlobalSettings } from "../types";
 import type { McpStatus } from "../useMcpStatus";
 
@@ -110,7 +110,7 @@ describe("Settings experimental features", () => {
     expect(await screen.findByRole("button", { name: "Grid views" })).toBeTruthy();
   });
 
-  it("shows the Grok key without a daemon toggle", async () => {
+  it("does not offer a Grok API key or a daemon toggle", async () => {
     render(
       <Settings
         mcp={mcp}
@@ -120,58 +120,12 @@ describe("Settings experimental features", () => {
         onAppearanceChange={() => {}}
         onGlobalSettingsChange={() => {}}
         onNotificationsChange={() => {}}
-        initialSection="appearance"
+        initialSection="system.experimental"
       />,
     );
 
+    expect(await screen.findByRole("checkbox", { name: /^Canvas/ })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /PI durable/ })).toBeNull();
-    expect(await screen.findByLabelText("Grok API key")).toBeTruthy();
-  });
-
-  it("disables the Grok key when the scope is not global", async () => {
-    globalSettings.experiments = { show_original_kanban: true, show_canvas: false, grok_api_key: "kept" };
-    render(
-      <Settings
-        mcp={mcp}
-        activeRepo="/r"
-        knownRepos={["/r"]}
-        appearance={DEFAULT_APPEARANCE}
-        onAppearanceChange={() => {}}
-        onGlobalSettingsChange={() => {}}
-        onNotificationsChange={() => {}}
-        initialSection="appearance"
-      />,
-    );
-
-    await pickScope("/r");
-    const key = (await screen.findByLabelText("Grok API key")) as HTMLInputElement;
-    expect(key.disabled).toBe(true);
-    globalSettings.experiments = undefined;
-  });
-
-  it("saves the Grok key without clearing other experimental flags", async () => {
-    globalSettings.experiments = { show_original_kanban: true, show_canvas: true, grok_api_key: "" };
-    render(
-      <Settings
-        mcp={mcp}
-        activeRepo="/r"
-        knownRepos={["/r"]}
-        appearance={DEFAULT_APPEARANCE}
-        onAppearanceChange={() => {}}
-        onGlobalSettingsChange={() => {}}
-        onNotificationsChange={() => {}}
-        initialSection="appearance"
-      />,
-    );
-
-    const key = await screen.findByLabelText("Grok API key");
-    fireEvent.blur(key, { target: { value: "xai-test-key" } });
-    await waitFor(() => expect(ipc.writeGlobalSettings).toHaveBeenCalled());
-    const calls = vi.mocked(ipc.writeGlobalSettings).mock.calls;
-    const saved = calls[calls.length - 1][0] as GlobalSettings;
-    expect(saved.experiments?.grok_api_key).toBe("xai-test-key");
-    expect(saved.experiments?.show_canvas).not.toBe(false);
-    expect(saved.experiments?.show_original_kanban).not.toBe(false);
-    globalSettings.experiments = undefined;
+    expect(screen.queryByLabelText("Grok API key")).toBeNull();
   });
 });

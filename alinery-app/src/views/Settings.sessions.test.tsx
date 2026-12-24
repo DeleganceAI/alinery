@@ -42,16 +42,24 @@ const baseGlobal: GlobalSettings = {
 // A repo scope on top of `global`: `overrides` is what the repo file holds, and each field's provenance follows it.
 function scopedFor(global: GlobalSettings, overrides: RepoOverrides): ScopedSettings {
   const thinking = overrides.defaults.thinking;
+  const editor = overrides.defaults.editor;
   return {
     global,
     overrides,
     effective: {
       notifications: global.notifications,
       github: global.github,
-      defaults: { ...global.defaults, thinking: thinking ?? global.defaults.thinking },
+      defaults: { ...global.defaults, thinking: thinking ?? global.defaults.thinking, editor: editor ?? global.defaults.editor },
       provenance: {
         github_token: "global",
-        defaults: { harness: "global", model: "global", thinking: thinking == null ? "global" : "repository", playbook: "global", draft_autosave: "global" },
+        defaults: {
+          harness: "global",
+          model: "global",
+          thinking: thinking == null ? "global" : "repository",
+          editor: editor == null ? "global" : "repository",
+          playbook: "global",
+          draft_autosave: "global",
+        },
       },
       backup: global.backup,
       telemetry: global.telemetry,
@@ -233,6 +241,55 @@ describe("Harness settings thinking default", () => {
     expect(mocks.writeGlobalSettings).not.toHaveBeenCalled();
     await waitFor(async () => expect(within(await field()).getByText(/Repository override/)).toBeTruthy());
     expect((await thinkingSelect()).value).toBe("low");
+  });
+});
+
+describe("Harness settings read and edit", () => {
+  const editorSelect = async () => {
+    const summary = await screen.findByText("Session preferences");
+    if (!summary.closest("details")?.open) fireEvent.click(summary);
+    return (await screen.findByRole("combobox", { name: /Default read and edit/ })) as HTMLSelectElement;
+  };
+
+  it("shows exact replacement unless the stored value is hashline", async () => {
+    renderHarnessSection();
+    const select = await editorSelect();
+    expect(select.value).toBe("replace");
+    expect(Array.from(select.options, (option) => option.value)).toEqual(["replace", "hashline"]);
+  });
+
+  it("shows hashline only for that exact stored value", async () => {
+    mocks.readGlobalSettings.mockResolvedValue({ ...baseGlobal, defaults: { ...baseGlobal.defaults, editor: "hashline" } });
+    renderHarnessSection();
+    expect((await editorSelect()).value).toBe("hashline");
+  });
+
+  it("treats any other stored value as exact replacement", async () => {
+    mocks.readGlobalSettings.mockResolvedValue({ ...baseGlobal, defaults: { ...baseGlobal.defaults, editor: "anchors" } });
+    renderHarnessSection();
+    expect((await editorSelect()).value).toBe("replace");
+  });
+
+  it("writes a global change as defaults.editor", async () => {
+    renderHarnessSection();
+    fireEvent.change(await editorSelect(), { target: { value: "hashline" } });
+    await waitFor(() => expect(mocks.writeGlobalSettings).toHaveBeenCalled());
+    const saved = mocks.writeGlobalSettings.mock.calls[mocks.writeGlobalSettings.mock.calls.length - 1][0] as GlobalSettings;
+    expect(saved.defaults.editor).toBe("hashline");
+    expect(fakeSettings.writes).toEqual([]);
+  });
+
+  it("writes a repo change as a repository override and labels it", async () => {
+    renderHarnessSection();
+    await pickScope("/r");
+    const field = async () => (await editorSelect()).closest(".field") as HTMLElement;
+    expect(within(await field()).getByText("Global")).toBeTruthy();
+    fireEvent.change(await editorSelect(), { target: { value: "hashline" } });
+    await waitFor(() => expect(fakeSettings.writes).toHaveLength(1));
+    expect(fakeSettings.writes[0].overrides.defaults.editor).toBe("hashline");
+    expect(mocks.writeGlobalSettings).not.toHaveBeenCalled();
+    await waitFor(async () => expect(within(await field()).getByText(/Repository override/)).toBeTruthy());
+    expect((await editorSelect()).value).toBe("hashline");
   });
 });
 

@@ -727,62 +727,6 @@ fn write_global_settings_refreshes_every_live_host_serially_and_collects_failure
 }
 
 #[test]
-fn delayed_global_refresh_cannot_restore_revoked_grok_sharing() {
-    use tauri::Manager;
-    let root = unique_attachment_temp("global-remote-revocation");
-    let mut context = tauri::test::mock_context(tauri::test::noop_assets());
-    context.config_mut().identifier = format!("test.alinery.global-revocation-{}", uuid::Uuid::new_v4());
-    let app = tauri::test::mock_builder().manage(crate::AppState::default()).build(context).unwrap();
-    let handle = app.handle().clone();
-    let dir = handle.path().app_config_dir().unwrap();
-    std::fs::create_dir_all(&dir).unwrap();
-    for host_id in ["host-a", "host-b"] {
-        let Some(session) = super::remote::in_process_session(host_id, &root.join(host_id)) else {
-            return;
-        };
-        handle.state::<crate::AppState>().remotes.install_session(host_id, session);
-    }
-    let mut local = crate::AppConfig::default();
-    local.global.custom_system_prompt = "refresh after revocation".into();
-    local.global.experiments.grok_api_key = "xai-revoked-key".into();
-    for host_id in ["host-a", "host-b"] {
-        local.remote_hosts.insert(
-            host_id.into(),
-            crate::RemoteHost {
-                sharing: Some(crate::RemoteSharing {
-                    reviewed: true,
-                    shared: vec!["grok".into()],
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-        );
-    }
-    crate::write_app_config(&handle, &local).unwrap();
-
-    // Delay a refresh behind host A, then revoke B before the refresh reaches it. Releasing A
-    // must not let an earlier sharing choice put the key back on B.
-    let host_lock = handle.state::<crate::AppState>().remotes.lock("host-a");
-    let guard = host_lock.lock().unwrap();
-    let worker_handle = handle.clone();
-    let worker = std::thread::spawn(move || crate::refresh_connected_host_configs(&worker_handle));
-    std::thread::sleep(std::time::Duration::from_millis(75));
-    let view = crate::set_sharing(&handle, "host-b", Vec::new()).unwrap();
-    assert!(!view.shared.iter().any(|item| item == "grok"));
-    assert!(!std::fs::read_to_string(root.join("host-b").join("app.toml")).unwrap().contains("xai-revoked-key"));
-    drop(guard);
-    assert!(worker.join().unwrap().is_empty());
-
-    assert!(!std::fs::read_to_string(root.join("host-b").join("app.toml")).unwrap().contains("xai-revoked-key"));
-    let current = crate::load_app_config(&handle);
-    assert!(!current.remote_hosts["host-b"].sharing.as_ref().unwrap().shared.iter().any(|item| item == "grok"));
-    drop(handle);
-    drop(app);
-    let _ = std::fs::remove_dir_all(root);
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-#[test]
 fn write_global_settings_awaits_a_slow_host_then_emits_one_terminal_failure_event() {
     use tauri::{Listener, Manager};
     let mut context = tauri::test::mock_context(tauri::test::noop_assets());

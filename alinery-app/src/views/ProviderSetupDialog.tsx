@@ -70,7 +70,6 @@ export function ProviderSetupDialog({
   const [favorites, setFavorites] = useState<string[]>([]);
   const [hosted, setHosted] = useState<HostedCatalogView | null>(null);
   const [hostedLoaded, setHostedLoaded] = useState(false);
-  const [grokReady, setGrokReady] = useState(false);
   const unsignedSwitchedRef = useRef(false);
 
   useEffect(() => {
@@ -98,12 +97,6 @@ export function ProviderSetupDialog({
       .finally(() => {
         if (!cancelled) setHostedLoaded(true);
       });
-    void ipc.grokKeyReady().then(
-      (ready) => {
-        if (!cancelled) setGrokReady(ready);
-      },
-      () => undefined,
-    );
 
     return () => {
       cancelled = true;
@@ -187,7 +180,6 @@ export function ProviderSetupDialog({
       livePromotedIds={[]}
       modelRoles={modelRoles}
       hosted={hosted}
-      grok={grokReady}
       favorites={favorites}
       configuredIds={access.custom.map((row) => row.id)}
       catalogueStatus={tab === "models" ? modelsStatus : accountsStatus}

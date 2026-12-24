@@ -10,14 +10,6 @@ pub(crate) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// True when Settings has a Grok key. The key itself stays out of this reply.
-#[tauri::command]
-pub(crate) fn grok_key_ready(app: AppHandle) -> bool {
-    app_config_path(&app)
-        .ok()
-        .is_some_and(|path| !alinery_core::load_global_settings(&path).experiments.grok_api_key.trim().is_empty())
-}
-
 // ---- Scoped settings ----------------------------------------------------------
 // Global settings live in app.toml. Repository config.toml is now a partial override
 // layer: absent fields inherit, present blank strings are intentional values.

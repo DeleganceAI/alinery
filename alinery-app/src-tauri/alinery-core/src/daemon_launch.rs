@@ -143,10 +143,6 @@ pub fn daemon_command(
     if let Some(file) = rpc_secret_file {
         command.arg("--rpc-secret-file").arg(file);
     }
-    let grok_key = crate::load_global_settings(app_config).experiments.grok_api_key;
-    if !grok_key.trim().is_empty() {
-        command.env("XAI_API_KEY", grok_key.trim());
-    }
     configure_detached_process(&mut command);
     command
 }

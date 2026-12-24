@@ -635,8 +635,7 @@ pub(crate) fn remote_config_dir(root: &str, local_identity: &str) -> String {
 /// The `app.toml` the host's daemon and repo service read: an allowlist, not a copy of this Mac's.
 ///
 /// What a host-side process actually consults is small. The default model and thinking level for a
-/// new session come from `defaults`, and the Grok key is handed to the daemon as `XAI_API_KEY` when
-/// it starts (a provider credential, so only when the user chose to share it). The custom system
+/// new session come from `defaults`. The custom system
 /// prompt is user-authored, host-consumed text, so it crosses this allowlist verbatim. Everything else in
 /// the Mac's settings is either a UI preference or something that must not leave it: the GitHub
 /// token (imports and PR discovery run here, and the host pushes with its own git credentials),
@@ -646,7 +645,7 @@ pub(crate) fn remote_config_dir(root: &str, local_identity: &str) -> String {
 /// The telemetry preferences are copied whole (enabled, prompted, install id, endpoint): the host's
 /// daemon sends the events for what it does there, under this install and this
 /// consent, so a user who declined, or never answered, sends nothing from the host either.
-pub(crate) fn render_remote_app_toml(local: &AppConfig, remote_repo_paths: &[String], share_grok: bool) -> Result<String, String> {
+pub(crate) fn render_remote_app_toml(local: &AppConfig, remote_repo_paths: &[String]) -> Result<String, String> {
     let mut config = AppConfig {
         settings_version: local.settings_version,
         known_repos: remote_repo_paths.to_vec(),
@@ -654,9 +653,6 @@ pub(crate) fn render_remote_app_toml(local: &AppConfig, remote_repo_paths: &[Str
     };
     config.global.defaults = local.global.defaults.clone();
     config.global.custom_system_prompt = local.global.custom_system_prompt.clone();
-    if share_grok {
-        config.global.experiments.grok_api_key = local.global.experiments.grok_api_key.clone();
-    }
     config.global.telemetry = local.global.telemetry.clone();
     toml::to_string(&config).map_err(|error| format!("render remote app.toml: {error}"))
 }
@@ -1097,17 +1093,18 @@ fn write_remote_file(channel: &HostChannel, path: String, contents: String) -> R
 
 const SHARE_HOSTED: &str = "hosted-models";
 const SHARE_CUSTOM: &str = "custom-providers";
-const SHARE_GROK: &str = "grok";
 const SHARE_KEY: &str = "key:";
+/// The experimental Grok key used to be a share item. Old records may still name it; it is not a credential anymore.
+const LEGACY_SHARE_GROK: &str = "grok";
 
 fn key_providers(items: &[String]) -> Vec<String> {
     items.iter().filter_map(|item| item.strip_prefix(SHARE_KEY)).map(str::to_string).collect()
 }
 
 /// A host from before sharing was a choice keeps what it was given (hosted models, custom
-/// providers, the Grok key, the API keys this Mac held), and nothing new is added silently later.
+/// providers, the API keys this Mac held), and nothing new is added silently later.
 pub(crate) fn inherited_sharing(credentials: &Path) -> Result<RemoteSharing, String> {
-    let mut shared: Vec<String> = [SHARE_HOSTED, SHARE_CUSTOM, SHARE_GROK].map(str::to_string).into();
+    let mut shared: Vec<String> = [SHARE_HOSTED, SHARE_CUSTOM].map(str::to_string).into();
     for (provider, kind) in alinery_core::credential_sync::kinds(credentials)? {
         if kind == "api_key" {
             shared.push(format!("{SHARE_KEY}{provider}"));
@@ -1121,16 +1118,8 @@ pub(crate) fn inherited_sharing(credentials: &Path) -> Result<RemoteSharing, Str
     })
 }
 
-/// Whether this host may receive the Grok credential, without opening any credential file.
-pub(crate) fn remote_share_grok(local: &AppConfig, host_id: &str) -> Result<bool, String> {
-    match local.remote_hosts.get(host_id).ok_or("unknown remote host")?.sharing.as_ref() {
-        None => Ok(true),
-        Some(sharing) => Ok(sharing.reviewed && sharing.shared.iter().any(|shared| shared == SHARE_GROK)),
-    }
-}
-
 /// Write only the host's allowlisted app config; credential, provider and inference sync stay in `sync_config`.
-pub(crate) fn sync_remote_app_config(channel: &HostChannel, local: &AppConfig, host_id: &str, config_dir: &str, share_grok: bool) -> Result<(), String> {
+pub(crate) fn sync_remote_app_config(channel: &HostChannel, local: &AppConfig, host_id: &str, config_dir: &str) -> Result<(), String> {
     let repos: Vec<String> = local
         .known_repos
         .iter()
@@ -1139,7 +1128,7 @@ pub(crate) fn sync_remote_app_config(channel: &HostChannel, local: &AppConfig, h
             _ => None,
         })
         .collect();
-    write_remote_file(channel, format!("{config_dir}/app.toml"), render_remote_app_toml(local, &repos, share_grok)?)
+    write_remote_file(channel, format!("{config_dir}/app.toml"), render_remote_app_toml(local, &repos)?)
 }
 
 /// Push this Mac's settings to the host's private config directory, and the credentials the user
@@ -1154,7 +1143,7 @@ pub(crate) fn sync_config(channel: &HostChannel, local: &AppConfig, host_id: &st
         None => inherited_sharing(&credentials)?,
     };
     let wants = |item: &str| sharing.reviewed && sharing.shared.iter().any(|shared| shared == item);
-    sync_remote_app_config(channel, local, host_id, config_dir, wants(SHARE_GROK))?;
+    sync_remote_app_config(channel, local, host_id, config_dir)?;
     if !sharing.reviewed {
         return Ok(sharing);
     }
@@ -1931,7 +1920,6 @@ pub(crate) struct SharingView {
     /// Providers this Mac is signed in to with a browser. These are never copied.
     pub(crate) sign_ins: Vec<String>,
     pub(crate) custom_providers: bool,
-    pub(crate) grok: bool,
     /// Whether this Mac has a hosted-model token to give, and when it stops working.
     pub(crate) hosted: bool,
     pub(crate) hosted_expires_at: Option<u64>,
@@ -1950,20 +1938,20 @@ pub(crate) fn sharing_view(config: &AppConfig, host_id: &str, app_config: &Path)
         Some(sharing) => sharing.clone(),
         None => inherited_sharing(&credentials)?,
     };
-    let shared = if sharing.reviewed {
+    let mut shared = if sharing.reviewed {
         sharing.shared
     } else if hosted_expires_at.is_some() {
         vec![SHARE_HOSTED.to_string()]
     } else {
         Vec::new()
     };
+    shared.retain(|item| item != LEGACY_SHARE_GROK);
     Ok(SharingView {
         reviewed: sharing.reviewed,
         shared,
         keys: holding("api_key"),
         sign_ins: holding("oauth"),
         custom_providers: local_dir.join("custom-providers.json").is_file(),
-        grok: !config.global.experiments.grok_api_key.trim().is_empty(),
         hosted: hosted_expires_at.is_some(),
         hosted_expires_at,
         erased_sign_ins: sharing.erased_sign_ins,
@@ -1971,7 +1959,7 @@ pub(crate) fn sharing_view(config: &AppConfig, host_id: &str, app_config: &Path)
 }
 
 pub(crate) fn valid_share_item(item: &str) -> bool {
-    matches!(item, SHARE_HOSTED | SHARE_CUSTOM | SHARE_GROK)
+    matches!(item, SHARE_HOSTED | SHARE_CUSTOM)
         || item
             .strip_prefix(SHARE_KEY)
             .is_some_and(|provider| !provider.is_empty() && !provider.chars().any(char::is_control))
@@ -1980,6 +1968,7 @@ pub(crate) fn valid_share_item(item: &str) -> bool {
 /// Record what a connected host may receive and apply it now: copy what was added, remove what
 /// this app copied before and was taken off. Saving also acknowledges any removed sign-ins.
 pub(crate) fn set_sharing<R: tauri::Runtime>(app: &AppHandle<R>, host_id: &str, mut shared: Vec<String>) -> Result<SharingView, String> {
+    shared.retain(|item| item != LEGACY_SHARE_GROK);
     if let Some(unknown) = shared.iter().find(|item| !valid_share_item(item)) {
         return Err(format!("unknown item to share: {unknown}"));
     }
@@ -2568,10 +2557,14 @@ pub(crate) fn refresh_connected_host_configs<R: tauri::Runtime>(app: &AppHandle<
         let Some(session) = remotes.session(&host_id).filter(|session| session.channel.is_alive()) else {
             continue;
         };
-        // Sharing may have changed while an earlier host held this worker. Read the permission
-        // only after taking this host's lock, which is the same boundary used by `set_sharing`.
+        // A save may have landed while an earlier host held this worker. Read after this host's lock,
+        // the same boundary `set_sharing` uses. A host removed from settings is not written.
         let local = load_app_config(app);
-        let result = remote_share_grok(&local, &host_id).and_then(|share_grok| sync_remote_app_config(&session.channel, &local, &host_id, &session.config_dir, share_grok));
+        let result = if local.remote_hosts.contains_key(&host_id) {
+            sync_remote_app_config(&session.channel, &local, &host_id, &session.config_dir)
+        } else {
+            Err("unknown remote host".into())
+        };
         if let Err(error) = result {
             failures.push(RemoteSettingsSyncFailure { host_id, error });
         }
