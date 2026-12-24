@@ -27,15 +27,13 @@ Given that open models (`Inkling-2-Mini`, `Qwen4-35B-A3B`, `DeepSeek-V4.1-Flash`
 - Running closed-loop search over `(FAM topology × step prompts)` across train/dev/held-out splits requires **hundreds to thousands of rollouts** — expensive on metered APIs, but **\$0 marginal cost** locally.
 - Strix Halo's **128 GB unified memory (~256 GB/s bandwidth)** is uniquely suited to **Mixture-of-Experts (MoE)** open models: large total knowledge capacity fits comfortably in RAM while tiny active parameter counts (3B–6B active) keep decode fast enough for multi-step FAM rollouts and parallel `[each]` fan-outs.
 
-### Candidate Local Open Models to Evaluate First
+### Candidate Local Open Models to Evaluate First (Modern, Smaller Open-Weight Focus)
 1. **`Qwen/Qwen4-35B-A3B`** *(primary pilot — ~3B active / 35B total)*:
-   - Tiny active compute, fast tokens/s, leaves abundant memory for long KV caches and concurrent workers, strong tool calling already validated in `eval-harness`.
-2. **`google/gemma-4-26B-A4B-it` (MoE, ~4B active) and/or `google/gemma-4-31B-it` (dense)**:
-   - We already measured a dramatic FAM plateau vs. cliff separation on `Gemma-4-31B` (`0.000 → 0.913` at `10.4x` fewer tokens), making Gemma-4 a high-signal testbed for topology hill-climbing.
-3. **`openai/gpt-oss-120b` (MoE, ~5.1B active / 117B total, MXFP4 ~63 GB)**:
-   - Fits comfortably in 128 GB unified memory with room for KV cache; already demonstrated massive FAM lift (`0/90` single-agent → `90/90` FAM claim verdicts on `v3-context-cliff`).
-4. **Optional 4th Family (`Qwen3-Coder-30B-A3B` or `GLM` / `DeepSeek` local MoE quant):**
-   - Tests whether hill-climbed FAMs transfer across local open model families or specialize per model.
+   - Tiny active compute, fast tokens/s on Strix Halo 128 GB, leaves abundant memory for long KV caches and concurrent workers, strong tool calling already validated in `eval-harness`. Also test sibling **`Qwen4`** checkpoints as available.
+2. **`thinkingmachines/Inkling-2-Mini` / `Inkling-2-Small`** *(if local weights are available)*:
+   - Huge empirical FAM lift already observed in Phases 1–3 (`0% → 87.5%` survey, `25% → 100%` architect, `33% → 58.3%` hard coding) — ideal testbed for minimal FAM hill-climbing on smaller modern open models.
+3. **Modern Fast Open-Weight Alternatives (`zai-org/GLM-5.3-Flash`, `deepseek-ai/DeepSeek-V4.1-Flash`, or newer Qwen4/MoE releases fitting 128 GB):**
+   - Tests whether hill-climbed FAMs transfer across modern open model families or specialize per model. *(Explicitly skipping older models like Gemma 4 / gpt-oss-120b for Track B local runs.)*
 
 ### Proposed Experimental Protocol (Preventing Overfitting)
 1. **Fix one local open model** (e.g., `Qwen4-35B-A3B` served locally via `llama.cpp` / `vLLM` OpenAI-compatible endpoint pointed straight into `eval-harness` `piDurableRunner.ts`).
@@ -48,6 +46,6 @@ Given that open models (`Inkling-2-Mini`, `Qwen4-35B-A3B`, `DeepSeek-V4.1-Flash`
 
 ---
 
-## 3. Companion Deferred Research Tracks (Captured for Completeness)
-- **Specialized External Agent Memory Arm:** Compare Alinery FAMs against episodic vector/graph RAG, structured persistent scratchpads, and MemGPT/Letta-style paged memory once the non-memory arms are settled.
+## 3. Companion Deferred Research Tracks (Lower Priority)
 - **Non-Greppable `>1M`-Token Real-Document Context-Cliff:** Use genuinely heterogeneous real-world documents (e.g., real PDFs / multi-service repos where no 180-char grep snippet or 20-line script isolates the verdict) to test frontier 1M-context models past true compaction.
+- **Specialized External Agent Memory Arm (Low Priority):** Optional later comparison against episodic vector/graph RAG or MemGPT-style paged memory; deprioritized for now since `grep` + filesystem tools are already strong default primitives.
