@@ -69,7 +69,7 @@ Start with the process the human wants agents to follow. Define each agent's res
 
 Represent agent responsibilities as steps and connect them through the files they read and produce. Those dependencies form the playbook's graph. The process is chosen in advance, while the number and timing of agent sessions can depend on what the task reveals. Collections can create a worker for each discovered item, and loops can run another pass when new information is available.
 
-Use as many steps as the process needs; a reusable playbook can have just one. The three steps in this authoring playbook are not a template for the playbook being designed.
+Use as many steps as the process needs; a reusable playbook can have one step or many, and most playbooks benefit from multiple focused steps. The three steps in this authoring playbook are not a template for the playbook being designed. Make every step earn its session: keep serial critical-path depth lean (typically 3 to 6 stages), fuse copy-only passthroughs or redundant serial prose hops, and spend fresh sessions where isolation genuinely helps (distinct roles, `author != verifier` checks, parallel `each` audits, multi-wave work, and human review checkpoints). Put human checkpoints in the completion gate (`auto_advance_default = false`) rather than prompt-only conversational rituals so the same playbook works cleanly whether a human steers each checkpoint or runs with auto-advance enabled.
 
 Use a concrete example to resolve uncertainty about the inputs, outputs or scope. Once the design is clear, summarize it and resolve any disagreements with the human. Their explicit request or agreement is sufficient; no separate approval dialog is required.
 
@@ -593,6 +593,21 @@ Use unescaped tokens in the candidate wherever the candidate's runtime values sh
 
 When a token should remain a literal example as the candidate runs, put one backslash before it in the candidate source. Each substitution pass consumes one level of escaping, and inserted values are not expanded recursively. Keep operational tokens unescaped so they receive the candidate's own runtime values. Do not copy paths already expanded for this authoring task into the playbook you are writing. Code fences do not prevent token expansion, and unknown unescaped tokens are invalid.
 
+### Apply empirical playbook design principles
+
+When drafting and refining the candidate, apply the ten model-independent authoring principles documented in `docs/playbook-authoring-principles.md` (separate from engine invariants in `docs/playbook-design-guidance.md`):
+
+1. **Optimize critical-path hop depth first:** Keep serial depth to 3 to 6 stages. Make every step earn its session; fuse redundant serial prose hops or copy-only passthrough steps instead of adding extra turns that lose precision and multiply token cost.
+2. **Spend context isolation on verification and parallel fan-out:** Use fresh agent sessions for `author != verifier` separation and parallel `each` per-item audits or readings. Keep tight conversational refinement inside one session.
+3. **Give every loop and fan-out an explicit early-exit branch:** Pair wildcard producers with an explicit empty-fanout exit (such as an `empty-wave.md` route to a `finish-empty` step, or a terminal summary outside the wildcard) and bound automated repair or discovery loops cleanly (for example, `attempt < 2` or `wave < 3` before asking the human).
+4. **Pass machine-shaped contracts between steps:** Use numbered requirement and constraint IDs (`REQ-*`, `CON-*`, `S-*`), structured dispositions, file boundaries, and executable verification commands rather than narrative essays alone.
+5. **Bound fan-out cardinality, prune dead branches, and keep triage transparent:** Cap wave expansion, skip unavailable lanes, and pass a companion triage or exclusion manifest from any wildcard planner into its `complete` synthesis step so dropped items remain auditable.
+6. **Put human review in the completion gate, not prompt-only rituals:** Design every step so the same playbook works cleanly both when human-steered (`auto_advance_default = false`, pausing at Ready for review) and when auto-advanced. Have each step complete its substantive work, write its assigned artifact(s) with clear recommendations, tradeoffs, and open questions, and call `alinery_phase_complete`. Reserve staying interactive without completing strictly for genuine blockers.
+7. **Pin `\{{WORKTREE}}` explicitly in every coding and audit step:** Name `\{{WORKTREE}}` inside every coding, reproduction, and git-check instruction so edits and commands never drift into a parent checkout.
+8. **End every step with an explicit completion contract:** End every step prompt with a direct completion line naming the exact artifact(s) to write for each outcome before calling `alinery_phase_complete`, so step boundaries stay unambiguous regardless of model.
+9. **Inline the favored handoff into the terminal artifact:** Do not leave an unconsumed mid-graph deliverable sitting beside a separate terminal summary that only links to it; inline the favored summary into the terminal deliverable.
+10. **Pin `ticket.md` directly into terminal synthesis:** Bind `ticket.md` as a `single` input into terminal synthesis and empty-exit steps (using a dedicated trigger role such as `wave-request.md` or `next-slice.md` for loop continuations) so exact output schemas and constraints are never lost in intermediate summaries.
+
 ### Walk through the playbook before handoff
 
 Walk through the chosen process, including discoveries and decisions that could change which agent sessions are needed. Record important findings in the handoff. A design walkthrough does not require a separate testing step.
@@ -610,6 +625,7 @@ Walk through the chosen process, including discoveries and decisions that could 
 11. **No-result routing:** Test summary-outside-family success with zero item workers, an intentionally matching `papers/no-results.md` with one supported disposition worker, and an exact `no-results.md` with its matching handler. Inspect actual selector matches and confirm reports meant to stop do not accidentally enter item wildcards.
 12. **Substantive and completion gates:** Do alternative publications preserve real deliverables and human decisions? Does a denied/invalid completion stay interactive? Do successor claims depend on actual accepted inputs and confirmed exit rather than mere permission or file presence?
 13. **Enforcement:** Which required properties follow from the declared dependencies, and which rely only on prompt instructions? Do not report parser acceptance or one successful run as proof of a property those checks did not establish.
+14. **Empirical topology checks:** Verify the candidate against the ten authoring principles in `docs/playbook-authoring-principles.md` and the Playbook Debugger's four advisory checks: `dropped-seed` (terminal steps at hop depth >= 2 bind `ticket.md`), `opaque-triage-funnel` (wildcard planners pass a triage/exclusion manifest into `complete` synthesis), `no-empty-fanout-exit` (zero-member fan-out reaches a terminal deliverable), and `split-leaf-output` (no unconsumed mid-graph deliverable left fragmented beside a separate terminal output). Also check that every coding and audit step pins `\{{WORKTREE}}` and states an explicit completion contract.
 
 Correct defects before handing off the candidate. For each requirement, show which agent responsibility, prompt, artifact, dependency or human checkpoint represents it. Walk through the normal case and relevant alternatives with the human, and revise the representation wherever that walkthrough exposes a gap.
 
@@ -665,6 +681,16 @@ For an intentional collection, consider zero, one and two members and a worker t
 Inspect the work made eligible by each decision artifact. Several consumers of one artifact can all become eligible; the artifact's prose does not select just one of them. Check the substantive deliverables and selected publications on every intended path, including a no-change result, a failed attempt and conclusion. Each successful execution must publish at least one valid assigned artifact overall, but need not publish every declared output. Do not accept fabricated continuation tickets. A concluded loop can publish a meaningful stopping report without a continuation; unresolved direction remains interactive.
 
 Check that every non-seed input has a reachable producer, shared exact roles preserve occurrence-specific AND bindings, no wildcard output overlaps another declaration, and each step writes only its assigned outputs. Repository-changing steps must be coding steps with exact `single` inputs. Additional capacity does not permit concurrent coding access to the shared worktree. Runtime assignment, reservation and completion procedures belong to the engine, not custom prompt-level scheduling.
+
+### Check empirical design principles and simulator warnings
+
+Review the candidate against `docs/playbook-authoring-principles.md` and the Playbook Debugger's non-blocking advisory warnings (`dropped-seed`, `opaque-triage-funnel`, `no-empty-fanout-exit`, `split-leaf-output`):
+
+- Confirm serial hop depth is lean (no redundant copy-only passthrough hops) and fresh contexts are spent on `author != verifier` or parallel `each` work where they add value.
+- Confirm terminal synthesis and empty-exit steps bind `ticket.md` directly (using a dedicated loop trigger instead of rewriting `ticket.md` when looping) so exact user output schemas are preserved.
+- Confirm wildcard triage planners pass a companion triage/exclusion manifest into `complete` synthesis and provide a clean empty-fanout exit reaching a terminal deliverable.
+- Confirm human checkpoints live in the completion gate (`auto_advance_default = false`) rather than prompt-only "wait for approval before writing" rituals that stall when auto-advance is enabled.
+- Confirm loops have clear stopping/bounded-retry exits, mid-graph deliverables are not left as unconsumed split leaves beside a separate terminal output, coding/audit steps pin `\{{WORKTREE}}`, and step prompts end with an explicit completion contract naming what to write before calling `alinery_phase_complete`.
 
 ### Check syntax, reuse and writing
 

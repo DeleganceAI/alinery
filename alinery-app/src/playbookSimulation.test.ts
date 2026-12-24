@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { playbookFixPrompt } from "./playbookLibrary";
-import { describeFailure, isFailure, layoutSessions, replay, simulate, staleParts } from "./playbookSimulation";
+import { describeFailure, describeWarning, isFailure, isWarning, layoutSessions, replay, simulate, staleParts } from "./playbookSimulation";
 import type { NormalizedStep } from "./types";
 
 const step = (key: string, inputs: string[], outputs: string[]): NormalizedStep => ({
@@ -46,4 +46,50 @@ test("backing up removes the sessions of the choice that was dropped", () => {
   const back = sim.events.findIndex((event) => event.t === "back");
   expect(replay(sim.events, back + 1).started.length).toBeLessThan(replay(sim.events, back).started.length);
   expect(replay(sim.events, 0)).toMatchObject({ started: [], last: null });
+});
+
+test("advisory warnings stay separate from blocking failures and format plain-English fix hints", () => {
+  const funnel: NormalizedStep[] = [
+    {
+      ...step("plan-wave", ["ticket.md"], ["candidates/*.md"]),
+      title: "Plan Wave",
+    },
+    {
+      ...step("eval", [], ["evaluations/eval.md"]),
+      title: "Evaluate Source",
+      inputs: [{ path: "candidates/*.md", mode: "each" }],
+    },
+    {
+      ...step("synth", [], ["review.md"]),
+      title: "Synthesize Wave",
+      inputs: [{ path: "evaluations/*.md", mode: "complete" }],
+    },
+  ];
+  const sim = simulate(funnel);
+  expect(sim.failures).toEqual([]);
+  expect(sim.stops).toEqual([]);
+  expect(sim.warnings.map((w) => [w.kind, w.step])).toEqual([
+    ["dropped-seed", "synth"],
+    ["opaque-triage-funnel", "plan-wave"],
+    ["no-empty-fanout-exit", "plan-wave"],
+  ]);
+  expect(sim.events.some((event) => isWarning(event))).toBe(true);
+
+  const titles: Record<string, string> = { "plan-wave": "Plan Wave", eval: "Evaluate Source", synth: "Synthesize Wave" };
+  const titleOf = (k: string) => titles[k] ?? k;
+  const dropped = describeWarning(sim.warnings[0], titleOf);
+  expect(dropped).toContain('The terminal step "Synthesize Wave" writes final output review.md without ticket.md in its inputs');
+  expect(dropped).toContain("consider adding ticket.md as a single input");
+  const opaque = describeWarning(sim.warnings[1], titleOf);
+  expect(opaque).toContain('"Plan Wave" fans out via candidates/*.md into "Synthesize Wave" without passing a triage/exclusion manifest');
+  const emptyExit = describeWarning(sim.warnings[2], titleOf);
+  expect(emptyExit).toContain('"Plan Wave" fans out via candidates/*.md, but when it emits zero members');
+
+  const split: NormalizedStep[] = [step("design", ["ticket.md"], ["brief.md", "notes.md"]), step("assemble", ["ticket.md", "notes.md"], ["survey.md"])];
+  const splitSim = simulate(split);
+  expect(splitSim.failures).toEqual([]);
+  expect(splitSim.warnings.map((w) => [w.kind, w.step])).toEqual([["split-leaf-output", "design"]]);
+  expect(describeWarning(splitSim.warnings[0], (k) => k.toUpperCase())).toContain(
+    'The intermediate step "DESIGN" writes unconsumed brief.md alongside separate terminal output survey.md',
+  );
 });

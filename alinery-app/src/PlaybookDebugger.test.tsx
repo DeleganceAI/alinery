@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { PlaybookWarnings } from "./PlaybookDebugger";
+import { PlaybookDebugger, PlaybookWarnings } from "./PlaybookDebugger";
 import type { NormalizedStep } from "./types";
 
 vi.mock("./ipc", async () => {
@@ -42,11 +42,23 @@ it("a warned playbook opens the simulator, which shows the failure and copies a 
   expect(await screen.findByText("The simulator found a problem.")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Show me" }));
-  expect(screen.getByRole("status").textContent).toBe("Stopped at the failure: decide (session 2) was given the old copy (red arrow).");
+  expect(screen.getByText("Stopped at the failure: decide (session 2) was given the old copy (red arrow).").getAttribute("role")).toBe("status");
   expect(screen.getByText("draft.md (old copy)")).toBeTruthy();
 
   // The second of the two: the first is the warning's own prompt.
   fireEvent.click(screen.getAllByRole("button", { name: "Copy fix prompt for your AI" })[1]);
   expect(writeText.mock.calls[0][0]).toContain("Alinery simulated runs of this playbook");
   expect(writeText.mock.calls[0][0]).toContain('The step "decide" read an old draft.md with a new evidence.md.');
+});
+
+it("renders advisory simulator warnings in amber without reporting blocking problems", async () => {
+  const steps: NormalizedStep[] = [
+    { ...step("plan", ["ticket.md"], ["plan.md"]), title: "Plan" },
+    { ...step("synth", ["plan.md"], ["final.md"]), title: "Synthesize" },
+  ];
+  render(<PlaybookDebugger steps={steps} name="Survey" />);
+  expect(await screen.findByText("The simulator noted an advisory warning.")).toBeTruthy();
+  expect(screen.getByText(/The terminal step "Synthesize" writes final output final\.md without ticket\.md in its inputs/)).toBeTruthy();
+  expect(screen.getByText(/No problem found\./)).toBeTruthy();
+  expect(screen.queryByText(/The simulator found a problem/)).toBeNull();
 });
