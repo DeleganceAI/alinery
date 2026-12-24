@@ -1,11 +1,14 @@
 {
-  "generated_at": "2026-12-24T01:36:11.526Z",
-  "total_runs": 29,
-  "total_trials": 1128,
-  "total_usd": 128.8329,
-  "batch_usd": 112.6258,
+  "generated_at": "2026-12-24T03:59:00.211Z",
+  "total_runs": 37,
+  "total_trials": 1173,
+  "total_usd": 129.3098,
+  "batch_usd": 113.1027,
   "ceiling_usd": 16.2071,
   "models_tested": [
+    "Gemini-4-Neon (agy)",
+    "Claude-Opus-5.5 (agy)",
+    "Gemini-4-Hydrogen (agy)",
     "Gemini-3.7-Flash",
     "Inkling-2-Mini",
     "Qwen4-35B-A3B",
@@ -456,6 +459,710 @@
     ]
   },
   "runs": [
+    {
+      "run_id": "agy-swarm-survey-neon-4",
+      "domain": "survey",
+      "suite": "v1-survey/diag-4",
+      "model_id": "agy/gemini-4-neon-medium",
+      "model_short": "Gemini-4-Neon (agy)",
+      "total_trials": 12,
+      "total_usd": 0,
+      "num_tasks": 4,
+      "arms": [
+        {
+          "arm_id": "agy_fam",
+          "arm": "fam_playbook",
+          "n": 4,
+          "num_tasks": 4,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.9518,
+          "cfr_rate": 1,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 249046,
+          "mean_sec": 351.1,
+          "termination_counts": {
+            "stalled_failed_execution": 4
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "missed_gold_rate": 0.05,
+            "missed_wave23_rate": 0.0833,
+            "missed_facts_rate": 0.05,
+            "low_precision_rate": 0,
+            "hallucination_trial_rate": 0,
+            "distractor_fp_trial_rate": 0
+          }
+        },
+        {
+          "arm_id": "agy_single",
+          "arm": "single_agent",
+          "n": 4,
+          "num_tasks": 4,
+          "repeats": 1,
+          "pass_at_1": 0.75,
+          "pass_pow_k": 0.75,
+          "primary_score": 0.9283,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 37939,
+          "mean_sec": 81.9,
+          "termination_counts": {
+            "completed": 4
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "missed_gold_rate": 0,
+            "missed_wave23_rate": 0,
+            "missed_facts_rate": 0,
+            "low_precision_rate": 0.3585,
+            "hallucination_trial_rate": 0,
+            "distractor_fp_trial_rate": 0.75
+          }
+        },
+        {
+          "arm_id": "agy_swarm",
+          "arm": "coordinator_swarm",
+          "n": 4,
+          "num_tasks": 4,
+          "repeats": 1,
+          "pass_at_1": 0,
+          "pass_pow_k": 0,
+          "primary_score": 0.654,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 77646,
+          "mean_sec": 276.1,
+          "termination_counts": {
+            "completed": 4
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "missed_gold_rate": 0.25,
+            "missed_wave23_rate": 0,
+            "missed_facts_rate": 0.25,
+            "low_precision_rate": 0.73,
+            "hallucination_trial_rate": 0,
+            "distractor_fp_trial_rate": 1
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "agy-swarm-survey-opus-55",
+      "domain": "survey",
+      "suite": "v1-survey",
+      "model_id": "agy/claude-opus-5-5-medium",
+      "model_short": "Claude-Opus-5.5 (agy)",
+      "total_trials": 2,
+      "total_usd": 0,
+      "num_tasks": 1,
+      "arms": [
+        {
+          "arm_id": "agy_single",
+          "arm": "single_agent",
+          "n": 1,
+          "num_tasks": 1,
+          "repeats": 1,
+          "pass_at_1": 0,
+          "pass_pow_k": 0,
+          "primary_score": 0.883,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 30362,
+          "mean_sec": 65,
+          "termination_counts": {
+            "completed": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "missed_gold_rate": 0,
+            "missed_wave23_rate": 0,
+            "missed_facts_rate": 0,
+            "low_precision_rate": 0.583,
+            "hallucination_trial_rate": 0,
+            "distractor_fp_trial_rate": 1
+          }
+        },
+        {
+          "arm_id": "agy_swarm",
+          "arm": "coordinator_swarm",
+          "n": 1,
+          "num_tasks": 1,
+          "repeats": 1,
+          "pass_at_1": 0,
+          "pass_pow_k": 0,
+          "primary_score": 0.83,
+          "cfr_rate": 1,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 63508,
+          "mean_sec": 219,
+          "termination_counts": {
+            "error": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "missed_gold_rate": 0,
+            "missed_wave23_rate": 0,
+            "missed_facts_rate": 0,
+            "low_precision_rate": 0.848,
+            "hallucination_trial_rate": 0,
+            "distractor_fp_trial_rate": 1
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "deep-b-a2c-hydrogen-4",
+      "domain": "deep_arch_to_code",
+      "suite": "v3-deep-arch-to-code",
+      "model_id": "agy/gemini-4-hydrogen-medium",
+      "model_short": "Gemini-4-Hydrogen (agy)",
+      "total_trials": 6,
+      "total_usd": 0.1842,
+      "num_tasks": 2,
+      "arms": [
+        {
+          "arm_id": "agy_fam",
+          "arm": "fam_playbook",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 1,
+          "cfr_rate": 1,
+          "mean_usd": 0.0378,
+          "total_usd": 0.0756,
+          "mean_tokens": 299877,
+          "mean_sec": 215.9,
+          "termination_counts": {
+            "stalled_failed_execution": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "downstream_fail_rate": 0,
+            "mean_spec_chars": 19106
+          }
+        },
+        {
+          "arm_id": "agy_single",
+          "arm": "single_agent",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 1,
+          "cfr_rate": 0,
+          "mean_usd": 0.0288,
+          "total_usd": 0.0576,
+          "mean_tokens": 51532,
+          "mean_sec": 79,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "downstream_fail_rate": 0,
+            "mean_spec_chars": 17799
+          }
+        },
+        {
+          "arm_id": "agy_swarm",
+          "arm": "coordinator_swarm",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 1,
+          "cfr_rate": 0,
+          "mean_usd": 0.0255,
+          "total_usd": 0.051,
+          "mean_tokens": 60526,
+          "mean_sec": 135.8,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "downstream_fail_rate": 0,
+            "mean_spec_chars": 16362
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "deep-b-a2c-neon-4",
+      "domain": "deep_arch_to_code",
+      "suite": "v3-deep-arch-to-code",
+      "model_id": "agy/gemini-4-neon-medium",
+      "model_short": "Gemini-4-Neon (agy)",
+      "total_trials": 6,
+      "total_usd": 0.2927,
+      "num_tasks": 2,
+      "arms": [
+        {
+          "arm_id": "agy_fam",
+          "arm": "fam_playbook",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 1,
+          "cfr_rate": 1,
+          "mean_usd": 0.0471,
+          "total_usd": 0.0942,
+          "mean_tokens": 318008,
+          "mean_sec": 415.9,
+          "termination_counts": {
+            "stalled_nudges_exhausted": 1,
+            "stalled_failed_execution": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0.5,
+            "downstream_fail_rate": 0,
+            "mean_spec_chars": 23262
+          }
+        },
+        {
+          "arm_id": "agy_single",
+          "arm": "single_agent",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 1,
+          "cfr_rate": 0,
+          "mean_usd": 0.0523,
+          "total_usd": 0.1045,
+          "mean_tokens": 69817,
+          "mean_sec": 189.7,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "downstream_fail_rate": 0,
+            "mean_spec_chars": 26581
+          }
+        },
+        {
+          "arm_id": "agy_swarm",
+          "arm": "coordinator_swarm",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 1,
+          "cfr_rate": 0,
+          "mean_usd": 0.047,
+          "total_usd": 0.094,
+          "mean_tokens": 76914,
+          "mean_sec": 388.2,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "downstream_fail_rate": 0,
+            "mean_spec_chars": 41944
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "deep-c-citation-hydrogen-4",
+      "domain": "deep_citation",
+      "suite": "v2-deep-citation-assurance",
+      "model_id": "agy/gemini-4-hydrogen-medium",
+      "model_short": "Gemini-4-Hydrogen (agy)",
+      "total_trials": 6,
+      "total_usd": 0,
+      "num_tasks": 2,
+      "arms": [
+        {
+          "arm_id": "agy_fam",
+          "arm": "fam_playbook",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.8145,
+          "cfr_rate": 1,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 353430,
+          "mean_sec": 247.1,
+          "termination_counts": {
+            "stalled_failed_execution": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.125,
+            "homonym_miss_rate": 0.25,
+            "flaw_miss_rate": 0.25,
+            "epistemic_miss_rate": 0.25,
+            "unparsed_json_rate": 0,
+            "hallucination_trial_rate": 0
+          }
+        },
+        {
+          "arm_id": "agy_single",
+          "arm": "single_agent",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.9895,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 65182,
+          "mean_sec": 68.2,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.0415,
+            "homonym_miss_rate": 0,
+            "flaw_miss_rate": 0,
+            "epistemic_miss_rate": 0,
+            "unparsed_json_rate": 0,
+            "hallucination_trial_rate": 0
+          }
+        },
+        {
+          "arm_id": "agy_swarm",
+          "arm": "coordinator_swarm",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.9895,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 86016,
+          "mean_sec": 191.5,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.0415,
+            "homonym_miss_rate": 0,
+            "flaw_miss_rate": 0,
+            "epistemic_miss_rate": 0,
+            "unparsed_json_rate": 0,
+            "hallucination_trial_rate": 0
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "deep-c-citation-neon-4",
+      "domain": "deep_citation",
+      "suite": "v2-deep-citation-assurance",
+      "model_id": "agy/gemini-4-neon-medium",
+      "model_short": "Gemini-4-Neon (agy)",
+      "total_trials": 5,
+      "total_usd": 0,
+      "num_tasks": 2,
+      "arms": [
+        {
+          "arm_id": "agy_fam",
+          "arm": "fam_playbook",
+          "n": 1,
+          "num_tasks": 1,
+          "repeats": 1,
+          "pass_at_1": 0,
+          "pass_pow_k": 0,
+          "primary_score": 0,
+          "cfr_rate": 1,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 444330,
+          "mean_sec": 503.5,
+          "termination_counts": {
+            "stalled_failed_execution": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 1,
+            "homonym_miss_rate": 1,
+            "flaw_miss_rate": 1,
+            "epistemic_miss_rate": 1,
+            "unparsed_json_rate": 1,
+            "hallucination_trial_rate": 0
+          }
+        },
+        {
+          "arm_id": "agy_single",
+          "arm": "single_agent",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.9895,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 93708,
+          "mean_sec": 136.4,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.0415,
+            "homonym_miss_rate": 0,
+            "flaw_miss_rate": 0,
+            "epistemic_miss_rate": 0,
+            "unparsed_json_rate": 0,
+            "hallucination_trial_rate": 0
+          }
+        },
+        {
+          "arm_id": "agy_swarm",
+          "arm": "coordinator_swarm",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 0.5,
+          "pass_pow_k": 0.5,
+          "primary_score": 0.5,
+          "cfr_rate": 0.5,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 65494,
+          "mean_sec": 172.9,
+          "termination_counts": {
+            "completed": 1,
+            "error": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 0.5,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.5,
+            "homonym_miss_rate": 0.5,
+            "flaw_miss_rate": 0.5,
+            "epistemic_miss_rate": 0.5,
+            "unparsed_json_rate": 0.5,
+            "hallucination_trial_rate": 0
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "deep-c-citation-neon-4-p10",
+      "domain": "deep_citation",
+      "suite": "v2-deep-citation-assurance",
+      "model_id": "agy/gemini-4-neon-medium",
+      "model_short": "Gemini-4-Neon (agy)",
+      "total_trials": 2,
+      "total_usd": 0,
+      "num_tasks": 2,
+      "arms": [
+        {
+          "arm_id": "agy_fam",
+          "arm": "fam_playbook",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.9895,
+          "cfr_rate": 1,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 448753,
+          "mean_sec": 508.3,
+          "termination_counts": {
+            "stalled_failed_execution": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.0415,
+            "homonym_miss_rate": 0,
+            "flaw_miss_rate": 0,
+            "epistemic_miss_rate": 0,
+            "unparsed_json_rate": 0,
+            "hallucination_trial_rate": 0
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "deep-c-citation-opus-55",
+      "domain": "deep_citation",
+      "suite": "v2-deep-citation-assurance",
+      "model_id": "agy/claude-opus-5-5-medium",
+      "model_short": "Claude-Opus-5.5 (agy)",
+      "total_trials": 6,
+      "total_usd": 0,
+      "num_tasks": 2,
+      "arms": [
+        {
+          "arm_id": "agy_fam",
+          "arm": "fam_playbook",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.902,
+          "cfr_rate": 1,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 372696,
+          "mean_sec": 303.3,
+          "termination_counts": {
+            "stalled_failed_execution": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.0415,
+            "homonym_miss_rate": 0.25,
+            "flaw_miss_rate": 0,
+            "epistemic_miss_rate": 0.25,
+            "unparsed_json_rate": 0,
+            "hallucination_trial_rate": 0
+          }
+        },
+        {
+          "arm_id": "agy_single",
+          "arm": "single_agent",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.9895,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 78543,
+          "mean_sec": 88.5,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.0415,
+            "homonym_miss_rate": 0,
+            "flaw_miss_rate": 0,
+            "epistemic_miss_rate": 0,
+            "unparsed_json_rate": 0,
+            "hallucination_trial_rate": 0
+          }
+        },
+        {
+          "arm_id": "agy_swarm",
+          "arm": "coordinator_swarm",
+          "n": 2,
+          "num_tasks": 2,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.9895,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 74107,
+          "mean_sec": 160.6,
+          "termination_counts": {
+            "completed": 2
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "verdict_err_rate": 0.0415,
+            "homonym_miss_rate": 0,
+            "flaw_miss_rate": 0,
+            "epistemic_miss_rate": 0,
+            "unparsed_json_rate": 0,
+            "hallucination_trial_rate": 0
+          }
+        }
+      ]
+    },
     {
       "run_id": "p1-arch-gemini-37f",
       "domain": "architect",

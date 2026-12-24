@@ -15,7 +15,7 @@ const ROOT = resolve(import.meta.dirname, '..', '..');
 const RESULTS_DIR = join(ROOT, 'results');
 const RESEARCH_DIR = join(ROOT, 'research');
 
-export type DomainKind = 'coding' | 'bug_hunt' | 'survey' | 'architect' | 'arch_to_code';
+export type DomainKind = 'coding' | 'bug_hunt' | 'survey' | 'architect' | 'arch_to_code' | 'deep_citation' | 'deep_arch_to_code';
 
 export interface MicroActionRates {
   // Coding / Bug-Hunt
@@ -44,6 +44,14 @@ export interface MicroActionRates {
   // Phase 2 Arch-to-Code
   missed_hidden_traps_rate?: number;
   downstream_fail_rate?: number;
+  // Deep Track C (v2-deep-citation-assurance)
+  verdict_err_rate?: number;
+  homonym_miss_rate?: number;
+  flaw_miss_rate?: number;
+  epistemic_miss_rate?: number;
+  unparsed_json_rate?: number;
+  // Deep Track B (v3-deep-arch-to-code)
+  mean_spec_chars?: number;
 }
 
 export interface ArmLedgerStats {
@@ -139,6 +147,10 @@ const MODEL_SHORT_NAMES: Record<string, string> = {
   'Qwen/Qwen4-Max': 'Qwen4-Max',
   'anthropic/claude-sonnet-5-5': 'Claude-Sonnet-5.5',
   'anthropic/claude-opus-5-5': 'Claude-Opus-5.5',
+  'agy/gemini-4-neon-medium': 'Gemini-4-Neon (agy)',
+  'agy/gemini-4-hydrogen-medium': 'Gemini-4-Hydrogen (agy)',
+  'agy/claude-opus-5-5-medium': 'Claude-Opus-5.5 (agy)',
+  'agy/claude-sonnet-5-5-medium': 'Claude-Sonnet-5.5 (agy)',
 };
 
 export function shortModelName(modelId: string): string {
@@ -165,6 +177,8 @@ function inferModelId(row: Record<string, unknown>, runId: string): string {
 
 function inferDomain(rows: Record<string, unknown>[], runId: string): DomainKind {
   const first = rows[0] ?? {};
+  if ('claim_verdict_accuracy' in first || /^deep-ca-/.test(String(first.task_id ?? ''))) return 'deep_citation';
+  if ('impl_runs' in first || /^deep-a2c-/.test(String(first.task_id ?? ''))) return 'deep_arch_to_code';
   if ('downstream_f2p' in first || /arch-to-code|ceiling/i.test(runId)) return 'arch_to_code';
   if ('arch_q' in first || /^arch-/.test(String(first.task_id ?? ''))) return 'architect';
   if ('gold_recall' in first || /^survey-/.test(String(first.task_id ?? ''))) return 'survey';
@@ -173,6 +187,8 @@ function inferDomain(rows: Record<string, unknown>[], runId: string): DomainKind
 }
 
 function inferSuite(domain: DomainKind, taskIds: string[], runId: string): string {
+  if (domain === 'deep_citation') return 'v2-deep-citation-assurance';
+  if (domain === 'deep_arch_to_code') return 'v3-deep-arch-to-code';
   if (domain === 'arch_to_code') return 'v2-architect-to-code';
   if (domain === 'architect') return 'v1-architect';
   if (domain === 'survey') return taskIds.length === 6 ? 'v1-survey/heldout-6' : taskIds.length === 4 ? 'v1-survey/diag-4' : 'v1-survey';
@@ -199,9 +215,11 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
     const score =
       domain === 'architect' || domain === 'arch_to_code'
         ? Number(row.arch_q ?? 0)
-        : domain === 'survey'
+        : domain === 'survey' || domain === 'deep_citation'
           ? Number(row.quality_score ?? 0)
-          : Number(row.f2p_fraction ?? 0);
+          : domain === 'deep_arch_to_code'
+            ? Number(row.downstream_f2p ?? 0)
+            : Number(row.f2p_fraction ?? 0);
     e.score_sum += score;
     e.usd_sum += Number(row.usd_cost ?? 0);
     byTaskMap.set(tid, e);
@@ -218,9 +236,11 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
   const primaryScores = rows.map((row) =>
     domain === 'architect' || domain === 'arch_to_code'
       ? Number(row.arch_q ?? 0)
-      : domain === 'survey'
+      : domain === 'survey' || domain === 'deep_citation'
         ? Number(row.quality_score ?? 0)
-        : Number(row.f2p_fraction ?? 0),
+        : domain === 'deep_arch_to_code'
+          ? Number(row.downstream_f2p ?? 0)
+          : Number(row.f2p_fraction ?? 0),
   );
   const totalUsd = rows.reduce((s, r) => s + Number(r.usd_cost ?? 0), 0);
   const meanUsd = totalUsd / rows.length;
@@ -264,6 +284,16 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
       micro.missed_hidden_traps_rate = r4(1 - avg(rows.map((r) => Number(r.hidden_trap_survival ?? 0))));
       micro.downstream_fail_rate = r4(1 - avg(rows.map((r) => (Boolean(r.downstream_resolved) ? 1 : 0))));
     }
+  } else if (domain === 'deep_citation') {
+    micro.verdict_err_rate = r4(1 - avg(rows.map((r) => Number(r.claim_verdict_accuracy ?? 0))));
+    micro.homonym_miss_rate = r4(1 - avg(rows.map((r) => Number(r.homonym_resistance ?? 0))));
+    micro.flaw_miss_rate = r4(1 - avg(rows.map((r) => Number(r.flaw_detection ?? 0))));
+    micro.epistemic_miss_rate = r4(1 - avg(rows.map((r) => Number(r.epistemic_discipline ?? 0))));
+    micro.unparsed_json_rate = r4(rows.filter((r) => !Boolean(r.parsed_json)).length / rows.length);
+    micro.hallucination_trial_rate = r4(rows.filter((r) => Number(r.hallucinated_count ?? 0) > 0).length / rows.length);
+  } else if (domain === 'deep_arch_to_code') {
+    micro.downstream_fail_rate = r4(1 - avg(rows.map((r) => Number(r.downstream_pass_rate ?? 0))));
+    micro.mean_spec_chars = Math.round(avg(rows.map((r) => Number(r.spec_chars ?? 0))));
   }
 
   return {
@@ -435,6 +465,7 @@ function main() {
   const ladderMap = new Map<string, { model_id: string; domain: DomainKind; arms: Map<string, ArmLedgerStats & { suite: string; run_id: string }> }>();
   for (const rec of records) {
     if (rec.suite === 'v1-coding') continue; // smoke calibration
+    if (rec.model_id.startsWith('agy/')) continue; // agy quota runs are summarized in dedicated agy_deep_summary
     if (rec.domain !== 'coding' && rec.domain !== 'survey' && rec.domain !== 'architect') continue;
     const key = `${rec.model_id}::${rec.domain}`;
     const entry = ladderMap.get(key) ?? { model_id: rec.model_id, domain: rec.domain, arms: new Map() };

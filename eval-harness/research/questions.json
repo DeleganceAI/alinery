@@ -101,11 +101,35 @@
       "id": "RQ6",
       "short_title": "The Bitter Lesson & Ceiling Quality Beyond Mistake Reduction",
       "question": "Even on frontier models that make ZERO checklist mistakes (0 hallucinations, 100% evidence/symbols/constraints), do playbooks still produce measurably higher ceiling quality — proved via Downstream Implementation Transfer, Hidden Second-Order Edge-Case Survival, and Blind Cross-Family Pairwise Win-Rate?",
-      "falsification_criterion": "On frontier models (Claude Opus 5.5, Claude Sonnet 5.5, Gemini 3.7), Arm A matches Arm E on Downstream Implementation Transfer pass rate, hidden second-order edge-case survival, AND blind cross-family pairwise win-rate.",
+      "falsification_criterion": "On frontier models (Claude Opus 5.5, Claude Sonnet 5.5, Gemini 3.7, Gemini 4 Neon/Hydrogen), Arm A matches Arm E on Downstream Implementation Transfer pass rate, hidden second-order edge-case survival, AND blind cross-family pairwise win-rate.",
       "status": "PARTIAL",
-      "verdict_summary": "Nuanced Bitter Lesson verdict across Claude-Opus-5.5, Claude-Sonnet-5.5, and Gemini-3.7-Flash (20 trials + 20 swapped-order pairwise judgments): Arm E won Tier-1 reliability (10/10 vs 6/10) AND objective Downstream Implementation Transfer (36.4% vs 21.2% F2P; ONLY full hidden-suite solves: 2/10 vs 0/10, including Opus-5.5 a2c-01: 4/4 vs 0/4 when BOTH scored 1.000 ArchQ, and Gemini a2c-03: 3/3 vs 0/3). However, pairwise prose judges preferred single_agent when tickets pre-specified every deliverable because DreamArchitect-Opt deferred briefs into separate files rather than inlining them (Design Principle #9).",
+      "verdict_summary": "Sharp context-regime split: on Phase 2 v2-architect-to-code (hidden traps + DeepSeek downstream), Arm E beat Arm A on Tier-1 (10/10 vs 6/10) and objective Downstream Transfer (36.4% vs 21.2% F2P; only full solves 2/10 vs 0/10, including Opus-5.5 4/4 vs 0/4 on mistake-free pairs). Conversely, on zero-leakage Deep Track B (10-file services, k=3 Qwen4-35B) and Deep Track C (50 docs / 97k tok) where the full problem fits comfortably inside frontier single-session context, unguided agy_single (Opus 5.5, Neon, Hydrogen) matched or beat agy_fam at 4.5-6x fewer tokens.",
       "linked_runs": [
-        "phase2-ceiling-v2"
+        "phase2-ceiling-v2",
+        "deep-b-a2c-neon-4",
+        "deep-b-a2c-hydrogen-4",
+        "deep-c-citation-opus-55",
+        "deep-c-citation-neon-4",
+        "deep-c-citation-neon-4-p10",
+        "deep-c-citation-hydrogen-4"
+      ]
+    },
+    {
+      "id": "RQ7",
+      "short_title": "Alinery FAM vs. Real /swarm vs. Single Agent on Frontier Models",
+      "question": "On frontier models (Claude Opus 5.5, Gemini 4 Neon, Gemini 4 Hydrogen) running via agy CLI, how does Alinery's FAM engine (agy_fam) compare head-to-head against unguided single_agent (agy_single) and real coordinator-led /swarm (agy_swarm) across precision-gated surveys and zero-format-leakage deep benchmarks?",
+      "falsification_criterion": "Real /swarm matches or beats both agy_single and agy_fam across strict precision surveys and zero-leakage deep citation/architecture benchmarks without reliability degradation.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Real /swarm never beat agy_single on any tested frontier benchmark: on v1-survey (diag-4), Neon agy_swarm scored 0/4 (0.0%, even failing sparse negative-control survey-08 at Q=0.000) vs agy_single 3/4 (75%) vs Alinery agy_fam 4/4 (100%, 1.00 precision on every task); Opus 5.5 showed the same /swarm precision drop on survey-03 (0.15 vs 0.42). On Deep Track C (97k tok), Neon agy_swarm also suffered a silent coordinator premature exit (deep-ca-02: 105B). Alinery agy_fam recovered from 0.000 -> 1.000/0.979 via Principle #10 (ticket pinning), but inside 97k-tok / 10-file single-context capacity frontier agy_single achieved equal-or-higher quality at 4.5-6x lower token cost.",
+      "linked_runs": [
+        "agy-swarm-survey-neon-4",
+        "agy-swarm-survey-opus-55",
+        "deep-c-citation-opus-55",
+        "deep-c-citation-neon-4",
+        "deep-c-citation-neon-4-p10",
+        "deep-c-citation-hydrogen-4",
+        "deep-b-a2c-neon-4",
+        "deep-b-a2c-hydrogen-4"
       ]
     }
   ]

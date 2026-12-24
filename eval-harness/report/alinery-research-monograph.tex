@@ -69,12 +69,12 @@
   {\LARGE\bfseries\color{navy} Alinery Playbooks: Living Empirical Research Monograph}\\[0.45em]
   {\normalsize\color{slate} Multi-Model Capability Ladder, Skipped-Action Diagnostics, Closed-Loop Optimization,\\
   and the Bitter Lesson Ceiling-Quality Test}\\[0.35em]
-  {\small\color{slate} Generated: 2026-12-24 \quad$\cdot$\quad Runs: \textbf{29} \quad$\cdot$\quad Live Trials: \textbf{1128} \quad$\cdot$\quad Models: \textbf{6} \quad$\cdot$\quad Spend: \textbf{\$128.83 / \$150}}
+  {\small\color{slate} Generated: 2026-12-24 \quad$\cdot$\quad Runs: \textbf{37} \quad$\cdot$\quad Live Trials: \textbf{1173} \quad$\cdot$\quad Models: \textbf{9} \quad$\cdot$\quad Spend: \textbf{\$129.31 / \$150}}
 \end{center}
 
 \vspace{0.2em}
 
-\begin{keybox}{Living Research Tracker --- All Six Core Questions (\texttt{RQ1--RQ6})}
+\begin{keybox}{Living Research Tracker --- All Seven Core Questions (\texttt{RQ1--RQ7})}
 This monograph is auto-generated directly from \texttt{eval-harness/research/questions.json} and \texttt{eval-harness/research/ledger.jsonl} via \texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
 \end{keybox}
 
@@ -97,7 +97,9 @@ This monograph is auto-generated directly from \texttt{eval-harness/research/que
 \midrule
 \textbf{RQ5} & \textbf{Model x Playbook Affinity \& Per-Model Tuning} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & Model x Engine affinity IS real: Claude-Sonnet-5.5 batched [bash, alinery\_phase\_complete] concurrently (Issue \#461, fixed via tool barrier: 66.7\% -> 100\% / 1.000 ArchQ), while Inkling-2-Mini needed completion contracts \& parallel discovery to avoid stalls (58.3\% DreamDev-Opt vs 50\% 3-step lean). However, Phase 3 2x2 survey cross-eval showed single-axis per-model tweaks (precision-only vs depth-only) create precision-recall see-saws: balanced universal survey\_opt\_joint beat both specialists across DeepSeek and Qwen4-35B. \\
 \midrule
-\textbf{RQ6} & \textbf{The Bitter Lesson \& Ceiling Quality Beyond Mistake Reduction} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & Nuanced Bitter Lesson verdict across Claude-Opus-5.5, Claude-Sonnet-5.5, and Gemini-3.7-Flash (20 trials + 20 swapped-order pairwise judgments): Arm E won Tier-1 reliability (10/10 vs 6/10) AND objective Downstream Implementation Transfer (36.4\% vs 21.2\% F2P; ONLY full hidden-suite solves: 2/10 vs 0/10, including Opus-5.5 a2c-01: 4/4 vs 0/4 when BOTH scored 1.000 ArchQ, and Gemini a2c-03: 3/3 vs 0/3). However, pairwise prose judges preferred single\_agent when tickets pre-specified every deliverable because DreamArchitect-Opt deferred briefs into separate files rather than inlining them (Design Principle \#9). \\
+\textbf{RQ6} & \textbf{The Bitter Lesson \& Ceiling Quality Beyond Mistake Reduction} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & Sharp context-regime split: on Phase 2 v2-architect-to-code (hidden traps + DeepSeek downstream), Arm E beat Arm A on Tier-1 (10/10 vs 6/10) and objective Downstream Transfer (36.4\% vs 21.2\% F2P; only full solves 2/10 vs 0/10, including Opus-5.5 4/4 vs 0/4 on mistake-free pairs). Conversely, on zero-leakage Deep Track B (10-file services, k=3 Qwen4-35B) and Deep Track C (50 docs / 97k tok) where the full problem fits comfortably inside frontier single-session context, unguided agy\_single (Opus 5.5, Neon, Hydrogen) matched or beat agy\_fam at 4.5-6x fewer tokens. \\
+\midrule
+\textbf{RQ7} & \textbf{Alinery FAM vs. Real /swarm vs. Single Agent on Frontier Models} & \textcolor{teal}{\textbf{SUPPORTED}} & Real /swarm never beat agy\_single on any tested frontier benchmark: on v1-survey (diag-4), Neon agy\_swarm scored 0/4 (0.0\%, even failing sparse negative-control survey-08 at Q=0.000) vs agy\_single 3/4 (75\%) vs Alinery agy\_fam 4/4 (100\%, 1.00 precision on every task); Opus 5.5 showed the same /swarm precision drop on survey-03 (0.15 vs 0.42). On Deep Track C (97k tok), Neon agy\_swarm also suffered a silent coordinator premature exit (deep-ca-02: 105B). Alinery agy\_fam recovered from 0.000 -> 1.000/0.979 via Principle \#10 (ticket pinning), but inside 97k-tok / 10-file single-context capacity frontier agy\_single achieved equal-or-higher quality at 4.5-6x lower token cost. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -406,7 +408,86 @@ To test the \textbf{Bitter Lesson} directly, Phase~2 evaluates \texttt{v2-archit
 \noindent\textbf{Nuanced Bitter Lesson Synthesis:} Across \texttt{Claude-Opus-5.5}, \texttt{Claude-Sonnet-5.5}, and \texttt{Gemini-3.7-Flash} (20 architecture-to-code trials), Arm~E achieved \textbf{10/10 (100\%) Tier-1 reliability} vs.\ 6/10 (60\%) for Arm~A, and beat Arm~A on \textbf{objective Downstream Implementation Transfer} (\textbf{36.4\% vs.\ 21.2\% F2P} across 33 hidden adversarial tests, and the \textbf{only full hidden-suite solves: 2/10 vs.\ 0/10} --- including \texttt{Claude-Opus-5.5} \texttt{a2c-01}: \textbf{4/4 vs.\ 0/4} when \emph{both} scored 1.000 ArchQ, and \texttt{Gemini-3.7-Flash} \texttt{a2c-03}: \textbf{3/3 vs.\ 0/3}). Conversely, prose pairwise judges (\texttt{DeepSeek-V4-Pro} / \texttt{Qwen4-Max}) frequently preferred \texttt{single\_agent} because \texttt{DreamArchitect-Opt}'s terminal \texttt{architecture-survey.md} linked to separate \texttt{build-briefs/brief.md} files rather than inlining the favored brief into one self-contained document --- motivating Design Principle~\#9 below.
 
 \FloatBarrier
-\section{Nine Empirical Principles of Good Playbook Design}
+\section{Frontier Head-to-Head: Single Agent vs.\ Real \texttt{/swarm} vs.\ Alinery FAM on Zero-Leakage Deep Benchmarks}
+
+To test whether earlier gains depended on checklist-format proxies or weaker API models, we built an \texttt{agy} CLI harness comparing \textbf{Arm~A} (\texttt{agy\_single}), \textbf{Arm~C} (\texttt{agy\_swarm}, real Antigravity \texttt{/swarm}), and \textbf{Arm~E} (\texttt{agy\_fam}, Alinery's real \texttt{playbook-engine} orchestrating fresh \texttt{agy} workers) across three benchmarks --- including two zero-format-leakage deep suites grounded in real production Alinery tasks:
+\begin{itemize}[topsep=2pt, itemsep=2pt]
+  \item \textbf{Deep Track~C (\texttt{v2-deep-citation-assurance}):} 50 long-form multi-section documents (\textbf{379.5\,KB / $\approx$97k tokens}), 6 novelty claims per task, title-homonym traps, buried Section~4.3 methodological flaws + Wave-2 refutations, unpublished internal notes (\texttt{INT-*}), and paywalled stubs. Identical JSON verdict schema given verbatim to all arms; zero prose-format proxies.
+  \item \textbf{Deep Track~B (\texttt{v3-deep-arch-to-code}):} Realistic 10-file Node.js services (leased job queue + double-entry ledger) with invariants buried in source code (no \texttt{CONVENTIONS.md} cheat-sheet, zero format proxies), graded 100\% objectively via $k{=}3$ independent \texttt{Qwen4-35B-A3B} downstream implementers against hidden adversarial test suites.
+\end{itemize}
+
+\begin{table}[ht!]
+\centering
+\caption{Frontier \texttt{v1-survey} (\texttt{diag-4}) Head-to-Head: \texttt{agy\_single} vs.\ Real \texttt{/swarm} vs.\ Alinery \texttt{agy\_fam} (\texttt{Claude-Opus-5.5} partial before 5h quota cap).}
+\label{tab:agy-survey}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll r r r r r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Arm} & \textbf{N} & \textbf{\texttt{pass@1}} & \textbf{Q} & \textbf{Precision} & \textbf{W2--3 Recall} & \textbf{Mean Tok} & \textbf{Mean Time} \\
+\midrule
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_single} & 4 & \textbf{75.0\%} & 0.928 & 64.1\% & 100.0\% & 38k & 82s \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_swarm} & 4 & \textbf{0.0\%} & 0.654 & 27.0\% & 100.0\% & 78k & 276s \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_fam} & 4 & \textbf{100.0\%} & 0.952 & 100.0\% & 91.7\% & 249k & 351s \\
+\texttt{Claude-Opus-5.5 (agy)} & \texttt{agy\_single} & 1 & \textbf{0.0\%} & 0.883 & 41.7\% & 100.0\% & 30k & 65s \\
+\texttt{Claude-Opus-5.5 (agy)} & \texttt{agy\_swarm} & 1 & \textbf{0.0\%} & 0.830 & 15.2\% & 100.0\% & 64k & 219s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht!]
+\centering
+\caption{Deep Track~C (\texttt{v2-deep-citation-assurance}, 50 docs / $\approx$97k tokens, Zero Format Leakage): \texttt{agy\_single} vs.\ \texttt{/swarm} vs.\ \texttt{agy\_fam}. Note: \texttt{agy\_swarm} token totals reflect coordinator tokens reported by \texttt{agy} CLI (excluding spawned worker sub-sessions).}
+\label{tab:deep-c}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}ll r r r r r r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Arm} & \textbf{N} & \textbf{Pass} & \textbf{DeepQ} & \textbf{Verdict} & \textbf{Homonym} & \textbf{Flaws} & \textbf{Mean Tok} & \textbf{Time} \\
+\midrule
+\texttt{Gemini-4-Hydrogen (agy)} & \texttt{agy\_single} & 2 & \textbf{100.0\%} & \textbf{0.990} & 95.9\% & 100.0\% & 100.0\% & 65k & 68s \\
+\texttt{Gemini-4-Hydrogen (agy)} & \texttt{agy\_swarm} & 2 & \textbf{100.0\%} & \textbf{0.990} & 95.9\% & 100.0\% & 100.0\% & 86k & 192s \\
+\texttt{Gemini-4-Hydrogen (agy)} & \texttt{agy\_fam} & 2 & \textbf{100.0\%} & \textbf{0.815} & 87.5\% & 75.0\% & 75.0\% & 353k & 247s \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_single} & 2 & \textbf{100.0\%} & \textbf{0.990} & 95.9\% & 100.0\% & 100.0\% & 94k & 136s \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_swarm} & 2 & \textbf{50.0\%} & \textbf{0.500} & 50.0\% & 50.0\% & 50.0\% & 65k & 173s \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_fam (pre-P10)} & 1 & \textbf{0.0\%} & \textbf{0.000} & 0.0\% & 0.0\% & 0.0\% & 444k & 504s \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_fam (P10)} & 2 & \textbf{100.0\%} & \textbf{0.990} & 95.9\% & 100.0\% & 100.0\% & 449k & 508s \\
+\texttt{Claude-Opus-5.5 (agy)} & \texttt{agy\_single} & 2 & \textbf{100.0\%} & \textbf{0.990} & 95.9\% & 100.0\% & 100.0\% & 79k & 89s \\
+\texttt{Claude-Opus-5.5 (agy)} & \texttt{agy\_swarm} & 2 & \textbf{100.0\%} & \textbf{0.990} & 95.9\% & 100.0\% & 100.0\% & 74k & 161s \\
+\texttt{Claude-Opus-5.5 (agy)} & \texttt{agy\_fam} & 2 & \textbf{100.0\%} & \textbf{0.902} & 95.9\% & 75.0\% & 100.0\% & 373k & 303s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht!]
+\centering
+\caption{Deep Track~B (\texttt{v3-deep-arch-to-code}, 10-File Services, Zero Format Proxies): Objective $k{=}3$ \texttt{Qwen4-35B} Downstream Transfer.}
+\label{tab:deep-b}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll c r r r r r@{}}
+\toprule
+\textbf{Architect Model} & \textbf{Arm} & \textbf{Specs} & \textbf{Downstream Pass} & \textbf{Mean F2P} & \textbf{Spec Size} & \textbf{Arch Tok} & \textbf{Impl USD} \\
+\midrule
+\texttt{Gemini-4-Hydrogen (agy)} & \texttt{agy\_single} & 2 ($k{=}3$) & \textbf{100.0\%} & 100.0\% & 17.4\,KB & 52k & \$0.0288 \\
+\texttt{Gemini-4-Hydrogen (agy)} & \texttt{agy\_swarm} & 2 ($k{=}3$) & \textbf{100.0\%} & 100.0\% & 16.0\,KB & 61k & \$0.0255 \\
+\texttt{Gemini-4-Hydrogen (agy)} & \texttt{agy\_fam} & 2 ($k{=}3$) & \textbf{100.0\%} & 100.0\% & 18.7\,KB & 300k & \$0.0378 \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_single} & 2 ($k{=}3$) & \textbf{100.0\%} & 100.0\% & 26.0\,KB & 70k & \$0.0523 \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_swarm} & 2 ($k{=}3$) & \textbf{100.0\%} & 100.0\% & 41.0\,KB & 77k & \$0.0470 \\
+\texttt{Gemini-4-Neon (agy)} & \texttt{agy\_fam} & 2 ($k{=}3$) & \textbf{100.0\%} & 100.0\% & 22.7\,KB & 318k & \$0.0471 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\begin{keybox}{Strict Scientific Synthesis --- The Frontier Context-Regime Boundary}
+\begin{enumerate}[topsep=2pt, itemsep=2pt]
+  \item \textbf{Bitter Lesson Confirmed Inside Single-Context Frontier Capacity:} When a zero-leakage task fits cleanly inside a frontier model's single-session context window (\texttt{v2-deep-citation-assurance} at 97k tokens, or \texttt{v3-deep-arch-to-code} at 10 files), unguided \texttt{agy\_single} on \texttt{Claude-Opus-5.5}, \texttt{Gemini-4-Neon}, and \texttt{Gemini-4-Hydrogen} \textbf{matches or slightly exceeds} \texttt{agy\_fam} in quality while using \textbf{4.5--6$\times$ fewer tokens} and \textbf{3--5$\times$ less wall-clock time}.
+  \item \textbf{Ad-Hoc \texttt{/swarm} Underperforms \texttt{single\_agent} on Strict Precision \& Reliability:} On \texttt{v1-survey}, real \texttt{/swarm} actively \emph{degraded} citation precision vs.\ \texttt{agy\_single} on both \texttt{Neon} and \texttt{Opus-5.5} (workers return unfiltered candidates that coordinators merge uncritically), and suffered a silent coordinator premature exit on \texttt{Neon} Deep Track~C (\texttt{deep-ca-02}: 105-byte empty output).
+  \item \textbf{Where Alinery FAM Still Wins --- and Two Newly Discovered FAM Failure Modes:} On \texttt{v1-survey}, engine-enforced per-source gates lifted \texttt{Neon} precision to 100\%. On Deep Track~C, pre-P10 \texttt{agy\_fam} failed completely (0.000) due to \emph{telephone-game schema loss} across hops; pinning \texttt{ticket.md} directly into \texttt{synthesize-wave} (\textbf{Design Principle~\#10}) restored \texttt{Neon} \texttt{agy\_fam} to 1.000 / 0.979 (2/2 pass). Remaining FAM dips on \texttt{Opus-5.5} (0.804) and \texttt{Hydrogen} exposed a second topology bug: aggressive \texttt{plan-wave} triage pruning drops subtle flaw/homonym/paywall sources before synthesis.
+  \item \textbf{The Production Scale Frontier ($>$500k--5M Tokens):} Real production Alinery \texttt{academic-survey} runs span \textbf{507--551 executions and 3.15M--4.91M tokens} (30--50$\times$ larger than Deep Track~C). Testing beyond the single-context cliff where single-session compaction becomes mandatory is the decisive next research milestone.
+\end{enumerate}
+\end{keybox}
+
+\FloatBarrier
+\section{Ten Empirical Principles of Good Playbook Design}
 
 \begin{enumerate}[topsep=3pt, itemsep=3pt]
   \item \textbf{Optimize Critical-Path Hop Depth First:} Keep serial depth to 3--6 stages; fusing serial prose hops delivered the largest quality gains and 2--5$\times$ lower cost.
@@ -416,30 +497,39 @@ To test the \textbf{Bitter Lesson} directly, Phase~2 evaluates \texttt{v2-archit
   \item \textbf{Bound Fan-Out Cardinality \& Prune Dead Branches:} Cap wave expansion and gate offline/unavailable lanes to prevent 2--3M token waste.
   \item \textbf{Never Deploy HITL Playbooks Unmodified for Zero-HITL:} Compress conversational rituals 5--10$\times$ into autonomous contracts with deterministic defaults.
   \item \textbf{Pin \texttt{\{\{WORKTREE\}\}} Explicitly in Every Coding Step:} Eliminated 42\% worktree-drift failures on multi-module audits (58.3\% $\to$ 100.0\% \texttt{pass\textasciicircum2}).
-  \item \textbf{Write Explicit Step-Completion Contracts for Smaller Models:} Clear \emph{``write X, then call \texttt{alinery\_phase\_complete}''} endings lifted weak-model first-try acceptance from 69.4\% to 100.0\%.
+  \item \textbf{Write Explicit Step-Completion Contracts for Smaller Models:} Ending each prompt with an explicit ``write X, then call \texttt{alinery\_phase\_complete}'' contract lifted weak-model first-try acceptance from 69.4\% to 100.0\%.
   \item \textbf{Inline the Favored Handoff Into the Terminal Artifact:} Never make the final synthesis file merely link out to earlier step artifacts; inlining the chosen build brief/summary prevents fragmented handoffs for both humans and downstream agents.
+  \item \textbf{Pin \texttt{ticket.md} Directly Into Terminal Synthesis (No Telephone-Game Schema Loss):} Always bind the original user ticket into the final synthesis/exit step; omitting it caused 0\% JSON compliance on Deep Track~C, while pinning it restored \texttt{Neon} \texttt{agy\_fam} from 0.000 $\to$ 1.000 / 0.979.
 \end{enumerate}
 
-\newpage
+\FloatBarrier
 \section{Complete Append-Only Experiment Ledger}
 
 \begin{table}[ht!]
 \centering
-\caption{Complete Append-Only Experiment Ledger (29 Runs, 1128 Total Trials, \$128.83 Spent).}
+\caption{Complete Append-Only Experiment Ledger (37 Runs, 1173 Total Trials, \$129.31 Spent).}
 \label{tab:full-ledger}
 \scriptsize\setlength{\tabcolsep}{3.5pt}
 \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.85in} l l r r >{\raggedright\arraybackslash}X@{}}
 \toprule
 \textbf{Run ID} & \textbf{Domain} & \textbf{Model} & \textbf{Trials} & \textbf{USD} & \textbf{Top Arm (\texttt{pass@1})} \\
 \midrule
-\texttt{p1-arch-gemini-37f} & architect & \texttt{Gemini-3.7-Flash} & 15 & \$7.3890 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
-\texttt{p1-arch-inkling} & architect & \texttt{Inkling-2-Mini} & 24 & \$2.0145 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
+\texttt{agy-swarm-survey-neon-4} & survey & \texttt{Gemini-4-Neon (agy)} & 12 & \$0.0000 & \texttt{agy\_fam} (100.0\%) \\
+\texttt{agy-swarm-survey-opus-55} & survey & \texttt{Claude-Opus-5.5 (agy)} & 2 & \$0.0000 & \texttt{agy\_single} (0.0\%) \\
+\texttt{deep-b-a2c-hydrogen-4} & deep\_arch\_to\_code & \texttt{Gemini-4-Hydrogen (agy)} & 6 & \$0.1842 & \texttt{agy\_swarm} (100.0\%) \\
+\texttt{deep-b-a2c-neon-4} & deep\_arch\_to\_code & \texttt{Gemini-4-Neon (agy)} & 6 & \$0.2927 & \texttt{agy\_swarm} (100.0\%) \\
+\texttt{deep-c-citation-hydrogen-4} & deep\_citation & \texttt{Gemini-4-Hydrogen (agy)} & 6 & \$0.0000 & \texttt{agy\_single} (100.0\%) \\
+\texttt{deep-c-citation-neon-4} & deep\_citation & \texttt{Gemini-4-Neon (agy)} & 5 & \$0.0000 & \texttt{agy\_single} (100.0\%) \\
+\texttt{deep-c-citation-neon-4-p10} & deep\_citation & \texttt{Gemini-4-Neon (agy)} & 2 & \$0.0000 & \texttt{agy\_fam} (100.0\%) \\
+\texttt{deep-c-citation-opus-55} & deep\_citation & \texttt{Claude-Opus-5.5 (agy)} & 6 & \$0.0000 & \texttt{agy\_swarm} (100.0\%) \\
+\texttt{p1-arch-gemini-37f} & architect & \texttt{Gemini-3.7-Flash} & 15 & \$7.3890 & \texttt{fam\_dream\_arch\_opt} (100.0\%) \\
+\texttt{p1-arch-inkling} & architect & \texttt{Inkling-2-Mini} & 24 & \$2.0145 & \texttt{fam\_dream\_arch\_opt} (100.0\%) \\
 \texttt{p1-arch-qwen4-35b} & architect & \texttt{Qwen4-35B-A3B} & 24 & \$0.6661 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
 \texttt{p1-arch-sonnet-55} & architect & \texttt{Claude-Sonnet-5.5} & 9 & \$9.6367 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
 \texttt{p1-arch-sonnet-55-barrier} & architect & \texttt{Claude-Sonnet-5.5} & 8 & \$7.5657 & \texttt{fam\_dream\_arch\_opt} (100.0\%) \\
-\texttt{p1-coding-gemini-37f} & coding & \texttt{Gemini-3.7-Flash} & 17 & \$7.4036 & \texttt{fam\_dream\_dev\_opt} (100.0\%) \\
-\texttt{p1-coding-qwen4-35b} & coding & \texttt{Qwen4-35B-A3B} & 28 & \$0.7003 & \texttt{fam\_min2} (100.0\%) \\
-\texttt{p1-coding-sonnet-55} & coding & \texttt{Claude-Sonnet-5.5} & 8 & \$5.1132 & \texttt{fam\_dream\_dev\_opt} (100.0\%) \\
+\texttt{p1-coding-gemini-37f} & coding & \texttt{Gemini-3.7-Flash} & 17 & \$7.4036 & \texttt{single\_agent} (100.0\%) \\
+\texttt{p1-coding-qwen4-35b} & coding & \texttt{Qwen4-35B-A3B} & 28 & \$0.7003 & \texttt{single\_agent} (100.0\%) \\
+\texttt{p1-coding-sonnet-55} & coding & \texttt{Claude-Sonnet-5.5} & 8 & \$5.1132 & \texttt{single\_agent} (100.0\%) \\
 \texttt{p1-survey-gemini-37f} & survey & \texttt{Gemini-3.7-Flash} & 23 & \$5.1872 & \texttt{survey\_opt\_joint} (100.0\%) \\
 \texttt{p1-survey-qwen4-35b} & survey & \texttt{Qwen4-35B-A3B} & 24 & \$0.3663 & \texttt{survey\_opt\_joint} (75.0\%) \\
 \texttt{p1-survey-sonnet-55} & survey & \texttt{Claude-Sonnet-5.5} & 12 & \$8.1435 & \texttt{survey\_opt\_joint} (75.0\%) \\
@@ -447,22 +537,22 @@ To test the \textbf{Bitter Lesson} directly, Phase~2 evaluates \texttt{v2-archit
 \texttt{p3-survey-2x2-deepseek} & survey & \texttt{DeepSeek-V4.1-Flash} & 24 & \$0.4319 & \texttt{survey\_qwen\_tuned} (50.0\%) \\
 \texttt{p3-survey-2x2-qwen4-35b} & survey & \texttt{Qwen4-35B-A3B} & 24 & \$0.3413 & \texttt{survey\_qwen\_tuned} (66.7\%) \\
 \texttt{rq1-dream-architect-deepseek} & architect & \texttt{DeepSeek-V4.1-Flash} & 32 & \$4.1783 & \texttt{prompt\_matched\_architect} (100.0\%) \\
-\texttt{rq1-dream-coding-deepseek} & coding & \texttt{DeepSeek-V4.1-Flash} & 24 & \$3.4840 & \texttt{fam\_dream\_developer} (100.0\%) \\
+\texttt{rq1-dream-coding-deepseek} & coding & \texttt{DeepSeek-V4.1-Flash} & 24 & \$3.4840 & \texttt{fam\_dream\_implementor} (100.0\%) \\
 \texttt{rq1-dream-coding-inkling} & coding & \texttt{Inkling-2-Mini} & 24 & \$3.7363 & \texttt{fam\_dream\_implementor} (41.7\%) \\
 \texttt{rq1-survey-deepseek-v41flash} & survey & \texttt{DeepSeek-V4.1-Flash} & 80 & \$5.2883 & \texttt{fam\_lit\_review} (25.0\%) \\
 \texttt{rq1-survey-inkling-2-mini} & survey & \texttt{Inkling-2-Mini} & 96 & \$5.9447 & \texttt{survey\_opt\_joint} (87.5\%) \\
 \texttt{rq1-v2hard-deepseek-v41flash} & coding & \texttt{DeepSeek-V4.1-Flash} & 216 & \$12.7820 & \texttt{fam\_min2} (100.0\%) \\
 \texttt{rq1-v2hard-inkling-2-mini} & coding & \texttt{Inkling-2-Mini} & 180 & \$10.7172 & \texttt{prompt\_matched} (72.2\%) \\
-\texttt{rq1-v3bughunt-deepseek-v41flash} & bug\_hunt & \texttt{DeepSeek-V4.1-Flash} & 60 & \$3.3316 & \texttt{fam\_min2} (100.0\%) \\
+\texttt{rq1-v3bughunt-deepseek-v41flash} & bug\_hunt & \texttt{DeepSeek-V4.1-Flash} & 60 & \$3.3316 & \texttt{single\_agent} (100.0\%) \\
 \texttt{rq2-academic-survey-heldout} & survey & \texttt{DeepSeek-V4.1-Flash} & 36 & \$1.1778 & \texttt{survey\_opt\_joint} (66.7\%) \\
 \texttt{rq2-dream-arch-opt-deepseek} & architect & \texttt{DeepSeek-V4.1-Flash} & 16 & \$1.4807 & \texttt{dream\_arch\_opt\_arm\_d} (100.0\%) \\
 \texttt{rq2-dream-dev-opt-deepseek} & coding & \texttt{DeepSeek-V4.1-Flash} & 12 & \$0.7612 & \texttt{fam\_dream\_dev\_opt} (100.0\%) \\
 \texttt{rq2-dream-dev-opt-inkling} & coding & \texttt{Inkling-2-Mini} & 12 & \$0.9622 & \texttt{fam\_dream\_dev\_opt} (58.3\%) \\
 \texttt{rq2-repo-audit-worktree-fix} & bug\_hunt & \texttt{DeepSeek-V4.1-Flash} & 12 & \$1.0235 & \texttt{fam\_repo\_audit\_v2} (100.0\%) \\
 \texttt{rq2-spec-heldout} & coding & \texttt{DeepSeek-V4.1-Flash} & 36 & \$2.0103 & \texttt{spec\_opt\_joint} (100.0\%) \\
-\texttt{smoke-v41flash-01} & coding & \texttt{DeepSeek-V4.1-Flash} & 20 & \$0.3662 & \texttt{fam\_minimal} (75.0\%) \\
+\texttt{smoke-v41flash-01} & coding & \texttt{DeepSeek-V4.1-Flash} & 20 & \$0.3662 & \texttt{single\_agent} (75.0\%) \\
 \midrule
-\textbf{Grand Total} & \textbf{29 Runs} & \textbf{6 Models} & \textbf{1128} & \textbf{\$128.83} & \textbf{Auto-synced from \texttt{research/ledger.jsonl}} \\
+\textbf{Grand Total} & \textbf{37 Runs} & \textbf{9 Models} & \textbf{1173} & \textbf{\$129.31} & \textbf{Auto-synced from \texttt{research/ledger.jsonl}} \\
 \bottomrule
 \end{tabularx}
 \end{table}

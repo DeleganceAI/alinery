@@ -227,7 +227,7 @@ function buildSkippedActionsFigure(summary: SummaryFile): string {
   const collect = (domain: string, filterFn: (arm: Omit<ArmLedgerStats, 'by_task'>) => boolean) => {
     const matched: Array<Omit<ArmLedgerStats, 'by_task'>> = [];
     for (const r of summary.runs) {
-      if (r.domain !== domain) continue;
+      if (r.domain !== domain || r.model_id.startsWith('agy/')) continue;
       for (const a of r.arms) {
         if (filterFn(a)) matched.push(a);
       }
@@ -434,9 +434,146 @@ ${tLines}
 ${pairwiseBlock}`;
 }
 
+function fmtKTok(tok: number): string {
+  return `${(tok / 1000).toFixed(0)}k`;
+}
+
+function buildAgyDeepSection(summary: SummaryFile): string {
+  const agySurveyRuns = summary.runs.filter((r) => r.domain === 'survey' && r.model_id.startsWith('agy/'));
+  const deepCitationRuns = summary.runs.filter((r) => r.domain === 'deep_citation');
+  const deepArchRuns = summary.runs.filter((r) => r.domain === 'deep_arch_to_code');
+
+  if (agySurveyRuns.length === 0 && deepCitationRuns.length === 0 && deepArchRuns.length === 0) {
+    return '';
+  }
+
+  const armOrder: Record<string, number> = { agy_single: 0, agy_swarm: 1, agy_fam: 2 };
+  const sortArms = (arms: Array<Omit<ArmLedgerStats, 'by_task'>>) =>
+    [...arms].sort((a, b) => (armOrder[a.arm_id] ?? 9) - (armOrder[b.arm_id] ?? 9) || a.arm_id.localeCompare(b.arm_id));
+
+  const surveyLines: string[] = [];
+  for (const r of agySurveyRuns) {
+    for (const a of sortArms(r.arms)) {
+      const prec = 1 - (a.micro_actions.low_precision_rate ?? 0);
+      const w23 = 1 - (a.micro_actions.missed_wave23_rate ?? 0);
+      surveyLines.push(
+        `\\texttt{${esc(r.model_short)}} & \\texttt{${esc(a.arm_id)}} & ${a.n} & \\textbf{${pct(a.pass_at_1)}} & ${a.primary_score.toFixed(3)} & ${pct(prec)} & ${pct(w23)} & ${fmtKTok(a.mean_tokens)} & ${a.mean_sec.toFixed(0)}s \\\\`,
+      );
+    }
+  }
+
+  const deepCLines: string[] = [];
+  for (const r of deepCitationRuns) {
+    const tag = r.run_id.endsWith('-p10')
+      ? ' (P10)'
+      : r.run_id === 'deep-c-citation-neon-4'
+        ? ' (pre-P10)'
+        : '';
+    for (const a of sortArms(r.arms)) {
+      const label = a.arm_id === 'agy_fam' && tag ? `${a.arm_id}${tag}` : a.arm_id;
+      const verd = 1 - (a.micro_actions.verdict_err_rate ?? 0);
+      const hom = 1 - (a.micro_actions.homonym_miss_rate ?? 0);
+      const flaw = 1 - (a.micro_actions.flaw_miss_rate ?? 0);
+      deepCLines.push(
+        `\\texttt{${esc(r.model_short)}} & \\texttt{${esc(label)}} & ${a.n} & \\textbf{${pct(a.pass_at_1)}} & \\textbf{${a.primary_score.toFixed(3)}} & ${pct(verd)} & ${pct(hom)} & ${pct(flaw)} & ${fmtKTok(a.mean_tokens)} & ${a.mean_sec.toFixed(0)}s \\\\`,
+      );
+    }
+  }
+
+  const deepBLines: string[] = [];
+  for (const r of deepArchRuns) {
+    for (const a of sortArms(r.arms)) {
+      const dsPass = 1 - (a.micro_actions.downstream_fail_rate ?? 0);
+      const specKb = ((a.micro_actions.mean_spec_chars ?? 0) / 1024).toFixed(1);
+      deepBLines.push(
+        `\\texttt{${esc(r.model_short)}} & \\texttt{${esc(a.arm_id)}} & ${a.n} ($k{=}3$) & \\textbf{${pct(dsPass)}} & ${pct(a.primary_score)} & ${specKb}\\,KB & ${fmtKTok(a.mean_tokens)} & ${usd(a.mean_usd)} \\\\`,
+      );
+    }
+  }
+
+  return `\\FloatBarrier
+\\section{Frontier Head-to-Head: Single Agent vs.\\ Real \\texttt{/swarm} vs.\\ Alinery FAM on Zero-Leakage Deep Benchmarks}
+
+To test whether earlier gains depended on checklist-format proxies or weaker API models, we built an \\texttt{agy} CLI harness comparing \\textbf{Arm~A} (\\texttt{agy\\_single}), \\textbf{Arm~C} (\\texttt{agy\\_swarm}, real Antigravity \\texttt{/swarm}), and \\textbf{Arm~E} (\\texttt{agy\\_fam}, Alinery's real \\texttt{playbook-engine} orchestrating fresh \\texttt{agy} workers) across three benchmarks --- including two zero-format-leakage deep suites grounded in real production Alinery tasks:
+\\begin{itemize}[topsep=2pt, itemsep=2pt]
+  \\item \\textbf{Deep Track~C (\\texttt{v2-deep-citation-assurance}):} 50 long-form multi-section documents (\\textbf{379.5\\,KB / $\\approx$97k tokens}), 6 novelty claims per task, title-homonym traps, buried Section~4.3 methodological flaws + Wave-2 refutations, unpublished internal notes (\\texttt{INT-*}), and paywalled stubs. Identical JSON verdict schema given verbatim to all arms; zero prose-format proxies.
+  \\item \\textbf{Deep Track~B (\\texttt{v3-deep-arch-to-code}):} Realistic 10-file Node.js services (leased job queue + double-entry ledger) with invariants buried in source code (no \\texttt{CONVENTIONS.md} cheat-sheet, zero format proxies), graded 100\\% objectively via $k{=}3$ independent \\texttt{Qwen4-35B-A3B} downstream implementers against hidden adversarial test suites.
+\\end{itemize}
+
+${
+  surveyLines.length > 0
+    ? `\\begin{table}[ht!]
+\\centering
+\\caption{Frontier \\texttt{v1-survey} (\\texttt{diag-4}) Head-to-Head: \\texttt{agy\\_single} vs.\\ Real \\texttt{/swarm} vs.\\ Alinery \\texttt{agy\\_fam} (\\texttt{Claude-Opus-5.5} partial before 5h quota cap).}
+\\label{tab:agy-survey}
+\\scriptsize\\setlength{\\tabcolsep}{4pt}
+\\begin{tabular}{@{}ll r r r r r r r@{}}
+\\toprule
+\\textbf{Model} & \\textbf{Arm} & \\textbf{N} & \\textbf{\\texttt{pass@1}} & \\textbf{Q} & \\textbf{Precision} & \\textbf{W2--3 Recall} & \\textbf{Mean Tok} & \\textbf{Mean Time} \\\\
+\\midrule
+${surveyLines.join('\n')}
+\\bottomrule
+\\end{tabular}
+\\end{table}`
+    : ''
+}
+
+${
+  deepCLines.length > 0
+    ? `\\begin{table}[ht!]
+\\centering
+\\caption{Deep Track~C (\\texttt{v2-deep-citation-assurance}, 50 docs / $\\approx$97k tokens, Zero Format Leakage): \\texttt{agy\\_single} vs.\\ \\texttt{/swarm} vs.\\ \\texttt{agy\\_fam}. Note: \\texttt{agy\\_swarm} token totals reflect coordinator tokens reported by \\texttt{agy} CLI (excluding spawned worker sub-sessions).}
+\\label{tab:deep-c}
+\\scriptsize\\setlength{\\tabcolsep}{3.5pt}
+\\begin{tabular}{@{}ll r r r r r r r r@{}}
+\\toprule
+\\textbf{Model} & \\textbf{Arm} & \\textbf{N} & \\textbf{Pass} & \\textbf{DeepQ} & \\textbf{Verdict} & \\textbf{Homonym} & \\textbf{Flaws} & \\textbf{Mean Tok} & \\textbf{Time} \\\\
+\\midrule
+${deepCLines.join('\n')}
+\\bottomrule
+\\end{tabular}
+\\end{table}`
+    : ''
+}
+
+${
+  deepBLines.length > 0
+    ? `\\begin{table}[ht!]
+\\centering
+\\caption{Deep Track~B (\\texttt{v3-deep-arch-to-code}, 10-File Services, Zero Format Proxies): Objective $k{=}3$ \\texttt{Qwen4-35B} Downstream Transfer.}
+\\label{tab:deep-b}
+\\scriptsize\\setlength{\\tabcolsep}{4pt}
+\\begin{tabular}{@{}ll c r r r r r@{}}
+\\toprule
+\\textbf{Architect Model} & \\textbf{Arm} & \\textbf{Specs} & \\textbf{Downstream Pass} & \\textbf{Mean F2P} & \\textbf{Spec Size} & \\textbf{Arch Tok} & \\textbf{Impl USD} \\\\
+\\midrule
+${deepBLines.join('\n')}
+\\bottomrule
+\\end{tabular}
+\\end{table}`
+    : ''
+}
+
+\\FloatBarrier
+\\begin{keybox}{Strict Scientific Synthesis --- The Frontier Context-Regime Boundary}
+\\begin{enumerate}[topsep=2pt, itemsep=2pt]
+  \\item \\textbf{Bitter Lesson Confirmed Inside Single-Context Frontier Capacity:} When a zero-leakage task fits cleanly inside a frontier model's single-session context window (\\texttt{v2-deep-citation-assurance} at 97k tokens, or \\texttt{v3-deep-arch-to-code} at 10 files), unguided \\texttt{agy\\_single} on \\texttt{Claude-Opus-5.5}, \\texttt{Gemini-4-Neon}, and \\texttt{Gemini-4-Hydrogen} \\textbf{matches or slightly exceeds} \\texttt{agy\\_fam} in quality while using \\textbf{4.5--6$\\times$ fewer tokens} and \\textbf{3--5$\\times$ less wall-clock time}.
+  \\item \\textbf{Ad-Hoc \\texttt{/swarm} Underperforms \\texttt{single\\_agent} on Strict Precision \\& Reliability:} On \\texttt{v1-survey}, real \\texttt{/swarm} actively \\emph{degraded} citation precision vs.\\ \\texttt{agy\\_single} on both \\texttt{Neon} and \\texttt{Opus-5.5} (workers return unfiltered candidates that coordinators merge uncritically), and suffered a silent coordinator premature exit on \\texttt{Neon} Deep Track~C (\\texttt{deep-ca-02}: 105-byte empty output).
+  \\item \\textbf{Where Alinery FAM Still Wins --- and Two Newly Discovered FAM Failure Modes:} On \\texttt{v1-survey}, engine-enforced per-source gates lifted \\texttt{Neon} precision to 100\\%. On Deep Track~C, pre-P10 \\texttt{agy\\_fam} failed completely (0.000) due to \\emph{telephone-game schema loss} across hops; pinning \\texttt{ticket.md} directly into \\texttt{synthesize-wave} (\\textbf{Design Principle~\\#10}) restored \\texttt{Neon} \\texttt{agy\\_fam} to 1.000 / 0.979 (2/2 pass). Remaining FAM dips on \\texttt{Opus-5.5} (0.804) and \\texttt{Hydrogen} exposed a second topology bug: aggressive \\texttt{plan-wave} triage pruning drops subtle flaw/homonym/paywall sources before synthesis.
+  \\item \\textbf{The Production Scale Frontier ($>$500k--5M Tokens):} Real production Alinery \\texttt{academic-survey} runs span \\textbf{507--551 executions and 3.15M--4.91M tokens} (30--50$\\times$ larger than Deep Track~C). Testing beyond the single-context cliff where single-session compaction becomes mandatory is the decisive next research milestone.
+\\end{enumerate}
+\\end{keybox}`;
+}
+
 function buildCompleteRunLedgerTable(summary: SummaryFile): string {
   const lines = summary.runs.map((r) => {
-    const best = [...r.arms].sort((a, b) => b.pass_at_1 - a.pass_at_1 || b.primary_score - a.primary_score)[0];
+    const best = [...r.arms].sort(
+      (a, b) =>
+        b.pass_at_1 - a.pass_at_1 ||
+        b.primary_score - a.primary_score ||
+        a.mean_usd - b.mean_usd ||
+        a.mean_tokens - b.mean_tokens,
+    )[0];
     return `\\texttt{${esc(r.run_id)}} & ${esc(r.domain)} & \\texttt{${esc(r.model_short)}} & ${r.total_trials} & ${usd(r.total_usd)} & \\texttt{${esc(best?.arm_id ?? '---')}} (${pct(best?.pass_at_1)}) \\\\`;
   });
   return `\\begin{table}[ht!]
@@ -482,6 +619,7 @@ function main() {
   const skippedChart = buildSkippedActionsFigure(summary);
   const ladderTable = buildLadderTable(summary.model_ladder);
   const ceilingSection = buildCeilingSection(summary.ceiling);
+  const agyDeepSection = buildAgyDeepSection(summary);
   const ledgerTable = buildCompleteRunLedgerTable(summary);
 
   const tex = `\\documentclass[10pt,letterpaper]{article}
@@ -560,7 +698,7 @@ function main() {
 
 \\vspace{0.2em}
 
-\\begin{keybox}{Living Research Tracker --- All Six Core Questions (\\texttt{RQ1--RQ6})}
+\\begin{keybox}{Living Research Tracker --- All Seven Core Questions (\\texttt{RQ1--RQ7})}
 This monograph is auto-generated directly from \\texttt{eval-harness/research/questions.json} and \\texttt{eval-harness/research/ledger.jsonl} via \\texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
 \\end{keybox}
 
@@ -633,8 +771,10 @@ ${ceilingSection}
 \\vspace{0.3em}
 \\noindent\\textbf{Nuanced Bitter Lesson Synthesis:} Across \\texttt{Claude-Opus-5.5}, \\texttt{Claude-Sonnet-5.5}, and \\texttt{Gemini-3.7-Flash} (20 architecture-to-code trials), Arm~E achieved \\textbf{10/10 (100\\%) Tier-1 reliability} vs.\\ 6/10 (60\\%) for Arm~A, and beat Arm~A on \\textbf{objective Downstream Implementation Transfer} (\\textbf{36.4\\% vs.\\ 21.2\\% F2P} across 33 hidden adversarial tests, and the \\textbf{only full hidden-suite solves: 2/10 vs.\\ 0/10} --- including \\texttt{Claude-Opus-5.5} \\texttt{a2c-01}: \\textbf{4/4 vs.\\ 0/4} when \\emph{both} scored 1.000 ArchQ, and \\texttt{Gemini-3.7-Flash} \\texttt{a2c-03}: \\textbf{3/3 vs.\\ 0/3}). Conversely, prose pairwise judges (\\texttt{DeepSeek-V4-Pro} / \\texttt{Qwen4-Max}) frequently preferred \\texttt{single\\_agent} because \\texttt{DreamArchitect-Opt}'s terminal \\texttt{architecture-survey.md} linked to separate \\texttt{build-briefs/brief.md} files rather than inlining the favored brief into one self-contained document --- motivating Design Principle~\\#9 below.
 
+${agyDeepSection}
+
 \\FloatBarrier
-\\section{Nine Empirical Principles of Good Playbook Design}
+\\section{Ten Empirical Principles of Good Playbook Design}
 
 \\begin{enumerate}[topsep=3pt, itemsep=3pt]
   \\item \\textbf{Optimize Critical-Path Hop Depth First:} Keep serial depth to 3--6 stages; fusing serial prose hops delivered the largest quality gains and 2--5$\\times$ lower cost.
@@ -644,11 +784,12 @@ ${ceilingSection}
   \\item \\textbf{Bound Fan-Out Cardinality \\& Prune Dead Branches:} Cap wave expansion and gate offline/unavailable lanes to prevent 2--3M token waste.
   \\item \\textbf{Never Deploy HITL Playbooks Unmodified for Zero-HITL:} Compress conversational rituals 5--10$\\times$ into autonomous contracts with deterministic defaults.
   \\item \\textbf{Pin \\texttt{\\{\\{WORKTREE\\}\\}} Explicitly in Every Coding Step:} Eliminated 42\\% worktree-drift failures on multi-module audits (58.3\\% $\\to$ 100.0\\% \\texttt{pass\\textasciicircum2}).
-  \\item \\textbf{Write Explicit Step-Completion Contracts for Smaller Models:} Clear \\emph{\`\`write X, then call \\texttt{alinery\\_phase\\_complete}''} endings lifted weak-model first-try acceptance from 69.4\\% to 100.0\\%.
+  \\item \\textbf{Write Explicit Step-Completion Contracts for Smaller Models:} Ending each prompt with an explicit \`\`write X, then call \\texttt{alinery\\_phase\\_complete}'' contract lifted weak-model first-try acceptance from 69.4\\% to 100.0\\%.
   \\item \\textbf{Inline the Favored Handoff Into the Terminal Artifact:} Never make the final synthesis file merely link out to earlier step artifacts; inlining the chosen build brief/summary prevents fragmented handoffs for both humans and downstream agents.
+  \\item \\textbf{Pin \\texttt{ticket.md} Directly Into Terminal Synthesis (No Telephone-Game Schema Loss):} Always bind the original user ticket into the final synthesis/exit step; omitting it caused 0\\% JSON compliance on Deep Track~C, while pinning it restored \\texttt{Neon} \\texttt{agy\\_fam} from 0.000 $\\to$ 1.000 / 0.979.
 \\end{enumerate}
 
-\\newpage
+\\FloatBarrier
 \\section{Complete Append-Only Experiment Ledger}
 
 ${ledgerTable}
