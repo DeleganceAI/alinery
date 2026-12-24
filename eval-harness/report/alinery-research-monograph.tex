@@ -609,6 +609,16 @@ To test whether Alinery's sharded Map-Reduce FAMs (\texttt{sharded-citation-audi
   \item \textbf{Pin \texttt{ticket.md} Directly Into Terminal Synthesis (No Telephone-Game Schema Loss):} Always bind the original user ticket into the final synthesis/exit step; omitting it caused 0\% JSON compliance on Deep Track~C, while pinning it restored \texttt{Neon} \texttt{agy\_fam} from 0.000 $\to$ 1.000 / 0.979.
 \end{enumerate}
 
+\vspace{0.35em}
+\begin{keybox}{Design Note --- Structural Finish Conditions \& Guaranteed Test-Time Compute Allocation}
+A central behavioral difference observed across all 1,248 trials is \textbf{how finish conditions govern test-time compute}. Naive agents (Arm~A), free-form subagents (Arm~B), prose checklists (Arm~D), and ad-hoc \texttt{/swarm} coordinators (Arm~C) all terminate via \textbf{subjective LLM self-stopping}: the model can exit whenever it \emph{feels} done, even with 70--95\% of its budget unspent. Empirically, this produces systematic \emph{under-spending and premature stopping}:
+\begin{itemize}[topsep=2pt, itemsep=1.5pt]
+  \item On \texttt{v1-architect}, \texttt{Claude-Sonnet-5.5} Arm~A stopped early at \$0.16 (25\% \texttt{pass@1}, skipping unread disclosures, diagrams, and \texttt{REQ-*} briefs), and \texttt{Gemini-3.7-Flash} Arm~A stopped at \$0.10 (0\% \texttt{pass@1}). On Phase~2 \texttt{v2-architect-to-code}, \texttt{Opus-5.5} Arm~A stopped at \$0.46 (0/4 downstream F2P on \texttt{a2c-01}).
+  \item On \texttt{v1-survey}, \texttt{Gemini-4-Neon} \texttt{agy\_single} stopped at 38k tokens (75\%, 64\% prec) and \texttt{agy\_swarm} at 78k coord tokens (0\%, 27\% prec); on Deep Track~C (\texttt{deep-ca-02}), \texttt{Neon} \texttt{agy\_swarm} exited at 36k tokens / 67s with a 105-byte stub (0.000). On \texttt{gpt-oss-120b}, Arm~A/D exited early with empty JSON across all scales.
+\end{itemize}
+By contrast, an Alinery FAM enforces \textbf{structural finish conditions}: execution cannot conclude until every step, \texttt{[each]} fan-out member, and verifier gate publishes an engine-accepted artifact. Consequently, \textbf{Alinery automatically commits test-time compute to do a thorough job} (\texttt{Sonnet-5.5} arch: \$1.73 $\to$ 100\%, \texttt{Opus-5.5} \texttt{a2c-01}: \$3.61 $\to$ 4/4 F2P, \texttt{Neon} survey: 249k tok $\to$ 100\% / 100\% prec, \texttt{gpt-oss-120b}: 90/90 verdicts) rather than relying on the model's willpower to keep working. \emph{Trade-off (noted neutrally):} this same compute floor imposes a 4--6$\times$ token overhead on tasks that already fit cleanly inside a frontier model's single pass, whereas past a model's context cliff (\texttt{Gemma-4-31B} S2/S3) sharded FAM's linear $O(N)$ spend flips to \textbf{3.2--10.4$\times$ cheaper} than single-agent's $O(N^2)$ loop.
+\end{keybox}
+
 \newpage
 \section{Complete Append-Only Experiment Ledger}
 
