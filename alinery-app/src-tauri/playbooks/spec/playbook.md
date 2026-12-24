@@ -139,9 +139,9 @@ Additional user instructions:
 
 # Specify
 
-Read the assigned research. Write `requirements.md` with stable machine-shaped ids (`REQ-1`, `REQ-2`, and constraints `CON-1`, `CON-2`, etc.). State each requirement in EARS form: when the trigger happens, the system shall respond, followed by an executable acceptance check or verification command. State what is in scope and what is out of scope.
+Read the assigned research. Write `requirements.md` with stable machine-shaped ids (`REQ-1`, `REQ-2`, and constraints `CON-1`, `CON-2`, etc.). State each requirement in EARS form: when the trigger happens, the system shall respond, followed by an executable acceptance check or verification command. State what is in scope, what is out of scope, and any assumptions or open questions for the reviewer.
 
-Stay in this session until the human is satisfied with that text. Permission to complete this session is separate from approval of the requirements. Do not design or implement. Do not modify repository files. When ready, write `requirements.md` and call `alinery_phase_complete`.
+Do not design or implement. Do not modify repository files. Write `requirements.md`, present it clearly for review, and call `alinery_phase_complete` (the completion gate pauses for human review and revisions when set to Wait for me, and proceeds cleanly on your documented assumptions when auto-advanced).
 
 <!-- alinery:step design -->
 
@@ -164,9 +164,9 @@ Additional user instructions:
 
 # Design
 
-Read the assigned research and requirements. Write `design.md` with the chosen direction, the rejected alternatives and why they lost, a File Structure Plan naming each path and what that file owns, and the interface contracts later slices must respect.
+Read the assigned research and requirements. Write `design.md` with the chosen direction, the rejected alternatives and why they lost, a File Structure Plan naming each path and what that file owns, the interface contracts later slices must respect, and any open tradeoffs with your recommended resolution.
 
-Stay in this session until the human accepts the direction and the file plan. Do not implement. Do not modify repository files.
+Do not implement. Do not modify repository files. Write `design.md`, present the direction and file plan clearly for review, and call `alinery_phase_complete` (the completion gate holds for human steering when set to Wait for me, and carries forward your chosen direction when auto-advanced).
 
 <!-- alinery:step plan-slices -->
 
@@ -195,7 +195,7 @@ Write `tasks.md` as the index: slice ids in order, each followed by that slice's
 
 Also write `next-slice.md` for the first slice only. Name the first id in `tasks.md` order. That is not the first `slice-*.md` filename, and not an id guessed from the original request. Include `supersedes: none`. Do not include a slice body or implementation notes. The body stays in `slice-<id>.md` and in the matching `tasks.md` entry. Do not copy the original request, `{{TICKET_FILE}}`, or design notes into this ledger.
 
-`tasks.md` and `next-slice.md` are required publications. Completing without either file is rejected and this session stays running. The slice family is still a possible publication, but it must be a finite nonempty set before you complete. If the work cannot be sliced, ask and do not complete. Stay until the human accepts the slice set. Do not implement. Do not modify repository files.
+`tasks.md` and `next-slice.md` are required publications. Completing without either file is rejected and this session stays running. The slice family is still a possible publication, but it must be a finite nonempty set before you complete. If the work genuinely cannot be sliced, explain why and ask without completing. Otherwise write `tasks.md`, `slice-*.md`, and `next-slice.md`, present the slice plan for review, and call `alinery_phase_complete`. Do not implement. Do not modify repository files.
 
 <!-- alinery:step implement -->
 
@@ -285,6 +285,6 @@ The carried attempt count is the number of repair rejections already sent back f
 - The review rejects this slice and the carried attempt count is less than 2 (`attempt < 2`): write ONLY the repair ledger `next-slice.md`, with the replacement slice from the review, `supersedes: slice-<id>.md` for that slice, and `attempt` incremented by 1, then call `alinery_phase_complete`.
 - The review rejects this slice at the repair cap (`attempt >= 2`): do not write a ledger. Explain the repeated rejection and ask the human.
 - The review accepts and slices remain: write ONLY `next-slice.md` naming the next slice id (`attempt: 0`, `supersedes: none`) and the notes, then call `alinery_phase_complete`. Do not repeat the slice body when `tasks.md` already has it.
-- Nothing remains: compare the work against `ticket.md`, `requirements.md`, and `design.md` in `validation-report.md`. Record requirement coverage, boundary violations, evidence references, checks performed and what was not run. End with `GO`, `NO-GO`, or `MANUAL_VERIFY_REQUIRED`, with the actual human disposition. A settled, human-approved terminal disposition may complete with ONLY `validation-report.md` and no `next-slice.md`, then call `alinery_phase_complete`. If the human instead requests a repair, write ONLY that actionable `next-slice.md` ledger and call `alinery_phase_complete`.
+- Nothing remains: compare the work against `ticket.md`, `requirements.md`, and `design.md` in `validation-report.md`. Record requirement coverage, boundary violations, evidence references, checks performed and what was not run. End with `GO`, `NO-GO`, or `MANUAL_VERIFY_REQUIRED`, distinguishing verified automated checks from any remaining manual verification. Write ONLY `validation-report.md` (no `next-slice.md`), present the summary for review, and call `alinery_phase_complete`. If the reviewer instead requests a repair, write ONLY that actionable `next-slice.md` ledger and call `alinery_phase_complete`.
 
 Repeated rejection and pending manual verification still require human direction; do not invent approval or claim an unperformed check passed. A human may explicitly conclude with `NO-GO` or with documented manual verification still required; record that decision and its limits rather than implying implementation approval. While the decision or required work remains unsettled, stay interactive. Successful stopping leaves the assigned validation report and no new ledger, then follows the ordinary completion and confirmed-exit handshake. Do not fabricate a dummy ledger to force another slice.

@@ -170,9 +170,9 @@ Write `resolution-options.md` containing:
 5. What the proposed direction intentionally does not fix or change.
 6. Material uncertainties or human decisions that could change the proposal.
 
-Write `selected-fix.md` only after the human has chosen an evidenced code correction. It must name the chosen option, the behavior to restore, the actual decision and its source, and all governing RCA references. Present the options, tradeoffs and recommendation without designing or implementing the fix.
+Write `selected-fix.md` when the evidence supports a concrete code correction: name the recommended (or human-selected) option, the behavior to restore, the rationale and governing RCA references, and any open tradeoffs for the reviewer. Present the options, tradeoffs and recommendation without designing or implementing the fix, then call `alinery_phase_complete` so the completion gate holds for human review when set to Wait for me (allowing the reviewer to pick a different option or request revisions before design starts) and proceeds cleanly on the recommended fix when auto-advanced.
 
-Further investigation, expected behavior, environmental causes and no-code-change outcomes remain legitimate conclusions. When the human explicitly concludes that no code correction should proceed, record that disposition, evidence and remaining limitations in `resolution-options.md` and omit `selected-fix.md`. This report-only outcome may complete with the separate human completion permission; it starts no design, implementation or PR work. Waiting for a decision or for required investigation is not closure: stay interactive and ask for direction. Never fabricate a fix to satisfy the graph.
+Further investigation, expected behavior, environmental causes and no-code-change outcomes remain legitimate conclusions. When the evidence (or human direction) shows that no code correction should proceed, record that disposition, evidence and remaining limitations in `resolution-options.md`, omit `selected-fix.md`, and call `alinery_phase_complete`; it starts no design, implementation or PR work. Only stay interactive without completing if the RCA is contradicted or genuinely blocked. Never fabricate a fix to satisfy the graph.
 
 <!-- alinery:step design -->
 
@@ -226,13 +226,9 @@ responsible proposal. If repository evidence makes the selected fix technically
 invalid, explain the evidence and required follow-up to the human; do not
 request completion or silently replace the recorded assignment.
 
-Present `fix-design.md`, its scope, tradeoffs and regression-test contract to
-the human for approval through the conversation. Resolve material questions
-and requested revisions, and record the actual decision in the design. Use
-the engine-provided completion operation when the approved design is clear
-enough to implement without reopening material decisions.
+Present `fix-design.md`, its scope, tradeoffs, proposed resolutions for any open design questions, and regression-test contract clearly, then call `alinery_phase_complete`. When the step is set to Wait for me, the completion gate holds for human review and revisions before implementation begins; when auto-advanced, the design proceeds with your documented proposed resolutions.
 
-Preserve Current State, Desired End State, Non-goals, Proposed Architecture, Design Questions, Resolved Design Questions and Patterns to Follow in the design. Only actual human decisions resolve material questions; recommendations do not. Include existing code paths and short interface examples where they remove ambiguity, plus before/after diagrams only when useful.
+Preserve Current State, Desired End State, Non-goals, Proposed Architecture, Design Questions, Resolved Design Questions and Patterns to Follow in the design. Distinguish explicit human decisions from proposed default resolutions. Include existing code paths and short interface examples where they remove ambiguity, plus before/after diagrams only when useful.
 
 <!-- alinery:step implementation -->
 
