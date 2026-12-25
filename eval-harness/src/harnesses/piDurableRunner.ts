@@ -48,6 +48,8 @@ export interface LiveProviderConfig {
   mockStreams?: ProviderStreams;
   /** Optional explicit per-million-token rates when running an unlisted DeepInfra/OpenAI model. */
   ratesOverride?: ModelRates;
+  /** Optional per-step provider overrides (keyed by step key or `${step}#${index}`) for mixed-model FAM experiments. */
+  stepProviders?: Record<string, LiveProviderConfig>;
 }
 
 export interface SessionRunMeta {
@@ -486,6 +488,7 @@ interface ManagedSession {
 export class PiDurablePlaybookHarness implements ObservableHarness {
   readonly #opts: PiDurablePlaybookHarnessOptions;
   readonly #sessions = new Map<SessionId, ManagedSession>();
+  readonly #stepCounts = new Map<string, number>();
   #seq = 0;
 
   constructor(opts: PiDurablePlaybookHarnessOptions) {
@@ -570,11 +573,18 @@ export class PiDurablePlaybookHarness implements ObservableHarness {
       );
     }
 
+    const stepCount = this.#stepCounts.get(launch.step) ?? 0;
+    this.#stepCounts.set(launch.step, stepCount + 1);
+    const resolvedProvider =
+      this.#opts.provider.stepProviders?.[`${launch.step}#${stepCount}`] ??
+      this.#opts.provider.stepProviders?.[launch.step] ??
+      this.#opts.provider;
+
     const handle = await openDurableSession({
       sessionId: id,
       sqlitePath,
       cwd: launch.cwd,
-      provider: this.#opts.provider,
+      provider: resolvedProvider,
       budget: this.#opts.budget,
       execId: launch.executionId,
       step: launch.step,

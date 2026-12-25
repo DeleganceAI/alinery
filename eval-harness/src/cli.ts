@@ -264,6 +264,11 @@ async function cmdRun(args: string[]): Promise<number> {
         }
       : undefined;
 
+  const stepProviders =
+    typeof flags['step-providers-json'] === 'string'
+      ? (JSON.parse(readFileSync(resolve(flags['step-providers-json']), 'utf8')) as Record<string, import('./harnesses/piDurableRunner.ts').LiveProviderConfig>)
+      : undefined;
+
   const summary = await runEvalBatch({
     runId: typeof flags['run-id'] === 'string' ? flags['run-id'] : `run-${new Date().toISOString().replace(/[:.]/g, '-')}`,
     suite,
@@ -273,8 +278,11 @@ async function cmdRun(args: string[]): Promise<number> {
       providerId,
       modelId,
       baseUrl,
-      apiKeyEnv,
+      ...(typeof flags['api-key'] === 'string' ? { apiKey: flags['api-key'] } : { apiKeyEnv }),
+      ...(typeof flags['context-window'] === 'string' ? { contextWindow: Number(flags['context-window']) } : {}),
+      ...(typeof flags['max-output-tokens'] === 'string' ? { maxTokens: Number(flags['max-output-tokens']) } : {}),
       ...(typeof flags.temperature === 'string' ? { temperature: Number(flags.temperature) } : {}),
+      ...(stepProviders ? { stepProviders } : {}),
     },
     perTrialBudgets: {
       max_cost_usd: typeof flags['max-trial-usd'] === 'string' ? Number(flags['max-trial-usd']) : 1.5,

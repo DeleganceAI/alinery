@@ -92,7 +92,15 @@ const flag = (name: string, def: string) => {
 
 const suitePath = resolve(flag('suite', join(REPO_ROOT, 'eval-harness/benchmarks/v1-architect/generated/suite.json')));
 const outDir = resolve(flag('out', join(REPO_ROOT, 'eval-harness/results/rq1-dream-architect-deepseek')));
+const providerId = flag('provider', 'deepinfra');
+const baseUrl = flag('base-url', DEEPINFRA_BASE_URL);
+const apiKey = flag('api-key', '');
 const modelId = flag('model', 'deepseek-ai/DeepSeek-V4.1-Flash');
+const contextWindow = flag('context-window', '') ? Number(flag('context-window', '')) : undefined;
+const maxOutputTokens = flag('max-output-tokens', '') ? Number(flag('max-output-tokens', '')) : undefined;
+const temperature = flag('temperature', '') ? Number(flag('temperature', '')) : undefined;
+const maxWallMs = Number(flag('max-wall-ms', '600000'));
+const maxTokens = Number(flag('max-tokens', '6000000'));
 const repeats = Number(flag('repeats', '2'));
 const maxGlobalUsd = Number(flag('max-global-usd', '8.0'));
 const trialMaxUsd = Number(flag('trial-max-usd', '0.80'));
@@ -193,8 +201,8 @@ const worker = async () => {
     const budget = new BudgetEnforcer(
       {
         max_cost_usd: trialCap,
-        max_total_tokens: 6_000_000,
-        max_wall_clock_ms: 600_000,
+        max_total_tokens: maxTokens,
+        max_wall_clock_ms: maxWallMs,
         max_executions: 30,
         max_step_repeats: 12,
         max_live_sessions: 6,
@@ -207,10 +215,14 @@ const worker = async () => {
         trialId,
         arm: job.armSpec.arm,
         provider: {
-          providerId: 'deepinfra',
+          providerId,
           modelId,
-          baseUrl: DEEPINFRA_BASE_URL,
+          baseUrl,
           apiKeyEnv: 'DEEPINFRA_API_KEY',
+          ...(apiKey ? { apiKey } : {}),
+          ...(contextWindow ? { contextWindow } : {}),
+          ...(maxOutputTokens ? { maxTokens: maxOutputTokens } : {}),
+          ...(temperature !== undefined ? { temperature } : {}),
         },
         budget,
         worktreeDir: sandbox.worktreeDir,

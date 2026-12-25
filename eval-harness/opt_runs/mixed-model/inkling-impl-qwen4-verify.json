@@ -1,0 +1,29 @@
+{
+  "verify": {
+    "providerId": "local",
+    "modelId": "qwen4-35b-a3b",
+    "baseUrl": "http://127.0.0.1:18093/v1",
+    "apiKey": "local",
+    "contextWindow": 262144,
+    "maxTokens": 12288,
+    "temperature": 0.6
+  },
+  "audit-gate": {
+    "providerId": "local",
+    "modelId": "qwen4-35b-a3b",
+    "baseUrl": "http://127.0.0.1:18093/v1",
+    "apiKey": "local",
+    "contextWindow": 262144,
+    "maxTokens": 12288,
+    "temperature": 0.6
+  },
+  "adversarial-verify": {
+    "providerId": "local",
+    "modelId": "qwen4-35b-a3b",
+    "baseUrl": "http://127.0.0.1:18093/v1",
+    "apiKey": "local",
+    "contextWindow": 262144,
+    "maxTokens": 12288,
+    "temperature": 0.6
+  }
+}

@@ -15,7 +15,7 @@ const ROOT = resolve(import.meta.dirname, '..', '..');
 const RESULTS_DIR = join(ROOT, 'results');
 const RESEARCH_DIR = join(ROOT, 'research');
 
-export type DomainKind = 'coding' | 'bug_hunt' | 'survey' | 'architect' | 'arch_to_code' | 'deep_citation' | 'deep_arch_to_code' | 'context_cliff';
+export type DomainKind = 'coding' | 'hard_systems' | 'bug_hunt' | 'survey' | 'architect' | 'arch_to_code' | 'deep_citation' | 'deep_arch_to_code' | 'context_cliff';
 
 export interface MicroActionRates {
   // Coding / Bug-Hunt
@@ -176,6 +176,10 @@ const MODEL_SHORT_NAMES: Record<string, string> = {
   'agy/gemini-4-hydrogen-medium': 'Gemini-4-Hydrogen (agy)',
   'agy/claude-opus-5-5-medium': 'Claude-Opus-5.5 (agy)',
   'agy/claude-sonnet-5-5-medium': 'Claude-Sonnet-5.5 (agy)',
+  'local/inkling-2-mini': 'Inkling-2-Mini (local)',
+  'qwen4-35b-a3b': 'Qwen4-35B-A3B (local)',
+  'local/qwen4-35b-a3b': 'Qwen4-35B-A3B (local)',
+  'mixed/inkling+qwen4': 'Mixed Inkling+Qwen4 (local)',
 };
 
 export function shortModelName(modelId: string): string {
@@ -183,6 +187,9 @@ export function shortModelName(modelId: string): string {
 }
 
 function inferModelId(row: Record<string, unknown>, runId: string): string {
+  if (/^local-mixed-/i.test(runId)) return 'mixed/inkling+qwen4';
+  if (/^local-qwen4-/i.test(runId)) return 'qwen4-35b-a3b';
+  if (/^local-inkling-/i.test(runId)) return 'local/inkling-2-mini';
   if (typeof row.model_id === 'string' && row.model_id.length > 0) return row.model_id;
   if (typeof row.key === 'string') {
     const parts = row.key.split('::');
@@ -208,6 +215,7 @@ function inferDomain(rows: Record<string, unknown>[], runId: string): DomainKind
   if ('downstream_f2p' in first || /arch-to-code|ceiling/i.test(runId)) return 'arch_to_code';
   if ('arch_q' in first || /^arch-/.test(String(first.task_id ?? ''))) return 'architect';
   if ('gold_recall' in first || /^survey-/.test(String(first.task_id ?? ''))) return 'survey';
+  if (/^sys-/.test(String(first.task_id ?? '')) || /v4sys|sys-train|sys-type/i.test(runId)) return 'hard_systems';
   if (/^audit-/.test(String(first.task_id ?? '')) || /bughunt|repo-audit/i.test(runId)) return 'bug_hunt';
   return 'coding';
 }
@@ -218,8 +226,22 @@ function inferSuite(domain: DomainKind, taskIds: string[], runId: string): strin
   if (domain === 'deep_arch_to_code') return 'v3-deep-arch-to-code';
   if (domain === 'arch_to_code') return 'v2-architect-to-code';
   if (domain === 'architect') return 'v1-architect';
-  if (domain === 'survey') return taskIds.length === 6 ? 'v1-survey/heldout-6' : taskIds.length === 4 ? 'v1-survey/diag-4' : 'v1-survey';
-  if (domain === 'bug_hunt') return 'v3-bug-hunt';
+  if (domain === 'hard_systems') {
+    if (runId.includes('type4')) return 'v4-hard-systems/heldout-4-unseen';
+    if (runId.includes('train4')) return 'v4-hard-systems/train-4-hard';
+    if (runId.includes('train6')) return 'v4-hard-systems/train-6';
+    return 'v4-hard-systems';
+  }
+  if (domain === 'survey') {
+    if (runId.includes('heldout4')) return 'v1-survey/heldout-4-disjoint';
+    if (runId.includes('train4')) return 'v1-survey/train-4-disjoint';
+    return taskIds.length === 6 ? 'v1-survey/heldout-6' : taskIds.length === 4 ? 'v1-survey/diag-4' : 'v1-survey';
+  }
+  if (domain === 'bug_hunt') {
+    if (runId.includes('train3')) return 'v3-bug-hunt/train-3';
+    if (runId.includes('heldout3')) return 'v3-bug-hunt/heldout-3';
+    return 'v3-bug-hunt';
+  }
   if (/smoke/i.test(runId) || taskIds.some((t) => /^(dag|ttl|led)-/.test(t))) return 'v1-coding';
   if (taskIds.length === 4) return 'v2-hard-coding/diag-4';
   if (taskIds.length === 6) return 'v2-hard-coding/heldout-6';
@@ -518,6 +540,7 @@ function main() {
   for (const rec of records) {
     if (rec.suite === 'v1-coding') continue; // smoke calibration
     if (rec.model_id.startsWith('agy/')) continue; // agy quota runs are summarized in dedicated agy_deep_summary
+    if (rec.run_id.startsWith('local-')) continue; // local Strix Halo runs are summarized in dedicated RQ9-RQ11 section
     if (rec.domain !== 'coding' && rec.domain !== 'survey' && rec.domain !== 'architect') continue;
     const key = `${rec.model_id}::${rec.domain}`;
     const entry = ladderMap.get(key) ?? { model_id: rec.model_id, domain: rec.domain, arms: new Map() };

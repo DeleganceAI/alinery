@@ -243,6 +243,30 @@
       "cache_write": 2.5,
       "output": 10.0,
       "reasoning": 10.0
+    },
+    "local/inkling-2-mini": {
+      "provider": "local",
+      "input": 0.0,
+      "cache_read": 0.0,
+      "cache_write": 0.0,
+      "output": 0.0,
+      "reasoning": 0.0
+    },
+    "local/qwen4-35b-a3b": {
+      "provider": "local",
+      "input": 0.0,
+      "cache_read": 0.0,
+      "cache_write": 0.0,
+      "output": 0.0,
+      "reasoning": 0.0
+    },
+    "qwen4-35b-a3b": {
+      "provider": "local",
+      "input": 0.0,
+      "cache_read": 0.0,
+      "cache_write": 0.0,
+      "output": 0.0,
+      "reasoning": 0.0
     }
   }
 }

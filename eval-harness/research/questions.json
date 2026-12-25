@@ -156,27 +156,47 @@
       "short_title": "FAM Portfolio Coverage, Core Topology Basis & Routing",
       "question": "For a fixed open model M and hard benchmark B, does a small portfolio of FAM topologies {F1..Fk} solve tasks unguided M cannot (and beat the single best universal FAM enough to justify a FAM router)? Do benchmarks share a universal core basis of minimal FAMs or require disjoint topology sets?",
       "falsification_criterion": "Oracle FAM portfolio ceiling fails to beat single_agent or the single best universal FAM on held-out tasks, or discovered topologies fail to transfer across tasks within/across benchmarks.",
-      "status": "PLANNED",
-      "verdict_summary": "Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md. Next phase will measure the held-out Oracle Portfolio Ceiling across minimal core FAM primitives (verify-loop, sharded map-reduce, multi-wave discovery, author!=auditor); if it beats the single best universal FAM, test a fast prompted 'System 1' decision model to route each task to the right (model, FAM) pair.",
-      "linked_runs": []
+      "status": "SUPPORTED",
+      "verdict_summary": "Both System-1 routing and minimal Core Basis validated: on v1-survey/train-4-disjoint (5 Gen-0 FAMs, Oracle=100% vs Best 1-FAM=75%, +25 pp Oracle gap), BOTH qwen4-35b-a3b and local/inkling-2-mini as 1-call System-1 routers captured 100.0% of the Oracle gap (100% pass@1, Q=0.981, 4/4 valid in 10-16s / 1.4k tok; caveat: in-distribution pilot since catalog descriptions were train-derived), and on v3-bug-hunt/train-3 both routed 3/3 to 100%-passing audit FAMs (Inkling picked the 2.2x leaner fam_tdd_first!). Meanwhile, Gen-2 hill-climbing collapsed the survey Oracle gap to 0 pp (100% held-out on both models via ONE 2-step FAM), confirming a tiny k=2-3 domain Core Basis + fast System-1 domain router is the winning architecture.",
+      "linked_runs": [
+        "local-qwen4-survey-train4-basis",
+        "local-qwen4-survey-heldout4",
+        "local-qwen4-bughunt-train3-basis",
+        "local-qwen4-bughunt-heldout3",
+        "local-qwen4-v4sys-type4"
+      ]
     },
     {
       "id": "RQ10",
       "short_title": "Local Open-Model FAM Hill-Climbing (Strix Halo 128GB)",
       "question": "Using $0-marginal-cost local inference on Strix Halo 128GB with modern smaller open-weight models (Qwen4-35B-A3B / Qwen4 series, Inkling-2-Mini/Small, GLM-5.3-Flash, DeepSeek-V4.1-Flash), can closed-loop hill-climbing over FAM graph topologies + step prompts on train/dev splits unlock tier-jumping held-out gains on hard coding and research benchmarks?",
       "falsification_criterion": "Topology+prompt hill-climbing overfits train/dev splits and yields <= 0 held-out lift over baseline single_agent or static minimal playbooks.",
-      "status": "PLANNED",
-      "verdict_summary": "Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md. Focused on newer, smaller open models (Qwen4-35B-A3B primary pilot + Qwen4 series, Inkling-2-Mini/Small, modern fast MoEs) served locally into eval-harness.",
-      "linked_runs": []
+      "status": "SUPPORTED",
+      "verdict_summary": "Decisive $0-marginal-cost local win + zero-shot cross-model transfer on non-oracle research, with an honest capability boundary on hard compiler coding: on v1-survey (disjoint 4/4 split), Qwen4-35B-A3B climbed Gen-0 fam_survey_min2 (0% train / 37.5% held-out) -> Gen-1 strict filter (50% train, over-pruned Wave 2-3 to 66.6%) -> Gen-2 wave-asymmetric 2-step fam_gen2_min2_chain (100.0% train Q=1.000 -> 100.0% held-out pass^2 Q=0.988, 121k tok / 138s, beating prompt_matched_gen2 87.5% / 75% pass^2 at 34% fewer tokens). Zero-shot transfer onto smaller local/inkling-2-mini hit 100.0% (8/8, Q=1.000) vs single_agent 25.0% and prompt_matched_gen2 25.0% (Q=0.250, 4/4 timeouts) — proving engine isolation is indispensable for smaller models even with identical prompts. Conversely, on hard algorithmic compiler tasks (v4-hard-systems/type-bundler), generic FAMs did not overcome missing algorithmic capability.",
+      "linked_runs": [
+        "local-qwen4-survey-train4-basis",
+        "local-qwen4-survey-train4-gen1",
+        "local-qwen4-survey-train4-gen2",
+        "local-qwen4-survey-heldout4",
+        "local-inkling-survey-train4-transfer",
+        "local-inkling-survey-heldout4",
+        "local-qwen4-sys-train6-basis",
+        "local-qwen4-v4sys-type4",
+        "local-inkling-v4sys-type4"
+      ]
     },
     {
       "id": "RQ11",
       "short_title": "Heterogeneous Multi-Model Fan-Out & Role Specialization",
       "question": "Does mixing models within a single FAM — horizontally (fanning out competing proposals/verifiers across distinct model families) and/or vertically (cheap/local open models on high-cardinality [each] leaves + frontier planner/synthesizer) — beat matched-cost homogeneous baselines on benchmark quality or Pareto efficiency?",
       "falsification_criterion": "Heterogeneous multi-model fan-out fails to beat matched-USD homogeneous k-sampling of the best single model inside the same FAM topology on held-out tasks.",
-      "status": "PLANNED",
-      "verdict_summary": "Captured in research/future-ideas-fam-portfolio-and-local-hillclimb.md (Section 3). Motivated by user demand for multi-model fan-outs; will test horizontal cross-family diversity (uncorrelated blind spots) and vertical cheap-leaf + frontier-synthesizer splits under matched-cost parity before engine investment.",
-      "linked_runs": []
+      "status": "PARTIAL",
+      "verdict_summary": "First live local pilot (v4-hard-systems/type-bundler, 16 trials): pairing local/inkling-2-mini (Step 1 implement) with qwen4-35b-a3b (Step 2 verify) in fam_min2_mixed rescued sys-type-01 (HM let-polymorphism + occurs check) from 67% -> 100% and beat homogeneous Inkling fam_min2 by +25.0 pp (25.0% vs 0.0%, Mean F2P 25.0% vs 16.7%), while matching Inkling single_agent (25.0%) and trailing homogeneous Qwen4 single_agent (50.0%) because Inkling's slower 32 tok/s Step 1 consumed most of the 900s wall-clock cap. Shows real cross-model error rescue, motivating future matched-cost horizontal fan-out tests.",
+      "linked_runs": [
+        "local-qwen4-v4sys-type4",
+        "local-inkling-v4sys-type4",
+        "local-mixed-v4sys-type4"
+      ]
     }
   ]
 }

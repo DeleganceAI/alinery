@@ -69,7 +69,19 @@ const flag = (name: string, def: string) => {
 
 const suitePath = resolve(flag('suite', join(REPO_ROOT, 'eval-harness/benchmarks/v1-survey/generated/suite.json')));
 const outDir = resolve(flag('out', join(REPO_ROOT, 'eval-harness/results/rq1-survey-deepseek-v41flash')));
+const providerId = flag('provider', 'deepinfra');
+const baseUrl = flag('base-url', DEEPINFRA_BASE_URL);
+const apiKey = flag('api-key', '');
 const modelId = flag('model', 'deepseek-ai/DeepSeek-V4.1-Flash');
+const contextWindow = flag('context-window', '') ? Number(flag('context-window', '')) : undefined;
+const maxOutputTokens = flag('max-output-tokens', '') ? Number(flag('max-output-tokens', '')) : undefined;
+const temperature = flag('temperature', '') ? Number(flag('temperature', '')) : undefined;
+const maxWallMs = Number(flag('max-wall-ms', '480000'));
+const maxTokens = Number(flag('max-tokens', '5000000'));
+const stepProvidersPath = flag('step-providers-json', '');
+const stepProviders = stepProvidersPath
+  ? (JSON.parse(readFileSync(resolve(stepProvidersPath), 'utf8')) as Record<string, import('./harnesses/piDurableRunner.ts').LiveProviderConfig>)
+  : undefined;
 const repeats = Number(flag('repeats', '2'));
 const maxGlobalUsd = Number(flag('max-global-usd', '8.0'));
 const trialMaxUsd = Number(flag('trial-max-usd', '0.60'));
@@ -169,8 +181,8 @@ const worker = async () => {
     const budget = new BudgetEnforcer(
       {
         max_cost_usd: trialCap,
-        max_total_tokens: 5_000_000,
-        max_wall_clock_ms: 480_000,
+        max_total_tokens: maxTokens,
+        max_wall_clock_ms: maxWallMs,
         max_executions: 30,
         max_step_repeats: 12,
         max_live_sessions: 6,
@@ -183,10 +195,15 @@ const worker = async () => {
         trialId,
         arm: job.armSpec.arm,
         provider: {
-          providerId: 'deepinfra',
+          providerId,
           modelId,
-          baseUrl: DEEPINFRA_BASE_URL,
+          baseUrl,
           apiKeyEnv: 'DEEPINFRA_API_KEY',
+          ...(apiKey ? { apiKey } : {}),
+          ...(contextWindow ? { contextWindow } : {}),
+          ...(maxOutputTokens ? { maxTokens: maxOutputTokens } : {}),
+          ...(temperature !== undefined ? { temperature } : {}),
+          ...(stepProviders ? { stepProviders } : {}),
         },
         budget,
         worktreeDir: sandbox.worktreeDir,

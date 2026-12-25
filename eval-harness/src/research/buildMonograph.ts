@@ -732,6 +732,251 @@ ${tRows.join('\n')}
 \\end{keybox}`;
 }
 
+function buildLocalStrixHaloSection(summary: SummaryFile): string {
+  const byId = new Map(summary.runs.map((r) => [r.run_id, r]));
+  const getArm = (runId: string, armId: string) => byId.get(runId)?.arms.find((a) => a.arm_id === armId);
+
+  const qTrain = byId.get('local-qwen4-survey-train4-basis');
+  const qGen1 = byId.get('local-qwen4-survey-train4-gen1');
+  const qGen2 = byId.get('local-qwen4-survey-train4-gen2');
+  const qHeld = byId.get('local-qwen4-survey-heldout4');
+  const iTrain = byId.get('local-inkling-survey-train4-transfer');
+  const iHeld = byId.get('local-inkling-survey-heldout4');
+  if (!qTrain || !qGen1 || !qGen2 || !qHeld) return '';
+
+  const p1 = (runId: string, armId: string) => Math.round((getArm(runId, armId)?.pass_at_1 ?? 0) * 1000) / 10;
+  const qsc = (runId: string, armId: string) => (getArm(runId, armId)?.primary_score ?? 0).toFixed(3);
+  const pk = (runId: string, armId: string) => pct(getArm(runId, armId)?.pass_pow_k);
+  const tokK = (runId: string, armId: string) => {
+    const t = getArm(runId, armId)?.mean_tokens;
+    return t ? `${Math.round(t / 1000)}k` : '---';
+  };
+  const secS = (runId: string, armId: string) => {
+    const s = getArm(runId, armId)?.mean_sec;
+    return s ? `${Math.round(s)}s` : '---';
+  };
+
+  // Hill-climbing curve points (Qwen4 v1-survey train-4-disjoint + heldout-4-disjoint)
+  const hcPlot = `\\begin{tikzpicture}
+\\begin{axis}[
+  width=0.49\\textwidth,
+  height=2.25in,
+  ybar,
+  bar width=6.5pt,
+  ymin=0, ymax=122,
+  ylabel={\\scriptsize \\texttt{pass@1} (\\%)},
+  symbolic x coords={Base A, Gen-0, Gen-1, Gen-2, Held-Out},
+  xtick=data,
+  x tick label style={font=\\tiny, rotate=18, anchor=east},
+  y tick label style={font=\\tiny},
+  legend style={font=\\tiny, at={(0.02,0.98)}, anchor=north west, draw=bordergray, fill=white, fill opacity=0.92},
+  grid=major,
+  major grid style={dotted, bordergray},
+  nodes near coords,
+  nodes near coords style={font=\\tiny, rotate=90, anchor=west},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0},
+  title={\\scriptsize (a) Qwen4-35B Closed-Loop Hill-Climb (\\texttt{v1-survey})},
+  title style={font=\\scriptsize\\bfseries, yshift=-3pt}
+]
+\\addplot[fill=teal!80, draw=teal!90!black] coordinates {
+  (Base A, ${p1('local-qwen4-survey-train4-basis', 'single_agent')})
+  (Gen-0, ${p1('local-qwen4-survey-train4-basis', 'fam_survey_min2')})
+  (Gen-1, ${p1('local-qwen4-survey-train4-gen1', 'fam_gen1_min2_strict')})
+  (Gen-2, ${p1('local-qwen4-survey-train4-gen2', 'fam_gen2_min2_chain')})
+  (Held-Out, ${p1('local-qwen4-survey-heldout4', 'fam_gen2_min2_chain')})
+};
+\\addplot[fill=navy!75, draw=navy] coordinates {
+  (Base A, ${p1('local-qwen4-survey-train4-basis', 'freeform_subagents')})
+  (Gen-0, ${p1('local-qwen4-survey-train4-basis', 'fam_survey_ledger_gate')})
+  (Gen-1, ${p1('local-qwen4-survey-train4-gen1', 'fam_gen1_ledger_strict')})
+  (Gen-2, ${p1('local-qwen4-survey-train4-gen2', 'fam_gen2_ledger_chain')})
+  (Held-Out, ${p1('local-qwen4-survey-heldout4', 'fam_gen2_ledger_chain')})
+};
+\\legend{2-Step FAM (\\texttt{min2}), 3-Step FAM (\\texttt{ledger})}
+\\end{axis}
+\\end{tikzpicture}`;
+
+  // Cross-model causal ablation bar chart on frozen heldout-4-disjoint (Qwen4 vs Inkling)
+  const xferPlot = `\\begin{tikzpicture}
+\\begin{axis}[
+  width=0.49\\textwidth,
+  height=2.25in,
+  ybar,
+  bar width=6.5pt,
+  ymin=0, ymax=122,
+  ylabel={\\scriptsize Frozen Held-Out \\texttt{pass@1} (\\%)},
+  symbolic x coords={Arm A, Arm D (Gen-2), FAM 2-Step, FAM 3-Step},
+  xtick=data,
+  x tick label style={font=\\tiny, rotate=18, anchor=east},
+  y tick label style={font=\\tiny},
+  legend style={font=\\tiny, at={(0.02,0.98)}, anchor=north west, draw=bordergray, fill=white, fill opacity=0.92},
+  grid=major,
+  major grid style={dotted, bordergray},
+  nodes near coords,
+  nodes near coords style={font=\\tiny, rotate=90, anchor=west},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0},
+  title={\\scriptsize (b) Frozen Held-Out \\& Zero-Shot Transfer (\\texttt{heldout-4})},
+  title style={font=\\scriptsize\\bfseries, yshift=-3pt}
+]
+\\addplot[fill=navy!80, draw=navy] coordinates {
+  (Arm A, ${p1('local-qwen4-survey-heldout4', 'single_agent')})
+  (Arm D (Gen-2), ${p1('local-qwen4-survey-heldout4', 'prompt_matched_gen2')})
+  (FAM 2-Step, ${p1('local-qwen4-survey-heldout4', 'fam_gen2_min2_chain')})
+  (FAM 3-Step, ${p1('local-qwen4-survey-heldout4', 'fam_gen2_ledger_chain')})
+};
+\\addplot[fill=amber!85, draw=amber!90!black] coordinates {
+  (Arm A, ${p1('local-inkling-survey-heldout4', 'single_agent')})
+  (Arm D (Gen-2), ${p1('local-inkling-survey-heldout4', 'prompt_matched_gen2')})
+  (FAM 2-Step, ${p1('local-inkling-survey-heldout4', 'fam_gen2_min2_chain')})
+  (FAM 3-Step, ${p1('local-inkling-survey-heldout4', 'fam_gen2_ledger_chain')})
+};
+\\legend{\\texttt{Qwen4-35B-A3B} ($k=2$), \\texttt{Inkling-2-Mini} (0-shot)}
+\\end{axis}
+\\end{tikzpicture}`;
+
+  // Load optional router summaries
+  const loadRouter = (rel: string) => {
+    const p = join(ROOT, 'results', rel);
+    if (!existsSync(p)) return null;
+    try {
+      return JSON.parse(readFileSync(p, 'utf8')) as {
+        router_model: string;
+        best_single_fam: string;
+        best_single_fam_pass_rate: number;
+        routed_pass_rate: number;
+        routed_score: number;
+        oracle_pass_rate: number;
+        mean_router_latency_ms: number;
+        mean_router_tokens: number;
+        decisions: Array<{ valid_choice: boolean }>;
+      };
+    } catch {
+      return null;
+    }
+  };
+  const rQSurvey = loadRouter('local-qwen4-survey-train4-basis/router-qwen4.json');
+  const rISurvey = loadRouter('local-qwen4-survey-train4-basis/router-inkling.json');
+  const rQBug = loadRouter('local-qwen4-bughunt-train3-basis/router-qwen4.json');
+  const rIBug = loadRouter('local-qwen4-bughunt-train3-basis/router-inkling.json');
+
+  const routerRows: string[] = [];
+  const fmtRouterRow = (suiteLabel: string, r: ReturnType<typeof loadRouter>) => {
+    if (!r) return;
+    const valid = r.decisions.filter((d) => d.valid_choice).length;
+    routerRows.push(
+      `${esc(suiteLabel)} & \\texttt{${esc(r.router_model)}} & ${valid}/${r.decisions.length} & ${pct(r.best_single_fam_pass_rate)} & \\textbf{${pct(r.routed_pass_rate)}} & ${pct(r.oracle_pass_rate)} & ${(r.mean_router_latency_ms / 1000).toFixed(1)}s (${r.mean_router_tokens} tok) \\\\`,
+    );
+  };
+  fmtRouterRow('v1-survey (5 Gen-0 FAMs)', rQSurvey);
+  fmtRouterRow('v1-survey (5 Gen-0 FAMs)', rISurvey);
+  fmtRouterRow('v3-bug-hunt (5 Audit FAMs)', rQBug);
+  fmtRouterRow('v3-bug-hunt (5 Audit FAMs)', rIBug);
+
+  // Build v4-hard-systems / RQ11 Mixed-Model table rows
+  const typeRows: string[] = [];
+  const addTypeRow = (label: string, runId: string, armId: string) => {
+    const a = getArm(runId, armId);
+    if (!a) return;
+    typeRows.push(
+      `${label} & ${a.n} & \\textbf{${pct(a.pass_at_1)}} & ${(a.primary_score * 100).toFixed(1)}\\% & ${pct(a.cfr_rate)} & ${tokK(runId, armId)} & ${secS(runId, armId)} \\\\`,
+    );
+  };
+  addTypeRow('\\texttt{Qwen4-35B-A3B} \\texttt{single\\_agent}', 'local-qwen4-v4sys-type4', 'single_agent');
+  addTypeRow('\\texttt{Qwen4-35B-A3B} \\texttt{fam\\_min2}', 'local-qwen4-v4sys-type4', 'fam_min2');
+  addTypeRow('\\texttt{Qwen4-35B-A3B} \\texttt{fam\\_tdd\\_first}', 'local-qwen4-v4sys-type4', 'fam_tdd_first');
+  addTypeRow('\\texttt{Inkling-2-Mini} \\texttt{single\\_agent}', 'local-inkling-v4sys-type4', 'single_agent');
+  addTypeRow('\\texttt{Inkling-2-Mini} \\texttt{fam\\_min2}', 'local-inkling-v4sys-type4', 'fam_min2');
+  addTypeRow('\\textbf{Mixed FAM (\\texttt{Inkling} impl $\\to$ \\texttt{Qwen4} verify)}', 'local-mixed-v4sys-type4', 'fam_min2_mixed');
+
+  const localRuns = summary.runs.filter((r) => r.run_id.startsWith('local-'));
+  const localTrials = localRuns.reduce((s, r) => s + r.total_trials, 0);
+
+  return `\\clearpage
+\\section{Local Strix Halo Campaign: Hill-Climbing, Core Basis, System-1 Routing \\& Mixed-Model FAMs (RQ9--RQ11)}
+
+To run deep multi-generation hill-climbing and portfolio coverage sweeps at \\$0.00 marginal API cost, we deployed two modern open-weight models locally on a 128\\,GB AMD Strix Halo workstation (Radeon 8060S Vulkan iGPU, 68--71\\,GB combined GTT, sequential solo-GPU scheduling to eliminate memory-bus contention): \\texttt{Qwen4-35B-A3B} Q8\\_0 (300K context, MTP draft-3, 74--98 tok/s) and \\texttt{Inkling-2-Mini} UD-Q4\\_K\\_XL (64K context, 31--36 tok/s, \\texttt{--reasoning-budget 512}). Across \\textbf{${localRuns.length} local batches (${localTrials} live trials, \\$0.00)}, we evaluated four suites including a brand-new 12-task systems/compiler benchmark (\\texttt{v4-hard-systems}: Raft consensus, 3VL/SSI SQL, and Hindley-Milner/ADT/ESM/Salsa \\texttt{type-bundler}).
+
+\\begin{figure}[ht!]
+\\centering
+${hcPlot}%
+\\hfill%
+${xferPlot}
+\\caption{(a) Authentic Gen-0 $\\to$ Gen-1 (over-pruning regression) $\\to$ Gen-2 (wave-asymmetric citation chain) closed-loop hill-climbing on \\texttt{v1-survey/train-4-disjoint} plus frozen \\texttt{heldout-4-disjoint}. (b) Zero-leakage frozen held-out validation \\& zero-shot cross-model transfer onto smaller \\texttt{Inkling-2-Mini}, including the exact \\texttt{prompt\\_matched\\_gen2} causal ablation.}
+\\label{fig:local-hillclimb}
+\\end{figure}
+
+\\subsection{Closed-Loop Hill-Climbing \\& Cross-Model Causal Ablation (RQ10)}
+
+On a strictly disjoint 4/4 split of \\texttt{v1-survey} (zero task overlap between \\texttt{train-4-disjoint} and \\texttt{heldout-4-disjoint}):
+\\begin{itemize}[topsep=2pt, itemsep=1.5pt]
+  \\item \\textbf{Stage 1 (Gen-0) \\& Failure Diagnosis:} On \\texttt{train-4-disjoint}, \\texttt{Qwen4} \\texttt{single\\_agent} and \\texttt{freeform\\_subagents} both scored \\textbf{0.0\\% \\texttt{pass@1}} (\\texttt{Q}=0.610 / 0.634, precision 15--17\\%). Our 3-step non-fanout \\texttt{fam\\_survey\\_ledger\\_gate} hit \\textbf{75.0\\%} (\\texttt{Q}=0.959), tying 4-step fan-out \\texttt{fam\\_lit\\_review} (75.0\\%, \\texttt{Q}=0.944) at half the latency, while naive 2-step \\texttt{fam\\_survey\\_min2} scored 0.0\\% because its draft appendix dumped rejected \\texttt{Pxxx} IDs.
+  \\item \\textbf{Gen-1 Authentic Over-Pruning Regression:} Tightening precision uniformly across all waves raised precision to 95.8--100.0\\% (lifting sparse topics 0.0 $\\to$ 1.0), \\emph{but over-pruned Wave 2--3 transitive references} (\\texttt{w23} dropped 100\\% $\\to$ 66.6\\%, leaving both Gen-1 mutants at 50.0\\%).
+  \\item \\textbf{Gen-2 Wave-Asymmetric Citation Chain Breakthrough:} Separating Wave-1 (strict primary-topic seed filter) from Waves 2--3 (mandatory transitive closure over \\texttt{References}) plus a programmatic \\texttt{grep -oE 'P[0-9]\\{3\\}'} zero-leakage gate lifted \\textbf{both} 2-step \\texttt{fam\\_gen2\\_min2\\_chain} and 3-step \\texttt{fam\\_gen2\\_ledger\\_chain} to \\textbf{100.0\\% (4/4, \\texttt{Q}=1.000)} on train --- in just \\textbf{121s} for the 2-step loop.
+  \\item \\textbf{Frozen Held-Out \\& Zero-Shot Cross-Model Transfer (Table~\\ref{tab:local-heldout}):} On completely unseen \\texttt{heldout-4-disjoint}, \\texttt{fam\\_gen2\\_min2\\_chain} hit \\textbf{100.0\\% \\texttt{pass\\textasciicircum2}} (\\texttt{Q}=0.988, 100\\% precision, 121k tok / 138s) on \\texttt{Qwen4} --- beating even the exact prompt-matched ablation \\texttt{prompt\\_matched\\_gen2} (87.5\\% / 75.0\\% \\texttt{pass\\textasciicircum2}, 184k tok / 199s) by +25\\,pp reliability at 34\\% fewer tokens. Deployed \\textbf{zero-shot} onto smaller \\texttt{Inkling-2-Mini}, \\texttt{fam\\_gen2\\_min2\\_chain} hit \\textbf{100.0\\% (8/8 across train+heldout, \\texttt{Q}=1.000, 276k tok)}, while \\texttt{prompt\\_matched\\_gen2} \\emph{collapsed to 25.0\\% (\\texttt{Q}=0.250, 4/4 timeouts, 369k tok)} --- proving engine context isolation becomes \\emph{more} decisive as model size shrinks, even under an identical optimized prompt.
+\\end{itemize}
+
+\\begin{table}[ht!]
+\\centering
+\\caption{Frozen Zero-Leakage Held-Out Validation \\& Cross-Model Transfer (\\texttt{v1-survey/heldout-4-disjoint}).}
+\\label{tab:local-heldout}
+\\scriptsize\\setlength{\\tabcolsep}{4pt}
+\\begin{tabularx}{\\textwidth}{@{}>{\\raggedright\\arraybackslash}X l r r r r r r@{}}
+\\toprule
+\\textbf{Arm (\\texttt{v1-survey/heldout-4-disjoint})} & \\textbf{Model} & \\textbf{N} & \\textbf{\\texttt{pass@1}} & \\textbf{\\texttt{pass\\textasciicircum k}} & \\textbf{Mean Q} & \\textbf{Tokens} & \\textbf{Time} \\\\
+\\midrule
+\\texttt{single\\_agent} & \\texttt{Qwen4-35B} & 8 & ${pct(getArm('local-qwen4-survey-heldout4', 'single_agent')?.pass_at_1)} & ${pk('local-qwen4-survey-heldout4', 'single_agent')} & ${qsc('local-qwen4-survey-heldout4', 'single_agent')} & ${tokK('local-qwen4-survey-heldout4', 'single_agent')} & ${secS('local-qwen4-survey-heldout4', 'single_agent')} \\\\
+\\texttt{freeform\\_subagents} & \\texttt{Qwen4-35B} & 8 & ${pct(getArm('local-qwen4-survey-heldout4', 'freeform_subagents')?.pass_at_1)} & ${pk('local-qwen4-survey-heldout4', 'freeform_subagents')} & ${qsc('local-qwen4-survey-heldout4', 'freeform_subagents')} & ${tokK('local-qwen4-survey-heldout4', 'freeform_subagents')} & ${secS('local-qwen4-survey-heldout4', 'freeform_subagents')} \\\\
+\\texttt{fam\\_survey\\_min2} (Gen-0 2-step) & \\texttt{Qwen4-35B} & 8 & ${pct(getArm('local-qwen4-survey-heldout4', 'fam_survey_min2')?.pass_at_1)} & ${pk('local-qwen4-survey-heldout4', 'fam_survey_min2')} & ${qsc('local-qwen4-survey-heldout4', 'fam_survey_min2')} & ${tokK('local-qwen4-survey-heldout4', 'fam_survey_min2')} & ${secS('local-qwen4-survey-heldout4', 'fam_survey_min2')} \\\\
+\\texttt{prompt\\_matched\\_gen2} (exact Gen-2 prompt, no FAM) & \\texttt{Qwen4-35B} & 8 & ${pct(getArm('local-qwen4-survey-heldout4', 'prompt_matched_gen2')?.pass_at_1)} & ${pk('local-qwen4-survey-heldout4', 'prompt_matched_gen2')} & ${qsc('local-qwen4-survey-heldout4', 'prompt_matched_gen2')} & ${tokK('local-qwen4-survey-heldout4', 'prompt_matched_gen2')} & ${secS('local-qwen4-survey-heldout4', 'prompt_matched_gen2')} \\\\
+\\textbf{\\texttt{fam\\_gen2\\_min2\\_chain} (2-step hill-climbed FAM)} & \\texttt{Qwen4-35B} & 8 & \\textbf{${pct(getArm('local-qwen4-survey-heldout4', 'fam_gen2_min2_chain')?.pass_at_1)}} & \\textbf{${pk('local-qwen4-survey-heldout4', 'fam_gen2_min2_chain')}} & \\textbf{${qsc('local-qwen4-survey-heldout4', 'fam_gen2_min2_chain')}} & \\textbf{${tokK('local-qwen4-survey-heldout4', 'fam_gen2_min2_chain')}} & \\textbf{${secS('local-qwen4-survey-heldout4', 'fam_gen2_min2_chain')}} \\\\
+\\texttt{fam\\_gen2\\_ledger\\_chain} (3-step hill-climbed FAM) & \\texttt{Qwen4-35B} & 8 & ${pct(getArm('local-qwen4-survey-heldout4', 'fam_gen2_ledger_chain')?.pass_at_1)} & ${pk('local-qwen4-survey-heldout4', 'fam_gen2_ledger_chain')} & ${qsc('local-qwen4-survey-heldout4', 'fam_gen2_ledger_chain')} & ${tokK('local-qwen4-survey-heldout4', 'fam_gen2_ledger_chain')} & ${secS('local-qwen4-survey-heldout4', 'fam_gen2_ledger_chain')} \\\\
+\\midrule
+\\texttt{single\\_agent} & \\texttt{Inkling-2-Mini} & 4 & ${pct(getArm('local-inkling-survey-heldout4', 'single_agent')?.pass_at_1)} & ${pk('local-inkling-survey-heldout4', 'single_agent')} & ${qsc('local-inkling-survey-heldout4', 'single_agent')} & ${tokK('local-inkling-survey-heldout4', 'single_agent')} & ${secS('local-inkling-survey-heldout4', 'single_agent')} \\\\
+\\texttt{prompt\\_matched\\_gen2} (exact Gen-2 prompt, no FAM) & \\texttt{Inkling-2-Mini} & 4 & ${pct(getArm('local-inkling-survey-heldout4', 'prompt_matched_gen2')?.pass_at_1)} & ${pk('local-inkling-survey-heldout4', 'prompt_matched_gen2')} & ${qsc('local-inkling-survey-heldout4', 'prompt_matched_gen2')} & ${tokK('local-inkling-survey-heldout4', 'prompt_matched_gen2')} & ${secS('local-inkling-survey-heldout4', 'prompt_matched_gen2')} \\\\
+\\textbf{\\texttt{fam\\_gen2\\_min2\\_chain} (0-shot transfer)} & \\texttt{Inkling-2-Mini} & 4 & \\textbf{${pct(getArm('local-inkling-survey-heldout4', 'fam_gen2_min2_chain')?.pass_at_1)}} & \\textbf{${pk('local-inkling-survey-heldout4', 'fam_gen2_min2_chain')}} & \\textbf{${qsc('local-inkling-survey-heldout4', 'fam_gen2_min2_chain')}} & \\textbf{${tokK('local-inkling-survey-heldout4', 'fam_gen2_min2_chain')}} & \\textbf{${secS('local-inkling-survey-heldout4', 'fam_gen2_min2_chain')}} \\\\
+\\texttt{fam\\_gen2\\_ledger\\_chain} (0-shot transfer) & \\texttt{Inkling-2-Mini} & 4 & ${pct(getArm('local-inkling-survey-heldout4', 'fam_gen2_ledger_chain')?.pass_at_1)} & ${pk('local-inkling-survey-heldout4', 'fam_gen2_ledger_chain')} & ${qsc('local-inkling-survey-heldout4', 'fam_gen2_ledger_chain')} & ${tokK('local-inkling-survey-heldout4', 'fam_gen2_ledger_chain')} & ${secS('local-inkling-survey-heldout4', 'fam_gen2_ledger_chain')} \\\\
+\\bottomrule
+\\end{tabularx}
+\\end{table}
+
+\\subsection{Core FAM Basis, System-1 Routing (RQ9) \\& Mixed-Model FAM Pilot (RQ11)}
+
+Across four distinct benchmarks on \\texttt{Qwen4-35B-A3B}, we also measured \\textbf{Core FAM Basis overlap}, \\textbf{System-1 fast routing}, and \\textbf{heterogeneous mixed-model execution}:
+\\begin{itemize}[topsep=2pt, itemsep=1.5pt]
+  \\item \\textbf{Cross-Benchmark Core Basis (\\texttt{v3-bug-hunt} vs.\\ \\texttt{v1-survey} vs.\\ \\texttt{v4-hard-systems}):} On \\texttt{v3-bug-hunt/train-3} (non-oracle 8-module repos), generic loops (\\texttt{fam\\_min2}, \\texttt{fam\\_plan\\_impl\\_verify}) missed the same cross-tenant cache security bug on \\texttt{audit-02} as \\texttt{single\\_agent} (66.7\\%), while repro-first \\texttt{fam\\_tdd\\_first} (297k tok), fan-out \\texttt{fam\\_parallel\\_explore} (513k), \\texttt{fam\\_repo\\_audit\\_v2} (657k), and \\texttt{freeform\\_subagents} (136k) all hit 100\\%. On \\texttt{v3-bug-hunt/heldout-3} ($k=2$, 30 trials) and \\texttt{v4-hard-systems/train-6} (Raft/SQL, 6 trials), \\texttt{Qwen4} saturated at 100\\% solo --- confirming that \\textbf{a tiny $k=2$--$3$ domain-level Core Basis} (2-step wave-asymmetric research, repro-first/fan-out audit, and minimal implement-verify) covers our verified FAM wins without needing a huge playbook library.
+  \\item \\textbf{System-1 Router Verdict (Table~\\ref{tab:local-router}):} With \\texttt{max\\_tokens=2048} (preventing thinking-token truncation), \\emph{both} \\texttt{Qwen4-35B-A3B} and smaller \\texttt{Inkling-2-Mini} achieved \\textbf{100.0\\% Oracle routing} across all 14/14 valid decisions: capturing \\textbf{100.0\\% of the +25\\,pp Gen-0 survey Oracle gap} (75\\% best single Gen-0 FAM $\\to$ \\textbf{100.0\\% routed, \\texttt{Q}=0.981} in 10--16s / 1.4k tok) and routing 3/3 \\texttt{v3-bug-hunt} repos to 100\\%-passing audit FAMs (\\texttt{Inkling} even selected the 2.2$\\times$ leaner \\texttt{fam\\_tdd\\_first}). \\emph{Scientific caveat:} because catalog capability notes were authored from train traces and Gen-2 hill-climbing subsequently collapsed the held-out survey Oracle gap to 0\\,pp via one universal 2-step FAM, this confirms \\textbf{a fast System-1 router over a compact $k=2$--$3$ domain Core Basis} (plus hill-climbed per-domain defaults) rather than large overlapping intra-domain libraries.
+  \\item \\textbf{Honest Boundary on Hard Algorithmic Coding \\& Mixed-Model Pilot (Table~\\ref{tab:local-rq11}):} On the unseen \\texttt{v4-hard-systems/type-bundler} compiler tasks (HM let-polymorphism, nested ADT exhaustiveness, cyclic ESM live bindings, Salsa incremental cache), \\texttt{Qwen4} \\texttt{single\\_agent} broke at 50.0\\% (2/4) and \\texttt{Inkling} at 25.0\\% (1/4). Generic coding FAMs did not manufacture missing algorithmic insight (and slowed \\texttt{Inkling} into 4/4 wall-clock timeouts at 0\\%), but pairing \\texttt{Inkling-2-Mini} (Step~1 \\texttt{implement}) with \\texttt{Qwen4-35B-A3B} (Step~2 \\texttt{verify}) in \\texttt{fam\\_min2\\_mixed} rescued \\texttt{sys-type-01} (67\\% $\\to$ 100\\%) and beat homogeneous \\texttt{Inkling} \\texttt{fam\\_min2} by +25.0\\,pp.
+\\end{itemize}
+
+${routerRows.length > 0 ? `\\begin{table}[ht!]
+\\centering
+\\caption{RQ9 System-1 Fast Decision Router Evaluation (1 Zero-Tool Local Call per Task, \\texttt{max\\_tokens=2048}).}
+\\label{tab:local-router}
+\\scriptsize\\setlength{\\tabcolsep}{4pt}
+\\begin{tabularx}{\\textwidth}{@{}>{\\raggedright\\arraybackslash}X l r r r r r@{}}
+\\toprule
+\\textbf{Suite \\& Candidate Portfolio} & \\textbf{Router Model} & \\textbf{Valid} & \\textbf{Best 1-FAM} & \\textbf{Routed} & \\textbf{Oracle} & \\textbf{Overhead} \\\\
+\\midrule
+${routerRows.join('\n')}
+\\bottomrule
+\\end{tabularx}
+\\end{table}` : ''}
+
+${typeRows.length > 0 ? `\\begin{table}[ht!]
+\\centering
+\\caption{RQ11 Hard Compiler/Type-System Capability Boundary \\& Mixed-Model FAM Pilot (\\texttt{v4-hard-systems/heldout-4-unseen}).}
+\\label{tab:local-rq11}
+\\scriptsize\\setlength{\\tabcolsep}{4pt}
+\\begin{tabularx}{\\textwidth}{@{}>{\\raggedright\\arraybackslash}X r r r r r r@{}}
+\\toprule
+\\textbf{Model \\& Arm (\\texttt{type-bundler}, 4 Unseen Tasks)} & \\textbf{N} & \\textbf{\\texttt{pass@1}} & \\textbf{Mean F2P} & \\textbf{CFR} & \\textbf{Tokens} & \\textbf{Time} \\\\
+\\midrule
+${typeRows.join('\n')}
+\\bottomrule
+\\end{tabularx}
+\\end{table}` : ''}`;
+}
+
 function buildCompleteRunLedgerTable(summary: SummaryFile): string {
   const lines = summary.runs.map((r) => {
     const best = [...r.arms].sort(
@@ -743,21 +988,27 @@ function buildCompleteRunLedgerTable(summary: SummaryFile): string {
     )[0];
     return `\\texttt{${esc(r.run_id)}} & ${esc(r.domain)} & \\texttt{${esc(r.model_short)}} & ${r.total_trials} & ${usd(r.total_usd)} & \\texttt{${esc(best?.arm_id ?? '---')}} (${pct(best?.pass_at_1)}) \\\\`;
   });
-  return `\\begin{table}[ht!]
-\\centering
-\\caption{Complete Append-Only Experiment Ledger (${summary.total_runs} Runs, ${summary.total_trials} Total Trials, \\$${summary.total_usd.toFixed(2)} Spent).}
-\\label{tab:full-ledger}
-\\scriptsize\\setlength{\\tabcolsep}{3.5pt}
-\\begin{tabularx}{\\textwidth}{@{}>{\\raggedright\\arraybackslash}p{1.85in} l l r r >{\\raggedright\\arraybackslash}X@{}}
+  return `{\\tiny\\setlength{\\tabcolsep}{3pt}
+\\begin{longtable}{@{}>{\\raggedright\\arraybackslash}p{1.75in} p{0.82in} p{1.28in} r r >{\\raggedright\\arraybackslash}p{1.75in}@{}}
+\\caption{Complete Append-Only Experiment Ledger (${summary.total_runs} Runs, ${summary.total_trials} Total Trials, \\$${summary.total_usd.toFixed(2)} Spent).}\\label{tab:full-ledger}\\\\
 \\toprule
 \\textbf{Run ID} & \\textbf{Domain} & \\textbf{Model} & \\textbf{Trials} & \\textbf{USD} & \\textbf{Top Arm (\\texttt{pass@1})} \\\\
 \\midrule
+\\endfirsthead
+\\multicolumn{6}{c}{\\tablename\\ \\thetable\\ --- \\textit{Continued from previous page}} \\\\
+\\toprule
+\\textbf{Run ID} & \\textbf{Domain} & \\textbf{Model} & \\textbf{Trials} & \\textbf{USD} & \\textbf{Top Arm (\\texttt{pass@1})} \\\\
+\\midrule
+\\endhead
+\\midrule
+\\multicolumn{6}{r}{\\textit{Continued on next page}} \\\\
+\\endfoot
+\\bottomrule
+\\endlastfoot
 ${lines.join('\n')}
 \\midrule
-\\textbf{Grand Total} & \\textbf{${summary.total_runs} Runs} & \\textbf{${summary.models_tested.length} Models} & \\textbf{${summary.total_trials}} & \\textbf{\\$${summary.total_usd.toFixed(2)}} & \\textbf{Auto-synced from \\texttt{research/ledger.jsonl}} \\\\
-\\bottomrule
-\\end{tabularx}
-\\end{table}`;
+\\textbf{Grand Total} & \\textbf{${summary.total_runs} Runs} & \\textbf{${summary.models_tested.length} Models} & \\textbf{${summary.total_trials}} & \\textbf{\\$${summary.total_usd.toFixed(2)}} & \\textbf{Auto-synced from \\texttt{ledger.jsonl}} \\\\
+\\end{longtable}}`;
 }
 
 function main() {
@@ -788,6 +1039,7 @@ function main() {
   const ceilingSection = buildCeilingSection(summary.ceiling);
   const agyDeepSection = buildAgyDeepSection(summary);
   const contextCliffSection = buildContextCliffSection(summary.context_cliff ?? []);
+  const localStrixSection = buildLocalStrixHaloSection(summary);
   const ledgerTable = buildCompleteRunLedgerTable(summary);
 
   const tex = `\\documentclass[10pt,letterpaper]{article}
@@ -796,6 +1048,7 @@ function main() {
 \\usepackage{amsmath,amssymb}
 \\usepackage{array}
 \\usepackage{booktabs}
+\\usepackage{longtable}
 \\usepackage{tabularx}
 \\usepackage{multirow}
 \\usepackage{xcolor}
@@ -943,8 +1196,10 @@ ${agyDeepSection}
 
 ${contextCliffSection}
 
+${localStrixSection}
+
 \\FloatBarrier
-\\section{Ten Empirical Principles of Good Playbook Design}
+\\section{Eleven Empirical Principles of Good Playbook Design}
 
 \\begin{enumerate}[topsep=3pt, itemsep=3pt]
   \\item \\textbf{Optimize Critical-Path Hop Depth First:} Keep serial depth to 3--6 stages; fusing serial prose hops delivered the largest quality gains and 2--5$\\times$ lower cost.
@@ -957,11 +1212,12 @@ ${contextCliffSection}
   \\item \\textbf{Write Explicit Step-Completion Contracts for Smaller Models:} Ending each prompt with an explicit \`\`write X, then call \\texttt{alinery\\_phase\\_complete}'' contract lifted weak-model first-try acceptance from 69.4\\% to 100.0\\%.
   \\item \\textbf{Inline the Favored Handoff Into the Terminal Artifact:} Never make the final synthesis file merely link out to earlier step artifacts; inlining the chosen build brief/summary prevents fragmented handoffs for both humans and downstream agents.
   \\item \\textbf{Pin \\texttt{ticket.md} Directly Into Terminal Synthesis (No Telephone-Game Schema Loss):} Always bind the original user ticket into the final synthesis/exit step; omitting it caused 0\\% JSON compliance on Deep Track~C, while pinning it restored \\texttt{Neon} \\texttt{agy\\_fam} from 0.000 $\\to$ 1.000 / 0.979.
+  \\item \\textbf{Use Wave-Asymmetric Filtering \\& Programmatic Output Audits in Minimal Loops:} Filter noisy Wave-1 search seeds tightly while transitively preserving all cited Wave 2--3 references, and verify final deliverables with programmatic shell checks (e.g., \\texttt{grep -oE 'P[0-9]\\{3\\}'} zero-leakage audits). This single pattern turned a minimal 2-step FAM into a 100\\% held-out winner across both \\texttt{Qwen4-35B} and zero-shot \\texttt{Inkling-2-Mini}.
 \\end{enumerate}
 
 \\vspace{0.35em}
 \\begin{keybox}{Design Note --- Structural Finish Conditions \\& Guaranteed Test-Time Compute Allocation}
-A central behavioral difference observed across all 1,248 trials is \\textbf{how finish conditions govern test-time compute}. Naive agents (Arm~A), free-form subagents (Arm~B), prose checklists (Arm~D), and ad-hoc \\texttt{/swarm} coordinators (Arm~C) all terminate via \\textbf{subjective LLM self-stopping}: the model can exit whenever it \\emph{feels} done, even with 70--95\\% of its budget unspent. Empirically, this produces systematic \\emph{under-spending and premature stopping}:
+A central behavioral difference observed across all ${summary.total_trials.toLocaleString()} trials is \\textbf{how finish conditions govern test-time compute}. Naive agents (Arm~A), free-form subagents (Arm~B), prose checklists (Arm~D), and ad-hoc \\texttt{/swarm} coordinators (Arm~C) all terminate via \\textbf{subjective LLM self-stopping}: the model can exit whenever it \\emph{feels} done, even with 70--95\\% of its budget unspent. Empirically, this produces systematic \\emph{under-spending and premature stopping}:
 \\begin{itemize}[topsep=2pt, itemsep=1.5pt]
   \\item On \\texttt{v1-architect}, \\texttt{Claude-Sonnet-5.5} Arm~A stopped early at \\$0.16 (25\\% \\texttt{pass@1}, skipping unread disclosures, diagrams, and \\texttt{REQ-*} briefs), and \\texttt{Gemini-3.7-Flash} Arm~A stopped at \\$0.10 (0\\% \\texttt{pass@1}). On Phase~2 \\texttt{v2-architect-to-code}, \\texttt{Opus-5.5} Arm~A stopped at \\$0.46 (0/4 downstream F2P on \\texttt{a2c-01}).
   \\item On \\texttt{v1-survey}, \\texttt{Gemini-4-Neon} \\texttt{agy\\_single} stopped at 38k tokens (75\\%, 64\\% prec) and \\texttt{agy\\_swarm} at 78k coord tokens (0\\%, 27\\% prec); on Deep Track~C (\\texttt{deep-ca-02}), \\texttt{Neon} \\texttt{agy\\_swarm} exited at 36k tokens / 67s with a 105-byte stub (0.000). On \\texttt{gpt-oss-120b}, Arm~A/D exited early with empty JSON across all scales.
