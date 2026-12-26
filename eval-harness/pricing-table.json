@@ -1,0 +1,272 @@
+{
+  "schema_version": "1.0",
+  "pricing_table_version": "2026-12-23-deepinfra",
+  "currency": "USD",
+  "unit": "per_million_tokens",
+  "models": {
+    "fixture-mock": {
+      "provider": "fixture",
+      "input": 0.15,
+      "cache_read": 0.015,
+      "cache_write": 0.1875,
+      "output": 0.60,
+      "reasoning": 0.60
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash": {
+      "provider": "deepinfra",
+      "input": 0.20,
+      "cache_read": 0.006,
+      "cache_write": 0.20,
+      "output": 0.60,
+      "reasoning": 0.60
+    },
+    "deepseek-ai/DeepSeek-V4-Flash": {
+      "provider": "deepinfra",
+      "input": 0.09,
+      "cache_read": 0.018,
+      "cache_write": 0.09,
+      "output": 0.18,
+      "reasoning": 0.18
+    },
+    "thinkingmachines/Inkling-2-Small": {
+      "provider": "deepinfra",
+      "input": 0.30,
+      "cache_read": 0.03,
+      "cache_write": 0.30,
+      "output": 1.00,
+      "reasoning": 1.00
+    },
+    "thinkingmachines/Inkling-2-Mini": {
+      "provider": "deepinfra",
+      "input": 0.075,
+      "cache_read": 0.015,
+      "cache_write": 0.075,
+      "output": 0.30,
+      "reasoning": 0.30
+    },
+    "Qwen/Qwen4-35B-A3B": {
+      "provider": "deepinfra",
+      "input": 0.06,
+      "cache_read": 0.003,
+      "cache_write": 0.06,
+      "output": 0.36,
+      "reasoning": 0.36
+    },
+    "Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+      "provider": "deepinfra",
+      "input": 0.08,
+      "cache_read": 0.08,
+      "cache_write": 0.08,
+      "output": 0.28,
+      "reasoning": 0.28
+    },
+    "Qwen/Qwen3-30B-A3B": {
+      "provider": "deepinfra",
+      "input": 0.08,
+      "cache_read": 0.08,
+      "cache_write": 0.08,
+      "output": 0.29,
+      "reasoning": 0.29
+    },
+    "Qwen/Qwen3-32B": {
+      "provider": "deepinfra",
+      "input": 0.10,
+      "cache_read": 0.10,
+      "cache_write": 0.10,
+      "output": 0.30,
+      "reasoning": 0.30
+    },
+    "Qwen/Qwen2.5-Coder-32B-Instruct": {
+      "provider": "deepinfra",
+      "input": 0.07,
+      "cache_read": 0.07,
+      "cache_write": 0.07,
+      "output": 0.16,
+      "reasoning": 0.16
+    },
+    "deepseek-ai/DeepSeek-V3": {
+      "provider": "deepinfra",
+      "input": 0.27,
+      "cache_read": 0.07,
+      "cache_write": 0.27,
+      "output": 1.10,
+      "reasoning": 1.10
+    },
+    "deepseek-ai/DeepSeek-V3-0324": {
+      "provider": "deepinfra",
+      "input": 0.27,
+      "cache_read": 0.07,
+      "cache_write": 0.27,
+      "output": 1.10,
+      "reasoning": 1.10
+    },
+    "deepseek-ai/DeepSeek-R1-0528": {
+      "provider": "deepinfra",
+      "input": 0.50,
+      "cache_read": 0.13,
+      "cache_write": 0.50,
+      "output": 2.15,
+      "reasoning": 2.15
+    },
+    "meta-llama/Llama-3.3-70B-Instruct": {
+      "provider": "deepinfra",
+      "input": 0.23,
+      "cache_read": 0.23,
+      "cache_write": 0.23,
+      "output": 0.40,
+      "reasoning": 0.40
+    },
+    "moonshotai/Kimi-K2-Instruct": {
+      "provider": "deepinfra",
+      "input": 0.50,
+      "cache_read": 0.15,
+      "cache_write": 0.50,
+      "output": 2.00,
+      "reasoning": 2.00
+    },
+    "Qwen/Qwen4-Max": {
+      "provider": "deepinfra",
+      "input": 1.413,
+      "cache_read": 0.071,
+      "cache_write": 1.413,
+      "output": 4.24,
+      "reasoning": 4.24
+    },
+    "deepseek-ai/DeepSeek-V4-Pro": {
+      "provider": "deepinfra",
+      "input": 1.30,
+      "cache_read": 0.10,
+      "cache_write": 1.30,
+      "output": 2.60,
+      "reasoning": 2.60
+    },
+    "google/gemini-3.7-flash": {
+      "provider": "deepinfra",
+      "input": 0.75,
+      "cache_read": 0.75,
+      "cache_write": 0.75,
+      "output": 3.75,
+      "reasoning": 3.75
+    },
+    "google/gemini-3.1-pro": {
+      "provider": "deepinfra",
+      "input": 2.00,
+      "cache_read": 2.00,
+      "cache_write": 2.00,
+      "output": 12.00,
+      "reasoning": 12.00
+    },
+    "anthropic/claude-sonnet-5-5": {
+      "provider": "deepinfra",
+      "input": 2.00,
+      "cache_read": 2.00,
+      "cache_write": 2.00,
+      "output": 10.00,
+      "reasoning": 10.00
+    },
+    "anthropic/claude-opus-5-5": {
+      "provider": "deepinfra",
+      "input": 4.00,
+      "cache_read": 0.20,
+      "cache_write": 4.00,
+      "output": 20.00,
+      "reasoning": 20.00
+    },
+    "zai-org/GLM-5.3-Flash": {
+      "provider": "deepinfra",
+      "input": 0.15,
+      "cache_read": 0.03,
+      "cache_write": 0.15,
+      "output": 0.50,
+      "reasoning": 0.50
+    },
+    "openai/gpt-oss-120b-Ultra": {
+      "provider": "deepinfra",
+      "input": 0.20,
+      "cache_read": 0.20,
+      "cache_write": 0.20,
+      "output": 0.95,
+      "reasoning": 0.95
+    },
+    "google/gemma-4-31B-it": {
+      "provider": "deepinfra",
+      "input": 0.20,
+      "cache_read": 0.20,
+      "cache_write": 0.20,
+      "output": 0.40,
+      "reasoning": 0.40
+    },
+    "Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo": {
+      "provider": "deepinfra",
+      "input": 0.30,
+      "cache_read": 0.10,
+      "cache_write": 0.30,
+      "output": 1.00,
+      "reasoning": 1.00
+    },
+    "deepseek-4.1-flash": {
+      "provider": "deepseek",
+      "input": 0.14,
+      "cache_read": 0.014,
+      "cache_write": 0.14,
+      "output": 0.28,
+      "reasoning": 0.28
+    },
+    "deepseek-v4-flash": {
+      "provider": "azure",
+      "input": 0.14,
+      "cache_read": 0.014,
+      "cache_write": 0.14,
+      "output": 0.28,
+      "reasoning": 0.28
+    },
+    "inkling-2-small": {
+      "provider": "custom-openai",
+      "input": 0.15,
+      "cache_read": 0.02,
+      "cache_write": 0.15,
+      "output": 0.60,
+      "reasoning": 0.60
+    },
+    "claude-sonnet-4-6": {
+      "provider": "anthropic",
+      "input": 3.0,
+      "cache_read": 0.30,
+      "cache_write": 3.75,
+      "output": 15.0,
+      "reasoning": 15.0
+    },
+    "gpt-5.4": {
+      "provider": "openai",
+      "input": 2.5,
+      "cache_read": 0.25,
+      "cache_write": 2.5,
+      "output": 10.0,
+      "reasoning": 10.0
+    },
+    "local/inkling-2-mini": {
+      "provider": "local",
+      "input": 0.0,
+      "cache_read": 0.0,
+      "cache_write": 0.0,
+      "output": 0.0,
+      "reasoning": 0.0
+    },
+    "local/qwen4-35b-a3b": {
+      "provider": "local",
+      "input": 0.0,
+      "cache_read": 0.0,
+      "cache_write": 0.0,
+      "output": 0.0,
+      "reasoning": 0.0
+    },
+    "qwen4-35b-a3b": {
+      "provider": "local",
+      "input": 0.0,
+      "cache_read": 0.0,
+      "cache_write": 0.0,
+      "output": 0.0,
+      "reasoning": 0.0
+    }
+  }
+}

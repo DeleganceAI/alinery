@@ -1,0 +1,37 @@
+[
+  {
+    "arm_id": "fam_min2",
+    "name": "Minimal 2-Step Implement-Verify Loop",
+    "topology": "2 steps (implement -> verify) with fresh-context verifier loopback",
+    "best_for": "Focused single-feature or well-scoped bug-fix tasks with clear specifications and unit-test oracles.",
+    "avoid_when": "Un-spoilered multi-module security audits where the implementer can miss silent cross-module invariants."
+  },
+  {
+    "arm_id": "fam_plan_impl_verify",
+    "name": "3-Step Plan-Implement-Verify Loop",
+    "topology": "3 steps (plan -> implement -> verify) with work-order loopback",
+    "best_for": "Multi-file feature work requiring upfront design sequencing before coding.",
+    "avoid_when": "Adversarial bug hunts where upfront planning without repro probes misses subtle security bugs."
+  },
+  {
+    "arm_id": "fam_tdd_first",
+    "name": "3-Step Repro-First TDD Audit Loop",
+    "topology": "3 steps (repro-checklist -> implement -> independent audit) forcing executable failing probes before edits",
+    "best_for": "Adversarial security/correctness audits, subtle boundary-condition invariants, and multi-bug repos where tests pass on base.",
+    "avoid_when": "Simple greenfield boilerplate where repro-first adds unnecessary ceremony."
+  },
+  {
+    "arm_id": "fam_parallel_explore",
+    "name": "5-Step Parallel Per-Module Fan-Out Explore",
+    "topology": "5 steps with [each] per-module fresh-context inspection + complete synthesis -> implement -> verify",
+    "best_for": "Large multi-module repositories with hidden defects scattered across 6+ independent files where single-context attention drops late modules.",
+    "avoid_when": "Small 1-2 file tasks where fan-out overhead exceeds benefit."
+  },
+  {
+    "arm_id": "fam_repo_audit_v2",
+    "name": "5-Step Worktree-Pinned Per-Module Security Audit",
+    "topology": "5 steps (map-modules -> [each] audit-module -> consolidate -> fix -> adversarial-verify)",
+    "best_for": "High-stakes security and state-lifecycle audits across many modules where every single file must be audited in isolation.",
+    "avoid_when": "Tight latency budgets where 3-step fam_tdd_first achieves equivalent coverage in half the tokens."
+  }
+]

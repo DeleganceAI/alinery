@@ -1,0 +1,37 @@
+[
+  {
+    "arm_id": "fam_survey_min2",
+    "name": "Minimal 2-Step Survey-Verify Loop",
+    "topology": "2 steps (research-draft -> audit-gate) with loopback",
+    "best_for": "Simple single-topic surveys where fast 2-step draft+audit suffices.",
+    "avoid_when": "Dense multi-wave citation graphs with heavy distractor noise unless wave-asymmetric filtering is enabled."
+  },
+  {
+    "arm_id": "fam_survey_ledger_gate",
+    "name": "3-Step Evidence-Ledger & Audit Gate",
+    "topology": "3 sequential steps (build-ledger -> synthesize -> verify-citations) with zero fan-out",
+    "best_for": "Dense multi-wave research topics needing clean separation between evidence harvesting and prose synthesis, plus sparse negative-control topics.",
+    "avoid_when": "Very broad coordination topics where per-source isolated extraction prevents tangential search-hit bleed."
+  },
+  {
+    "arm_id": "fam_lit_review",
+    "name": "Whitepaper 4-Step Fan-Out Literature Review",
+    "topology": "4 steps with [each] per-source fan-out and complete synthesis",
+    "best_for": "Complex multi-cluster coordination or multi-mechanism topics where isolated per-paper reading prevents cross-topic confusion and preserves high precision.",
+    "avoid_when": "Tight wall-clock budgets where sequential 3-step ledger processing is 2x faster."
+  },
+  {
+    "arm_id": "fam_survey_opt_joint",
+    "name": "Joint-Optimized 4-Step Multi-Wave Fan-Out",
+    "topology": "4 steps with wave-request loop and [each] per-source assessment",
+    "best_for": "Deep citation-chain topics with 2-3 waves of nested references where every single quantitative figure must be extracted cleanly.",
+    "avoid_when": "Sparse zero-match negative-control topics (can stumble on empty-wave reporting)."
+  },
+  {
+    "arm_id": "fam_survey_qwen_tuned",
+    "name": "5-Step Explicit Wave-Exhaustion Fan-Out",
+    "topology": "5 steps with explicit empty-wave terminal branch and mandatory wave<3 loop",
+    "best_for": "Sparse negative-control topics and explicit 3-wave citation chasing where premature wave-1 stopping is the main risk.",
+    "avoid_when": "Tasks where precision pruning is more critical than forcing extra waves."
+  }
+]

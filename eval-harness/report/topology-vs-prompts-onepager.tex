@@ -1,0 +1,157 @@
+\documentclass[9.5pt,letterpaper]{article}
+
+\usepackage[margin=0.58in, top=0.52in, bottom=0.52in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+
+\definecolor{navy}{HTML}{1B365D}
+\definecolor{teal}{HTML}{0E7C7B}
+\definecolor{amber}{HTML}{D97706}
+\definecolor{crimson}{HTML}{B91C1C}
+\definecolor{slate}{HTML}{475569}
+\definecolor{lightgray}{HTML}{F8FAFC}
+\definecolor{tintteal}{HTML}{F0FDFA}
+\definecolor{bordergray}{HTML}{CBD5E1}
+
+\pagestyle{empty}
+\setlist{nosep, leftmargin=1.3em}
+
+\newtcolorbox{takeawaybox}[1]{
+  colback=tintteal,
+  colframe=teal,
+  boxrule=0.8pt,
+  arc=3pt,
+  left=7pt, right=7pt, top=4pt, bottom=4pt,
+  title={\textbf{#1}},
+  coltitle=white,
+  colbacktitle=teal,
+  fonttitle=\small\bfseries,
+  fontupper=\footnotesize
+}
+
+\newtcolorbox{caveatbox}[1]{
+  colback=lightgray,
+  colframe=slate,
+  boxrule=0.6pt,
+  arc=2.5pt,
+  left=7pt, right=7pt, top=3.5pt, bottom=3.5pt,
+  title={\textbf{#1}},
+  coltitle=white,
+  colbacktitle=slate,
+  fonttitle=\footnotesize\bfseries,
+  fontupper=\scriptsize
+}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries\color{navy} Topology $\times$ Prompt Craft: Why Neither Alone Reaches 100\%}\\[0.25em]
+  {\small\color{slate} Empirical 2$\times$2 Causal Decomposition from Alinery's Zero-HITL Evaluation Framework (\texttt{v1-survey/heldout-4-disjoint})}\\[0.15em]
+  {\scriptsize\color{slate} Alinery Research Brief \quad$\cdot$\quad Local Strix Halo Runs (\$0 API cost) \quad$\cdot$\quad \texttt{Qwen4-35B-A3B} ($k=2$) \& Zero-Shot \texttt{Inkling-2-Mini} \quad$\cdot$\quad Dec 2026}
+\end{center}
+
+\vspace{0.25em}
+\noindent\textbf{The Core Question.} When an Alinery Playbook beats an unguided agent, what actually caused the gain: (a) \emph{pure graph topology} (fresh step contexts, bounded loops, structural finish conditions) with generic roles, (b) \emph{domain-crafted step prompts} alone, or (c) their \emph{interaction}? We isolated all four cells of the 2$\times$2 factorial on a strictly disjoint, zero-overlap held-out research synthesis suite (\texttt{v1-survey/heldout-4-disjoint}: 3 dense multi-wave citation topics + 1 sparse negative control) across two open-weight models.
+
+\vspace{0.35em}
+\noindent
+\begin{minipage}[c]{0.55\textwidth}
+\centering
+{\footnotesize\bfseries\color{navy} Table 1: 2$\times$2 Causal Decomposition (Frozen Held-Out \texttt{pass@1})}\\[0.25em]
+\scriptsize\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.28in} >{\centering\arraybackslash}X >{\centering\arraybackslash}X@{}}
+\toprule
+ & \textbf{Generic / Naive Role Prompt} & \textbf{Hill-Climbed Domain Prompt (Gen-2)} \\
+\midrule
+\textbf{No Engine Topology}\\(\texttt{single\_agent} / \texttt{prompt\_matched}) &
+  \texttt{Qwen4}: \textbf{12.5\%} {\tiny(0\% $p^2$)}\newline
+  \texttt{Inkling}: \textbf{25.0\%}\newline
+  {\tiny 102k / 279k tok} &
+  \texttt{Qwen4}: \textbf{87.5\%} {\tiny(75\% $p^2$)}\newline
+  \texttt{Inkling}: \textbf{25.0\%} {\tiny(Q=0.25)}\newline
+  {\tiny 184k / 369k tok} \\
+\midrule
+\textbf{2-Step FAM Loop}\\(\texttt{author $\neq$ auditor}) &
+  \texttt{Qwen4}: \textbf{37.5\%} {\tiny(25\% $p^2$)}\newline
+  \texttt{Inkling}: \textbf{0.0\%}$^*$\newline
+  {\tiny 165k / 361k tok} &
+  \textcolor{teal}{\textbf{\texttt{Qwen4}: 100.0\%}} {\tiny(100\% $p^2$)}\newline
+  \textcolor{teal}{\textbf{\texttt{Inkling}: 100.0\%}} {\tiny(Q=1.00)}\newline
+  {\tiny \textbf{121k / 276k tok}} \\
+\bottomrule
+\end{tabularx}
+\\[0.2em]
+{\tiny\color{slate}$^*$\texttt{Inkling} Gen-0 2-step (\texttt{fam\_survey\_min2}) measured on \texttt{train-4-disjoint}; all other cells are frozen \texttt{heldout-4-disjoint}. Gen-2 was hill-climbed on \texttt{Qwen4} train only and transferred \textbf{zero-shot} to \texttt{Inkling}.}
+\end{minipage}%
+\hfill%
+\begin{minipage}[c]{0.42\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\linewidth,
+  height=1.78in,
+  ybar,
+  bar width=6pt,
+  ymin=0, ymax=122,
+  ylabel={\scriptsize Held-Out \texttt{pass@1} (\%)},
+  symbolic x coords={Base, TopoOnly, PromptOnly, Both},
+  xticklabels={Base, Topo\\Only, Prompt\\Only, Topo+\\Prompt},
+  xtick=data,
+  x tick label style={font=\tiny, align=center},
+  y tick label style={font=\tiny},
+  legend style={font=\tiny, at={(0.03,0.97)}, anchor=north west, draw=bordergray, fill=white, fill opacity=0.92},
+  grid=major,
+  major grid style={dotted, bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, rotate=90, anchor=west},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0},
+]
+\addplot[fill=navy!80, draw=navy] coordinates {
+  (Base, 12.5)
+  (TopoOnly, 37.5)
+  (PromptOnly, 87.5)
+  (Both, 100)
+};
+\addplot[fill=amber!85, draw=amber!90!black] coordinates {
+  (Base, 25)
+  (TopoOnly, 0)
+  (PromptOnly, 25)
+  (Both, 100)
+};
+\legend{\texttt{Qwen4-35B}, \texttt{Inkling-2-Mini}}
+\end{axis}
+\end{tikzpicture}
+\end{minipage}
+
+\vspace{0.35em}
+\begin{takeawaybox}{Three Core Empirical Takeaways}
+\begin{enumerate}[topsep=1pt, itemsep=2pt]
+  \item \textbf{Pure generic topology alone is NOT enough (\texttt{Qwen4}: 37.5\%, \texttt{Inkling}: 0.0\%):} Context isolation and loopback mechanics cannot rescue a vague verifier. When Step~2 lacked a concrete audit contract, the fresh-context auditor rubber-stamped the exact same precision and sparse-topic mistakes as Step~1.
+  \item \textbf{Pure crafted prompts alone are NOT enough (\texttt{Qwen4}: 87.5\% / 75\% \texttt{pass\textasciicircum2}, \texttt{Inkling}: 25.0\%):} Compiling the \emph{exact} winning Gen-2 instructions into a single un-isolated session (\texttt{prompt\_matched\_gen2}) still dropped reliability on 35B \texttt{Qwen4} (-25\,pp \texttt{pass\textasciicircum2}) at \textbf{52\% more tokens} (184k vs.\ 121k) and \textbf{44\% longer runtime} (199s vs.\ 138s) --- and \emph{collapsed completely} on smaller \texttt{Inkling-2-Mini} (25.0\%, Q=0.250, 4/4 timeouts at 619s).
+  \item \textbf{Topology $\times$ Prompt Craft is super-additive --- and Pareto-dominates on cost:} Putting the exact same Gen-2 prompt inside a minimal 2-step FAM (\texttt{research-draft $\to$ audit-gate}) lifted \emph{both} models to \textbf{100.0\% \texttt{pass@1} / 100.0\% \texttt{pass\textasciicircum2}} (Q=0.988 on \texttt{Qwen4}, Q=1.000 on zero-shot \texttt{Inkling}) while using \textbf{fewer tokens than \texttt{prompt\_matched\_gen2}} on both models (and fewer tokens than bare \texttt{single\_agent} on \texttt{Inkling}: 276k vs.\ 279k).
+\end{enumerate}
+\end{takeawaybox}
+
+\vspace{0.3em}
+\noindent{\small\bfseries\color{navy} What This Means for Alinery Playbook Design}\\[0.15em]
+\footnotesize
+\begin{itemize}[topsep=1pt, itemsep=2pt]
+  \item \textbf{Short serial depth $\neq$ no fan-out:} The two winning minimal patterns across all 1,467 trials are (a) \textbf{2--3 step serial verification loops} when the working set fits in one context (\texttt{minimal-verify-loop}, \texttt{fam\_gen2\_min2\_chain}, \texttt{tdd-first}) and (b) \textbf{3--5 step \texttt{[each]} fan-out + \texttt{complete} merges} when cardinality is high or crosses a context cliff (\texttt{sharded-citation-audit}: 3 steps, 10.4$\times$ cheaper than single-agent on \texttt{Gemma-4}; \texttt{dream-architect/opt-joint}: 5 steps, competing-option fan-out). What hurts is long \emph{serial prose chains} (6--8 sequential handoffs).
+  \item \textbf{Topology supplies mechanics; role prompts supply invariants:} Engine-enforced steps provide fresh attention, parallelism, and guaranteed finish conditions (preventing LLM premature self-stopping). Role-specialized prompts (like Dream playbooks' distinct step focuses, \texttt{tdd-first}'s repro probes, or Gen-2's wave-asymmetric citation rule) tell each isolated context \emph{what failure mode to kill}.
+  \item \textbf{Cheap/local models benefit most from engine isolation:} On 35B \texttt{Qwen4}, great prompts captured most of the jump (+75\,pp) and FAM closed the last +12.5\,pp (+25\,pp \texttt{pass\textasciicircum2}) at 34\% lower token cost. On $\approx$18B \texttt{Inkling-2-Mini}, the prompt alone failed (+0\,pp) and engine isolation delivered the full \textbf{+75\,pp} jump --- making a local 18B model match 35B+ quality at \$0/token.
+\end{itemize}
+
+\vspace{0.25em}
+\begin{caveatbox}{Scientific Caveats \& Next Validation Step (Anti-Benchmaxxing Check)}
+(1) \texttt{v1-survey} is a controlled synthetic 48-paper corpus where Gen-2's Step-2 verifier uses programmatic \texttt{grep -oE 'P[0-9]\{3\}'} ID checks; validating the same 2$\times$2 decomposition on messy, non-greppable real-world documents is essential. (2) On \texttt{Inkling}, \texttt{prompt\_matched\_gen2} hit the 600s wall-clock cap on all 4 tasks (619s vs.\ 450s for FAM), confirming FAM's speed/context-reset advantage while leaving open how much of the remaining gap persists under looser timeouts. (3) Next planned ablation: strip domain-specific prompts from \texttt{dream-architect} and \texttt{repo-audit} into pure generic-role DAGs to verify whether this 2$\times$2 synergy generalizes across architecture and security auditing.
+\end{caveatbox}
+
+\end{document}

@@ -1,0 +1,215 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-26",
+  "budget_authorized_usd": 150.0,
+  "questions": [
+    {
+      "id": "RQ1",
+      "short_title": "Floor Protection & Minimal Viable Playbook",
+      "question": "Under matched model, tool, and budget parity, where do zero-HITL Alinery FAM playbooks beat single_agent (Arm A) and freeform_subagents (Arm B), and what is the smallest playbook topology that shows an empirical gain?",
+      "falsification_criterion": "Arm E fails to exceed Arm A/B on primary quality (pass@1, pass^k, Q, ArchQ) across non-oracle suites (survey, architect) or fails to match/beat Arm A on hard coding reliability.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Decisive wins on non-oracle suites across ALL 5 models (+25 to +87.5 pp survey; +37.5 to +100 pp arch) and hard-coding pass^k guarantees on small/mid models (2-step fam_min2 = 100% pass^3 on DeepSeek; 6-step DreamDeveloper-Opt = #1 on Inkling at 58.3% vs 33.3%). Unmodified HITL playbooks regress badly.",
+      "linked_runs": [
+        "rq1-v2hard-deepseek-v41flash",
+        "rq1-v2hard-inkling-2-mini",
+        "rq1-survey-deepseek-v41flash",
+        "rq1-survey-inkling-2-mini",
+        "rq1-v3bughunt-deepseek-v41flash",
+        "rq1-dream-coding-deepseek",
+        "rq1-dream-coding-inkling",
+        "rq1-dream-architect-deepseek"
+      ]
+    },
+    {
+      "id": "RQ2",
+      "short_title": "Engine Enforcement vs. Prose Checklists (Arm E vs. Arm D)",
+      "question": "Are gains driven merely by writing down a process checklist (Arm D coordinator), or does Alinery's FAM engine enforcement (fresh per-step contexts, typed artifact joins, bounded loops, completion gates) add causal value?",
+      "falsification_criterion": "Arm D matches or beats Arm E in both quality and cost across looping multi-wave workflows and weaker models.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Clean causal boundary across all 5 models: Arm D matches Arm E quality on compact acyclic DAGs (DreamArchitect-Opt) at 1.3-2.1x higher cost, but collapses or trails on stateful loops and weaker models (Gemini survey: Arm E 100% vs Arm D 62.5% at 3x lower cost; Sonnet-5.5 survey: 75% vs 25% at 29% lower cost; Qwen survey: 75% vs 50% pass^2 at 2x lower cost; Inkling survey: +0.792 Q at 6.8x lower cost).",
+      "linked_runs": [
+        "rq1-v2hard-deepseek-v41flash",
+        "rq1-survey-deepseek-v41flash",
+        "rq2-academic-survey-heldout",
+        "rq2-spec-heldout",
+        "rq1-survey-inkling-2-mini",
+        "p1-survey-qwen4-35b",
+        "p1-survey-gemini-37f",
+        "p1-survey-sonnet-55",
+        "p1-arch-gemini-37f"
+      ]
+    },
+    {
+      "id": "RQ3",
+      "short_title": "Closed-Loop Optimization & Zero-Shot Cross-Model Transfer",
+      "question": "Can FAM execution traces drive joint prompt + graph-topology optimization (P-Ops + G-Ops) that outperforms frozen-graph prompt tuning on unseen held-out tasks and transfers zero-shot across model families?",
+      "falsification_criterion": "Joint P-Ops + G-Ops fails to beat frozen-graph P-Ops on unseen held-out tasks or fails to transfer to an unseen model family.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Joint P-Ops+G-Ops beat frozen-graph P-Ops by +50.0 pp on held-out survey pass@1 (66.7% vs 16.7%), rescued spec from 5.6% -> 100.0% (5.0x cheaper), rescued DreamDeveloper on Inkling 0% -> 58.3%, and transferred zero-shot from DeepSeek to Inkling (87.5%), Qwen4-35B (75.0%), Gemini-3.7-Flash (100.0%), and Claude-Sonnet-5.5 (75.0%).",
+      "linked_runs": [
+        "rq2-academic-survey-heldout",
+        "rq2-spec-heldout",
+        "rq1-survey-inkling-2-mini",
+        "rq2-repo-audit-worktree-fix",
+        "rq2-dream-dev-opt-deepseek",
+        "rq2-dream-dev-opt-inkling",
+        "rq2-dream-arch-opt-deepseek"
+      ]
+    },
+    {
+      "id": "RQ4",
+      "short_title": "Multi-Model Capability Ladder & Cost-Quality Pareto",
+      "question": "Across a 5-model capability ladder (small cheap -> fast mid -> true frontier), which model is best with vs. without a playbook, and can a cheap model + playbook beat an unguided frontier model?",
+      "falsification_criterion": "Playbook lift vanishes monotonically above mid-tier models or no cheap+playbook point dominates an unguided stronger model on the cost-quality Pareto frontier.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Complete 5-model x 3-domain ladder proves a sharp oracle-dependent split: on non-oracle suites, playbooks lift EVERY model including Claude-Sonnet-5.5 (+25 pp survey, +75 pp arch to 100% after #461 barrier) and Gemini-3.7-Flash (+25 pp survey to 100%, +100 pp arch to 100%). Cheap models + playbooks crush unguided frontier models ($0.020 Inkling survey 87.5% vs $0.125 Sonnet-5.5 50%; $0.032 Qwen4-35B arch 87.5% & $0.103 DeepSeek 100% vs $0.161 Sonnet-5.5 25%). On oracle-rich hard coding, Qwen4-35B/Gemini/Sonnet already hit 100% as single_agent.",
+      "linked_runs": [
+        "rq1-v2hard-deepseek-v41flash",
+        "rq1-v2hard-inkling-2-mini",
+        "p1-coding-qwen4-35b",
+        "p1-coding-gemini-37f",
+        "p1-coding-sonnet-55",
+        "rq1-survey-deepseek-v41flash",
+        "rq1-survey-inkling-2-mini",
+        "p1-survey-qwen4-35b",
+        "p1-survey-gemini-37f",
+        "p1-survey-sonnet-55",
+        "rq1-dream-architect-deepseek",
+        "p1-arch-inkling",
+        "p1-arch-qwen4-35b",
+        "p1-arch-gemini-37f",
+        "p1-arch-sonnet-55-barrier"
+      ]
+    },
+    {
+      "id": "RQ5",
+      "short_title": "Model x Playbook Affinity & Per-Model Tuning",
+      "question": "Are certain models inherently better or worse at specific playbook topologies, and does tuning a playbook specifically for Model X outperform a universal/foreign-tuned playbook in a 2x2 cross-evaluation?",
+      "falsification_criterion": "No systematic Model x Playbook interaction exists, or model-specific tuning yields <= 0 lift over a universal compact playbook on held-out tasks.",
+      "status": "PARTIAL",
+      "verdict_summary": "Model x Engine affinity IS real: Claude-Sonnet-5.5 batched [bash, alinery_phase_complete] concurrently (Issue #461, fixed via tool barrier: 66.7% -> 100% / 1.000 ArchQ), while Inkling-2-Mini needed completion contracts & parallel discovery to avoid stalls (58.3% DreamDev-Opt vs 50% 3-step lean). However, Phase 3 2x2 survey cross-eval showed single-axis per-model tweaks (precision-only vs depth-only) create precision-recall see-saws: balanced universal survey_opt_joint beat both specialists across DeepSeek and Qwen4-35B.",
+      "linked_runs": [
+        "p1-arch-sonnet-55",
+        "p1-arch-sonnet-55-barrier",
+        "p3-survey-2x2-deepseek",
+        "p3-survey-2x2-qwen4-35b",
+        "p3-coding-inkling-tuned"
+      ]
+    },
+    {
+      "id": "RQ6",
+      "short_title": "The Bitter Lesson & Ceiling Quality Beyond Mistake Reduction",
+      "question": "Even on frontier models that make ZERO checklist mistakes (0 hallucinations, 100% evidence/symbols/constraints), do playbooks still produce measurably higher ceiling quality — proved via Downstream Implementation Transfer, Hidden Second-Order Edge-Case Survival, and Blind Cross-Family Pairwise Win-Rate?",
+      "falsification_criterion": "On frontier models (Claude Opus 5.5, Claude Sonnet 5.5, Gemini 3.7, Gemini 4 Neon/Hydrogen), Arm A matches Arm E on Downstream Implementation Transfer pass rate, hidden second-order edge-case survival, AND blind cross-family pairwise win-rate.",
+      "status": "PARTIAL",
+      "verdict_summary": "Sharp context-regime split: on Phase 2 v2-architect-to-code (hidden traps + DeepSeek downstream), Arm E beat Arm A on Tier-1 (10/10 vs 6/10) and objective Downstream Transfer (36.4% vs 21.2% F2P; only full solves 2/10 vs 0/10, including Opus-5.5 4/4 vs 0/4 on mistake-free pairs). Conversely, on zero-leakage Deep Track B (10-file services, k=3 Qwen4-35B) and Deep Track C (50 docs / 97k tok) where the full problem fits comfortably inside frontier single-session context, unguided agy_single (Opus 5.5, Neon, Hydrogen) matched or beat agy_fam at 4.5-6x fewer tokens.",
+      "linked_runs": [
+        "phase2-ceiling-v2",
+        "deep-b-a2c-neon-4",
+        "deep-b-a2c-hydrogen-4",
+        "deep-c-citation-opus-55",
+        "deep-c-citation-neon-4",
+        "deep-c-citation-neon-4-p10",
+        "deep-c-citation-hydrogen-4"
+      ]
+    },
+    {
+      "id": "RQ7",
+      "short_title": "Alinery FAM vs. Real /swarm vs. Single Agent on Frontier Models",
+      "question": "On frontier models (Claude Opus 5.5, Gemini 4 Neon, Gemini 4 Hydrogen) running via agy CLI, how does Alinery's FAM engine (agy_fam) compare head-to-head against unguided single_agent (agy_single) and real coordinator-led /swarm (agy_swarm) across precision-gated surveys and zero-format-leakage deep benchmarks?",
+      "falsification_criterion": "Real /swarm matches or beats both agy_single and agy_fam across strict precision surveys and zero-leakage deep citation/architecture benchmarks without reliability degradation.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Real /swarm never beat agy_single on any tested frontier benchmark: on v1-survey (diag-4), Neon agy_swarm scored 0/4 (0.0%, even failing sparse negative-control survey-08 at Q=0.000) vs agy_single 3/4 (75%) vs Alinery agy_fam 4/4 (100%, 1.00 precision on every task); Opus 5.5 showed the same /swarm precision drop on survey-03 (0.15 vs 0.42). On Deep Track C (97k tok), Neon agy_swarm also suffered a silent coordinator premature exit (deep-ca-02: 105B). Alinery agy_fam recovered from 0.000 -> 1.000/0.979 via Principle #10 (ticket pinning), but inside 97k-tok / 10-file single-context capacity frontier agy_single achieved equal-or-higher quality at 4.5-6x lower token cost.",
+      "linked_runs": [
+        "agy-swarm-survey-neon-4",
+        "agy-swarm-survey-opus-55",
+        "deep-c-citation-opus-55",
+        "deep-c-citation-neon-4",
+        "deep-c-citation-neon-4-p10",
+        "deep-c-citation-hydrogen-4",
+        "deep-b-a2c-neon-4",
+        "deep-b-a2c-hydrogen-4"
+      ]
+    },
+    {
+      "id": "RQ8",
+      "short_title": "Context-Cliff Scaling Curves (S1->S4) & Open-Model Generalization",
+      "question": "As corpus and active working-set size scale from S1 (75k/20k tok) -> S2 (308k/83k) -> S3 (768k/208k) -> S4 (1.54M/416k), do Alinery sharded FAMs plateau while non-playbook single-session arms degrade in quality and blow up quadratically in tokens?",
+      "falsification_criterion": "Non-playbook arms stay flat across context cliffs without cost blowup, or sharded FAM degrades at the same rate as single_agent.",
+      "status": "PARTIAL",
+      "verdict_summary": "Mechanistic phase boundary across 6 model families: on context-bounded/full-reading models, the plateau hypothesis holds strikingly — Google Gemma-4-31B (256k) single_agent collapsed 1.000 -> 0.833 -> 0.000 (10.16M tok / $2.03) while sharded Alinery FAM plateaued at 1.000 -> 1.000 -> 0.913 (59/60 verdicts, 957k tok / $0.196: 10.4x cheaper!); OpenAI gpt-oss-120b-Ultra (128k) single_agent/Arm D failed 0.000 across all scales while FAM achieved 90/90 (100%) verdicts; DeepSeek-V4.1-Flash Arm D collapsed to 0.346 (10.2M tok) at S3 while FAM held 1.000. Conversely, strong coding/search models (Qwen4-35B, DeepSeek, GLM-5.3, Neon) bypassed full-corpus loading via bash scripts or targeted search snippets and stayed at 1.000. Future work: non-greppable real-document corpora and specialized external agent-memory baselines.",
+      "linked_runs": [
+        "cliff-di-gemma4-31b",
+        "cliff-di-gpt-oss-120b",
+        "cliff-di-qwen4-35b",
+        "cliff-di-deepseek-v41f",
+        "cliff-di-glm53-flash",
+        "cliff-agy-neon-4",
+        "cliff-pure-qwen4-35b",
+        "cliff-pure-deepseek-v41f",
+        "cliff-pure-glm53-flash"
+      ]
+    },
+    {
+      "id": "RQ9",
+      "short_title": "FAM Portfolio Coverage, Core Topology Basis & Routing",
+      "question": "For a fixed open model M and hard benchmark B, does a small portfolio of FAM topologies {F1..Fk} solve tasks unguided M cannot (and beat the single best universal FAM enough to justify a FAM router)? Do benchmarks share a universal core basis of minimal FAMs or require disjoint topology sets?",
+      "falsification_criterion": "Oracle FAM portfolio ceiling fails to beat single_agent or the single best universal FAM on held-out tasks, or discovered topologies fail to transfer across tasks within/across benchmarks.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Both System-1 routing and minimal Core Basis validated: on v1-survey/train-4-disjoint (5 Gen-0 FAMs, Oracle=100% vs Best 1-FAM=75%, +25 pp Oracle gap), BOTH qwen4-35b-a3b and local/inkling-2-mini as 1-call System-1 routers captured 100.0% of the Oracle gap (100% pass@1, Q=0.981, 4/4 valid in 10-16s / 1.4k tok; caveat: in-distribution pilot since catalog descriptions were train-derived), and on v3-bug-hunt/train-3 both routed 3/3 to 100%-passing audit FAMs (Inkling picked the 2.2x leaner fam_tdd_first!). Meanwhile, Gen-2 hill-climbing collapsed the survey Oracle gap to 0 pp (100% held-out on both models via ONE 2-step FAM), confirming a tiny k=2-3 domain Core Basis + fast System-1 domain router is the winning architecture.",
+      "linked_runs": [
+        "local-qwen4-survey-train4-basis",
+        "local-qwen4-survey-heldout4",
+        "local-qwen4-bughunt-train3-basis",
+        "local-qwen4-bughunt-heldout3",
+        "local-qwen4-v4sys-type4"
+      ]
+    },
+    {
+      "id": "RQ10",
+      "short_title": "Local Open-Model FAM Hill-Climbing (Strix Halo 128GB)",
+      "question": "Using $0-marginal-cost local inference on Strix Halo 128GB with modern smaller open-weight models (Qwen4-35B-A3B / Qwen4 series, Inkling-2-Mini/Small, GLM-5.3-Flash, DeepSeek-V4.1-Flash), can closed-loop hill-climbing over FAM graph topologies + step prompts on train/dev splits unlock tier-jumping held-out gains on hard coding and research benchmarks?",
+      "falsification_criterion": "Topology+prompt hill-climbing overfits train/dev splits and yields <= 0 held-out lift over baseline single_agent or static minimal playbooks.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Decisive $0-marginal-cost local win + zero-shot cross-model transfer on non-oracle research, with an honest capability boundary on hard compiler coding: on v1-survey (disjoint 4/4 split), Qwen4-35B-A3B climbed Gen-0 fam_survey_min2 (0% train / 37.5% held-out) -> Gen-1 strict filter (50% train, over-pruned Wave 2-3 to 66.6%) -> Gen-2 wave-asymmetric 2-step fam_gen2_min2_chain (100.0% train Q=1.000 -> 100.0% held-out pass^2 Q=0.988, 121k tok / 138s, beating prompt_matched_gen2 87.5% / 75% pass^2 at 34% fewer tokens). Zero-shot transfer onto smaller local/inkling-2-mini hit 100.0% (8/8, Q=1.000) vs single_agent 25.0% and prompt_matched_gen2 25.0% (Q=0.250, 4/4 timeouts) — proving engine isolation is indispensable for smaller models even with identical prompts. Conversely, on hard algorithmic compiler tasks (v4-hard-systems/type-bundler), generic FAMs did not overcome missing algorithmic capability.",
+      "linked_runs": [
+        "local-qwen4-survey-train4-basis",
+        "local-qwen4-survey-train4-gen1",
+        "local-qwen4-survey-train4-gen2",
+        "local-qwen4-survey-heldout4",
+        "local-inkling-survey-train4-transfer",
+        "local-inkling-survey-heldout4",
+        "local-qwen4-sys-train6-basis",
+        "local-qwen4-v4sys-type4",
+        "local-inkling-v4sys-type4"
+      ]
+    },
+    {
+      "id": "RQ11",
+      "short_title": "Heterogeneous Multi-Model Fan-Out & Role Specialization",
+      "question": "Does mixing models within a single FAM — horizontally (fanning out competing proposals/verifiers across distinct model families) and/or vertically (cheap/local open models on high-cardinality [each] leaves + frontier planner/synthesizer) — beat matched-cost homogeneous baselines on benchmark quality or Pareto efficiency?",
+      "falsification_criterion": "Heterogeneous multi-model fan-out fails to beat matched-USD homogeneous k-sampling of the best single model inside the same FAM topology on held-out tasks.",
+      "status": "PARTIAL",
+      "verdict_summary": "First live local pilot (v4-hard-systems/type-bundler, 16 trials): pairing local/inkling-2-mini (Step 1 implement) with qwen4-35b-a3b (Step 2 verify) in fam_min2_mixed rescued sys-type-01 (HM let-polymorphism + occurs check) from 67% -> 100% and beat homogeneous Inkling fam_min2 by +25.0 pp (25.0% vs 0.0%, Mean F2P 25.0% vs 16.7%), while matching Inkling single_agent (25.0%) and trailing homogeneous Qwen4 single_agent (50.0%) because Inkling's slower 32 tok/s Step 1 consumed most of the 900s wall-clock cap. Shows real cross-model error rescue, motivating future matched-cost horizontal fan-out tests.",
+      "linked_runs": [
+        "local-qwen4-v4sys-type4",
+        "local-inkling-v4sys-type4",
+        "local-mixed-v4sys-type4"
+      ]
+    },
+    {
+      "id": "RQ12",
+      "short_title": "Real-World Unverifiable Knowledge Work (Anonymized SEC EDGAR Due Diligence)",
+      "question": "On non-synthetic, high-stakes, unverifiable knowledge work (104k-431k token entity-anonymized pre-crisis SEC EDGAR 10-K/10-Q/DEF 14A virtual data rooms graded by 3 anti-benchmaxxing layers: verbatim historical red-flag recall, raw-corpus numeric grounding, and blind zero-tool Investment Committee downstream QA plus healthy negative-control calibration), does a 2x2 Topology x Prompt Craft factorial reproduce the super-additive FAM advantage?",
+      "falsification_criterion": "Specialist FAM fails to outperform both generic-role FAM and prompt-matched/single-agent baselines on Blind IC Reader downstream transfer and composite DiligenceQ, or triggers false-positive distress alarms on the healthy negative-control company.",
+      "status": "SUPPORTED",
+      "verdict_summary": "Complete 16-trial 2x2 factorial on Qwen4-35B-A3B across all 4 anonymized SEC data rooms (1.15M real tokens: SVB 338k, SMCI 279k, WeWork 431k, Costco 104k control) proves super-additive Topology x Prompt Craft on deep crisis filings: fam_diligence_specialist won every crisis company (SVB 0.862, SMCI 0.860, WeWork 1.000 -> 0.907 crisis / 0.902 overall) and dominated Crisis Blind Zero-Tool IC Transfer at 94.4% (17/18) vs single_agent 77.8% (+16.6 pp), prompt_matched 83.3% (50% verdicts, misclassified SVB), and fam_generic 72.2% (1.50M tok, lowest cost). Closed-loop Principle #3 fix (acyclic single-revision diligence-specialist-v2) lifted Costco from 0.887 (9 execs, 2.26M tok) -> 0.960 (6 execs, 1.49M tok, 100% L2/L3, -34% tokens). Honest 64K floor: Inkling-2-Mini single_agent compacted silently to 0.000 on SVB while FAM hit 20m cap at 32 tok/s.",
+      "linked_runs": [
+        "local-qwen4-sec-diligence",
+        "local-qwen4-sec-diligence-v2-costco",
+        "local-inkling-sec-diligence"
+      ]
+    }
+  ]
+}

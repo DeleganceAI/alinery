@@ -1,0 +1,320 @@
+\documentclass[10.5pt,letterpaper]{article}
+
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+% Palette
+\definecolor{navy}{HTML}{1B365D}
+\definecolor{teal}{HTML}{0E7C7B}
+\definecolor{amber}{HTML}{D97706}
+\definecolor{crimson}{HTML}{B91C1C}
+\definecolor{slate}{HTML}{475569}
+\definecolor{lightgray}{HTML}{F8FAFC}
+\definecolor{bordergray}{HTML}{CBD5E1}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=navy,
+  urlcolor=teal,
+  citecolor=navy,
+  pdftitle={Empirical Evaluation and Closed-Loop Optimization of Finite Agent Machine Playbooks},
+  pdfauthor={Alinery Evaluation Framework (v1)}
+}
+
+\titleformat{\section}{\large\bfseries\color{navy}}{\thesection}{0.6em}{}[\vspace{-0.15em}\color{bordergray}\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{navy!85!black}}{\thesubsection}{0.5em}{}
+\setlist{nosep,leftmargin=1.4em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate}\textsc{Alinery Playbooks --- Empirical Evaluation Report (v1)}}
+\fancyhead[R]{\small\color{slate}December 2026}
+\fancyfoot[C]{\small\color{slate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newtcolorbox{keybox}[1]{
+  colback=lightgray,
+  colframe=navy,
+  boxrule=0.8pt,
+  arc=3pt,
+  left=8pt,right=8pt,top=6pt,bottom=6pt,
+  title={\textbf{#1}},
+  coltitle=white,
+  colbacktitle=navy,
+  fonttitle=\small\bfseries
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{navy} Empirical Evaluation and Closed-Loop Optimization of\\[0.2em]
+  Alinery Finite Agent Machine Playbooks (v1)}\\[0.7em]
+  {\normalsize\color{slate} Fully Autonomous (Zero-HITL) Benchmarking Across 736 Live Trials, Two Model Families, and Three Task Classes}\\[0.4em]
+  {\small\color{slate} December 23, 2026 \quad$\cdot$\quad Total API Spend: \textbf{\$42.64 / \$100.00} \quad$\cdot$\quad Standalone Harness: \texttt{eval-harness/}}
+\end{center}
+
+\vspace{0.3em}
+
+\begin{keybox}{Executive Summary --- Quality \& Outcome Guarantee First}
+We evaluate Alinery's Finite Agent Machine (FAM) playbook engine under \textbf{strict zero-HITL parity} (identical \texttt{pi-durable} runtime, DeepInfra API models, tools, and synchronous budget caps) across \textbf{736 live trials} (\$42.64 total spend) spanning two open-weight model families (\texttt{DeepSeek-V4.1-Flash} and \texttt{Inkling-2-Mini}) and three benchmark suites (\texttt{v2-hard-coding}, \texttt{v1-survey}, \texttt{v3-bug-hunt}). Four primary findings emerge:
+\begin{enumerate}[topsep=3pt]
+  \item \textbf{RQ1 (Do Playbooks Work?):} On multi-wave exploratory literature synthesis without a unit-test oracle (\texttt{v1-survey}), structured FAMs decisively beat unstructured baselines and prompt-matched coordinator ablations (Arm~D). On \texttt{DeepSeek-V4.1-Flash}, \texttt{survey\_opt\_joint} reached \textbf{66.7\% \texttt{pass@1}} (0.841 Mean~$Q$, 64.0\% citation precision, 0 hallucinations) on 6 unseen held-out questions versus \textbf{0.0\%} for \texttt{single\_agent} (2 hallucinations) and \texttt{freeform\_subagents}, and beat its own Arm~D prompt-matched ablation on every metric (66.7\% vs.\ 58.3\%, 33\% cheaper). On verifiable multi-file coding (\texttt{v2-hard-coding}), the \textbf{minimal 2-step FAM (\texttt{implement $\to$ verify})} achieved a \textbf{perfect 100.0\% \texttt{pass@1} and 100.0\% \texttt{pass\textasciicircum3} (36/36)} on \texttt{DeepSeek-V4.1-Flash} at \$0.031/trial, eliminating both \texttt{single\_agent} (91.7\% \texttt{pass\textasciicircum3}) and \texttt{freeform\_subagents} (83.3\% \texttt{pass\textasciicircum3}) slips while cutting Arm~D cost by 48\%.
+  \item \textbf{RQ1b (Minimal Viable Playbook Ladder):} Unoptimized bundled HITL playbooks collapse under autonomous zero-HITL execution (\texttt{fam\_spec}: 36/36 timeouts $\to$ 13.9\% \texttt{pass@1}; \texttt{fam\_academic\_survey}: 11/16 cap hits $\to$ 0.0\% \texttt{pass@1}). For verifiable coding, \textbf{2 steps (\texttt{implement $\to$ verify})} is the empirical sweet spot; for multi-wave research, \textbf{5 steps} (fused discovery $\to$ parallel \texttt{each} evaluation $\to$ cumulative synthesis loop + explicit \texttt{finish-empty} branch) unlocks dramatic gains.
+  \item \textbf{RQ2 (Closed-Loop Trace Optimization \& Zero-Shot Cross-Model Transfer):} Joint prompt and FAM graph-topology mutations (\texttt{P-Ops + G-Ops}) guided solely by training-split execution traces outperform prompt-only edits on frozen graphs by \textbf{+50.0\,pp} on held-out survey \texttt{pass@1} (66.7\% vs.\ 16.7\%, +66.7\,pp vs.\ baseline, $p=0.0316$) and rescue bundled \texttt{spec} from \textbf{5.6\% $\to$ 100.0\% \texttt{pass@1}} (+94.4\,pp, $p=0.0316$, 5.0$\times$ cheaper) on 6 unseen OOD coding tasks. Deployed \textbf{zero-shot} onto \texttt{Inkling-2-Mini}, \texttt{survey\_opt\_joint} surged to \textbf{87.5\% \texttt{pass@1} / 75.0\% \texttt{pass\textasciicircum2}} (0.849 Mean~$Q$, 0 hallucinations, \$0.020/trial) versus \textbf{6.3\% / 0.0\%} for \texttt{single\_agent}, \texttt{freeform\_subagents}, and Arm~D ($p=0.0090$, Holm $p=0.0450$).
+  \item \textbf{Inner FAM Trace Diagnostics:} Execution-count explosion, worktree-path drift (fixing \texttt{fam\_repo\_audit} from 58.3\% $\to$ 100.0\% in 2 lines), and small-model completion-nudge exhaustion (69.4\% first-try acceptance on \texttt{Inkling-2-Mini} coding vs.\ 100.0\% on DeepSeek) are diagnosed directly from \texttt{execution.json} without reading raw transcripts.
+\end{enumerate}
+\end{keybox}
+
+\section{Experimental Design and Parity Controls}
+
+Our evaluation uses a \textbf{two-layer architecture} built standalone inside \texttt{eval-harness/} with zero modifications to product source code (\texttt{alinery-app/}, \texttt{playbook-engine/}, \texttt{proto/}, or \texttt{README.md}):
+\begin{itemize}
+  \item \textbf{Outer Method-Agnostic Benchmarks:} Every arm receives the exact same task ticket, isolated temporary git worktree (created in Linux \texttt{/dev/shm} tmpfs with all remotes stripped), identical \texttt{@earendil-works/pi-durable} runtime and tools (\texttt{read}, \texttt{write}, \texttt{edit}, \texttt{bash}), identical DeepInfra model endpoint, and synchronous pre-turn \texttt{BudgetEnforcer} limits (USD, tokens, wall-clock, live sessions, with 85\% soft wrap-up notice). Submissions pass through a blinding sanitizer into deterministic outer graders.
+  \item \textbf{Arm D (Prompt-Matched Coordinator Ablation):} A deterministic compiler (\texttt{ablationCompiler.ts}) translates any FAM \texttt{playbook.md} into an equivalent natural-language process checklist for a coordinator equipped with \texttt{spawn\_subagent}, isolating the causal effect of \textbf{FAM engine enforcement} (fresh context isolation, typed artifact bindings, deterministic fan-out/fan-in joins, and schema-checked completion gates) from prompt instructions alone.
+  \item \textbf{Inner Engine-Generic FAM Diagnostics:} For all FAM runs, \texttt{traceDiagnostics.ts} extracts first-try completion acceptance, rejections, reminder exhaustion, execution counts, max step repeats, fan-out cardinalities, and termination reasons directly from \texttt{execution.json} and \texttt{trace.ts}.
+  \item \textbf{Primary Metric Policy:} Quality and outcome guarantee (\texttt{pass@1}, \texttt{pass\textasciicircum k} = fraction of tasks passing all $k$ independent repeats, Mean Quality~$Q$, Citation Precision, Zero Hallucinations, Zero Test Tampering) take strict precedence over USD cost and wall-clock time. Paired within-task contrasts use 10,000-resample percentile bootstrap 95\% CIs, exact sign-flip permutation tests, and Holm--Bonferroni correction.
+\end{itemize}
+
+\begin{table}[h!]
+\centering
+\caption{Complete v1 Experiment Inventory and Actual DeepInfra Spend (736 Live Trials).}
+\label{tab:inventory}
+\small
+\begin{tabularx}{\textwidth}{@{}ll l r r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Track} & \textbf{Run ID} & \textbf{Model} & \textbf{Trials} & \textbf{USD} & \textbf{Benchmark \& Purpose} \\
+\midrule
+Smoke & \texttt{smoke-v41flash-01} & DeepSeek-V4.1-Flash & 20 & \$0.37 & \texttt{v1-coding} subset calibration \\
+\textbf{Track A} & \texttt{rq1-v2hard-deepseek} & DeepSeek-V4.1-Flash & 216 & \$12.78 & \texttt{v2-hard-coding} (12 tasks, 6 arms $\times$ 3 rep) \\
+\textbf{Track B} & \texttt{rq1-v2hard-inkling} & Inkling-2-Mini & 180 & \$10.72 & \texttt{v2-hard-coding} (12 tasks, 5 arms $\times$ 3 rep) \\
+\textbf{Track C} & \texttt{rq1-survey-deepseek} & DeepSeek-V4.1-Flash & 80 & \$5.29 & \texttt{v1-survey} (8 questions, 5 arms $\times$ 2 rep) \\
+\textbf{Track D} & \texttt{rq2-survey-heldout} & DeepSeek-V4.1-Flash & 36 & \$1.18 & RQ2 \texttt{academic-survey} held-out transfer (6 Q) \\
+\textbf{Track E} & \texttt{rq2-spec-heldout} & DeepSeek-V4.1-Flash & 36 & \$2.01 & RQ2 \texttt{spec} OOD held-out transfer (6 tasks) \\
+\textbf{Track F} & \texttt{rq1-survey-inkling} & Inkling-2-Mini & 96 & \$5.94 & Cross-model \texttt{v1-survey} + zero-shot transfer \\
+\textbf{Track G} & \texttt{rq1-v3bughunt-deepseek} & DeepSeek-V4.1-Flash & 60 & \$3.33 & \texttt{v3-bug-hunt} 8-module adversarial audit (6 repos) \\
+\textbf{Track G2} & \texttt{rq2-repo-audit-fix} & DeepSeek-V4.1-Flash & 12 & \$1.02 & Trace-repaired worktree-pinned audit FAM \\
+\midrule
+\textbf{Total} & \textbf{9 Runs} & \textbf{2 Model Families} & \textbf{736} & \textbf{\$42.64} & \textbf{42.6\% of \$100.00 ceiling (\$57.36 unspent)} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{RQ1: Head-to-Head Evaluation and Minimal Viable Playbook Ladder}
+
+\subsection{Verifiable Hard Multi-File Coding (\texttt{v2-hard-coding}, Tracks A \& B)}
+
+The \texttt{v2-hard-coding} suite spans 12 multi-file tasks across three repositories: 4 tasks on a standalone snapshot of \texttt{playbook-engine} (\texttt{pe-01..04}), 4 on \texttt{mini-kv-wal} MVCC/WAL/Secondary Indexes/Range Scans (\texttt{kv-01..04}), and 4 on \texttt{mini-template-engine} AST/Scoping/Inheritance/Sandbox (\texttt{tpl-01..04}).\footnote{An escaped-slash typo in the hidden F2P test patch for \texttt{pe-04} affected early trials before correction; all 33 \texttt{pe-04} trials across Tracks A \& B were deterministically re-graded at \$0 cost from their persisted \texttt{git/final.patch} files via \texttt{regradePe04.ts}.}
+
+\begin{table}[h!]
+\centering
+\caption{Track A (\texttt{DeepSeek-V4.1-Flash}) and Track B (\texttt{Inkling-2-Mini}) on \texttt{v2-hard-coding} (12 Tasks, $k=3$). Ranked by primary quality (\texttt{pass@1}, \texttt{pass\textasciicircum3}). Zero test tampering occurred across all 396 trials.}
+\label{tab:coding-rq1}
+\footnotesize\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}ll r r r r r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Arm} & \textbf{N} & \textbf{\texttt{pass@1}} & \textbf{\texttt{pass\textasciicircum3}} & \textbf{Mean F2P} & \textbf{CFR} & \textbf{Mean USD} & \textbf{Mean Time} \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\textbf{DeepSeek-}\\\textbf{V4.1-Flash}\\(Track A)}}
+  & \textbf{\texttt{fam\_min2} (2-step FAM)} & 36 & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & 2.8\% & \textbf{\$0.0314} & 160.4s \\
+  & \texttt{prompt\_matched} (Arm D, 3-step) & 36 & 100.0\% & 100.0\% & 100.0\% & 2.8\% & \$0.0598 & 259.3s \\
+  & \texttt{single\_agent} (Arm A) & 36 & 97.2\% & 91.7\% & 97.2\% & 2.8\% & \$0.0153 & 78.5s \\
+  & \texttt{fam\_min3} (3-step FAM) & 36 & 97.2\% & 91.7\% & 98.6\% & 2.8\% & \$0.0488 & 233.8s \\
+  & \texttt{freeform\_subagents} (Arm B) & 36 & 94.4\% & 83.3\% & 95.8\% & 8.3\% & \$0.0401 & 194.5s \\
+  & \texttt{fam\_spec} (Bundled 8-step HITL) & 36 & 13.9\% & 0.0\% & 36.6\% & 91.7\% & \$0.1596 & 577.6s \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{\textbf{Inkling-2-}\\\textbf{Mini}\\(Track B)}}
+  & \texttt{prompt\_matched} (Arm D, 3-step) & 36 & \textbf{72.2\%} & \textbf{58.3\%} & 72.2\% & 66.7\% & \$0.1010 & 418.2s \\
+  & \texttt{freeform\_subagents} (Arm B) & 36 & 69.4\% & \textbf{58.3\%} & 72.2\% & 30.6\% & \$0.0367 & 165.9s \\
+  & \texttt{fam\_min3} (3-step FAM) & 36 & 66.7\% & 50.0\% & 66.7\% & 52.8\% & \$0.0795 & 359.9s \\
+  & \texttt{fam\_min2} (2-step FAM) & 36 & 66.7\% & 33.3\% & 71.3\% & 33.3\% & \$0.0566 & 261.8s \\
+  & \texttt{single\_agent} (Arm A) & 36 & 61.1\% & 50.0\% & 62.5\% & 38.9\% & \$0.0240 & 105.1s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Minimal Viable Playbook Ladder (Coding):} On \texttt{DeepSeek-V4.1-Flash}, the minimal 2-step \texttt{implement $\to$ verify} FAM (\texttt{fam\_min2}) is the clear reliability optimum: \textbf{36/36 passed (100.0\% \texttt{pass\textasciicircum3})}, eliminating both \texttt{single\_agent} (91.7\%) and \texttt{freeform\_subagents} (83.3\%) failures while matching Arm~D at \textbf{48\% lower cost} and \textbf{38\% lower latency}. Adding a third upfront \texttt{plan} step (\texttt{fam\_min3}) raised cost by +55\% without improving DeepSeek reliability, and the unoptimized 8-step HITL \texttt{fam\_spec} collapsed (-83.3\,pp vs.\ \texttt{single\_agent}, $p=0.0005$, Holm $p=0.0045$) because 36/36 trials hit the 600s wall-clock cap. On the weaker \texttt{Inkling-2-Mini}, every multi-step arm beat \texttt{single\_agent} (+5.6 to +11.1\,pp), and on the hardest task (\texttt{tpl-04}), \texttt{fam\_min3} solved 2/3 trials where both \texttt{single\_agent} and \texttt{freeform\_subagents} scored 0/3; however, \texttt{fam\_min2}'s \texttt{pass\textasciicircum3} dipped to 33.3\% due to \texttt{Inkling-2-Mini} stalling on completion calls (Section~\ref{sec:traces}).
+
+\subsection{Exploratory Multi-Wave Literature Survey (\texttt{v1-survey}, Tracks C \& F)}
+
+Unlike coding tasks with instant \texttt{node --test} oracles, \texttt{v1-survey} evaluates 8 multi-wave evidence synthesis questions (6 substantive 3-wave citation-trail questions across 48 local Markdown papers plus 2 unanswerable sparse queries). Strict binary \texttt{pass@1} requires high gold recall, wave 2--3 recall, factual coverage, $\ge 50\%$ citation precision (rejecting corpus-dumping), and \textbf{zero hallucinated citations}.
+
+\begin{table}[h!]
+\centering
+\caption{Track C (\texttt{DeepSeek-V4.1-Flash}, 80 trials) and Track F (\texttt{Inkling-2-Mini}, 96 trials) on \texttt{v1-survey} (8 Questions, $k=2$). Track F evaluates \texttt{survey\_opt\_joint} \textbf{zero-shot} with zero Inkling tuning.}
+\label{tab:survey-rq1}
+\footnotesize\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}ll r r r r r r r r@{}}
+\toprule
+\textbf{Model} & \textbf{Arm} & \textbf{N} & \textbf{Mean $Q$} & \textbf{\texttt{pass@1}} & \textbf{\texttt{pass\textasciicircum2}} & \textbf{Gold Rec} & \textbf{Prec} & \textbf{Halluc} & \textbf{Mean USD} \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{\textbf{DeepSeek-}\\\textbf{V4.1-Flash}\\(Track C)}}
+  & \textbf{\texttt{fam\_lit\_review}} (Whitepaper) & 16 & \textbf{0.715} & \textbf{25.0\%} & \textbf{12.5\%} & \textbf{81.3\%} & \textbf{41.7\%} & \textbf{0} & \$0.0441 \\
+  & \texttt{freeform\_subagents} (Arm B) & 16 & 0.614 & 0.0\% & 0.0\% & 75.0\% & 10.6\% & 0 & \$0.0134 \\
+  & \texttt{fam\_academic\_survey} (Bundled) & 16 & 0.570 & 0.0\% & 0.0\% & 75.0\% & 10.3\% & 0 & \$0.0887 \\
+  & \texttt{single\_agent} (Arm A) & 16 & 0.518 & 0.0\% & 0.0\% & 75.0\% & 10.3\% & \textbf{2} & \$0.0089 \\
+  & \texttt{prompt\_matched\_survey} (Arm D) & 16 & 0.142 & 12.5\% & 0.0\% & 13.8\% & 18.8\% & 0 & \$0.1754 \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\textbf{Inkling-2-}\\\textbf{Mini}\\(Track F)}}
+  & \textbf{\texttt{survey\_opt\_joint} (Zero-Shot!)} & 16 & \textbf{0.849} & \textbf{87.5\%} & \textbf{75.0\%} & \textbf{91.3\%} & \textbf{73.3\%} & \textbf{0} & \textbf{\$0.0201} \\
+  & \texttt{freeform\_subagents} (Arm B) & 16 & 0.691 & 6.3\% & 0.0\% & 81.3\% & 20.6\% & 0 & \$0.0160 \\
+  & \texttt{single\_agent} (Arm A) & 16 & 0.526 & 6.3\% & 0.0\% & 75.0\% & 17.8\% & \textbf{2} & \$0.0123 \\
+  & \texttt{fam\_academic\_survey} (Bundled) & 16 & 0.517 & 12.5\% & 0.0\% & 70.0\% & 21.0\% & \textbf{1} & \$0.1075 \\
+  & \texttt{fam\_lit\_review} (Whitepaper) & 16 & 0.448 & 25.0\% & 0.0\% & 50.0\% & 40.0\% & 0 & \$0.0790 \\
+  & \texttt{prompt\_matched\_survey} (Arm D) & 16 & 0.057 & 6.3\% & 0.0\% & 6.3\% & 3.5\% & 0 & \$0.1367 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On \texttt{DeepSeek-V4.1-Flash} (Track~C), \texttt{fam\_lit\_review} outperformed Arm~D by \textbf{+0.574 Mean~$Q$} (95\% CI $[+0.230, +0.820]$, perm $p=0.0322$) at 4.0$\times$ lower cost, while both \texttt{single\_agent} and \texttt{freeform\_subagents} scored 0.0\% \texttt{pass@1} due to ~10\% citation precision and 2 hallucinations by \texttt{single\_agent}. LLM coordinators alone (\texttt{prompt\_matched\_survey}) catastrophically fail to execute complex multi-wave dynamic fan-out/fan-in workflows from prose instructions.
+
+\section{RQ2: Closed-Loop Playbook Optimization and Transfer}
+
+To test whether FAM traces drive generalizable hill-climbing without overfitting, we partitioned both domains strictly into \textbf{Train (trace diagnosis only)} and \textbf{Unseen Held-Out} splits, verified every candidate with static preflight + automated benchmark-leakage lint, and ablated \textbf{Prompt-Only (\texttt{P-Ops}, frozen graph)} against \textbf{Joint (\texttt{P-Ops + G-Ops}, prompt + topology mutations)} and \textbf{Arm~D} (identical optimized checklist without the FAM engine).
+
+\begin{figure}[t!]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=9pt,
+  width=0.47\textwidth,
+  height=5.0cm,
+  ymin=0, ymax=115,
+  ylabel={\small Strict \texttt{pass@1} (\%)},
+  title={\small\bfseries (a) RQ2 Survey Held-Out \& Zero-Shot},
+  symbolic x coords={Base, P-Ops, Arm D, Joint},
+  xtick=data,
+  x tick label style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[fill=navy!80, draw=navy] coordinates {(Base,0.0) (P-Ops,16.7) (Arm D,58.3) (Joint,66.7)};
+\addplot[fill=teal!80, draw=teal] coordinates {(Base,12.5) (P-Ops,0) (Arm D,6.3) (Joint,87.5)};
+\legend{DeepSeek Held-Out (6 Q), Inkling Zero-Shot (8 Q)}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  bar width=9pt,
+  width=0.47\textwidth,
+  height=5.0cm,
+  ymin=0, ymax=125,
+  ylabel={\small Score (\%)},
+  title={\small\bfseries (b) RQ2 \texttt{spec} OOD Held-Out (6 Tasks)},
+  symbolic x coords={Base, P-Ops, Arm D, Joint},
+  xtick=data,
+  x tick label style={font=\scriptsize},
+  yticklabel style={font=\scriptsize},
+  legend style={at={(0.03,0.97)}, anchor=north west, font=\tiny, draw=bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, above},
+  ymajorgrids=true,
+  grid style=dashed,
+]
+\addplot[fill=navy!80, draw=navy] coordinates {(Base,5.6) (P-Ops,91.7) (Arm D,100.0) (Joint,100.0)};
+\addplot[fill=amber!85, draw=amber!80!black] coordinates {(Base,0.0) (P-Ops,83.3) (Arm D,100.0) (Joint,100.0)};
+\legend{\texttt{pass@1} (\%), \texttt{pass\textasciicircum2} Guarantee (\%)}
+\end{axis}
+\end{tikzpicture}
+\caption{RQ2 optimization transfer. (a) On \texttt{v1-survey}, joint topology + prompt optimization (\texttt{survey\_opt\_joint}) adds +50.0\,pp over prompt-only tuning on unseen DeepSeek questions and transfers zero-shot to \texttt{Inkling-2-Mini} at 87.5\% \texttt{pass@1} (Note: Inkling did not run \texttt{P-Ops Only}; its Arm~D bar shows baseline \texttt{prompt\_matched\_survey}). (b) On unseen OOD coding tasks, \texttt{spec\_opt\_joint} recovers \texttt{spec} from 5.6\% to 100.0\% \texttt{pass@1} and 100.0\% \texttt{pass\textasciicircum2} at 5.0$\times$ lower cost (\$0.032 vs.\ \$0.160) and 32\% lower cost than its own Arm~D (\$0.048).}
+\label{fig:rq2}
+\end{figure}
+
+\begin{table}[h!]
+\centering
+\caption{Paired Within-Task RQ2 Transfer Contrasts (10,000-Resample Bootstrap 95\% CIs and Exact Sign-Flip Permutation $p$-Values).}
+\label{tab:rq2-contrasts}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X l c r l r@{}}
+\toprule
+\textbf{Domain \& Paired Contrast} & \textbf{Metric} & \textbf{$n$} & \textbf{Delta} & \textbf{95\% CI} & \textbf{Perm $p$} \\
+\midrule
+\textbf{Survey Held-Out (Track D, DeepSeek)} & & & & & \\
+\quad \texttt{survey\_opt\_joint} vs.\ Baseline \texttt{fam\_academic\_survey} & Mean $Q$ & 6 & \textbf{+0.330} & $[+0.097, +0.627]$ & \textbf{0.0316} \\
+\quad \texttt{survey\_opt\_joint} vs.\ Baseline \texttt{fam\_academic\_survey} & \texttt{pass@1} & 6 & \textbf{+66.7\,pp} & $[+50.0, +83.3]$\,pp & \textbf{0.0316} \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{survey\_opt\_prompt} (G-Op gain) & \texttt{pass@1} & 6 & \textbf{+50.0\,pp} & $[+25.0, +75.0]$\,pp & 0.0627 \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{survey\_opt\_joint\_arm\_d} (Engine) & \texttt{pass@1} & 6 & +8.3\,pp & $[0.0, +25.0]$\,pp & 1.0000 \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{single\_agent} & Mean $Q$ & 6 & \textbf{+0.358} & $[+0.108, +0.667]$ & 0.0647 \\
+\midrule
+\textbf{Survey Zero-Shot Cross-Model (Track F, Inkling-2-Mini)} & & & & & \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{prompt\_matched\_survey} (Arm D) & Mean $Q$ & 8 & \textbf{+0.792} & $[+0.630, +0.927]$ & \textbf{0.0090*} \\
+\quad \texttt{survey\_opt\_joint} vs.\ Baseline \texttt{fam\_academic\_survey} & Mean $Q$ & 8 & \textbf{+0.332} & $[+0.109, +0.575]$ & \textbf{0.0184} \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{single\_agent} & Mean $Q$ & 8 & \textbf{+0.323} & $[+0.116, +0.560]$ & \textbf{0.0308} \\
+\quad \texttt{survey\_opt\_joint} vs.\ \texttt{freeform\_subagents} & Mean $Q$ & 8 & +0.158 & $[+0.008, +0.408]$ & 0.1082 \\
+\midrule
+\textbf{Coding OOD Held-Out (Track E, DeepSeek)} & & & & & \\
+\quad \texttt{spec\_opt\_joint} vs.\ Baseline \texttt{fam\_spec} & \texttt{pass@1} & 6 & \textbf{+94.4\,pp} & $[+83.3, +100.0]$\,pp & \textbf{0.0316} \\
+\quad \texttt{spec\_opt\_joint} vs.\ \texttt{spec\_opt\_prompt} (G-Op gain) & \texttt{pass@1} & 6 & +8.3\,pp & \multicolumn{2}{l}{(2.74$\times$ cheaper; CFR 25\% $\to$ 0\%)} \\
+\quad \texttt{spec\_opt\_joint} vs.\ \texttt{spec\_opt\_joint\_arm\_d} (Engine) & \texttt{pass@1} & 6 & 0.0\,pp & \multicolumn{2}{l}{(32\% cheaper; 28\% faster)} \\
+\bottomrule
+\end{tabularx}
+\\[0.3em]{\footnotesize *Holm--Bonferroni adjusted $p = 0.0450$ across Track F's 5 contrasts.}
+\end{table}
+
+\textbf{Why Topology (\texttt{G-Ops}) Matters Beyond Prompt Tuning (\texttt{P-Ops}):} On \texttt{v1-survey}, \texttt{survey\_opt\_prompt} kept the frozen 8-step graph and failed 3/4 unseen sparse queries (\texttt{Q=0.000}) because it lacked an explicit empty-wave termination branch, whereas \texttt{survey\_opt\_joint} fused the redundant double fan-out into 5 steps and added \texttt{finish-empty} --- achieving 100\% clean completion (12/12 DeepSeek, 16/16 Inkling), +50.0\,pp higher \texttt{pass@1}, and 64--73\% precision. On \texttt{spec}, fusing 8 serial HITL steps into a 3-step FAM (\texttt{plan-spec $\to$ implement $\to$ verify-and-decide}) cut average executions from 14.1 $\to$ 3.2, eliminating all remaining timeouts/execution caps (25\% $\to$ 0\% CFR) and slashing cost 2.74$\times$ below prompt-only optimization.
+
+\section{Inner FAM Trace Diagnostics and Multi-Module Audit Finding}
+\label{sec:traces}
+
+\begin{table}[h!]
+\centering
+\caption{Engine-Generic Inner FAM Trace Diagnostics Extracted from \texttt{execution.json} Across All FAM Runs.}
+\label{tab:traces}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}l r r r r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Track \& FAM Arm} & \textbf{N} & \textbf{Avg Execs} & \textbf{1st-Try Acc} & \textbf{Max Rep} & \textbf{Termination Breakdown} \\
+\midrule
+A: \texttt{fam\_min2} (DeepSeek) & 36 & 2.3 & 100.0\% & 1.17 & \texttt{completed}:35, \texttt{budget\_time}:1 \\
+A: \texttt{fam\_spec} (Unopt HITL) & 36 & 14.0 & 100.0\% & 2.89 & \texttt{budget\_time}:36 (100\% timeout) \\
+E: \texttt{spec\_opt\_prompt} (Frozen 8) & 12 & 14.1 & 100.0\% & 2.67 & \texttt{completed}:9, \texttt{budget\_execs}:2, \texttt{time}:1 \\
+E: \textbf{\texttt{spec\_opt\_joint} (Fused 3)} & 12 & \textbf{3.2} & \textbf{100.0\%} & \textbf{1.08} & \textbf{\texttt{completed}:12 (100\% clean)} \\
+\midrule
+B: \texttt{fam\_min2} (Inkling-2-Mini) & 36 & 2.1 & \textbf{69.4\%} & 1.22 & \texttt{completed}:25, \textbf{\texttt{stalled\_nudges}:8}, \texttt{time}:2, \texttt{fail}:1 \\
+B: \texttt{fam\_min3} (Inkling-2-Mini) & 36 & 2.7 & 91.7\% & 1.06 & \texttt{completed}:17, \texttt{time}:9, \texttt{stalled}:6, \texttt{tok}:3, \texttt{fail}:1 \\
+\midrule
+C: \texttt{fam\_academic\_survey} (DeepSeek) & 16 & 24.2 & 100.0\% & 16.38 & \texttt{completed}:5, \texttt{execs}:5, \texttt{step\_rep}:5, \texttt{time}:1 \\
+D: \textbf{\texttt{survey\_opt\_joint} (DeepSeek)} & 12 & \textbf{8.0} & \textbf{100.0\%} & \textbf{3.67} & \textbf{\texttt{completed}:12 (100\% clean)} \\
+F: \texttt{fam\_academic\_survey} (Inkling) & 16 & 17.4 & 100.0\% & 8.81 & \texttt{completed}:5, \texttt{time}:7, \texttt{step\_rep}:3, \texttt{tok}:1 \\
+F: \textbf{\texttt{survey\_opt\_joint} (Inkling)} & 16 & \textbf{7.3} & \textbf{100.0\%} & \textbf{3.00} & \textbf{\texttt{completed}:16 (100\% clean)} \\
+\midrule
+G: \texttt{fam\_repo\_audit} (v1, no pin) & 12 & 13.8 & 100.0\% & 8.00 & \texttt{completed}:12 (5/12 edited parent \texttt{repo/}) \\
+G2: \textbf{\texttt{fam\_repo\_audit\_v2} (pinned)} & 12 & \textbf{13.0} & \textbf{100.0\%} & \textbf{8.00} & \textbf{\texttt{completed}:12 (12/12 = 100\% \texttt{pass\textasciicircum2})} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Third Live Trace-Driven Repair (Track G $\to$ G2, \texttt{v3-bug-hunt}):} Across 6 realistic 8-module repositories (36 latent bugs hidden behind 100\%-green smoke tests), \texttt{fam\_repo\_audit} v1 completed 12/12 runs cleanly yet failed 5/12 trials with empty \texttt{final.patch}. Inspecting the verifier artifact revealed the exact cause: because \texttt{implement-fixes} did not explicitly pin edits to \texttt{\{\{WORKTREE\}\}}, agents wandered up from \texttt{.alinery/tasks/} into the parent \texttt{repo/} checkout instead of \texttt{.alinery/worktrees/<slug>/}. Adding a 2-line \texttt{\{\{WORKTREE\}\}}-pinning rule lifted \texttt{fam\_repo\_audit\_v2} from \textbf{58.3\% $\to$ 100.0\% \texttt{pass@1} and 100.0\% \texttt{pass\textasciicircum2} (12/12, 0\% CFR)}, cutting cost from \$0.0991 $\to$ \$0.0853 (cheaper and faster than \texttt{prompt\_matched\_audit} at \$0.0991 / 282s).
+
+\section{Limitations, Product Recommendations, and v2 Next Steps}
+
+\begin{itemize}
+  \item \textbf{Coding Ceiling on Synthetic Repos:} Both \texttt{v2-hard-coding} (97.2\% \texttt{single\_agent} on DeepSeek) and \texttt{v3-bug-hunt} (100\% \texttt{single\_agent}, $\sim$250 LOC/repo) hit near-ceiling for \texttt{DeepSeek-V4.1-Flash}. Larger multi-thousand-LOC real repositories (e.g., SWE-bench Verified) are needed in v2 to stress-test context rot on strong coding models.
+  \item \textbf{Model-Capability Threshold:} Small models like \texttt{Inkling-2-Mini} showed 69.4\% first-try completion acceptance on strict coding FAM loops (\texttt{stalled\_nudges\_exhausted}), indicating that completion-tool reliability is a key prerequisite for autonomous FAM execution.
+  \item \textbf{Two Immediate Product Recommendations for Alinery:} (1)~Auto-pin \texttt{\{\{WORKTREE\}\}} inside every coding-step engine assignment block to prevent parent-repo edit drift; (2)~ship compact zero-HITL variants or a built-in \texttt{preflight} linter (modeled on \texttt{eval-harness/src/preflight.ts}) for bundled HITL playbooks.
+  \item \textbf{Active Next Phase (Dream Playbook Evaluation):} With \$57.36 of the \$100 budget remaining, Track~H and Track~I benchmark Alinery's internal favorite playbooks --- \texttt{dream-developer} (13 steps, $\sim$10.4k prompt tokens), \texttt{dream-implementor} (7 steps, $\sim$4.7k tokens), and \texttt{dream-architect} (9 steps, $\sim$11.8k tokens) --- in both unmodified baseline and trace-optimized zero-HITL forms.
+\end{itemize}
+
+\end{document}
