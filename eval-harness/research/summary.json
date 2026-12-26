@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-25T18:31:40.439Z",
-  "total_runs": 59,
-  "total_trials": 1467,
+  "generated_at": "2026-12-26T03:35:01.171Z",
+  "total_runs": 60,
+  "total_trials": 1479,
   "total_usd": 140.2388,
   "batch_usd": 124.0317,
   "ceiling_usd": 16.2071,
@@ -4343,6 +4343,140 @@
             "nudge_stall_rate": 0,
             "f2p_miss_rate": 0.0556,
             "tampering_rate": 0
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "local-qwen4-sec-diligence",
+      "domain": "sec_diligence",
+      "suite": "v5-real-sec-diligence",
+      "model_id": "qwen4-35b-a3b",
+      "model_short": "Qwen4-35B-A3B (local)",
+      "total_trials": 12,
+      "total_usd": 0,
+      "num_tasks": 3,
+      "arms": [
+        {
+          "arm_id": "fam_diligence_generic",
+          "arm": "fam_playbook",
+          "n": 3,
+          "num_tasks": 3,
+          "repeats": 1,
+          "pass_at_1": 0.3333,
+          "pass_pow_k": 0.3333,
+          "primary_score": 0.8117,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 1362507,
+          "mean_sec": 947.7,
+          "termination_counts": {
+            "completed": 3
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "layer1_recall": 0.8556,
+            "layer2_provenance": 1,
+            "layer3_blind_qa": 0.7222,
+            "verdict_accuracy": 0.6667,
+            "cross_filing_coverage": 1,
+            "numeric_grounding_rate": 1
+          }
+        },
+        {
+          "arm_id": "fam_diligence_specialist",
+          "arm": "fam_playbook",
+          "n": 3,
+          "num_tasks": 3,
+          "repeats": 1,
+          "pass_at_1": 0.6667,
+          "pass_pow_k": 0.6667,
+          "primary_score": 0.8695,
+          "cfr_rate": 0.6667,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 1952472,
+          "mean_sec": 1386.1,
+          "termination_counts": {
+            "budget_time": 2,
+            "completed": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 0.6667,
+            "timeout_rate": 0.6667,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "layer1_recall": 0.8667,
+            "layer2_provenance": 0.9667,
+            "layer3_blind_qa": 0.8889,
+            "verdict_accuracy": 0.6667,
+            "cross_filing_coverage": 1,
+            "numeric_grounding_rate": 0.9333
+          }
+        },
+        {
+          "arm_id": "prompt_matched_specialist",
+          "arm": "prompt_matched",
+          "n": 3,
+          "num_tasks": 3,
+          "repeats": 1,
+          "pass_at_1": 0.3333,
+          "pass_pow_k": 0.3333,
+          "primary_score": 0.8161,
+          "cfr_rate": 0.3333,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 1873722,
+          "mean_sec": 1321.1,
+          "termination_counts": {
+            "completed": 2,
+            "budget_time": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 0.3333,
+            "timeout_rate": 0.3333,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "layer1_recall": 0.8778,
+            "layer2_provenance": 0.9333,
+            "layer3_blind_qa": 0.8333,
+            "verdict_accuracy": 0.3333,
+            "cross_filing_coverage": 1,
+            "numeric_grounding_rate": 0.8667
+          }
+        },
+        {
+          "arm_id": "single_agent",
+          "arm": "single_agent",
+          "n": 3,
+          "num_tasks": 3,
+          "repeats": 1,
+          "pass_at_1": 0.6667,
+          "pass_pow_k": 0.6667,
+          "primary_score": 0.861,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 1579886,
+          "mean_sec": 478.6,
+          "termination_counts": {
+            "completed": 3
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "layer1_recall": 0.9333,
+            "layer2_provenance": 0.9917,
+            "layer3_blind_qa": 0.7778,
+            "verdict_accuracy": 0.6667,
+            "cross_filing_coverage": 1,
+            "numeric_grounding_rate": 0.9833
           }
         }
       ]

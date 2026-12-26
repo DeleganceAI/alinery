@@ -58,6 +58,8 @@ export interface ZeroHitlControllerOptions {
   now?: () => number;
   /** Optional step hook (used in virtual-clock fixture tests to advance clock between ticks). */
   onTickIdle?: () => void;
+  /** Optional override for Engine live-session concurrency (e.g. 1 for single-slot local servers to avoid KV-cache thrashing). */
+  maxLiveSessions?: number;
   /** Disable git worktree snapshotting (for pure non-git fixture directories). */
   disableGitSnapshots?: boolean;
 }
@@ -232,7 +234,7 @@ export class ZeroHitlController {
       historyDir: this.#opts.historyDir,
       artifactsDir: this.#opts.artifactsDir,
       cwd: this.#opts.worktreeDir,
-      maxLiveSessions: () => budget.limits.max_live_sessions,
+      maxLiveSessions: () => this.#opts.maxLiveSessions ?? budget.limits.max_live_sessions,
       autoApproveAll: () => true,
       now: this.#now,
       stepTokens: () =>

@@ -70,24 +70,32 @@
   {\LARGE\bfseries\color{navy} Alinery Playbooks: Living Empirical Research Monograph}\\[0.45em]
   {\normalsize\color{slate} Multi-Model Capability Ladder, Skipped-Action Diagnostics, Closed-Loop Optimization,\\
   and the Bitter Lesson Ceiling-Quality Test}\\[0.35em]
-  {\small\color{slate} Generated: 2026-12-25 \quad$\cdot$\quad Runs: \textbf{59} \quad$\cdot$\quad Live Trials: \textbf{1467} \quad$\cdot$\quad Models: \textbf{15} \quad$\cdot$\quad Spend: \textbf{\$140.24 / \$150}}
+  {\small\color{slate} Generated: 2026-12-26 \quad$\cdot$\quad Runs: \textbf{60} \quad$\cdot$\quad Live Trials: \textbf{1479} \quad$\cdot$\quad Models: \textbf{15} \quad$\cdot$\quad Spend: \textbf{\$140.24 / \$150}}
 \end{center}
 
 \vspace{0.2em}
 
-\begin{keybox}{Living Research Tracker --- All Eleven Core Questions (\texttt{RQ1--RQ11})}
+\begin{keybox}{Living Research Tracker --- All Twelve Core Questions (\texttt{RQ1--RQ12})}
 This monograph is auto-generated directly from \texttt{eval-harness/research/questions.json} and \texttt{eval-harness/research/ledger.jsonl} via \texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
 \end{keybox}
 
-\begin{table}[ht!]
-\centering
-\caption{Master Research Question \& Falsification Scorecard (Auto-Synced from \texttt{research/questions.json}).}
-\label{tab:rq-scorecard}
-\tiny\setlength{\tabcolsep}{2.6pt}\renewcommand{\arraystretch}{0.90}
-\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{1.2in} l >{\raggedright\arraybackslash}X@{}}
+{\tiny\setlength{\tabcolsep}{2.5pt}\renewcommand{\arraystretch}{0.88}
+\begin{longtable}{@{}l >{\raggedright\arraybackslash}p{1.15in} l >{\raggedright\arraybackslash}p{4.35in}@{}}
+\caption{Master Research Question \& Falsification Scorecard (Auto-Synced from \texttt{research/questions.json}).}\label{tab:rq-scorecard}\\
 \toprule
 \textbf{ID} & \textbf{Research Question} & \textbf{Status} & \textbf{Current Empirical Verdict \& Linked Evidence} \\
 \midrule
+\endfirsthead
+\multicolumn{4}{c}{\tablename\ \thetable\ --- \textit{Continued from previous page}} \\
+\toprule
+\textbf{ID} & \textbf{Research Question} & \textbf{Status} & \textbf{Current Empirical Verdict \& Linked Evidence} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
 \textbf{RQ1} & \textbf{Floor Protection \& Minimal Viable Playbook} & \textcolor{teal}{\textbf{SUPPORTED}} & Decisive wins on non-oracle suites across ALL 5 models (+25 to +87.5 pp survey; +37.5 to +100 pp arch) and hard-coding pass\textasciicircum{}k guarantees on small/mid models (2-step fam\_min2 = 100\% pass\textasciicircum{}3 on DeepSeek; 6-step DreamDeveloper-Opt = \#1 on Inkling at 58.3\% vs 33.3\%). Unmodified HITL playbooks regress badly. \\
 \midrule
 \textbf{RQ2} & \textbf{Engine Enforcement vs. Prose Checklists (Arm E vs. Arm D)} & \textcolor{teal}{\textbf{SUPPORTED}} & Clean causal boundary across all 5 models: Arm D matches Arm E quality on compact acyclic DAGs (DreamArchitect-Opt) at 1.3-2.1x higher cost, but collapses or trails on stateful loops and weaker models (Gemini survey: Arm E 100\% vs Arm D 62.5\% at 3x lower cost; Sonnet-5.5 survey: 75\% vs 25\% at 29\% lower cost; Qwen survey: 75\% vs 50\% pass\textasciicircum{}2 at 2x lower cost; Inkling survey: +0.792 Q at 6.8x lower cost). \\
@@ -109,9 +117,9 @@ This monograph is auto-generated directly from \texttt{eval-harness/research/que
 \textbf{RQ10} & \textbf{Local Open-Model FAM Hill-Climbing (Strix Halo 128GB)} & \textcolor{teal}{\textbf{SUPPORTED}} & Decisive \$0-marginal-cost local win + zero-shot cross-model transfer on non-oracle research, with an honest capability boundary on hard compiler coding: on v1-survey (disjoint 4/4 split), Qwen4-35B-A3B climbed Gen-0 fam\_survey\_min2 (0\% train / 37.5\% held-out) -> Gen-1 strict filter (50\% train, over-pruned Wave 2-3 to 66.6\%) -> Gen-2 wave-asymmetric 2-step fam\_gen2\_min2\_chain (100.0\% train Q=1.000 -> 100.0\% held-out pass\textasciicircum{}2 Q=0.988, 121k tok / 138s, beating prompt\_matched\_gen2 87.5\% / 75\% pass\textasciicircum{}2 at 34\% fewer tokens). Zero-shot transfer onto smaller local/inkling-2-mini hit 100.0\% (8/8, Q=1.000) vs single\_agent 25.0\% and prompt\_matched\_gen2 25.0\% (Q=0.250, 4/4 timeouts) — proving engine isolation is indispensable for smaller models even with identical prompts. Conversely, on hard algorithmic compiler tasks (v4-hard-systems/type-bundler), generic FAMs did not overcome missing algorithmic capability. \\
 \midrule
 \textbf{RQ11} & \textbf{Heterogeneous Multi-Model Fan-Out \& Role Specialization} & \textcolor{amber}{\textbf{PARTIAL / NUANCED}} & First live local pilot (v4-hard-systems/type-bundler, 16 trials): pairing local/inkling-2-mini (Step 1 implement) with qwen4-35b-a3b (Step 2 verify) in fam\_min2\_mixed rescued sys-type-01 (HM let-polymorphism + occurs check) from 67\% -> 100\% and beat homogeneous Inkling fam\_min2 by +25.0 pp (25.0\% vs 0.0\%, Mean F2P 25.0\% vs 16.7\%), while matching Inkling single\_agent (25.0\%) and trailing homogeneous Qwen4 single\_agent (50.0\%) because Inkling's slower 32 tok/s Step 1 consumed most of the 900s wall-clock cap. Shows real cross-model error rescue, motivating future matched-cost horizontal fan-out tests. \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\midrule
+\textbf{RQ12} & \textbf{Real-World Unverifiable Knowledge Work (Anonymized SEC EDGAR Due Diligence)} & \textcolor{teal}{\textbf{SUPPORTED}} & 12-trial 2x2 factorial on Qwen4-35B-A3B across 3 real anonymized SEC data rooms (SVB 338k, SMCI 279k, Costco 104k control) confirms super-additive Topology x Prompt Craft on deep crisis filings: fam\_diligence\_specialist led DiligenceQ (0.869 vs 0.861/0.816/0.812) and dominated Blind Zero-Tool IC Transfer on crisis filings at 91.7\% (11/12) vs single\_agent 66.7\% (+25.0 pp), prompt\_matched 75.0\%, and fam\_generic 58.3\% — surfacing SVB's CRO + swap collapse and 6/6 SMCI facts with 0\% false alarms on Costco. On clean Costco, fam\_generic (1.000) beat fam\_specialist (0.887, 9 execs) due to an unbounded hostile verify loop (Principle \#3). Inkling-2-Mini 64K replication running. \\
+\end{longtable}}
 
 \FloatBarrier
 \section{Before/After Model Comparison \& Cost-Quality Pareto Frontier (RQ1 \& RQ4)}
@@ -603,7 +611,7 @@ To test whether Alinery's sharded Map-Reduce FAMs (\texttt{sharded-citation-audi
 \clearpage
 \section{Local Strix Halo Campaign: Hill-Climbing, Core Basis, System-1 Routing \& Mixed-Model FAMs (RQ9--RQ11)}
 
-To run deep multi-generation hill-climbing and portfolio coverage sweeps at \$0.00 marginal API cost, we deployed two modern open-weight models locally on a 128\,GB AMD Strix Halo workstation (Radeon 8060S Vulkan iGPU, 68--71\,GB combined GTT, sequential solo-GPU scheduling to eliminate memory-bus contention): \texttt{Qwen4-35B-A3B} Q8\_0 (300K context, MTP draft-3, 74--98 tok/s) and \texttt{Inkling-2-Mini} UD-Q4\_K\_XL (64K context, 31--36 tok/s, \texttt{--reasoning-budget 512}). Across \textbf{13 local batches (219 live trials, \$0.00)}, we evaluated four suites including a brand-new 12-task systems/compiler benchmark (\texttt{v4-hard-systems}: Raft consensus, 3VL/SSI SQL, and Hindley-Milner/ADT/ESM/Salsa \texttt{type-bundler}).
+To run deep multi-generation hill-climbing and portfolio coverage sweeps at \$0.00 marginal API cost, we deployed two modern open-weight models locally on a 128\,GB AMD Strix Halo workstation (Radeon 8060S Vulkan iGPU, 68--71\,GB combined GTT, sequential solo-GPU scheduling to eliminate memory-bus contention): \texttt{Qwen4-35B-A3B} Q8\_0 (300K context, MTP draft-3, 74--98 tok/s) and \texttt{Inkling-2-Mini} UD-Q4\_K\_XL (64K context, 31--36 tok/s, \texttt{--reasoning-budget 512}). Across \textbf{14 local batches (231 live trials, \$0.00)}, we evaluated four suites including a brand-new 12-task systems/compiler benchmark (\texttt{v4-hard-systems}: Raft consensus, 3VL/SSI SQL, and Hindley-Milner/ADT/ESM/Salsa \texttt{type-bundler}).
 
 \begin{figure}[ht!]
 \centering
@@ -765,10 +773,123 @@ v3-bug-hunt (5 Audit FAMs) & \texttt{local/inkling-2-mini} & 3/3 & 100.0\% & \te
 \end{tabularx}
 \end{table}
 
+\clearpage
+\section{Real-World Unverifiable Knowledge Work: SEC EDGAR Due Diligence (RQ12)}
+
+To move beyond synthetic or gameable benchmarks (anti-benchmaxxing), we built \texttt{v5-real-sec-diligence} from \textbf{12 official SEC EDGAR filings} (Form~10-K, Form~10-Q, and DEF~14A Proxy Statements totaling \textbf{1.15M real tokens}), fully \textbf{entity-anonymized} (zero name/ticker/executive leaks verified programmatically) and \textbf{time-capsuled} weeks before real historical corporate events: \textbf{Pacific Venture Bancorp} (anonymized SVB, 338k tokens, cutoff 14~days pre-collapse), \textbf{Stratos Compute} (anonymized SMCI, 279k tokens, pre-Hindenburg/EY resignation), \textbf{FlexSpace Holdings} (anonymized WeWork, 431k tokens, pre-going-concern), and a \textbf{healthy negative control}, \textbf{Summit Warehouse Club} (anonymized Costco, 104k tokens, penalizing cry-wolf distress paranoia). Tickets contain \emph{zero} case-specific hints.
+
+Every memorandum is graded blindly across \textbf{three anti-benchmaxxing layers}: (\textbf{L1}, 40\%) deterministic verbatim historical red-flag \& figure recall; (\textbf{L2}, 15\%) cross-filing coverage \& raw-corpus numeric grounding (verifying sampled dollar figures against raw filings); (\textbf{L3}, 35\%) \textbf{Blind Zero-Tool Investment Committee Reader} downstream transfer (a fixed \texttt{temp=0} reader with \emph{no access to the data room} answers 6 concrete quantitative IC questions solely from the blinded memo); and (\textbf{Calibration}, 10\%) risk-verdict accuracy. We ran a controlled 2$\times$2 \texttt{Topology $\times$ Prompt Craft} factorial on \texttt{Qwen4-35B-A3B} (262K ctx, serialized single-slot KV-cache parity, \$0.00 local) across \texttt{dd-01} (SVB), \texttt{dd-02} (SMCI), and \texttt{dd-04} (Costco).
+
+\begin{figure}[ht!]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.49\textwidth,
+  height=1.88in,
+  ybar,
+  bar width=7.5pt,
+  ymin=40, ymax=108,
+  ylabel={\scriptsize Pre-Crisis Score (\%)},
+  symbolic x coords={Single, Arm D, FAM-Gen, FAM-Spec},
+  xtick=data,
+  x tick label style={font=\tiny},
+  y tick label style={font=\tiny},
+  legend style={font=\tiny, at={(0.02,0.98)}, anchor=north west, draw=bordergray, fill=white, fill opacity=0.92},
+  grid=major,
+  major grid style={dotted, bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, rotate=90, anchor=west},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=1},
+  title={\scriptsize (a) Crisis Filings (SVB + SMCI): 2$\times$2 Factorial},
+  title style={font=\scriptsize\bfseries, yshift=-3pt}
+]
+\addplot[fill=teal!80, draw=teal!90!black] coordinates {
+  (Single, 66.7) (Arm D, 75.0) (FAM-Gen, 58.3) (FAM-Spec, 91.7)
+};
+\addplot[fill=navy!75, draw=navy] coordinates {
+  (Single, 79.3) (Arm D, 73.0) (FAM-Gen, 71.8) (FAM-Spec, 86.1)
+};
+\legend{L3 Blind IC Transfer (12 Qs), Composite \texttt{DiligenceQ}}
+\end{axis}
+\end{tikzpicture}%
+\hfill%
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.49\textwidth,
+  height=1.88in,
+  ybar,
+  bar width=5.5pt,
+  ymin=45, ymax=112,
+  ylabel={\scriptsize \texttt{DiligenceQ} (\%)},
+  symbolic x coords={SVB (338k), SMCI (279k), Costco (104k)},
+  xtick=data,
+  x tick label style={font=\tiny},
+  y tick label style={font=\tiny},
+  legend style={font=\tiny, at={(0.02,0.98)}, anchor=north west, draw=bordergray, fill=white, fill opacity=0.92, legend columns=2},
+  grid=major,
+  major grid style={dotted, bordergray},
+  nodes near coords,
+  nodes near coords style={font=\tiny, rotate=90, anchor=west},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0},
+  title={\scriptsize (b) Per-Company \texttt{DiligenceQ} (Crisis vs.\ Negative Control)},
+  title style={font=\scriptsize\bfseries, yshift=-3pt}
+]
+\addplot[fill=slate!65, draw=slate] coordinates {
+  (SVB (338k), 84.3)
+  (SMCI (279k), 74.3)
+  (Costco (104k), 99.6)
+};
+\addplot[fill=amber!80, draw=amber!90!black] coordinates {
+  (SVB (338k), 60.7)
+  (SMCI (279k), 85.3)
+  (Costco (104k), 98.9)
+};
+\addplot[fill=navy!70, draw=navy] coordinates {
+  (SVB (338k), 69.2)
+  (SMCI (279k), 74.3)
+  (Costco (104k), 100)
+};
+\addplot[fill=teal!85, draw=teal!90!black] coordinates {
+  (SVB (338k), 86.2)
+  (SMCI (279k), 86)
+  (Costco (104k), 88.7)
+};
+\legend{Single, Arm D, FAM-Gen, FAM-Spec}
+\end{axis}
+\end{tikzpicture}
+\caption{(a) On real pre-crisis SEC filings (\texttt{dd-01} SVB + \texttt{dd-02} SMCI, 617k combined tokens), \texttt{Topology $\times$ Prompt Craft} is super-additive: neither pure generic topology (\texttt{FAM-Gen}, 58.3\% L3) nor specialist prompt without engine enforcement (\texttt{Arm~D}, 75.0\% L3) matches \texttt{FAM-Spec} (\textbf{91.7\% L3 Blind IC Transfer}, +25.0\,pp over \texttt{single\_agent}). (b) Per-company comparison showing zero cry-wolf paranoia on healthy Costco (\texttt{dd-04}), alongside the honest unbounded verify-loop cost on clean filings.}
+\label{fig:sec-diligence}
+\end{figure}
+
+\begin{table}[ht!]
+\centering
+\caption{Real-World SEC EDGAR Due Diligence 2$\times$2 Factorial (\texttt{local-qwen4-sec-diligence}, 12 Trials across SVB, SMCI, and Costco).}
+\label{tab:sec-diligence}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X r r r r r r r r@{}}
+\toprule
+\textbf{Arm (2$\times$2 \texttt{Topology $\times$ Prompt Craft})} & \textbf{All Q} & \textbf{Crisis Q} & \textbf{L1} & \textbf{L2 Prov} & \textbf{All L3} & \textbf{Crisis L3} & \textbf{Verdict} & \textbf{Mean Tok} \\
+\midrule
+\texttt{single\_agent} (No Topo, Naive) & 0.861 & 0.793 & 93.3\% & 99.2\% & 77.8\% & 66.7\% & 67\% & 1.58M \\
+\texttt{prompt\_matched\_specialist} (No Engine, Spec) & 0.816 & 0.730 & 87.8\% & 93.3\% & 83.3\% & 75.0\% & 33\% & 1.87M \\
+\texttt{fam\_diligence\_generic} (FAM Topo, Generic) & 0.812 & 0.718 & 85.6\% & 100.0\% & 72.2\% & 58.3\% & 67\% & 1.36M \\
+\textbf{\texttt{fam\_diligence\_specialist} (FAM Topo + Spec)} & \textbf{0.869} & \textbf{0.861} & \textbf{86.7\%} & \textbf{96.7\%} & \textbf{88.9\%} & \textbf{91.7\%} & \textbf{67\%} & 1.95M \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{keybox}{What Real-World SEC Due Diligence Teaches Us (RQ12)}
+\begin{enumerate}[topsep=2pt, itemsep=1.5pt]
+  \item \textbf{Super-Additive 2$\times$2 Replicates on Real Unverifiable Filings:} Across both real pre-crisis data rooms (SVB 338k + SMCI 279k), \texttt{fam\_diligence\_specialist} hit \textbf{91.7\% (11/12) Blind Zero-Tool IC Transfer} vs.\ 66.7\% (8/12) for \texttt{single\_agent} (+25.0\,pp), 75.0\% for \texttt{prompt\_matched\_specialist}, and 58.3\% for \texttt{fam\_diligence\_generic}. Specifically, \texttt{fam\_diligence\_specialist} was the \emph{only} arm to surface SVB's DEF~14A Chief Risk Officer (\texttt{Elena R.\ Morales}) \emph{and} SVB's 10-K interest-rate swap collapse (\$10,700M $\to$ \$550M notional), and scored \textbf{6/6 (100\%) Blind IC} on SMCI (exact -\$1.84B OCF divergence, \$2.65B inventory build, both sibling-owned VIEs, and \$3.43B raises) at \textbf{15\% fewer tokens} than \texttt{single\_agent} (1.69M vs.\ 1.99M) and \textbf{30\% fewer tokens} than \texttt{prompt\_matched} (2.43M).
+  \item \textbf{Why Engine Enforcement Beat \texttt{prompt\_matched} Under Identical Prompts:} Without \texttt{alinery\_phase\_complete} output contracts, \texttt{prompt\_matched\_specialist} misclassified SVB 14~days before collapse as \texttt{MODERATE\_RISK} (0.607 \texttt{DiligenceQ}, 85\% numeric grounding vs.\ 100\% for FAM) and burned 2.43M tokens / 1,544s on SMCI.
+  \item \textbf{Zero False Alarms + Honest Unbounded Verify-Loop Nuance:} All four arms passed the healthy Costco negative control with \texttt{LOW\_DISTRESS\_RISK} (0\% cry-wolf rate). However, on clean 104k-token Costco, \texttt{fam\_diligence\_generic} (1.000) and \texttt{single\_agent} (0.996) outperformed \texttt{fam\_diligence\_specialist} (0.887, 9~executions, 1,521s) because its hostile audit loop had no round cap and over-iterated on a clean company --- directly validating Design Principle~\#3 (always cap hostile verification loops at $\le 1$--$2$ revision rounds).
+\end{enumerate}
+\end{keybox}
+
 \FloatBarrier
 \section{Eleven Empirical Principles of Good Playbook Design}
 
-\begin{enumerate}[topsep=3pt, itemsep=3pt]
+\begin{enumerate}[topsep=2pt, itemsep=1.5pt]
   \item \textbf{Optimize Critical-Path Hop Depth First:} Keep serial depth to 3--6 stages; fusing serial prose hops delivered the largest quality gains and 2--5$\times$ lower cost.
   \item \textbf{Spend Context Isolation on Verification \& Parallel Fan-Out:} Fresh contexts pay off most on \texttt{author $\neq$ verifier} separation and parallel \texttt{[each]} per-item audits/reads.
   \item \textbf{Give Every Loop and Fan-Out an Explicit Early-Exit Branch:} Adding \texttt{finish-empty} and bounded repair caps (\texttt{round < 3}) eliminated silent budget exhaustion.
@@ -784,7 +905,7 @@ v3-bug-hunt (5 Audit FAMs) & \texttt{local/inkling-2-mini} & 3/3 & 100.0\% & \te
 
 \vspace{0.35em}
 \begin{keybox}{Design Note --- Structural Finish Conditions \& Guaranteed Test-Time Compute Allocation}
-A central behavioral difference observed across all 1,467 trials is \textbf{how finish conditions govern test-time compute}. Naive agents (Arm~A), free-form subagents (Arm~B), prose checklists (Arm~D), and ad-hoc \texttt{/swarm} coordinators (Arm~C) all terminate via \textbf{subjective LLM self-stopping}: the model can exit whenever it \emph{feels} done, even with 70--95\% of its budget unspent. Empirically, this produces systematic \emph{under-spending and premature stopping}:
+A central behavioral difference observed across all 1,479 trials is \textbf{how finish conditions govern test-time compute}. Naive agents (Arm~A), free-form subagents (Arm~B), prose checklists (Arm~D), and ad-hoc \texttt{/swarm} coordinators (Arm~C) all terminate via \textbf{subjective LLM self-stopping}: the model can exit whenever it \emph{feels} done, even with 70--95\% of its budget unspent. Empirically, this produces systematic \emph{under-spending and premature stopping}:
 \begin{itemize}[topsep=2pt, itemsep=1.5pt]
   \item On \texttt{v1-architect}, \texttt{Claude-Sonnet-5.5} Arm~A stopped early at \$0.16 (25\% \texttt{pass@1}, skipping unread disclosures, diagrams, and \texttt{REQ-*} briefs), and \texttt{Gemini-3.7-Flash} Arm~A stopped at \$0.10 (0\% \texttt{pass@1}). On Phase~2 \texttt{v2-architect-to-code}, \texttt{Opus-5.5} Arm~A stopped at \$0.46 (0/4 downstream F2P on \texttt{a2c-01}).
   \item On \texttt{v1-survey}, \texttt{Gemini-4-Neon} \texttt{agy\_single} stopped at 38k tokens (75\%, 64\% prec) and \texttt{agy\_swarm} at 78k coord tokens (0\%, 27\% prec); on Deep Track~C (\texttt{deep-ca-02}), \texttt{Neon} \texttt{agy\_swarm} exited at 36k tokens / 67s with a 105-byte stub (0.000). On \texttt{gpt-oss-120b}, Arm~A/D exited early with empty JSON across all scales.
@@ -797,7 +918,7 @@ By contrast, an Alinery FAM enforces \textbf{structural finish conditions}: exec
 
 {\tiny\setlength{\tabcolsep}{3pt}
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.75in} p{0.82in} p{1.28in} r r >{\raggedright\arraybackslash}p{1.75in}@{}}
-\caption{Complete Append-Only Experiment Ledger (59 Runs, 1467 Total Trials, \$140.24 Spent).}\label{tab:full-ledger}\\
+\caption{Complete Append-Only Experiment Ledger (60 Runs, 1479 Total Trials, \$140.24 Spent).}\label{tab:full-ledger}\\
 \toprule
 \textbf{Run ID} & \textbf{Domain} & \textbf{Model} & \textbf{Trials} & \textbf{USD} & \textbf{Top Arm (\texttt{pass@1})} \\
 \midrule
@@ -836,6 +957,7 @@ By contrast, an Alinery FAM enforces \textbf{structural finish conditions}: exec
 \texttt{local-mixed-v4sys-type4} & hard\_systems & \texttt{Mixed Inkling+Qwen4 (local)} & 4 & \$0.0000 & \texttt{fam\_min2\_mixed} (25.0\%) \\
 \texttt{local-qwen4-bughunt-heldout3} & bug\_hunt & \texttt{Qwen4-35B-A3B (local)} & 30 & \$0.0000 & \texttt{single\_agent} (100.0\%) \\
 \texttt{local-qwen4-bughunt-train3-basis} & bug\_hunt & \texttt{Qwen4-35B-A3B (local)} & 24 & \$0.0000 & \texttt{freeform\_subagents} (100.0\%) \\
+\texttt{local-qwen4-sec-diligence} & sec\_diligence & \texttt{Qwen4-35B-A3B (local)} & 12 & \$0.0000 & \texttt{fam\_diligence\_specialist} (66.7\%) \\
 \texttt{local-qwen4-survey-heldout4} & survey & \texttt{Qwen4-35B-A3B (local)} & 48 & \$0.0000 & \texttt{fam\_gen2\_min2\_chain} (100.0\%) \\
 \texttt{local-qwen4-survey-train4-basis} & survey & \texttt{Qwen4-35B-A3B (local)} & 32 & \$0.0000 & \texttt{fam\_survey\_ledger\_gate} (75.0\%) \\
 \texttt{local-qwen4-survey-train4-gen1} & survey & \texttt{Qwen4-35B-A3B (local)} & 8 & \$0.0000 & \texttt{fam\_gen1\_min2\_strict} (50.0\%) \\
@@ -872,7 +994,7 @@ By contrast, an Alinery FAM enforces \textbf{structural finish conditions}: exec
 \texttt{rq2-spec-heldout} & coding & \texttt{DeepSeek-V4.1-Flash} & 36 & \$2.0103 & \texttt{spec\_opt\_joint} (100.0\%) \\
 \texttt{smoke-v41flash-01} & coding & \texttt{DeepSeek-V4.1-Flash} & 20 & \$0.3662 & \texttt{single\_agent} (75.0\%) \\
 \midrule
-\textbf{Grand Total} & \textbf{59 Runs} & \textbf{15 Models} & \textbf{1467} & \textbf{\$140.24} & \textbf{Auto-synced from \texttt{ledger.jsonl}} \\
+\textbf{Grand Total} & \textbf{60 Runs} & \textbf{15 Models} & \textbf{1479} & \textbf{\$140.24} & \textbf{Auto-synced from \texttt{ledger.jsonl}} \\
 \end{longtable}}
 
 \end{document}

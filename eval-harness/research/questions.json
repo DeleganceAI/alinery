@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-24",
+  "updated_at": "2026-12-26",
   "budget_authorized_usd": 150.0,
   "questions": [
     {
@@ -196,6 +196,17 @@
         "local-qwen4-v4sys-type4",
         "local-inkling-v4sys-type4",
         "local-mixed-v4sys-type4"
+      ]
+    },
+    {
+      "id": "RQ12",
+      "short_title": "Real-World Unverifiable Knowledge Work (Anonymized SEC EDGAR Due Diligence)",
+      "question": "On non-synthetic, high-stakes, unverifiable knowledge work (104k-431k token entity-anonymized pre-crisis SEC EDGAR 10-K/10-Q/DEF 14A virtual data rooms graded by 3 anti-benchmaxxing layers: verbatim historical red-flag recall, raw-corpus numeric grounding, and blind zero-tool Investment Committee downstream QA plus healthy negative-control calibration), does a 2x2 Topology x Prompt Craft factorial reproduce the super-additive FAM advantage?",
+      "falsification_criterion": "Specialist FAM fails to outperform both generic-role FAM and prompt-matched/single-agent baselines on Blind IC Reader downstream transfer and composite DiligenceQ, or triggers false-positive distress alarms on the healthy negative-control company.",
+      "status": "SUPPORTED",
+      "verdict_summary": "12-trial 2x2 factorial on Qwen4-35B-A3B across 3 real anonymized SEC data rooms (SVB 338k, SMCI 279k, Costco 104k control) confirms super-additive Topology x Prompt Craft on deep crisis filings: fam_diligence_specialist led DiligenceQ (0.869 vs 0.861/0.816/0.812) and dominated Blind Zero-Tool IC Transfer on crisis filings at 91.7% (11/12) vs single_agent 66.7% (+25.0 pp), prompt_matched 75.0%, and fam_generic 58.3% — surfacing SVB's CRO + swap collapse and 6/6 SMCI facts with 0% false alarms on Costco. On clean Costco, fam_generic (1.000) beat fam_specialist (0.887, 9 execs) due to an unbounded hostile verify loop (Principle #3). Inkling-2-Mini 64K replication running.",
+      "linked_runs": [
+        "local-qwen4-sec-diligence"
       ]
     }
   ]

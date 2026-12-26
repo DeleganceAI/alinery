@@ -40,6 +40,8 @@ export interface RunArmOptions {
   playbookSource?: string;
   shellTimeoutMs?: number;
   disableBash?: boolean;
+  /** Optional concurrency cap (set to 1 on single-slot local servers to prevent KV-cache LRU thrashing across concurrent sessions). */
+  maxConcurrency?: number;
 }
 
 export interface RunArmResult {
@@ -139,6 +141,7 @@ export async function runLiveArm(opts: RunArmOptions): Promise<RunArmResult> {
       ticketPath: opts.ticketPath,
       askUserPolicy: opts.askUserPolicy,
       tickIntervalMs: 250,
+      ...(opts.maxConcurrency !== undefined ? { maxLiveSessions: opts.maxConcurrency } : {}),
     });
 
     const run = await controller.run();
@@ -181,6 +184,22 @@ export async function runLiveArm(opts: RunArmOptions): Promise<RunArmResult> {
   let childSeq = 0;
 
   const activeWorkerCount = () => [...childSessions.values()].filter((c) => c.active).length;
+
+  // When maxConcurrency === 1 (single-slot local server), serialize spawned worker LLM loops strictly
+  // one at a time while still allowing the coordinator to queue multiple spawn_* calls without error.
+  let workerQueueTail: Promise<void> = Promise.resolve();
+  const acquireWorkerSlot = async (): Promise<() => void> => {
+    if (opts.maxConcurrency !== 1) return () => {};
+    let release!: () => void;
+    const next = new Promise<void>((r) => {
+      release = r;
+    });
+    const prev = workerQueueTail;
+    workerQueueTail = prev.then(() => next);
+    await prev;
+    await new Promise((r) => setTimeout(r, 250));
+    return release;
+  };
 
   const buildSpawnTools = (toolPrefix: 'subagent' | 'worker') => {
     const spawnName = toolPrefix === 'subagent' ? 'spawn_subagent' : 'spawn_worker';
@@ -231,6 +250,7 @@ export async function runLiveArm(opts: RunArmOptions): Promise<RunArmResult> {
             done: Promise.resolve(''),
           };
           entry.done = (async () => {
+            const release = await acquireWorkerSlot();
             try {
               await childHandle.submit(args.prompt);
               await childHandle.waitForIdle();
@@ -238,6 +258,7 @@ export async function runLiveArm(opts: RunArmOptions): Promise<RunArmResult> {
             } finally {
               entry.active = false;
               await childHandle.close();
+              release();
             }
           })();
           childSessions.set(cid, entry);

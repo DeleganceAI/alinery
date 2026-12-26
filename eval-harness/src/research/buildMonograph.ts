@@ -977,6 +977,205 @@ ${typeRows.join('\n')}
 \\end{table}` : ''}`;
 }
 
+function buildSecDiligenceSection(summary: SummaryFile): string {
+  const secRuns = summary.runs.filter((r) => r.domain === 'sec_diligence');
+  if (secRuns.length === 0) return '';
+
+  interface RawSecRow {
+    task_id: string;
+    arm_id: string;
+    resolved: boolean;
+    diligence_q: number;
+    layer1_recall: number;
+    layer2_provenance: number;
+    layer3_blind_qa: number;
+    verdict_ok: boolean;
+    parsed_verdict: string | null;
+    total_tokens: number;
+    duration_ms: number;
+    executions: number;
+  }
+
+  const loadRows = (runId: string): RawSecRow[] => {
+    const p = join(ROOT, 'results', runId, 'batch-state.jsonl');
+    if (!existsSync(p)) return [];
+    return readFileSync(p, 'utf8')
+      .split('\n')
+      .filter((l) => l.trim())
+      .map((l) => JSON.parse(l) as RawSecRow);
+  };
+
+  const qRows = loadRows('local-qwen4-sec-diligence');
+  if (qRows.length === 0) return '';
+  const iRows = loadRows('local-inkling-sec-diligence');
+
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  const armOrder = ['single_agent', 'prompt_matched_specialist', 'fam_diligence_generic', 'fam_diligence_specialist'];
+  const armShort: Record<string, string> = {
+    single_agent: 'Single',
+    prompt_matched_specialist: 'Arm D',
+    fam_diligence_generic: 'FAM-Gen',
+    fam_diligence_specialist: 'FAM-Spec',
+  };
+  const armLabel: Record<string, string> = {
+    single_agent: '\\texttt{single\\_agent} (No Topo, Naive)',
+    prompt_matched_specialist: '\\texttt{prompt\\_matched\\_specialist} (No Engine, Spec)',
+    fam_diligence_generic: '\\texttt{fam\\_diligence\\_generic} (FAM Topo, Generic)',
+    fam_diligence_specialist: '\\textbf{\\texttt{fam\\_diligence\\_specialist} (FAM Topo + Spec)}',
+  };
+
+  const statFor = (rows: RawSecRow[], armId: string, predicate?: (r: RawSecRow) => boolean) => {
+    const sub = rows.filter((r) => r.arm_id === armId && (!predicate || predicate(r)));
+    return {
+      n: sub.length,
+      dq: avg(sub.map((r) => r.diligence_q)),
+      l1: avg(sub.map((r) => r.layer1_recall)),
+      l2: avg(sub.map((r) => r.layer2_provenance)),
+      l3: avg(sub.map((r) => r.layer3_blind_qa)),
+      verdict: avg(sub.map((r) => (r.verdict_ok ? 1 : 0))),
+      pass: avg(sub.map((r) => (r.resolved ? 1 : 0))),
+      tok: avg(sub.map((r) => r.total_tokens)),
+      sec: avg(sub.map((r) => r.duration_ms)) / 1000,
+    };
+  };
+  const isCrisis = (r: RawSecRow) => r.task_id !== 'dd-04-summit-warehouse';
+  const taskScore = (rows: RawSecRow[], taskId: string, armId: string) =>
+    Math.round((rows.find((r) => r.task_id === taskId && r.arm_id === armId)?.diligence_q ?? 0) * 1000) / 10;
+
+  const crisisPlot = `\\begin{tikzpicture}
+\\begin{axis}[
+  width=0.49\\textwidth,
+  height=1.88in,
+  ybar,
+  bar width=7.5pt,
+  ymin=40, ymax=108,
+  ylabel={\\scriptsize Pre-Crisis Score (\\%)},
+  symbolic x coords={Single, Arm D, FAM-Gen, FAM-Spec},
+  xtick=data,
+  x tick label style={font=\\tiny},
+  y tick label style={font=\\tiny},
+  legend style={font=\\tiny, at={(0.02,0.98)}, anchor=north west, draw=bordergray, fill=white, fill opacity=0.92},
+  grid=major,
+  major grid style={dotted, bordergray},
+  nodes near coords,
+  nodes near coords style={font=\\tiny, rotate=90, anchor=west},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=1},
+  title={\\scriptsize (a) Crisis Filings (SVB + SMCI): 2$\\times$2 Factorial},
+  title style={font=\\scriptsize\\bfseries, yshift=-3pt}
+]
+\\addplot[fill=teal!80, draw=teal!90!black] coordinates {
+  ${armOrder.map((a) => `(${armShort[a]}, ${(statFor(qRows, a, isCrisis).l3 * 100).toFixed(1)})`).join(' ')}
+};
+\\addplot[fill=navy!75, draw=navy] coordinates {
+  ${armOrder.map((a) => `(${armShort[a]}, ${(statFor(qRows, a, isCrisis).dq * 100).toFixed(1)})`).join(' ')}
+};
+\\legend{L3 Blind IC Transfer (12 Qs), Composite \\texttt{DiligenceQ}}
+\\end{axis}
+\\end{tikzpicture}`;
+
+  const companyPlot = `\\begin{tikzpicture}
+\\begin{axis}[
+  width=0.49\\textwidth,
+  height=1.88in,
+  ybar,
+  bar width=5.5pt,
+  ymin=45, ymax=112,
+  ylabel={\\scriptsize \\texttt{DiligenceQ} (\\%)},
+  symbolic x coords={SVB (338k), SMCI (279k), Costco (104k)},
+  xtick=data,
+  x tick label style={font=\\tiny},
+  y tick label style={font=\\tiny},
+  legend style={font=\\tiny, at={(0.02,0.98)}, anchor=north west, draw=bordergray, fill=white, fill opacity=0.92, legend columns=2},
+  grid=major,
+  major grid style={dotted, bordergray},
+  nodes near coords,
+  nodes near coords style={font=\\tiny, rotate=90, anchor=west},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0},
+  title={\\scriptsize (b) Per-Company \\texttt{DiligenceQ} (Crisis vs.\\ Negative Control)},
+  title style={font=\\scriptsize\\bfseries, yshift=-3pt}
+]
+\\addplot[fill=slate!65, draw=slate] coordinates {
+  (SVB (338k), ${taskScore(qRows, 'dd-01-pacific-bancorp', 'single_agent')})
+  (SMCI (279k), ${taskScore(qRows, 'dd-02-stratos-compute', 'single_agent')})
+  (Costco (104k), ${taskScore(qRows, 'dd-04-summit-warehouse', 'single_agent')})
+};
+\\addplot[fill=amber!80, draw=amber!90!black] coordinates {
+  (SVB (338k), ${taskScore(qRows, 'dd-01-pacific-bancorp', 'prompt_matched_specialist')})
+  (SMCI (279k), ${taskScore(qRows, 'dd-02-stratos-compute', 'prompt_matched_specialist')})
+  (Costco (104k), ${taskScore(qRows, 'dd-04-summit-warehouse', 'prompt_matched_specialist')})
+};
+\\addplot[fill=navy!70, draw=navy] coordinates {
+  (SVB (338k), ${taskScore(qRows, 'dd-01-pacific-bancorp', 'fam_diligence_generic')})
+  (SMCI (279k), ${taskScore(qRows, 'dd-02-stratos-compute', 'fam_diligence_generic')})
+  (Costco (104k), ${taskScore(qRows, 'dd-04-summit-warehouse', 'fam_diligence_generic')})
+};
+\\addplot[fill=teal!85, draw=teal!90!black] coordinates {
+  (SVB (338k), ${taskScore(qRows, 'dd-01-pacific-bancorp', 'fam_diligence_specialist')})
+  (SMCI (279k), ${taskScore(qRows, 'dd-02-stratos-compute', 'fam_diligence_specialist')})
+  (Costco (104k), ${taskScore(qRows, 'dd-04-summit-warehouse', 'fam_diligence_specialist')})
+};
+\\legend{Single, Arm D, FAM-Gen, FAM-Spec}
+\\end{axis}
+\\end{tikzpicture}`;
+
+  const tableRows = armOrder.map((a) => {
+    const all = statFor(qRows, a);
+    const cr = statFor(qRows, a, isCrisis);
+    const isTop = a === 'fam_diligence_specialist';
+    const b = (s: string) => (isTop ? `\\textbf{${s}}` : s);
+    return `${armLabel[a]} & ${b(all.dq.toFixed(3))} & ${b(cr.dq.toFixed(3))} & ${b(pct(all.l1))} & ${b(pct(all.l2))} & ${b(pct(all.l3))} & ${b(pct(cr.l3))} & ${b(pct(all.verdict, 0))} & ${(all.tok / 1_000_000).toFixed(2)}M \\\\`;
+  });
+
+  const inklingNote =
+    iRows.length >= 4
+      ? `\\par\\vspace{0.25em}\\noindent\\textbf{64K-Context Replication (\\texttt{Inkling-2-Mini}, ${iRows.length} trials completed):} ${armOrder
+          .map((a) => {
+            const s = statFor(iRows, a);
+            return s.n > 0 ? `\\texttt{${esc(a)}}=${s.dq.toFixed(3)} (L3 ${pct(s.l3, 0)})` : '';
+          })
+          .filter(Boolean)
+          .join('; ')}.`
+      : '';
+
+  return `\\clearpage
+\\section{Real-World Unverifiable Knowledge Work: SEC EDGAR Due Diligence (RQ12)}
+
+To move beyond synthetic or gameable benchmarks (anti-benchmaxxing), we built \\texttt{v5-real-sec-diligence} from \\textbf{12 official SEC EDGAR filings} (Form~10-K, Form~10-Q, and DEF~14A Proxy Statements totaling \\textbf{1.15M real tokens}), fully \\textbf{entity-anonymized} (zero name/ticker/executive leaks verified programmatically) and \\textbf{time-capsuled} weeks before real historical corporate events: \\textbf{Pacific Venture Bancorp} (anonymized SVB, 338k tokens, cutoff 14~days pre-collapse), \\textbf{Stratos Compute} (anonymized SMCI, 279k tokens, pre-Hindenburg/EY resignation), \\textbf{FlexSpace Holdings} (anonymized WeWork, 431k tokens, pre-going-concern), and a \\textbf{healthy negative control}, \\textbf{Summit Warehouse Club} (anonymized Costco, 104k tokens, penalizing cry-wolf distress paranoia). Tickets contain \\emph{zero} case-specific hints.
+
+Every memorandum is graded blindly across \\textbf{three anti-benchmaxxing layers}: (\\textbf{L1}, 40\\%) deterministic verbatim historical red-flag \\& figure recall; (\\textbf{L2}, 15\\%) cross-filing coverage \\& raw-corpus numeric grounding (verifying sampled dollar figures against raw filings); (\\textbf{L3}, 35\\%) \\textbf{Blind Zero-Tool Investment Committee Reader} downstream transfer (a fixed \\texttt{temp=0} reader with \\emph{no access to the data room} answers 6 concrete quantitative IC questions solely from the blinded memo); and (\\textbf{Calibration}, 10\\%) risk-verdict accuracy. We ran a controlled 2$\\times$2 \\texttt{Topology $\\times$ Prompt Craft} factorial on \\texttt{Qwen4-35B-A3B} (262K ctx, serialized single-slot KV-cache parity, \\$0.00 local) across \\texttt{dd-01} (SVB), \\texttt{dd-02} (SMCI), and \\texttt{dd-04} (Costco).
+
+\\begin{figure}[ht!]
+\\centering
+${crisisPlot}%
+\\hfill%
+${companyPlot}
+\\caption{(a) On real pre-crisis SEC filings (\\texttt{dd-01} SVB + \\texttt{dd-02} SMCI, 617k combined tokens), \\texttt{Topology $\\times$ Prompt Craft} is super-additive: neither pure generic topology (\\texttt{FAM-Gen}, 58.3\\% L3) nor specialist prompt without engine enforcement (\\texttt{Arm~D}, 75.0\\% L3) matches \\texttt{FAM-Spec} (\\textbf{91.7\\% L3 Blind IC Transfer}, +25.0\\,pp over \\texttt{single\\_agent}). (b) Per-company comparison showing zero cry-wolf paranoia on healthy Costco (\\texttt{dd-04}), alongside the honest unbounded verify-loop cost on clean filings.}
+\\label{fig:sec-diligence}
+\\end{figure}
+
+\\begin{table}[ht!]
+\\centering
+\\caption{Real-World SEC EDGAR Due Diligence 2$\\times$2 Factorial (\\texttt{local-qwen4-sec-diligence}, 12 Trials across SVB, SMCI, and Costco).}
+\\label{tab:sec-diligence}
+\\scriptsize\\setlength{\\tabcolsep}{3.5pt}
+\\begin{tabularx}{\\textwidth}{@{}>{\\raggedright\\arraybackslash}X r r r r r r r r@{}}
+\\toprule
+\\textbf{Arm (2$\\times$2 \\texttt{Topology $\\times$ Prompt Craft})} & \\textbf{All Q} & \\textbf{Crisis Q} & \\textbf{L1} & \\textbf{L2 Prov} & \\textbf{All L3} & \\textbf{Crisis L3} & \\textbf{Verdict} & \\textbf{Mean Tok} \\\\
+\\midrule
+${tableRows.join('\n')}
+\\bottomrule
+\\end{tabularx}
+\\end{table}
+
+\\begin{keybox}{What Real-World SEC Due Diligence Teaches Us (RQ12)}
+\\begin{enumerate}[topsep=2pt, itemsep=1.5pt]
+  \\item \\textbf{Super-Additive 2$\\times$2 Replicates on Real Unverifiable Filings:} Across both real pre-crisis data rooms (SVB 338k + SMCI 279k), \\texttt{fam\\_diligence\\_specialist} hit \\textbf{91.7\\% (11/12) Blind Zero-Tool IC Transfer} vs.\\ 66.7\\% (8/12) for \\texttt{single\\_agent} (+25.0\\,pp), 75.0\\% for \\texttt{prompt\\_matched\\_specialist}, and 58.3\\% for \\texttt{fam\\_diligence\\_generic}. Specifically, \\texttt{fam\\_diligence\\_specialist} was the \\emph{only} arm to surface SVB's DEF~14A Chief Risk Officer (\\texttt{Elena R.\\ Morales}) \\emph{and} SVB's 10-K interest-rate swap collapse (\\$10,700M $\\to$ \\$550M notional), and scored \\textbf{6/6 (100\\%) Blind IC} on SMCI (exact -\\$1.84B OCF divergence, \\$2.65B inventory build, both sibling-owned VIEs, and \\$3.43B raises) at \\textbf{15\\% fewer tokens} than \\texttt{single\\_agent} (1.69M vs.\\ 1.99M) and \\textbf{30\\% fewer tokens} than \\texttt{prompt\\_matched} (2.43M).
+  \\item \\textbf{Why Engine Enforcement Beat \\texttt{prompt\\_matched} Under Identical Prompts:} Without \\texttt{alinery\\_phase\\_complete} output contracts, \\texttt{prompt\\_matched\\_specialist} misclassified SVB 14~days before collapse as \\texttt{MODERATE\\_RISK} (0.607 \\texttt{DiligenceQ}, 85\\% numeric grounding vs.\\ 100\\% for FAM) and burned 2.43M tokens / 1,544s on SMCI.
+  \\item \\textbf{Zero False Alarms + Honest Unbounded Verify-Loop Nuance:} All four arms passed the healthy Costco negative control with \\texttt{LOW\\_DISTRESS\\_RISK} (0\\% cry-wolf rate). However, on clean 104k-token Costco, \\texttt{fam\\_diligence\\_generic} (1.000) and \\texttt{single\\_agent} (0.996) outperformed \\texttt{fam\\_diligence\\_specialist} (0.887, 9~executions, 1,521s) because its hostile audit loop had no round cap and over-iterated on a clean company --- directly validating Design Principle~\\#3 (always cap hostile verification loops at $\\le 1$--$2$ revision rounds).${inklingNote}
+\\end{enumerate}
+\\end{keybox}`;
+}
+
 function buildCompleteRunLedgerTable(summary: SummaryFile): string {
   const lines = summary.runs.map((r) => {
     const best = [...r.arms].sort(
@@ -1040,6 +1239,7 @@ function main() {
   const agyDeepSection = buildAgyDeepSection(summary);
   const contextCliffSection = buildContextCliffSection(summary.context_cliff ?? []);
   const localStrixSection = buildLocalStrixHaloSection(summary);
+  const secDiligenceSection = buildSecDiligenceSection(summary);
   const ledgerTable = buildCompleteRunLedgerTable(summary);
 
   const tex = `\\documentclass[10pt,letterpaper]{article}
@@ -1119,23 +1319,29 @@ function main() {
 
 \\vspace{0.2em}
 
-\\begin{keybox}{Living Research Tracker --- All Eleven Core Questions (\\texttt{RQ1--RQ11})}
+\\begin{keybox}{Living Research Tracker --- All Twelve Core Questions (\\texttt{RQ1--RQ12})}
 This monograph is auto-generated directly from \\texttt{eval-harness/research/questions.json} and \\texttt{eval-harness/research/ledger.jsonl} via \\texttt{npm --prefix eval-harness run monograph}. Every run appends to the git-versioned ledger so no experiment, spend dollar, or hypothesis verdict is ever lost.
 \\end{keybox}
 
-\\begin{table}[ht!]
-\\centering
-\\caption{Master Research Question \\& Falsification Scorecard (Auto-Synced from \\texttt{research/questions.json}).}
-\\label{tab:rq-scorecard}
-\\tiny\\setlength{\\tabcolsep}{2.6pt}\\renewcommand{\\arraystretch}{0.90}
-\\begin{tabularx}{\\textwidth}{@{}l >{\\raggedright\\arraybackslash}p{1.2in} l >{\\raggedright\\arraybackslash}X@{}}
+{\\tiny\\setlength{\\tabcolsep}{2.5pt}\\renewcommand{\\arraystretch}{0.88}
+\\begin{longtable}{@{}l >{\\raggedright\\arraybackslash}p{1.15in} l >{\\raggedright\\arraybackslash}p{4.35in}@{}}
+\\caption{Master Research Question \\& Falsification Scorecard (Auto-Synced from \\texttt{research/questions.json}).}\\label{tab:rq-scorecard}\\\\
 \\toprule
 \\textbf{ID} & \\textbf{Research Question} & \\textbf{Status} & \\textbf{Current Empirical Verdict \\& Linked Evidence} \\\\
 \\midrule
-${rqRows}
+\\endfirsthead
+\\multicolumn{4}{c}{\\tablename\\ \\thetable\\ --- \\textit{Continued from previous page}} \\\\
+\\toprule
+\\textbf{ID} & \\textbf{Research Question} & \\textbf{Status} & \\textbf{Current Empirical Verdict \\& Linked Evidence} \\\\
+\\midrule
+\\endhead
+\\midrule
+\\multicolumn{4}{r}{\\textit{Continued on next page}} \\\\
+\\endfoot
 \\bottomrule
-\\end{tabularx}
-\\end{table}
+\\endlastfoot
+${rqRows}
+\\end{longtable}}
 
 \\FloatBarrier
 \\section{Before/After Model Comparison \\& Cost-Quality Pareto Frontier (RQ1 \\& RQ4)}
@@ -1198,10 +1404,12 @@ ${contextCliffSection}
 
 ${localStrixSection}
 
+${secDiligenceSection}
+
 \\FloatBarrier
 \\section{Eleven Empirical Principles of Good Playbook Design}
 
-\\begin{enumerate}[topsep=3pt, itemsep=3pt]
+\\begin{enumerate}[topsep=2pt, itemsep=1.5pt]
   \\item \\textbf{Optimize Critical-Path Hop Depth First:} Keep serial depth to 3--6 stages; fusing serial prose hops delivered the largest quality gains and 2--5$\\times$ lower cost.
   \\item \\textbf{Spend Context Isolation on Verification \\& Parallel Fan-Out:} Fresh contexts pay off most on \\texttt{author $\\neq$ verifier} separation and parallel \\texttt{[each]} per-item audits/reads.
   \\item \\textbf{Give Every Loop and Fan-Out an Explicit Early-Exit Branch:} Adding \\texttt{finish-empty} and bounded repair caps (\\texttt{round < 3}) eliminated silent budget exhaustion.

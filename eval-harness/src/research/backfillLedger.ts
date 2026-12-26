@@ -15,7 +15,7 @@ const ROOT = resolve(import.meta.dirname, '..', '..');
 const RESULTS_DIR = join(ROOT, 'results');
 const RESEARCH_DIR = join(ROOT, 'research');
 
-export type DomainKind = 'coding' | 'hard_systems' | 'bug_hunt' | 'survey' | 'architect' | 'arch_to_code' | 'deep_citation' | 'deep_arch_to_code' | 'context_cliff';
+export type DomainKind = 'coding' | 'hard_systems' | 'bug_hunt' | 'survey' | 'architect' | 'arch_to_code' | 'deep_citation' | 'deep_arch_to_code' | 'context_cliff' | 'sec_diligence';
 
 export interface MicroActionRates {
   // Coding / Bug-Hunt
@@ -52,6 +52,13 @@ export interface MicroActionRates {
   unparsed_json_rate?: number;
   // Deep Track B (v3-deep-arch-to-code)
   mean_spec_chars?: number;
+  // Real-World SEC Due Diligence (v5-real-sec-diligence)
+  layer1_recall?: number;
+  layer2_provenance?: number;
+  layer3_blind_qa?: number;
+  verdict_accuracy?: number;
+  cross_filing_coverage?: number;
+  numeric_grounding_rate?: number;
 }
 
 export interface ArmLedgerStats {
@@ -209,6 +216,7 @@ function inferModelId(row: Record<string, unknown>, runId: string): string {
 
 function inferDomain(rows: Record<string, unknown>[], runId: string): DomainKind {
   const first = rows[0] ?? {};
+  if ('diligence_q' in first || /^dd-\d+-/.test(String(first.task_id ?? '')) || /sec-diligence/i.test(runId)) return 'sec_diligence';
   if ('scale' in first || /^cliff-s[1234]-/.test(String(first.task_id ?? ''))) return 'context_cliff';
   if ('claim_verdict_accuracy' in first || /^deep-ca-/.test(String(first.task_id ?? ''))) return 'deep_citation';
   if ('impl_runs' in first || /^deep-a2c-/.test(String(first.task_id ?? ''))) return 'deep_arch_to_code';
@@ -221,6 +229,7 @@ function inferDomain(rows: Record<string, unknown>[], runId: string): DomainKind
 }
 
 function inferSuite(domain: DomainKind, taskIds: string[], runId: string): string {
+  if (domain === 'sec_diligence') return 'v5-real-sec-diligence';
   if (domain === 'context_cliff') return 'v3-context-cliff';
   if (domain === 'deep_citation') return 'v2-deep-citation-assurance';
   if (domain === 'deep_arch_to_code') return 'v3-deep-arch-to-code';
@@ -262,13 +271,15 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
     e.trials += 1;
     if (Boolean(row.resolved)) e.passes += 1;
     const score =
-      domain === 'architect' || domain === 'arch_to_code'
-        ? Number(row.arch_q ?? 0)
-        : domain === 'survey' || domain === 'deep_citation' || domain === 'context_cliff'
-          ? Number(row.quality_score ?? 0)
-          : domain === 'deep_arch_to_code'
-            ? Number(row.downstream_f2p ?? 0)
-            : Number(row.f2p_fraction ?? 0);
+      domain === 'sec_diligence'
+        ? Number(row.diligence_q ?? row.quality_score ?? 0)
+        : domain === 'architect' || domain === 'arch_to_code'
+          ? Number(row.arch_q ?? 0)
+          : domain === 'survey' || domain === 'deep_citation' || domain === 'context_cliff'
+            ? Number(row.quality_score ?? 0)
+            : domain === 'deep_arch_to_code'
+              ? Number(row.downstream_f2p ?? 0)
+              : Number(row.f2p_fraction ?? 0);
     e.score_sum += score;
     e.usd_sum += Number(row.usd_cost ?? 0);
     byTaskMap.set(tid, e);
@@ -283,13 +294,15 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
   const pk = passPowM(taskArr, repeats);
 
   const primaryScores = rows.map((row) =>
-    domain === 'architect' || domain === 'arch_to_code'
-      ? Number(row.arch_q ?? 0)
-      : domain === 'survey' || domain === 'deep_citation' || domain === 'context_cliff'
-        ? Number(row.quality_score ?? 0)
-        : domain === 'deep_arch_to_code'
-          ? Number(row.downstream_f2p ?? 0)
-          : Number(row.f2p_fraction ?? 0),
+    domain === 'sec_diligence'
+      ? Number(row.diligence_q ?? row.quality_score ?? 0)
+      : domain === 'architect' || domain === 'arch_to_code'
+        ? Number(row.arch_q ?? 0)
+        : domain === 'survey' || domain === 'deep_citation' || domain === 'context_cliff'
+          ? Number(row.quality_score ?? 0)
+          : domain === 'deep_arch_to_code'
+            ? Number(row.downstream_f2p ?? 0)
+            : Number(row.f2p_fraction ?? 0),
   );
   const totalUsd = rows.reduce((s, r) => s + Number(r.usd_cost ?? 0), 0);
   const meanUsd = totalUsd / rows.length;
@@ -343,6 +356,13 @@ function summarizeArm(domain: DomainKind, armId: string, rows: Record<string, un
   } else if (domain === 'deep_arch_to_code') {
     micro.downstream_fail_rate = r4(1 - avg(rows.map((r) => Number(r.downstream_pass_rate ?? 0))));
     micro.mean_spec_chars = Math.round(avg(rows.map((r) => Number(r.spec_chars ?? 0))));
+  } else if (domain === 'sec_diligence') {
+    micro.layer1_recall = r4(avg(rows.map((r) => Number(r.layer1_recall ?? 0))));
+    micro.layer2_provenance = r4(avg(rows.map((r) => Number(r.layer2_provenance ?? 0))));
+    micro.layer3_blind_qa = r4(avg(rows.map((r) => Number(r.layer3_blind_qa ?? 0))));
+    micro.verdict_accuracy = r4(avg(rows.map((r) => (Boolean(r.verdict_ok) ? 1 : 0))));
+    micro.cross_filing_coverage = r4(avg(rows.map((r) => Number(r.cross_filing_coverage ?? 0))));
+    micro.numeric_grounding_rate = r4(avg(rows.map((r) => Number(r.numeric_grounding_rate ?? 0))));
   }
 
   return {
