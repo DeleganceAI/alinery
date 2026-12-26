@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-26T03:35:01.171Z",
-  "total_runs": 60,
-  "total_trials": 1479,
+  "generated_at": "2026-12-26T05:43:55.438Z",
+  "total_runs": 62,
+  "total_trials": 1486,
   "total_usd": 140.2388,
   "batch_usd": 124.0317,
   "ceiling_usd": 16.2071,
@@ -3502,6 +3502,78 @@
       ]
     },
     {
+      "run_id": "local-inkling-sec-diligence",
+      "domain": "sec_diligence",
+      "suite": "v5-real-sec-diligence",
+      "model_id": "local/inkling-2-mini",
+      "model_short": "Inkling-2-Mini (local)",
+      "total_trials": 2,
+      "total_usd": 0,
+      "num_tasks": 1,
+      "arms": [
+        {
+          "arm_id": "fam_diligence_generic",
+          "arm": "fam_playbook",
+          "n": 1,
+          "num_tasks": 1,
+          "repeats": 1,
+          "pass_at_1": 0,
+          "pass_pow_k": 0,
+          "primary_score": 0.175,
+          "cfr_rate": 1,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 800577,
+          "mean_sec": 1204.2,
+          "termination_counts": {
+            "budget_time": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 1,
+            "timeout_rate": 1,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "layer1_recall": 0,
+            "layer2_provenance": 0.5,
+            "layer3_blind_qa": 0,
+            "verdict_accuracy": 1,
+            "cross_filing_coverage": 1,
+            "numeric_grounding_rate": 0
+          }
+        },
+        {
+          "arm_id": "single_agent",
+          "arm": "single_agent",
+          "n": 1,
+          "num_tasks": 1,
+          "repeats": 1,
+          "pass_at_1": 0,
+          "pass_pow_k": 0,
+          "primary_score": 0,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 708335,
+          "mean_sec": 606.6,
+          "termination_counts": {
+            "completed": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "layer1_recall": 0,
+            "layer2_provenance": 0,
+            "layer3_blind_qa": 0,
+            "verdict_accuracy": 0,
+            "cross_filing_coverage": 0,
+            "numeric_grounding_rate": 0
+          }
+        }
+      ]
+    },
+    {
       "run_id": "local-inkling-survey-heldout4",
       "domain": "survey",
       "suite": "v1-survey/heldout-4-disjoint",
@@ -4353,130 +4425,172 @@
       "suite": "v5-real-sec-diligence",
       "model_id": "qwen4-35b-a3b",
       "model_short": "Qwen4-35B-A3B (local)",
-      "total_trials": 12,
+      "total_trials": 16,
       "total_usd": 0,
-      "num_tasks": 3,
+      "num_tasks": 4,
       "arms": [
         {
           "arm_id": "fam_diligence_generic",
           "arm": "fam_playbook",
-          "n": 3,
-          "num_tasks": 3,
+          "n": 4,
+          "num_tasks": 4,
           "repeats": 1,
-          "pass_at_1": 0.3333,
-          "pass_pow_k": 0.3333,
-          "primary_score": 0.8117,
+          "pass_at_1": 0.5,
+          "pass_pow_k": 0.5,
+          "primary_score": 0.8578,
           "cfr_rate": 0,
           "mean_usd": 0,
           "total_usd": 0,
-          "mean_tokens": 1362507,
-          "mean_sec": 947.7,
+          "mean_tokens": 1503641,
+          "mean_sec": 955.1,
           "termination_counts": {
-            "completed": 3
+            "completed": 4
           },
           "micro_actions": {
             "cfr_rate": 0,
             "timeout_rate": 0,
             "token_cap_rate": 0,
             "nudge_stall_rate": 0,
-            "layer1_recall": 0.8556,
-            "layer2_provenance": 1,
-            "layer3_blind_qa": 0.7222,
-            "verdict_accuracy": 0.6667,
+            "layer1_recall": 0.8917,
+            "layer2_provenance": 0.9938,
+            "layer3_blind_qa": 0.7917,
+            "verdict_accuracy": 0.75,
             "cross_filing_coverage": 1,
-            "numeric_grounding_rate": 1
+            "numeric_grounding_rate": 0.9875
           }
         },
         {
           "arm_id": "fam_diligence_specialist",
           "arm": "fam_playbook",
-          "n": 3,
-          "num_tasks": 3,
+          "n": 4,
+          "num_tasks": 4,
           "repeats": 1,
-          "pass_at_1": 0.6667,
-          "pass_pow_k": 0.6667,
-          "primary_score": 0.8695,
-          "cfr_rate": 0.6667,
+          "pass_at_1": 0.75,
+          "pass_pow_k": 0.75,
+          "primary_score": 0.9021,
+          "cfr_rate": 0.75,
           "mean_usd": 0,
           "total_usd": 0,
-          "mean_tokens": 1952472,
-          "mean_sec": 1386.1,
+          "mean_tokens": 2242890,
+          "mean_sec": 1422.9,
           "termination_counts": {
-            "budget_time": 2,
+            "budget_time": 3,
             "completed": 1
           },
           "micro_actions": {
-            "cfr_rate": 0.6667,
-            "timeout_rate": 0.6667,
+            "cfr_rate": 0.75,
+            "timeout_rate": 0.75,
             "token_cap_rate": 0,
             "nudge_stall_rate": 0,
-            "layer1_recall": 0.8667,
-            "layer2_provenance": 0.9667,
-            "layer3_blind_qa": 0.8889,
-            "verdict_accuracy": 0.6667,
+            "layer1_recall": 0.9,
+            "layer2_provenance": 0.975,
+            "layer3_blind_qa": 0.9167,
+            "verdict_accuracy": 0.75,
             "cross_filing_coverage": 1,
-            "numeric_grounding_rate": 0.9333
+            "numeric_grounding_rate": 0.95
           }
         },
         {
           "arm_id": "prompt_matched_specialist",
           "arm": "prompt_matched",
-          "n": 3,
-          "num_tasks": 3,
+          "n": 4,
+          "num_tasks": 4,
           "repeats": 1,
-          "pass_at_1": 0.3333,
-          "pass_pow_k": 0.3333,
-          "primary_score": 0.8161,
-          "cfr_rate": 0.3333,
+          "pass_at_1": 0.5,
+          "pass_pow_k": 0.5,
+          "primary_score": 0.8621,
+          "cfr_rate": 0.25,
           "mean_usd": 0,
           "total_usd": 0,
-          "mean_tokens": 1873722,
-          "mean_sec": 1321.1,
+          "mean_tokens": 2031370,
+          "mean_sec": 1337.9,
           "termination_counts": {
-            "completed": 2,
+            "completed": 3,
             "budget_time": 1
           },
           "micro_actions": {
-            "cfr_rate": 0.3333,
-            "timeout_rate": 0.3333,
+            "cfr_rate": 0.25,
+            "timeout_rate": 0.25,
             "token_cap_rate": 0,
             "nudge_stall_rate": 0,
-            "layer1_recall": 0.8778,
-            "layer2_provenance": 0.9333,
-            "layer3_blind_qa": 0.8333,
-            "verdict_accuracy": 0.3333,
+            "layer1_recall": 0.9083,
+            "layer2_provenance": 0.95,
+            "layer3_blind_qa": 0.875,
+            "verdict_accuracy": 0.5,
             "cross_filing_coverage": 1,
-            "numeric_grounding_rate": 0.8667
+            "numeric_grounding_rate": 0.9
           }
         },
         {
           "arm_id": "single_agent",
           "arm": "single_agent",
-          "n": 3,
-          "num_tasks": 3,
+          "n": 4,
+          "num_tasks": 4,
           "repeats": 1,
-          "pass_at_1": 0.6667,
-          "pass_pow_k": 0.6667,
-          "primary_score": 0.861,
+          "pass_at_1": 0.75,
+          "pass_pow_k": 0.75,
+          "primary_score": 0.8948,
           "cfr_rate": 0,
           "mean_usd": 0,
           "total_usd": 0,
-          "mean_tokens": 1579886,
-          "mean_sec": 478.6,
+          "mean_tokens": 1856654,
+          "mean_sec": 521.3,
           "termination_counts": {
-            "completed": 3
+            "completed": 4
           },
           "micro_actions": {
             "cfr_rate": 0,
             "timeout_rate": 0,
             "token_cap_rate": 0,
             "nudge_stall_rate": 0,
-            "layer1_recall": 0.9333,
-            "layer2_provenance": 0.9917,
-            "layer3_blind_qa": 0.7778,
-            "verdict_accuracy": 0.6667,
+            "layer1_recall": 0.95,
+            "layer2_provenance": 0.9875,
+            "layer3_blind_qa": 0.8334,
+            "verdict_accuracy": 0.75,
             "cross_filing_coverage": 1,
-            "numeric_grounding_rate": 0.9833
+            "numeric_grounding_rate": 0.975
+          }
+        }
+      ]
+    },
+    {
+      "run_id": "local-qwen4-sec-diligence-v2-costco",
+      "domain": "sec_diligence",
+      "suite": "v5-real-sec-diligence",
+      "model_id": "qwen4-35b-a3b",
+      "model_short": "Qwen4-35B-A3B (local)",
+      "total_trials": 1,
+      "total_usd": 0,
+      "num_tasks": 1,
+      "arms": [
+        {
+          "arm_id": "fam_diligence_specialist_v2",
+          "arm": "fam_playbook",
+          "n": 1,
+          "num_tasks": 1,
+          "repeats": 1,
+          "pass_at_1": 1,
+          "pass_pow_k": 1,
+          "primary_score": 0.96,
+          "cfr_rate": 0,
+          "mean_usd": 0,
+          "total_usd": 0,
+          "mean_tokens": 1489910,
+          "mean_sec": 1235.8,
+          "termination_counts": {
+            "completed": 1
+          },
+          "micro_actions": {
+            "cfr_rate": 0,
+            "timeout_rate": 0,
+            "token_cap_rate": 0,
+            "nudge_stall_rate": 0,
+            "layer1_recall": 0.9,
+            "layer2_provenance": 1,
+            "layer3_blind_qa": 1,
+            "verdict_accuracy": 1,
+            "cross_filing_coverage": 1,
+            "numeric_grounding_rate": 1
           }
         }
       ]

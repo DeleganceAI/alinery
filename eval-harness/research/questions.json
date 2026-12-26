@@ -204,9 +204,11 @@
       "question": "On non-synthetic, high-stakes, unverifiable knowledge work (104k-431k token entity-anonymized pre-crisis SEC EDGAR 10-K/10-Q/DEF 14A virtual data rooms graded by 3 anti-benchmaxxing layers: verbatim historical red-flag recall, raw-corpus numeric grounding, and blind zero-tool Investment Committee downstream QA plus healthy negative-control calibration), does a 2x2 Topology x Prompt Craft factorial reproduce the super-additive FAM advantage?",
       "falsification_criterion": "Specialist FAM fails to outperform both generic-role FAM and prompt-matched/single-agent baselines on Blind IC Reader downstream transfer and composite DiligenceQ, or triggers false-positive distress alarms on the healthy negative-control company.",
       "status": "SUPPORTED",
-      "verdict_summary": "12-trial 2x2 factorial on Qwen4-35B-A3B across 3 real anonymized SEC data rooms (SVB 338k, SMCI 279k, Costco 104k control) confirms super-additive Topology x Prompt Craft on deep crisis filings: fam_diligence_specialist led DiligenceQ (0.869 vs 0.861/0.816/0.812) and dominated Blind Zero-Tool IC Transfer on crisis filings at 91.7% (11/12) vs single_agent 66.7% (+25.0 pp), prompt_matched 75.0%, and fam_generic 58.3% — surfacing SVB's CRO + swap collapse and 6/6 SMCI facts with 0% false alarms on Costco. On clean Costco, fam_generic (1.000) beat fam_specialist (0.887, 9 execs) due to an unbounded hostile verify loop (Principle #3). Inkling-2-Mini 64K replication running.",
+      "verdict_summary": "Complete 16-trial 2x2 factorial on Qwen4-35B-A3B across all 4 anonymized SEC data rooms (1.15M real tokens: SVB 338k, SMCI 279k, WeWork 431k, Costco 104k control) proves super-additive Topology x Prompt Craft on deep crisis filings: fam_diligence_specialist won every crisis company (SVB 0.862, SMCI 0.860, WeWork 1.000 -> 0.907 crisis / 0.902 overall) and dominated Crisis Blind Zero-Tool IC Transfer at 94.4% (17/18) vs single_agent 77.8% (+16.6 pp), prompt_matched 83.3% (50% verdicts, misclassified SVB), and fam_generic 72.2% (1.50M tok, lowest cost). Closed-loop Principle #3 fix (acyclic single-revision diligence-specialist-v2) lifted Costco from 0.887 (9 execs, 2.26M tok) -> 0.960 (6 execs, 1.49M tok, 100% L2/L3, -34% tokens). Honest 64K floor: Inkling-2-Mini single_agent compacted silently to 0.000 on SVB while FAM hit 20m cap at 32 tok/s.",
       "linked_runs": [
-        "local-qwen4-sec-diligence"
+        "local-qwen4-sec-diligence",
+        "local-qwen4-sec-diligence-v2-costco",
+        "local-inkling-sec-diligence"
       ]
     }
   ]

@@ -107,6 +107,7 @@ const specialistPb = join(REPO_ROOT, 'eval-harness/opt_runs/diligence/diligence-
 const armsRaw = flag('arms', '');
 const tasksFilterRaw = flag('tasks', '');
 const tasksFilter = tasksFilterRaw ? new Set(tasksFilterRaw.split(',').map((s) => s.trim()).filter(Boolean)) : null;
+const regradeEmptyReader = args.includes('--regrade-empty-reader');
 
 const arms: ArmSpec[] = armsRaw
   ? armsRaw
@@ -216,33 +217,45 @@ async function runBlindICReader(
 
   const userPrompt = `## Blinded Due Diligence Memorandum\n\n${blindedMemo}\n\n## Investment Committee Questions\n${qBlock}\n\nReturn strict JSON: {"q1": "...", "q2": "...", ...}`;
 
-  const resp = await fetch(`${readerBaseUrl.replace(/\/$/, '')}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer local' },
-    body: JSON.stringify({
-      model: readerModel,
-      temperature: 0.0,
-      max_tokens: 2048,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-    }),
-  });
-  if (!resp.ok) {
-    throw new Error(`Blind IC Reader HTTP ${resp.status}: ${await resp.text()}`);
-  }
-  const data = (await resp.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = data.choices?.[0]?.message?.content ?? '';
   let parsed: Record<string, string> = {};
-  const m = content.match(/\{[\s\S]*\}/);
-  if (m) {
-    try {
-      parsed = JSON.parse(m[0]) as Record<string, string>;
-    } catch {
-      parsed = {};
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const resp = await fetch(`${readerBaseUrl.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer local' },
+      body: JSON.stringify({
+        model: readerModel,
+        temperature: 0.0,
+        max_tokens: 6144,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          {
+            role: 'user',
+            content:
+              attempt === 0
+                ? userPrompt
+                : `${userPrompt}\n\nIMPORTANT: Keep each value concise (<= 2 sentences) so the full JSON object fits cleanly.`,
+          },
+        ],
+      }),
+    });
+    if (!resp.ok) {
+      throw new Error(`Blind IC Reader HTTP ${resp.status}: ${await resp.text()}`);
+    }
+    const data = (await resp.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = data.choices?.[0]?.message?.content ?? '';
+    const m = content.match(/\{[\s\S]*\}/);
+    if (m) {
+      try {
+        const candidate = JSON.parse(m[0]) as Record<string, string>;
+        if (Object.keys(candidate).length > 0) {
+          parsed = candidate;
+          break;
+        }
+      } catch {
+        // retry once with concise hint
+      }
     }
   }
 
@@ -327,6 +340,42 @@ async function main(): Promise<void> {
         // ignore
       }
     }
+  }
+
+  if (regradeEmptyReader) {
+    const taskById = new Map(suite.tasks.map((t) => [t.task_id, t]));
+    let regraded = 0;
+    for (const [key, row] of completed.entries()) {
+      const gradePath = join(row.bundle_dir, 'grade.json');
+      const memoPath = join(row.bundle_dir, 'ic-diligence-memo.md');
+      if (!existsSync(gradePath) || !existsSync(memoPath)) continue;
+      const oldGrade = JSON.parse(readFileSync(gradePath, 'utf8')) as DiligenceGradeResult;
+      const emptyCount = oldGrade.blind_qa_hits.filter((h) => !h.reader_answer).length;
+      if (emptyCount === 0) continue;
+      const task = taskById.get(row.task_id);
+      if (!task) continue;
+      const memoMd = readFileSync(memoPath, 'utf8');
+      const newGrade = await gradeDiligenceMemo(task, memoMd);
+      writeFileSync(gradePath, JSON.stringify(newGrade, null, 2), 'utf8');
+      completed.set(key, {
+        ...row,
+        resolved: newGrade.resolved,
+        quality_score: newGrade.diligence_q,
+        diligence_q: newGrade.diligence_q,
+        layer1_recall: newGrade.layer1_recall,
+        layer2_provenance: newGrade.layer2_provenance,
+        layer3_blind_qa: newGrade.layer3_blind_qa,
+        verdict_ok: newGrade.verdict_ok,
+        parsed_verdict: newGrade.parsed_verdict,
+        cross_filing_coverage: newGrade.cross_filing_coverage,
+        numeric_grounding_rate: newGrade.numeric_grounding_rate,
+      });
+      console.log(`[regraded] ${key} | ${oldGrade.diligence_q.toFixed(3)} -> ${newGrade.diligence_q.toFixed(3)} (${newGrade.details})`);
+      regraded += 1;
+    }
+    writeFileSync(ledgerPath, [...completed.values()].map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    console.log(`Regraded ${regraded} empty-reader trials.`);
+    return;
   }
 
   const pbCache = new Map<string, { source: string; sha: string; key: string }>();

@@ -1007,6 +1007,7 @@ function buildSecDiligenceSection(summary: SummaryFile): string {
 
   const qRows = loadRows('local-qwen4-sec-diligence');
   if (qRows.length === 0) return '';
+  const v2Rows = loadRows('local-qwen4-sec-diligence-v2-costco');
   const iRows = loadRows('local-inkling-sec-diligence');
 
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -1060,7 +1061,7 @@ function buildSecDiligenceSection(summary: SummaryFile): string {
   nodes near coords,
   nodes near coords style={font=\\tiny, rotate=90, anchor=west},
   every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=1},
-  title={\\scriptsize (a) Crisis Filings (SVB + SMCI): 2$\\times$2 Factorial},
+  title={\\scriptsize (a) Crisis Filings (SVB+SMCI+WeWork): 2$\\times$2},
   title style={font=\\scriptsize\\bfseries, yshift=-3pt}
 ]
 \\addplot[fill=teal!80, draw=teal!90!black] coordinates {
@@ -1069,7 +1070,7 @@ function buildSecDiligenceSection(summary: SummaryFile): string {
 \\addplot[fill=navy!75, draw=navy] coordinates {
   ${armOrder.map((a) => `(${armShort[a]}, ${(statFor(qRows, a, isCrisis).dq * 100).toFixed(1)})`).join(' ')}
 };
-\\legend{L3 Blind IC Transfer (12 Qs), Composite \\texttt{DiligenceQ}}
+\\legend{L3 Blind IC Transfer (18 Qs), Composite \\texttt{DiligenceQ}}
 \\end{axis}
 \\end{tikzpicture}`;
 
@@ -1078,10 +1079,10 @@ function buildSecDiligenceSection(summary: SummaryFile): string {
   width=0.49\\textwidth,
   height=1.88in,
   ybar,
-  bar width=5.5pt,
-  ymin=45, ymax=112,
+  bar width=4.3pt,
+  ymin=45, ymax=114,
   ylabel={\\scriptsize \\texttt{DiligenceQ} (\\%)},
-  symbolic x coords={SVB (338k), SMCI (279k), Costco (104k)},
+  symbolic x coords={SVB, SMCI, WeWork, Costco},
   xtick=data,
   x tick label style={font=\\tiny},
   y tick label style={font=\\tiny},
@@ -1091,28 +1092,32 @@ function buildSecDiligenceSection(summary: SummaryFile): string {
   nodes near coords,
   nodes near coords style={font=\\tiny, rotate=90, anchor=west},
   every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0},
-  title={\\scriptsize (b) Per-Company \\texttt{DiligenceQ} (Crisis vs.\\ Negative Control)},
+  title={\\scriptsize (b) Per-Company \\texttt{DiligenceQ} (All 4 SEC Data Rooms)},
   title style={font=\\scriptsize\\bfseries, yshift=-3pt}
 ]
 \\addplot[fill=slate!65, draw=slate] coordinates {
-  (SVB (338k), ${taskScore(qRows, 'dd-01-pacific-bancorp', 'single_agent')})
-  (SMCI (279k), ${taskScore(qRows, 'dd-02-stratos-compute', 'single_agent')})
-  (Costco (104k), ${taskScore(qRows, 'dd-04-summit-warehouse', 'single_agent')})
+  (SVB, ${taskScore(qRows, 'dd-01-pacific-bancorp', 'single_agent')})
+  (SMCI, ${taskScore(qRows, 'dd-02-stratos-compute', 'single_agent')})
+  (WeWork, ${taskScore(qRows, 'dd-03-flexspace-holdings', 'single_agent')})
+  (Costco, ${taskScore(qRows, 'dd-04-summit-warehouse', 'single_agent')})
 };
 \\addplot[fill=amber!80, draw=amber!90!black] coordinates {
-  (SVB (338k), ${taskScore(qRows, 'dd-01-pacific-bancorp', 'prompt_matched_specialist')})
-  (SMCI (279k), ${taskScore(qRows, 'dd-02-stratos-compute', 'prompt_matched_specialist')})
-  (Costco (104k), ${taskScore(qRows, 'dd-04-summit-warehouse', 'prompt_matched_specialist')})
+  (SVB, ${taskScore(qRows, 'dd-01-pacific-bancorp', 'prompt_matched_specialist')})
+  (SMCI, ${taskScore(qRows, 'dd-02-stratos-compute', 'prompt_matched_specialist')})
+  (WeWork, ${taskScore(qRows, 'dd-03-flexspace-holdings', 'prompt_matched_specialist')})
+  (Costco, ${taskScore(qRows, 'dd-04-summit-warehouse', 'prompt_matched_specialist')})
 };
 \\addplot[fill=navy!70, draw=navy] coordinates {
-  (SVB (338k), ${taskScore(qRows, 'dd-01-pacific-bancorp', 'fam_diligence_generic')})
-  (SMCI (279k), ${taskScore(qRows, 'dd-02-stratos-compute', 'fam_diligence_generic')})
-  (Costco (104k), ${taskScore(qRows, 'dd-04-summit-warehouse', 'fam_diligence_generic')})
+  (SVB, ${taskScore(qRows, 'dd-01-pacific-bancorp', 'fam_diligence_generic')})
+  (SMCI, ${taskScore(qRows, 'dd-02-stratos-compute', 'fam_diligence_generic')})
+  (WeWork, ${taskScore(qRows, 'dd-03-flexspace-holdings', 'fam_diligence_generic')})
+  (Costco, ${taskScore(qRows, 'dd-04-summit-warehouse', 'fam_diligence_generic')})
 };
 \\addplot[fill=teal!85, draw=teal!90!black] coordinates {
-  (SVB (338k), ${taskScore(qRows, 'dd-01-pacific-bancorp', 'fam_diligence_specialist')})
-  (SMCI (279k), ${taskScore(qRows, 'dd-02-stratos-compute', 'fam_diligence_specialist')})
-  (Costco (104k), ${taskScore(qRows, 'dd-04-summit-warehouse', 'fam_diligence_specialist')})
+  (SVB, ${taskScore(qRows, 'dd-01-pacific-bancorp', 'fam_diligence_specialist')})
+  (SMCI, ${taskScore(qRows, 'dd-02-stratos-compute', 'fam_diligence_specialist')})
+  (WeWork, ${taskScore(qRows, 'dd-03-flexspace-holdings', 'fam_diligence_specialist')})
+  (Costco, ${taskScore(qRows, 'dd-04-summit-warehouse', 'fam_diligence_specialist')})
 };
 \\legend{Single, Arm D, FAM-Gen, FAM-Spec}
 \\end{axis}
@@ -1126,36 +1131,34 @@ function buildSecDiligenceSection(summary: SummaryFile): string {
     return `${armLabel[a]} & ${b(all.dq.toFixed(3))} & ${b(cr.dq.toFixed(3))} & ${b(pct(all.l1))} & ${b(pct(all.l2))} & ${b(pct(all.l3))} & ${b(pct(cr.l3))} & ${b(pct(all.verdict, 0))} & ${(all.tok / 1_000_000).toFixed(2)}M \\\\`;
   });
 
+  const v2Costco = v2Rows[0];
+  const v2Note = v2Costco
+    ? ` Closing the loop via Design Principle~\\#3, replacing the unbounded \\texttt{verify $\\leftrightarrow$ revise} loop with an acyclic single-revision gate (\\texttt{diligence-specialist-v2}, \\texttt{completeTo=8}) lifted Costco from 0.887 (9~execs, 2.26M tok) to \\textbf{${v2Costco.diligence_q.toFixed(3)} (${v2Costco.executions}~execs, ${(v2Costco.total_tokens / 1_000_000).toFixed(2)}M tok, 100\\% L2/L3, -34\\% tokens)}.`
+    : '';
   const inklingNote =
-    iRows.length >= 4
-      ? `\\par\\vspace{0.25em}\\noindent\\textbf{64K-Context Replication (\\texttt{Inkling-2-Mini}, ${iRows.length} trials completed):} ${armOrder
-          .map((a) => {
-            const s = statFor(iRows, a);
-            return s.n > 0 ? `\\texttt{${esc(a)}}=${s.dq.toFixed(3)} (L3 ${pct(s.l3, 0)})` : '';
-          })
-          .filter(Boolean)
-          .join('; ')}.`
+    iRows.length > 0
+      ? ` \\textbf{Honest 64K-Context Small-Model Floor (\\texttt{Inkling-2-Mini}):} On 338k-token SVB (5.3$\\times$ its 64K window), \\texttt{single\\_agent} compacted at 44.8k tokens and exited silently with 0~bytes (0.000), while \\texttt{fam\\_diligence\\_generic} hit the 20m cap inside filing~\\#1 at 32~tok/s (0.175).`
       : '';
 
   return `\\clearpage
 \\section{Real-World Unverifiable Knowledge Work: SEC EDGAR Due Diligence (RQ12)}
 
-To move beyond synthetic or gameable benchmarks (anti-benchmaxxing), we built \\texttt{v5-real-sec-diligence} from \\textbf{12 official SEC EDGAR filings} (Form~10-K, Form~10-Q, and DEF~14A Proxy Statements totaling \\textbf{1.15M real tokens}), fully \\textbf{entity-anonymized} (zero name/ticker/executive leaks verified programmatically) and \\textbf{time-capsuled} weeks before real historical corporate events: \\textbf{Pacific Venture Bancorp} (anonymized SVB, 338k tokens, cutoff 14~days pre-collapse), \\textbf{Stratos Compute} (anonymized SMCI, 279k tokens, pre-Hindenburg/EY resignation), \\textbf{FlexSpace Holdings} (anonymized WeWork, 431k tokens, pre-going-concern), and a \\textbf{healthy negative control}, \\textbf{Summit Warehouse Club} (anonymized Costco, 104k tokens, penalizing cry-wolf distress paranoia). Tickets contain \\emph{zero} case-specific hints.
+To move beyond synthetic or gameable benchmarks (anti-benchmaxxing), we built \\texttt{v5-real-sec-diligence} from \\textbf{12 official SEC EDGAR filings} (Form~10-K, Form~10-Q, and DEF~14A Proxy Statements totaling \\textbf{1.15M real tokens}), fully \\textbf{entity-anonymized} (zero name/ticker/executive leaks verified programmatically) and \\textbf{time-capsuled} weeks before real historical corporate events: \\textbf{Pacific Venture Bancorp} (anonymized SVB, 338k tokens, cutoff 14~days pre-collapse), \\textbf{Stratos Compute} (anonymized SMCI, 279k tokens, pre-Hindenburg/EY resignation), \\textbf{FlexSpace Holdings} (anonymized WeWork, 431k tokens, 1.65$\\times$ \\texttt{Qwen4}'s 262K window, pre-going-concern), and a \\textbf{healthy negative control}, \\textbf{Summit Warehouse Club} (anonymized Costco, 104k tokens, penalizing cry-wolf distress paranoia). Tickets contain \\emph{zero} case-specific hints.
 
-Every memorandum is graded blindly across \\textbf{three anti-benchmaxxing layers}: (\\textbf{L1}, 40\\%) deterministic verbatim historical red-flag \\& figure recall; (\\textbf{L2}, 15\\%) cross-filing coverage \\& raw-corpus numeric grounding (verifying sampled dollar figures against raw filings); (\\textbf{L3}, 35\\%) \\textbf{Blind Zero-Tool Investment Committee Reader} downstream transfer (a fixed \\texttt{temp=0} reader with \\emph{no access to the data room} answers 6 concrete quantitative IC questions solely from the blinded memo); and (\\textbf{Calibration}, 10\\%) risk-verdict accuracy. We ran a controlled 2$\\times$2 \\texttt{Topology $\\times$ Prompt Craft} factorial on \\texttt{Qwen4-35B-A3B} (262K ctx, serialized single-slot KV-cache parity, \\$0.00 local) across \\texttt{dd-01} (SVB), \\texttt{dd-02} (SMCI), and \\texttt{dd-04} (Costco).
+Every memorandum is graded blindly across \\textbf{three anti-benchmaxxing layers}: (\\textbf{L1}, 40\\%) deterministic verbatim historical red-flag \\& figure recall; (\\textbf{L2}, 15\\%) cross-filing coverage \\& raw-corpus numeric grounding (verifying sampled dollar figures against raw filings); (\\textbf{L3}, 35\\%) \\textbf{Blind Zero-Tool Investment Committee Reader} downstream transfer (a fixed \\texttt{temp=0} reader with \\emph{no access to the data room} answers 6 concrete quantitative IC questions solely from the blinded memo); and (\\textbf{Calibration}, 10\\%) risk-verdict accuracy. We ran the complete 4$\\times$4 \\textbf{16-trial 2$\\times$2 \\texttt{Topology $\\times$ Prompt Craft} factorial} on \\texttt{Qwen4-35B-A3B} (262K ctx, serialized single-slot KV-cache parity, \\$0.00 local) across all four companies.
 
 \\begin{figure}[ht!]
 \\centering
 ${crisisPlot}%
 \\hfill%
 ${companyPlot}
-\\caption{(a) On real pre-crisis SEC filings (\\texttt{dd-01} SVB + \\texttt{dd-02} SMCI, 617k combined tokens), \\texttt{Topology $\\times$ Prompt Craft} is super-additive: neither pure generic topology (\\texttt{FAM-Gen}, 58.3\\% L3) nor specialist prompt without engine enforcement (\\texttt{Arm~D}, 75.0\\% L3) matches \\texttt{FAM-Spec} (\\textbf{91.7\\% L3 Blind IC Transfer}, +25.0\\,pp over \\texttt{single\\_agent}). (b) Per-company comparison showing zero cry-wolf paranoia on healthy Costco (\\texttt{dd-04}), alongside the honest unbounded verify-loop cost on clean filings.}
+\\caption{(a) Across all three real pre-crisis SEC data rooms (SVB + SMCI + WeWork, 1.05M tokens), \\texttt{Topology $\\times$ Prompt Craft} is super-additive: neither pure generic topology (\\texttt{FAM-Gen}, 72.2\\% L3) nor specialist prompt without engine enforcement (\\texttt{Arm~D}, 83.3\\% L3, 50\\% verdicts) matches \\texttt{FAM-Spec} (\\textbf{94.4\\% L3 Blind IC Transfer [17/18]}, +16.6\\,pp over \\texttt{single\\_agent}). (b) Per-company breakdown across all 4 data rooms (\\texttt{FAM-Spec} won every crisis company: SVB 0.862, SMCI 0.860, WeWork 1.000).}
 \\label{fig:sec-diligence}
 \\end{figure}
 
 \\begin{table}[ht!]
 \\centering
-\\caption{Real-World SEC EDGAR Due Diligence 2$\\times$2 Factorial (\\texttt{local-qwen4-sec-diligence}, 12 Trials across SVB, SMCI, and Costco).}
+\\caption{Real-World SEC EDGAR Due Diligence 2$\\times$2 Factorial (\\texttt{local-qwen4-sec-diligence}, All 16 Trials / 1.15M Real Tokens).}
 \\label{tab:sec-diligence}
 \\scriptsize\\setlength{\\tabcolsep}{3.5pt}
 \\begin{tabularx}{\\textwidth}{@{}>{\\raggedright\\arraybackslash}X r r r r r r r r@{}}
@@ -1169,9 +1172,9 @@ ${tableRows.join('\n')}
 
 \\begin{keybox}{What Real-World SEC Due Diligence Teaches Us (RQ12)}
 \\begin{enumerate}[topsep=2pt, itemsep=1.5pt]
-  \\item \\textbf{Super-Additive 2$\\times$2 Replicates on Real Unverifiable Filings:} Across both real pre-crisis data rooms (SVB 338k + SMCI 279k), \\texttt{fam\\_diligence\\_specialist} hit \\textbf{91.7\\% (11/12) Blind Zero-Tool IC Transfer} vs.\\ 66.7\\% (8/12) for \\texttt{single\\_agent} (+25.0\\,pp), 75.0\\% for \\texttt{prompt\\_matched\\_specialist}, and 58.3\\% for \\texttt{fam\\_diligence\\_generic}. Specifically, \\texttt{fam\\_diligence\\_specialist} was the \\emph{only} arm to surface SVB's DEF~14A Chief Risk Officer (\\texttt{Elena R.\\ Morales}) \\emph{and} SVB's 10-K interest-rate swap collapse (\\$10,700M $\\to$ \\$550M notional), and scored \\textbf{6/6 (100\\%) Blind IC} on SMCI (exact -\\$1.84B OCF divergence, \\$2.65B inventory build, both sibling-owned VIEs, and \\$3.43B raises) at \\textbf{15\\% fewer tokens} than \\texttt{single\\_agent} (1.69M vs.\\ 1.99M) and \\textbf{30\\% fewer tokens} than \\texttt{prompt\\_matched} (2.43M).
-  \\item \\textbf{Why Engine Enforcement Beat \\texttt{prompt\\_matched} Under Identical Prompts:} Without \\texttt{alinery\\_phase\\_complete} output contracts, \\texttt{prompt\\_matched\\_specialist} misclassified SVB 14~days before collapse as \\texttt{MODERATE\\_RISK} (0.607 \\texttt{DiligenceQ}, 85\\% numeric grounding vs.\\ 100\\% for FAM) and burned 2.43M tokens / 1,544s on SMCI.
-  \\item \\textbf{Zero False Alarms + Honest Unbounded Verify-Loop Nuance:} All four arms passed the healthy Costco negative control with \\texttt{LOW\\_DISTRESS\\_RISK} (0\\% cry-wolf rate). However, on clean 104k-token Costco, \\texttt{fam\\_diligence\\_generic} (1.000) and \\texttt{single\\_agent} (0.996) outperformed \\texttt{fam\\_diligence\\_specialist} (0.887, 9~executions, 1,521s) because its hostile audit loop had no round cap and over-iterated on a clean company --- directly validating Design Principle~\\#3 (always cap hostile verification loops at $\\le 1$--$2$ revision rounds).${inklingNote}
+  \\item \\textbf{Super-Additive 2$\\times$2 Replicates Across All 3 Pre-Crisis SEC Corpora (1.05M Tokens):} \\texttt{fam\\_diligence\\_specialist} won \\emph{every} crisis company (SVB 0.862, SMCI 0.860, WeWork \\textbf{1.000} $\\to$ \\textbf{0.907} Crisis Q) and hit \\textbf{94.4\\% (17/18) Blind Zero-Tool IC Transfer} vs.\\ 77.8\\% for \\texttt{single\\_agent} (+16.6\\,pp), 83.3\\% for \\texttt{prompt\\_matched\\_specialist}, and 72.2\\% for \\texttt{fam\\_diligence\\_generic}. It was the \\emph{only} arm to surface SVB's DEF~14A Chief Risk Officer (\\texttt{Elena R.\\ Morales}) \\emph{and} SVB's 10-K swap collapse (\\$10,700M $\\to$ \\$550M notional), nailed 6/6 on SMCI at 15\\% fewer tokens than \\texttt{single\\_agent}, and achieved a spotless 1.000 on 431k-token WeWork.
+  \\item \\textbf{Why Engine Enforcement Beat \\texttt{prompt\\_matched} Under Identical Prompts:} Without \\texttt{alinery\\_phase\\_complete} output contracts, \\texttt{prompt\\_matched\\_specialist} dropped to 50\\% verdict accuracy (misclassifying SVB 14~days pre-collapse as \\texttt{MODERATE\\_RISK}, 0.607 Q, 85\\% numeric grounding) and burned 2.43M tokens on SMCI, while \\texttt{fam\\_diligence\\_generic} achieved the lowest mean token usage overall (\\textbf{1.50M tok}, 28\\% fewer tokens than \\texttt{single\\_agent} on 431k-token WeWork at tied 0.996 Q).
+  \\item \\textbf{Zero False Alarms + Closed-Loop Principle~\\#3 Verification:} All four arms classified healthy Costco as \\texttt{LOW\\_DISTRESS\\_RISK} (0\\% cry-wolf rate).${v2Note}${inklingNote}
 \\end{enumerate}
 \\end{keybox}`;
 }
@@ -1409,7 +1412,7 @@ ${secDiligenceSection}
 \\FloatBarrier
 \\section{Eleven Empirical Principles of Good Playbook Design}
 
-\\begin{enumerate}[topsep=2pt, itemsep=1.5pt]
+\\begin{enumerate}[topsep=1.5pt, itemsep=0.8pt]
   \\item \\textbf{Optimize Critical-Path Hop Depth First:} Keep serial depth to 3--6 stages; fusing serial prose hops delivered the largest quality gains and 2--5$\\times$ lower cost.
   \\item \\textbf{Spend Context Isolation on Verification \\& Parallel Fan-Out:} Fresh contexts pay off most on \\texttt{author $\\neq$ verifier} separation and parallel \\texttt{[each]} per-item audits/reads.
   \\item \\textbf{Give Every Loop and Fan-Out an Explicit Early-Exit Branch:} Adding \\texttt{finish-empty} and bounded repair caps (\\texttt{round < 3}) eliminated silent budget exhaustion.
@@ -1423,8 +1426,9 @@ ${secDiligenceSection}
   \\item \\textbf{Use Wave-Asymmetric Filtering \\& Programmatic Output Audits in Minimal Loops:} Filter noisy Wave-1 search seeds tightly while transitively preserving all cited Wave 2--3 references, and verify final deliverables with programmatic shell checks (e.g., \\texttt{grep -oE 'P[0-9]\\{3\\}'} zero-leakage audits). This single pattern turned a minimal 2-step FAM into a 100\\% held-out winner across both \\texttt{Qwen4-35B} and zero-shot \\texttt{Inkling-2-Mini}.
 \\end{enumerate}
 
-\\vspace{0.35em}
+\\vspace{0.12em}
 \\begin{keybox}{Design Note --- Structural Finish Conditions \\& Guaranteed Test-Time Compute Allocation}
+\\footnotesize
 A central behavioral difference observed across all ${summary.total_trials.toLocaleString()} trials is \\textbf{how finish conditions govern test-time compute}. Naive agents (Arm~A), free-form subagents (Arm~B), prose checklists (Arm~D), and ad-hoc \\texttt{/swarm} coordinators (Arm~C) all terminate via \\textbf{subjective LLM self-stopping}: the model can exit whenever it \\emph{feels} done, even with 70--95\\% of its budget unspent. Empirically, this produces systematic \\emph{under-spending and premature stopping}:
 \\begin{itemize}[topsep=2pt, itemsep=1.5pt]
   \\item On \\texttt{v1-architect}, \\texttt{Claude-Sonnet-5.5} Arm~A stopped early at \\$0.16 (25\\% \\texttt{pass@1}, skipping unread disclosures, diagrams, and \\texttt{REQ-*} briefs), and \\texttt{Gemini-3.7-Flash} Arm~A stopped at \\$0.10 (0\\% \\texttt{pass@1}). On Phase~2 \\texttt{v2-architect-to-code}, \\texttt{Opus-5.5} Arm~A stopped at \\$0.46 (0/4 downstream F2P on \\texttt{a2c-01}).
